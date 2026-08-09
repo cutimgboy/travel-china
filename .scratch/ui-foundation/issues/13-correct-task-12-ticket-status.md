@@ -1,6 +1,6 @@
 # 更正 Task 12 ticket 状态
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 

@@ -15,6 +15,7 @@
 | 11 | [加强 Token Alias 测试](issues/11-strengthen-token-alias-test.md) | resolved | 10 |
 | 12 | [修复展示原语回归](issues/12-fix-presentational-primitives.md) | resolved | 03 |
 | 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | resolved | 12 |
+| 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |
 
 依赖关系：
 

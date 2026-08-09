@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/14-correct-task-13-ticket-status",
+  "effortId": "ui-foundation",
+  "taskId": "14-correct-task-13-ticket-status",
+  "title": "更正 Task 13 ticket 状态",
+  "summary": "以 Task 14 corrective trace 对齐 Task 13 ticket，并在关闭前明确解析 Task 14 自身 ticket/map lifecycle。",
+  "taskType": "tooling",
+  "status": "in-progress",
+  "priority": "normal",
+  "labels": ["trace", "bookkeeping", "regression"],
+  "source": {"spec": ".scratch/ui-foundation/spec.md", "map": ".scratch/ui-foundation/map.md", "ticket": ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", "references": [".trace/ui-foundation/13-correct-task-12-ticket-status/result.json", ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"]},
+  "intent": {"problem": "Task 13 map and trace closed correctly but its source ticket remained claimed, recreating the lifecycle mismatch Task 13 corrected for Task 12.", "objective": "Correct Task 13's ticket and explicitly resolve Task 14's own ticket/map before Task 14's separate closure.", "userValue": "Both corrective records provide internally consistent ticket, map and trace states."},
+  "scope": {"inScope": ["Task 13 ticket Status", "Task 14 ticket/map lifecycle", "Task 14 trace/result", "Task 3 report evidence"], "outOfScope": ["Task 13 trace/result", "component code/tests", "validation tooling"], "assumptions": ["Closed Task 13 trace and resolved map row are authoritative for terminal state."]},
+  "requirements": [
+    {"id": "REQ-001", "statement": "Task 13 ticket Status must be resolved to match its resolved map row and closed trace, without modifying Task 13 trace artifacts.", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".trace/ui-foundation/13-correct-task-12-ticket-status/result.json"]},
+    {"id": "REQ-002", "statement": "Task 14 ticket and map row must be resolved in the corrective implementation commit before its separate trace-close commit.", "acceptanceIds": ["AC-001", "AC-002"], "sourceRefs": [".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md"]},
+    {"id": "REQ-003", "statement": "Exact assertions must verify ticket/map/closed-trace state for both Tasks 13 and 14 after Task 14 closes.", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/ui-foundation/map.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "Before Task 14 close, Tasks 13 and 14 tickets and map rows are all resolved; Task 14's ticket/map transition is part of the implementation commit.", "required": true, "verification": {"method": "automated", "command": "python3 -c \"from pathlib import Path; mapping=Path('.scratch/ui-foundation/map.md').read_text(); assert 'Status: resolved' in Path('.scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md').read_text(); assert 'Status: resolved' in Path('.scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md').read_text(); assert '| 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | resolved | 12 |' in mapping; assert '| 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |' in mapping\"", "expected": "pre-close ticket/map assertion exits 0."}},
+    {"id": "AC-002", "statement": "After Task 14 close, exact assertions show Tasks 13 and 14 ticket resolved, map resolved, and trace task status closed.", "required": true, "verification": {"method": "automated", "command": "python3 -c \"from pathlib import Path; import json; mapping=Path('.scratch/ui-foundation/map.md').read_text(); pairs=[('13-correct-task-12-ticket-status', '更正 Task 12 ticket 状态', '12'), ('14-correct-task-13-ticket-status', '更正 Task 13 ticket 状态', '13')]; [(_ for _ in ()).throw(AssertionError(task)) if 'Status: resolved' not in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text() or f'| {number} | [{title}](issues/{task}.md) | resolved | {dependency} |' not in mapping or json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] != 'closed' else None for number, (task, title, dependency) in enumerate(pairs, start=13)]\" && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/14-correct-task-13-ticket-status --repo-root . --check-git", "expected": "both lifecycle assertions and Task 14 Git trace validation exit 0."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并验证 Task 14 trace", "description": "新增 Task 14 ticket/map/contract，自动批准并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-002", "title": "更正并 resolve source tickets", "description": "将 Task 13 ticket 与 Task 14 own ticket 设为 resolved，Task 14 map row 设为 resolved，并验证 pre-close assertion。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "提交 corrective lifecycle change", "description": "提交 corrected Task 13 and Task 14 resolved ticket/map status with Task-ID before trace closure。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "in-progress"},
+    {"id": "STEP-004", "title": "关闭并 assert both lifecycle states", "description": "生成 result，关闭 Task 14 trace，执行 exact both-task assertion 和 Git trace validation，再单独 commit closure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/14-correct-task-13-ticket-status/result.json", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-002"], "status": "pending"}
+  ]},
+  "constraints": ["Task 13 trace is closed and immutable.", "Do not change component code, tests or validation tooling.", "Task 14 ticket/map transition must precede the separate trace-close commit."],
+  "dependencies": {"tasks": ["ui-foundation/13-correct-task-12-ticket-status"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The user supplied a concrete lifecycle mismatch and explicit close-order requirement; this contract is limited to Ticket/Map/Trace bookkeeping.", "approvedAt": "2026-08-09T17:44:00Z"},
+  "execution": {"baseCommit": "f3a5fa44907b24a0da7cb1054daf77ab31c2caaa", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T17:44:00Z", "updatedAt": "2026-08-09T17:46:00Z", "startedAt": "2026-08-09T17:44:00Z", "closedAt": null}
+}
