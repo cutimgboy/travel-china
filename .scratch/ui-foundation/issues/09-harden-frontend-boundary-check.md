@@ -1,6 +1,6 @@
 # 加固前端边界检查
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -25,3 +25,8 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-10：根据 Task 1 审查发现创建的窄范围后续票据；原 `01-bootstrap-frontend-workspace` trace 保持关闭且不可修改。
+
+## Answer
+
+- 已加固边界检查以拒绝 CommonJS `require()` 与 TypeScript `import = require()` 的跨应用导入，并覆盖 Web/Admin 两个方向。
+- 真实边界检查、完整 Task 1 前端质量门和双应用生产构建均通过；详见 `.trace/ui-foundation/09-harden-frontend-boundary-check/result.json`。

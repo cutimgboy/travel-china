@@ -8,7 +8,7 @@
   "title": "加固前端边界检查",
   "summary": "补齐边界检查对 CommonJS、TypeScript import-equals 以及两个应用导入方向的可执行覆盖。",
   "taskType": "bugfix",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "tooling", "boundary", "regression"],
   "source": {
@@ -162,7 +162,7 @@
         ],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -185,8 +185,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T16:08:07Z",
-    "updatedAt": "2026-08-09T16:12:00Z",
+    "updatedAt": "2026-08-09T16:13:00Z",
     "startedAt": "2026-08-09T16:09:00Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T16:13:00Z"
   }
 }
