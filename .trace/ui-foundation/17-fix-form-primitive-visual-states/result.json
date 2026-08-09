@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/17-fix-form-primitive-visual-states",
+  "effortId": "ui-foundation",
+  "taskId": "17-fix-form-primitive-visual-states",
+  "title": "修复表单原语视觉状态",
+  "outcome": "completed",
+  "summary": "Input 现在让 Field/caller true aria-invalid 与 explicit invalid 共享 danger visual state，并让 prefix/suffix gutter 跟随 sm/md/lg density padding；两项回归均有真实 DOM RED/GREEN 覆盖。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 4 review 发现的 composed invalid semantic/visual divergence 与 decorated sm/lg gutter density mismatch。",
+    "deliveredBehavior": [
+      "Input derives its visual invalid branch from explicit invalid, boolean true aria-invalid, or string true aria-invalid while preserving the existing emitted ARIA precedence.",
+      "A Field invalid clone now gives its composed Input both aria-invalid=true and danger border/focus classes without coupling Field to Input-specific props.",
+      "Caller aria-invalid=false remains false and non-danger; explicit invalid still overrides a caller false value with semantic and visual true state.",
+      "Prefix and suffix decoration containers select sm/md/lg horizontal density tokens from inputSize, matching existing size-specific input text reservation under default or compact density.",
+      "Focused/full UI tests, typecheck, lint, Storybook and boundaries passed; Storybook retains only its documented large-chunk warning."
+    ],
+    "keyDecisions": [
+      {"decision": "Derive a local visuallyInvalid value inside Input from explicit invalid or exact boolean/string true aria-invalid.", "reason": "Field's generic control contract correctly communicates semantics through aria-invalid; Input must treat that public native attribute as a visual state source without making Field Input-specific.", "alternativesConsidered": ["Teach Field to inject an Input-only invalid prop", "Style only from the explicit invalid prop", "Treat false, grammar or spelling aria-invalid values as danger"]},
+      {"decision": "Keep ARIA emission precedence unchanged while using the derived value only for styles.", "reason": "Explicit invalid continues to force true, while caller-provided true/false remains intact when explicit invalid is absent.", "alternativesConsidered": ["Always overwrite caller aria-invalid", "Emit the derived visual boolean for every caller value"]},
+      {"decision": "Centralize static decoration gutter variants in input.styles.ts and select them by inputSize.", "reason": "Tailwind sees all static density classes, and decoration padding now shares the same sm/md/lg choice that drives height and text reservation.", "alternativesConsidered": ["Keep md gutter for every size", "Add hard-coded pixel padding", "Create new component or global tokens"]}
+    ],
+    "invariants": [
+      "Field remains generic and communicates invalid state through FieldControlProps aria-invalid; it does not import or inject Input-only props.",
+      "Input public props and ARIA precedence remain unchanged: explicit invalid forces true; otherwise caller aria-invalid is preserved.",
+      "Only boolean true and string true aria-invalid activate danger visuals when explicit invalid is false.",
+      "Decoration gutter, input height and text reservation use existing sm/md/lg density custom properties; compact density changes values through scope, not Interface or class mapping.",
+      "Task 4 trace and commits remain immutable; this correction is isolated in Task 17."
+    ],
+    "futureChangeGuidance": [
+      "Future controls composed under Field should derive their visual invalid state from their public aria-invalid contract rather than requiring Field to know component-specific props.",
+      "When adding an Input size, update sizeStyles, prefix/suffix reservation and decorationGutterStyles together, with a decorated behavior RED test.",
+      "Keep density-specific component classes static and token-backed so Tailwind extraction and compact scope continue to work.",
+      "Do not address Storybook chunk sizing inside component regression work."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Composed Field invalid and direct true aria-invalid now drive Input danger classes; false and explicit-invalid precedence regressions pass.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Decorated sm compact prefix and lg suffix use matching gutter, height and reservation density tokens.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Changes remained limited to Input source and Input/Field regressions; all mapped quality and trace gates passed.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused suite passes composed/direct true danger classes, caller false non-danger state and explicit invalid precedence after a recorded three-assertion RED.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused Input suite passes literal sm/lg decoration gutter and matching reservation/height assertions after a recorded two-assertion RED.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused/full UI tests, typecheck, lint, Storybook, boundaries and Task 17 Git trace validation passed without scope expansion.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/components/input/input.tsx", "changeType": "modified", "purpose": "Derive visual invalid state from explicit/native ARIA sources and apply size-specific decoration gutter styles.", "symbols": ["Input"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/components/input/input.styles.ts", "changeType": "modified", "purpose": "Provide static sm/md/lg decoration gutter density classes.", "symbols": ["inputDecorationStyles"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/input/input.test.tsx", "changeType": "modified", "purpose": "Cover native ARIA visual derivation, precedence and decorated sm/lg density behavior.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/components/field/field.test.tsx", "changeType": "modified", "purpose": "Assert composed Field invalid produces Input danger border and focus classes.", "symbols": [], "requirementIds": ["REQ-001"]}
+    ],
+    "commits": [
+      {"sha": "03c857d30a24284b9fca7160b6aa0a49ba1daf56", "subject": "fix(ui): align form primitive visual states", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Invalid semantic and visual regression", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx input.test.tsx", "status": "passed", "exitCode": 0, "actual": "10 test files and 53 tests passed after the recorded three-assertion invalid visual RED.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Decorated size density regression", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx", "status": "passed", "exitCode": 0, "actual": "10 test files and 53 tests passed after the recorded sm/lg gutter RED failures.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Task 17 full quality gate", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx input.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Focused and full UI runs each passed 10 files/53 tests; typecheck, lint, Storybook and boundaries all exited 0.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook retains the documented Vite >500 kB preview chunk warning.", "severity": "low", "mitigation": "The static build succeeds; this regression does not change bundling."},
+    {"id": "RISK-002", "description": "JSDOM/axe logs existing pseudo-element getComputedStyle notices during accessibility checks.", "severity": "low", "mitigation": "All 53 tests pass with no axe violations or behavior failures."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:03c857d30a24284b9fca7160b6aa0a49ba1daf56", "summary": "Task 17 implementation commit contains both corrective behaviors, real DOM regressions and the matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-4-fix-round-1-red-green-and-verification", "summary": "The ignored Task 4 report records exact invalid and gutter RED/GREEN failures, final quality gates, scope and commit provenance.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "5d872d02007698d30cf7fbd7f7e3e00b20b60e2a", "implementationHead": "03c857d30a24284b9fca7160b6aa0a49ba1daf56", "generatedBy": "Codex", "completedAt": "2026-08-09T18:39:27Z"}
+}

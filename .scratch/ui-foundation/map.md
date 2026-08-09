@@ -18,7 +18,7 @@
 | 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |
 | 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |
 | 16 | [解析 ticket 顶部 Status 元数据](issues/16-parse-ticket-metadata-status.md) | resolved | 15 |
-| 17 | [修复表单原语视觉状态](issues/17-fix-form-primitive-visual-states.md) | ready-for-agent | 04 |
+| 17 | [修复表单原语视觉状态](issues/17-fix-form-primitive-visual-states.md) | resolved | 04 |
 
 依赖关系：
 

@@ -1,6 +1,6 @@
 # 修复表单原语视觉状态
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -32,3 +32,7 @@ Blocked by: 04
 ## Comments
 
 - 2026-08-09：review findings 只要求修复 Task 4 的 invalid visual derivation 与 decoration gutter size mapping。
+
+## Answer
+
+Input 现在从显式 `invalid` 或 boolean/string true `aria-invalid` 派生 danger visual state，同时保持 caller false 与显式 invalid precedence；prefix/suffix gutter 通过 `inputSize` 选择 sm/md/lg density padding token。composed Field/Input 与 decorated sm/lg compact-aware 回归测试均已记录 RED/GREEN。

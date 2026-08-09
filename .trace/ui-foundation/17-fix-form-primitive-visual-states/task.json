@@ -8,7 +8,7 @@
   "title": "修复表单原语视觉状态",
   "summary": "修复 Field 传入的 aria-invalid 未驱动 Input danger 样式，以及 sm/lg decoration gutter 错用 md density token 的 Task 4 回归。",
   "taskType": "bugfix",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
   "source": {
@@ -90,7 +90,7 @@
       {"id": "STEP-004", "title": "观察 decorated gutter RED", "description": "先添加 decorated sm/lg 与 compact density scope class assertions，再运行 focused Input test 观察 md gutter mismatch。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
       {"id": "STEP-005", "title": "修复 size-specific decoration gutter", "description": "为 decoration containers 使用 inputSize 对应的 existing density padding token，并观察 focused GREEN。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.tsx", "packages/ui/src/components/input/input.styles.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
       {"id": "STEP-006", "title": "验证并提交 correction", "description": "运行 mapped quality gates，追加 Task 4 report evidence，并以 matching Task-ID 提交 implementation。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/field/field.test.tsx", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md", ".trace/ui-foundation/17-fix-form-primitive-visual-states/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
-      {"id": "STEP-007", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 17 ticket/map，完成 lifecycle，Git validate 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/17-fix-form-primitive-visual-states/result.json", ".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+      {"id": "STEP-007", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 17 ticket/map，完成 lifecycle，Git validate 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/17-fix-form-primitive-visual-states/result.json", ".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -103,5 +103,5 @@
   "dependencies": {"tasks": ["ui-foundation/04-build-form-primitives"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The reviewer findings and user direction define two reproducible Task 4 regressions; the Task 17 ticket was ready-for-agent before claim, and this contract limits changes to those visual-state fixes and their tests.", "approvedAt": "2026-08-09T18:33:43Z"},
   "execution": {"baseCommit": "5d872d02007698d30cf7fbd7f7e3e00b20b60e2a", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T18:33:43Z", "updatedAt": "2026-08-09T18:38:23Z", "startedAt": "2026-08-09T18:33:43Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:33:43Z", "updatedAt": "2026-08-09T18:39:27Z", "startedAt": "2026-08-09T18:33:43Z", "closedAt": "2026-08-09T18:39:27Z"}
 }
