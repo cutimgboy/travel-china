@@ -1,6 +1,6 @@
 # 初始化前端工作区
 
-Status: ready-for-agent
+Status: claimed
 
 Type: build
 

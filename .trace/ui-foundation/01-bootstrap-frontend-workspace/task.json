@@ -1,0 +1,239 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/01-bootstrap-frontend-workspace",
+  "effortId": "ui-foundation",
+  "taskId": "01-bootstrap-frontend-workspace",
+  "title": "初始化 pnpm/Turbo 与两个 Next.js 应用",
+  "summary": "建立 pnpm/Turborepo 前端工作区、共享配置和两个独立的最小 Next.js App Router 应用。",
+  "taskType": "build",
+  "status": "implemented",
+  "priority": "high",
+  "labels": ["frontend", "workspace", "nextjs", "tooling"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/01-bootstrap-frontend-workspace.md",
+    "references": [
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "仓库只有目录骨架，后续共享 UI 包缺少可独立构建和消费它的 Web/Admin 应用基础。",
+    "objective": "建立锁定依赖的 pnpm/Turbo 工作区、共享 TypeScript/ESLint 配置，以及两个最小 Next.js App Router 应用。",
+    "userValue": "后续基础组件可在两个独立部署的应用中以一致的工具链、安全边界和生产构建得到验证。"
+  },
+  "scope": {
+    "inScope": [
+      "pnpm workspace、Turborepo、根前端命令和精确锁定依赖",
+      "packages/config 的共享 TypeScript 与 ESLint 配置",
+      "apps/web 和 apps/admin 的最小 Next.js App Router、Tailwind PostCSS、lint/typecheck/test/build 命令",
+      "可执行的工作区包与跨应用导入边界检查"
+    ],
+    "outOfScope": [
+      "共享 UI 组件实现或 packages/ui 包",
+      "业务页面、Go 服务、数据访问、身份鉴权和部署配置",
+      "从旧 React/Vite 原型复制运行时代码"
+    ],
+    "assumptions": [
+      "票据处于 ready-for-agent，且当前稳定架构和已批准设计均未冲突。",
+      "依赖版本在实施时从当前稳定包注册表解析，并由 exact package manifests 与 lockfile 固定。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "提供包含 apps/* 与 packages/* 的 pnpm/Turbo 工作区及根 build、lint、typecheck、test 和边界检查命令。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [
+        ".scratch/ui-foundation/issues/01-bootstrap-frontend-workspace.md",
+        ".superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "提供导出的严格共享 TypeScript 和 Next.js ESLint 配置，供两个应用复用。",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [
+        "docs/architecture/project-bootstrap.md",
+        ".superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "建立名称固定、使用 @travel-china/ui 转译预配置的独立 Web 与 Admin Next.js 应用。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [
+        "docs/architecture/project-bootstrap.md",
+        "docs/architecture/system-architecture.md",
+        ".superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "阻止 Web 与 Admin 相互导入应用代码，同时允许它们作为独立部署单元构建。",
+      "acceptanceIds": ["AC-001", "AC-003", "AC-004"],
+      "sourceRefs": [
+        "docs/architecture/system-architecture.md",
+        ".scratch/ui-foundation/issues/01-bootstrap-frontend-workspace.md"
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "边界检查报告三个有效工作区包，确认两个 Next 配置转译 @travel-china/ui，且没有跨应用导入。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm check:boundaries",
+        "expected": "命令退出 0，并报告三个有效工作区包和没有跨应用导入。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "格式、lint、类型检查和无测试成功命令全部通过。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+        "expected": "所有命令退出 0。"
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "Web 和 Admin 分别成功执行生产构建。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build",
+        "expected": "两个应用构建命令均退出 0。"
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "Web 与 Admin 维持独立部署边界，任何互相导入应用路径都会被检查失败。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm check:boundaries",
+        "expected": "边界检查退出 0，且没有跨应用导入。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证追踪契约",
+        "description": "创建任务追踪记录，验证自动批准条件并认领票据。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/ui-foundation/01-bootstrap-frontend-workspace/task.json",
+          ".scratch/ui-foundation/issues/01-bootstrap-frontend-workspace.md"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写可执行的边界检查",
+        "description": "以受控的缺失工作区输入产生预期断言失败，再实现工作区包和配置。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/check-frontend-boundaries.mjs"],
+        "requirementIds": ["REQ-001", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "建立根工作区与共享配置",
+        "description": "创建根工具链、精确锁定依赖和共享 TypeScript/ESLint 配置。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": [
+          "package.json",
+          "pnpm-workspace.yaml",
+          "pnpm-lock.yaml",
+          "turbo.json",
+          "tsconfig.json",
+          "eslint.config.mjs",
+          "prettier.config.mjs",
+          ".gitignore",
+          "Makefile",
+          "packages/config"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "建立独立 Next.js 应用",
+        "description": "创建 Web 和 Admin App Router 应用、固定脚本及 UI 转译预配置。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web", "apps/admin"],
+        "requirementIds": ["REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "验证并提交实现",
+        "description": "运行全部验收命令，审查变更并提交实现记录。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["."],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "压缩并关闭追踪记录",
+        "description": "创建结果记录、解决票据、进行 Git 追踪验证并以独立提交关闭。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/ui-foundation/01-bootstrap-frontend-workspace/result.json",
+          ".scratch/ui-foundation/issues/01-bootstrap-frontend-workspace.md"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "pending"
+      }
+    ]
+  },
+  "constraints": [
+    "Web 和 Admin 是独立部署的 Next.js 应用，不能相互导入应用代码。",
+    "浏览器和 Next.js 应用不得直接访问 PostgreSQL。",
+    "不得使用 React/Vite 原型作为实现基线或复制其运行时代码。",
+    "依赖使用精确版本并由 pnpm-lock.yaml 固定。",
+    "@travel-china/ui 的实现不属于本票据范围，只预配置其转译边界。"
+  ],
+  "dependencies": { "tasks": [] },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "源票据为 ready-for-agent，且任务契约只落实票据和已批准设计的既定范围与验收，未扩展架构边界。",
+    "approvedAt": "2026-08-09T15:41:00Z"
+  },
+  "execution": {
+    "baseCommit": "4f4603cd60efae8b12644913dcbb01201eeadc42",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T15:41:00Z",
+    "updatedAt": "2026-08-09T15:58:37Z",
+    "startedAt": "2026-08-09T15:42:00Z",
+    "closedAt": null
+  }
+}
