@@ -3,7 +3,7 @@
 | 编号 | Ticket | 状态 | 依赖 |
 |---|---|---|---|
 | 01 | [建立 Go 运行与测试基础](issues/01-bootstrap-go-runtime.md) | resolved | 无 |
-| 02 | [建立 POI OpenAPI 与双端生成](issues/02-establish-poi-openapi.md) | ready-for-agent | 01 |
+| 02 | [建立 POI OpenAPI 与双端生成](issues/02-establish-poi-openapi.md) | resolved | 01 |
 | 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | ready-for-agent | 01 |
 | 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | ready-for-agent | 03 |
 | 05 | [开放 Admin POI HTTP Interface](issues/05-expose-admin-poi-http.md) | ready-for-agent | 02, 04 |

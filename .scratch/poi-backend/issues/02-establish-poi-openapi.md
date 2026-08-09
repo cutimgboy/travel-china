@@ -1,6 +1,6 @@
 # 建立 POI OpenAPI 与双端生成
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -28,3 +28,7 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-10：OpenAPI 是唯一 HTTP 契约；`packages/api-client/src/generated` 仍是生成物而非手写协议实现。
+
+## Answer
+
+已建立 common、Admin 和 Public POI OpenAPI V1 契约，并完成 Go strict chi server 与 TypeScript fetch client 的可重复生成、契约断言和生成物漂移检查。共享 ErrorWriter 已对齐批准的 ErrorResponse JSON shape。

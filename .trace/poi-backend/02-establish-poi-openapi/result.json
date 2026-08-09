@@ -1,0 +1,1558 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/02-establish-poi-openapi",
+  "effortId": "poi-backend",
+  "taskId": "02-establish-poi-openapi",
+  "title": "建立 POI OpenAPI 与双端生成",
+  "outcome": "completed",
+  "summary": "POI 的共享、Admin 和 Public OpenAPI V1 契约已建立，并已生成、编译和漂移校验 Go strict chi server 与 TypeScript fetch client；共享错误 writer 现输出唯一批准的 ErrorResponse 形状。",
+  "contextCapsule": {
+    "originalIntent": "为后续 POI Admin、Public 和采集接口建立唯一、可重复生成的 HTTP 契约边界。",
+    "deliveredBehavior": [
+      "common.yaml 单次拥有共享 POI、分页、固定枚举、金额、坐标、导入摘要和 ErrorResponse schema。",
+      "Admin root 具有 cookie adminSession 安全、稳定 operationId、幂等键和版本并发字段；Public root 只含匿名发布内容读取。",
+      "生成脚本产出两个 Go chi strict server 包和两个 TypeScript fetch 客户端，漂移脚本只检查四个批准的生成目录。",
+      "共享 HTTP error writer 与客户端错误解析器均使用批准的 machine-readable ErrorResponse 结构。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "将共享 OpenAPI schema 分别生成到 adminapi 和 publicapi 包，并将外部 common ref 映射到本包。",
+        "reason": "oapi-codegen 需要可编译的本地类型来解析 external refs，同时保持 common.yaml 作为唯一 schema source。",
+        "alternativesConsidered": [
+          "为 common schema 建立第三个 Go package",
+          "在每个 root 手工重复共享 schema"
+        ]
+      },
+      {
+        "decision": "将 reusable response component 命名为 ApiError，但保留共享 schema 名为 ErrorResponse。",
+        "reason": "避免 oapi-codegen 生成本包 ErrorResponse 自引用 alias，同时不改变批准的 JSON schema 名称或字段。",
+        "alternativesConsidered": [
+          "保留同名 response component 并接受无效 Go",
+          "新增第二种错误协议"
+        ]
+      },
+      {
+        "decision": "生成脚本在 Orval 后运行 Prettier。",
+        "reason": "保证提交的 TypeScript 输出与再生成结果一致，并消除生成器末尾空行造成的 diff-check 噪声。",
+        "alternativesConsidered": [
+          "手工修改生成文件",
+          "不检查生成文件空白差异"
+        ]
+      }
+    ],
+    "invariants": [
+      "PoiCategory 只能为 attraction、restaurant、museum、shopping、experience、embassy。",
+      "Locale 只能为 en、zh、zh-TW、ja、ko、vi、th、ms、fr、it、id、ru、pt。",
+      "Public root 不声明 security，且永不含 Admin path；Admin root 使用 adminSession。",
+      "ErrorResponse 只公开 requestId、code、messageKey、fieldErrors、retryable 和可选 retryAfterSeconds。",
+      "backend/gen 和 packages/api-client/src/generated 只能由脚本生成，不得手改。"
+    ],
+    "futureChangeGuidance": [
+      "任何 HTTP schema 或 operation 更改先修改 contracts/openapi，再运行 make api-generate 和 make api-check。",
+      "Task 5 挂载 Admin strict handler 时接入认证和请求验证 middleware；Task 6 对 Public strict handler 做同样的 route 绑定。",
+      "为避免 Go enum identifier 冲突，新增重叠 enum 值时使用 x-enum-varnames。"
+    ],
+    "unresolved": [
+      "任务范围内没有未解决项；实际 handler、认证和业务验证由后续任务实现。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "共享 contract 定义并经外部引用加载、固定枚举和 error schema 断言验证。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Admin/Public 操作、安全隔离、分页、operationId、幂等和版本字段已定义并被 contract test 覆盖。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "Go strict chi server 和 Orval fetch client 可重放生成，且批准目录没有漂移。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-003"
+      ]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "共享 ErrorWriter、panic 和 timeout 路径以及 TypeScript parser 使用同一批准 error 形状。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "三个 OpenAPI roots 外部引用可解析，路径隔离和固定 enum 断言通过。",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "ErrorResponse schema 与 middleware panic/timeout writer 形状断言通过。",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Admin security、Public 无 security 和每个 list operation 的 1–100 cursor 分页断言通过。",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "生成脚本成功产出并编译 Go 代码及 TypeScript fetch 客户端。",
+      "evidenceRefs": [
+        "EVID-003"
+      ]
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "漂移检查重放成功且 API client targeted typecheck 通过。",
+      "evidenceRefs": [
+        "EVID-003"
+      ]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "Makefile",
+        "changeType": "modified",
+        "purpose": "Adds API generation and drift-check Make targets.",
+        "symbols": [
+          "api-generate",
+          "api-check"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/.gitkeep",
+        "changeType": "deleted",
+        "purpose": "Removes the generated-directory placeholder after checked-in generated code was added.",
+        "symbols": [
+          ".gitkeep"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/admin.gen.go",
+        "changeType": "added",
+        "purpose": "Checked-in Go output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/common.gen.go",
+        "changeType": "added",
+        "purpose": "Checked-in Go output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/.gitkeep",
+        "changeType": "deleted",
+        "purpose": "Removes the generated-directory placeholder after checked-in generated code was added.",
+        "symbols": [
+          ".gitkeep"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/common.gen.go",
+        "changeType": "added",
+        "purpose": "Checked-in Go output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/public.gen.go",
+        "changeType": "added",
+        "purpose": "Checked-in Go output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/go.mod",
+        "changeType": "modified",
+        "purpose": "Pins OpenAPI validation and generation dependencies for the single Go module.",
+        "symbols": [
+          "kin-openapi",
+          "oapi-codegen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/go.sum",
+        "changeType": "modified",
+        "purpose": "Pins OpenAPI validation and generation dependencies for the single Go module.",
+        "symbols": [
+          "kin-openapi",
+          "oapi-codegen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/middleware/chain_test.go",
+        "changeType": "modified",
+        "purpose": "Verifies panic and timeout errors preserve the approved protocol shape.",
+        "symbols": [
+          "TestChainWritesStandardJSONErrorForPanicAndTimeout"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/middleware/error_writer.go",
+        "changeType": "modified",
+        "purpose": "Emits the approved shared ErrorResponse JSON shape.",
+        "symbols": [
+          "ErrorWriter",
+          "ErrorResponse"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/middleware/recoverer.go",
+        "changeType": "modified",
+        "purpose": "Uses localization keys with the shared HTTP error writer.",
+        "symbols": [
+          "ErrorWriter"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/middleware/timeout.go",
+        "changeType": "modified",
+        "purpose": "Uses localization keys with the shared HTTP error writer.",
+        "symbols": [
+          "ErrorWriter"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/tests/contract/openapi_test.go",
+        "changeType": "added",
+        "purpose": "Adds executable assertions for contract validity, fixed values, security, pagination, and operation IDs.",
+        "symbols": [
+          "TestContractsValidate",
+          "TestOperationIDsAreStable"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "contracts/openapi/.gitkeep",
+        "changeType": "deleted",
+        "purpose": "Removes the contract-directory placeholder after real OpenAPI roots were added.",
+        "symbols": [
+          ".gitkeep"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "contracts/openapi/admin-v1.yaml",
+        "changeType": "added",
+        "purpose": "Defines the secured Admin POI operations, concurrency fields, and stable operation IDs.",
+        "symbols": [
+          "adminSession",
+          "operationId"
+        ],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "contracts/openapi/common.yaml",
+        "changeType": "added",
+        "purpose": "Defines the shared POI HTTP schemas and approved machine-readable error shape.",
+        "symbols": [
+          "components.schemas"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "contracts/openapi/oapi-codegen-admin.yaml",
+        "changeType": "added",
+        "purpose": "Configures deterministic Go strict chi-server generation from one contract root.",
+        "symbols": [
+          "strict-server",
+          "import-mapping"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "contracts/openapi/oapi-codegen-public.yaml",
+        "changeType": "added",
+        "purpose": "Configures deterministic Go strict chi-server generation from one contract root.",
+        "symbols": [
+          "strict-server",
+          "import-mapping"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "contracts/openapi/public-v1.yaml",
+        "changeType": "added",
+        "purpose": "Defines anonymous published POI list and detail operations.",
+        "symbols": [
+          "listPois",
+          "getPoi"
+        ],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "package.json",
+        "changeType": "modified",
+        "purpose": "Adds root API generation and drift-check scripts.",
+        "symbols": [
+          "api:generate",
+          "api:check"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/orval.config.ts",
+        "changeType": "added",
+        "purpose": "Configures Admin and Public fetch client generation with permitted external common-schema refs.",
+        "symbols": [
+          "admin",
+          "public"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/package.json",
+        "changeType": "added",
+        "purpose": "Defines the private generated API client package and Orval command.",
+        "symbols": [
+          "@travel-china/api-client"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/browser-client.ts",
+        "changeType": "added",
+        "purpose": "Provides browser request defaults for credentials, locale, and request IDs.",
+        "symbols": [
+          "browserRequestInit",
+          "createBrowserFetch"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/errors.ts",
+        "changeType": "added",
+        "purpose": "Parses the shared API error shape into a typed client error.",
+        "symbols": [
+          "ApiError",
+          "toApiError"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/.gitkeep",
+        "changeType": "deleted",
+        "purpose": "Removes the generated-directory placeholder after typed client output was added.",
+        "symbols": [
+          ".gitkeep"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/index.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/apiErrorResponse.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiImportRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/cursorPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/cursorParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/deletePoiParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/errorResponse.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/fieldError.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/geoPoint.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/idempotencyKeyParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importBatchStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importBatchSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importMatchCandidate.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importRecordPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importRecordStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importRecordSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/index.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/limitParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listAdminPoisParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiDictionariesParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiImportRecordsParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiStatusLogParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/locale.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/moneyCNY.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/moneyCNYCurrency.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiCategory.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDetail.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryEntry.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryEntryKind.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiMedia.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiMediaPurpose.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiOpeningPeriod.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatusLogEntry.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatusLogPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiSummaryObjectKind.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiSummaryPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiTranslation.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replaceFacilitiesRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replaceMediaRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replaceTranslationsRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/requestId.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/resolvePoiImportRecordRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/resolvePoiImportRecordRequestDecision.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/updatePoiRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/versionParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/versionedActionRequest.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/index.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/apiErrorResponse.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/cursorPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/cursorParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/errorResponse.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/fieldError.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/geoPoint.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/getPoiParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importBatchStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importBatchSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importMatchCandidate.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importRecordPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importRecordStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importRecordSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/index.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/limitParameter.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/listPoisParams.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/locale.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/moneyCNY.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/moneyCNYCurrency.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiCategory.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiDetail.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiMedia.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiMediaPurpose.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiOpeningPeriod.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatus.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatusLogEntry.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatusLogPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiSummary.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiSummaryObjectKind.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiSummaryPage.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiTranslation.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/requestId.ts",
+        "changeType": "added",
+        "purpose": "Checked-in TypeScript fetch-client output generated from the POI OpenAPI contract.",
+        "symbols": [
+          "generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/index.ts",
+        "changeType": "added",
+        "purpose": "Exports the API client wrappers, parser, and generated clients.",
+        "symbols": [
+          "exports"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/server-client.ts",
+        "changeType": "added",
+        "purpose": "Provides server request defaults for cookie, locale, request ID, and trace propagation.",
+        "symbols": [
+          "serverRequestInit",
+          "createServerFetch"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/tsconfig.json",
+        "changeType": "added",
+        "purpose": "Type-checks generated API clients using bundler-compatible module resolution.",
+        "symbols": [
+          "compilerOptions"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "changeType": "modified",
+        "purpose": "Locks the Orval dependency graph for reproducible TypeScript client generation.",
+        "symbols": [
+          "orval@8.24.0"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "scripts/generate-api.sh",
+        "changeType": "added",
+        "purpose": "Generates and verifies the permitted Go and TypeScript API outputs.",
+        "symbols": [
+          "generate-api",
+          "verify-generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.sh",
+        "changeType": "added",
+        "purpose": "Generates and verifies the permitted Go and TypeScript API outputs.",
+        "symbols": [
+          "generate-api",
+          "verify-generated"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "ee4baa47ff51e229302ddd2981ede4405faba4d2",
+        "subject": "feat(contract): define POI APIs",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "OpenAPI contract validation",
+        "command": "cd backend && go test ./tests/contract",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "All contract tests passed; roots loaded with external refs and fixed enum/path/security/pagination assertions succeeded.",
+        "acceptanceIds": [
+          "AC-001",
+          "AC-003"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Error response contract and middleware validation",
+        "command": "cd backend && go test ./tests/contract ./internal/transport/http/middleware",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Contract and middleware suites passed, including non-null fieldErrors and prohibited error-field assertions.",
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "Generate Go and TypeScript API outputs",
+        "command": "./scripts/generate-api.sh",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Generated both Go strict chi server packages and both Orval fetch client outputs successfully.",
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "Generated drift and client typecheck",
+        "command": "./scripts/verify-generated.sh && pnpm --filter @travel-china/api-client typecheck",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Re-generation left no diff in the four permitted generated directories and tsc --noEmit passed.",
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "oapi-codegen external schemas are emitted into both generated Go packages, so shared Go types are duplicated across package boundaries.",
+      "severity": "low",
+      "mitigation": "common.yaml remains the only HTTP schema authority; regenerate both packages from it and do not hand-maintain duplicate types."
+    },
+    {
+      "id": "RISK-002",
+      "description": "A cold environment with an unreachable default Go proxy can delay dependency metadata fetches.",
+      "severity": "low",
+      "mitigation": "Use a reachable GOPROXY in CI/environment configuration; no runtime contract behavior depends on that proxy choice."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "Mount the generated strict Admin handler behind auth and validation middleware when Admin HTTP behavior is implemented.",
+      "disposition": "required",
+      "sourceRef": ".scratch/poi-backend/issues/05-expose-admin-poi-http.md"
+    },
+    {
+      "id": "FOLLOW-002",
+      "description": "Mount the generated Public handler so it reads only published POI content when public reads are implemented.",
+      "disposition": "required",
+      "sourceRef": ".scratch/poi-backend/issues/06-publish-and-read-pois.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:ee4baa47ff51e229302ddd2981ede4405faba4d2",
+      "summary": "Implementation commit with the required Task-ID trailer.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:final-contract-validation",
+      "summary": "Declared contract and middleware acceptance commands exited 0 after the implementation commit.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:final-generation-validation",
+      "summary": "Declared generation, drift, and targeted TypeScript acceptance commands exited 0 without generated-file drift.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "3565a78acfa265359163bef5db46d652df94e3d4",
+    "implementationHead": "ee4baa47ff51e229302ddd2981ede4405faba4d2",
+    "generatedBy": "Codex task02_implementer",
+    "completedAt": "2026-08-10T00:30:00Z"
+  }
+}
