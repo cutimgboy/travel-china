@@ -1,6 +1,6 @@
 # 实现展示与动作原语
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

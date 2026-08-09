@@ -1,0 +1,135 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/03-build-presentational-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "03-build-presentational-primitives",
+  "title": "实现展示与动作原语",
+  "summary": "以测试优先方式为 @travel-china/ui 实现 Button、Card 和 Badge 的公共契约、语义样式、无障碍行为和 Stories。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "components", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/03-build-presentational-primitives.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/02-build-ui-harness-and-tokens/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-3-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "Web 与 Admin 缺少共享、可访问且密度适配的基础动作和展示原语，容易在应用中重复实现按钮状态和内容容器。",
+    "objective": "实现 Button、Card 与 Badge 的受限公共 Interface、实际 DOM 行为、语义 token 样式与默认/compact Storybook 示例。",
+    "userValue": "调用方可从同一 UI 根入口组合本地化、可访问的动作与展示内容，而不引入城市、状态映射或其他业务知识。"
+  },
+  "scope": {
+    "inScope": [
+      "Button 的五种变体、四种尺寸、native/asChild 语义、loading、disabled、ref 和 a11y 行为。",
+      "Card、CardHeader、CardContent、CardFooter 的纯结构和 ref 转发。",
+      "Badge 的六种语义变体、可见文本和 a11y 行为。",
+      "三个组件的测试、Stories、局部导出和 UI 根入口导出。"
+    ],
+    "outOfScope": [
+      "城市、统计、酒店、POI、发布或权限等业务 Card/Badge 变体与状态映射。",
+      "Input、Field、Select、Dialog、DataTable 或 Task 4 以后的组件。",
+      "新的全局 token、原始 palette/hex 样式绕过、依赖或工具链版本变更。"
+    ],
+    "assumptions": [
+      "Task 2 已提供可用的 @travel-china/ui 根入口、semantic/density token、Vitest/a11y Harness 和 Storybook density decorator。",
+      "Slot 已作为 UI 包的锁定依赖提供，并且 UI 样式由调用应用导入 @travel-china/ui/styles.css。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Button 必须提供封闭的 public types、原生表单语义、loading/disabled 防重复激活、asChild link 语义、ref 转发、可访问名称和 semantic/density 样式。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/03-build-presentational-primitives.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Card 必须只提供不可交互的四个 structural div primitives，并通过调用方显式组合链接或按钮。",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/ui-foundation/issues/03-build-presentational-primitives.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Badge 必须提供六种完整静态 semantic variants、可见文本与 span attributes，不嵌入任何业务字典。",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/03-build-presentational-primitives.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "所有组件必须从根入口显式 re-export，并提供 all variants/state/multilingual/default+compact Stories，同时保持 UI 类型检查、lint、Storybook 与边界检查通过。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": [".scratch/ui-foundation/issues/03-build-presentational-primitives.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Button 保持 native submit，loading 与 disabled 阻止激活，icon-only 有可访问名称，asChild 保持 link 语义，且五种 variants、四种 sizes、class merge 和 ref 均可使用。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx", "expected": "Button 行为与 axe 测试以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Button 样式只使用完整静态 semantic/density Tailwind classes，且 public types 不泄漏 CVA 或 Radix types。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "expected": "类型检查和 lint 均以 0 退出。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Card 四个 ref-forwarding primitives 默认输出 noninteractive div，不隐式设置 role=button 或 tabIndex，并支持调用方 attributes 和真实 anchor 组合。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- card.test.tsx", "expected": "Card 结构与非交互行为测试以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Badge 六个 variants 均在 data-variant 中可观察、保留可读文本并无 axe violations。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- badge.test.tsx", "expected": "Badge variants、文本与 axe 测试以 0 退出。"}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Button、Card 与 Badge 可由 @travel-china/ui 根入口导入，Stories 展示既定 variants、states、default/compact 密度、多语言长文本和键盘说明。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui build-storybook", "expected": "Storybook 静态构建以 0 退出。"}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Task 3 聚焦 suite、UI typecheck/lint、Storybook 和边界检查均通过，且 trace Git 验证可重放实现提交。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx card.test.tsx badge.test.tsx && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "expected": "全部命令以 0 退出；已知 Storybook Vite chunk warning 可保留。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证追踪契约", "description": "创建 task contract，自动批准已准备 ticket，并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/03-build-presentational-primitives/task.json", ".scratch/ui-foundation/issues/03-build-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "先写并观察 Button RED", "description": "在最小非行为 export scaffold 后写真实 Button DOM/a11y tests 并观察预期断言失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.test.tsx", "packages/ui/src/components/button/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 Button", "description": "以通过 RED tests 所需的最小 public contract、semantic/density styles 与 stories 实现 Button。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button"], "requirementIds": ["REQ-001", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
+      {"id": "STEP-004", "title": "先写并观察 Card/Badge RED", "description": "为 structural Card 和 semantic Badge 写真实 DOM/a11y tests 并观察预期断言失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card/card.test.tsx", "packages/ui/src/components/badge/badge.test.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 Card、Badge、Stories 和 exports", "description": "以通过 RED tests 所需的最小 structural/semantic implementation 完成 Card、Badge、Stories 和根导出。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card", "packages/ui/src/components/badge", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 Task 3 acceptance commands，记录实际结果并提交 implementation，附 matching Task-ID trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".trace/ui-foundation/03-build-presentational-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"},
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "创建 result.json，解决 ticket，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/03-build-presentational-primitives/result.json", ".scratch/ui-foundation/issues/03-build-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "只使用现有 semantic/density Tailwind aliases；不使用 hex、var(--palette-*) 或新 global token。",
+    "Button 的 public API 必须采用 task brief 给出的 discriminated union，不能导出 CVA 或 Radix types。",
+    "Card 保持 structural 和 noninteractive；不添加业务 variants 或状态映射。",
+    "根入口不得声明 use client，skipLibCheck 必须保持 false，TypeScript 6.0.3 与 ESLint 9.39.5 必须保持固定。",
+    "不实现 Task 4+，且不得隐藏记录的 Storybook Vite >500 kB warning。"
+  ],
+  "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "源 ticket 为 ready-for-agent，Task 2 result 证明依赖完成，且本契约仅执行 approved design、ticket 和 task brief 中既定的 Button/Card/Badge scope 与验收。", "approvedAt": "2026-08-09T17:09:00Z"},
+  "execution": {"baseCommit": "c6f86511b28d9fe471480cbe51dacb3b0dd792e7", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T17:09:00Z", "updatedAt": "2026-08-09T17:15:00Z", "startedAt": "2026-08-09T17:09:00Z", "closedAt": null}
+}
