@@ -8,7 +8,7 @@
   "title": "更正 Task 13 ticket 状态",
   "summary": "以 Task 14 corrective trace 对齐 Task 13 ticket，并在关闭前明确解析 Task 14 自身 ticket/map lifecycle。",
   "taskType": "tooling",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "normal",
   "labels": ["trace", "bookkeeping", "regression"],
   "source": {"spec": ".scratch/ui-foundation/spec.md", "map": ".scratch/ui-foundation/map.md", "ticket": ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", "references": [".trace/ui-foundation/13-correct-task-12-ticket-status/result.json", ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"]},
@@ -26,12 +26,12 @@
   "plan": {"steps": [
     {"id": "STEP-001", "title": "创建并验证 Task 14 trace", "description": "新增 Task 14 ticket/map/contract，自动批准并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
     {"id": "STEP-002", "title": "更正并 resolve source tickets", "description": "将 Task 13 ticket 与 Task 14 own ticket 设为 resolved，Task 14 map row 设为 resolved，并验证 pre-close assertion。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "completed"},
-    {"id": "STEP-003", "title": "提交 corrective lifecycle change", "description": "提交 corrected Task 13 and Task 14 resolved ticket/map status with Task-ID before trace closure。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "in-progress"},
-    {"id": "STEP-004", "title": "关闭并 assert both lifecycle states", "description": "生成 result，关闭 Task 14 trace，执行 exact both-task assertion 和 Git trace validation，再单独 commit closure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/14-correct-task-13-ticket-status/result.json", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-002"], "status": "pending"}
+    {"id": "STEP-003", "title": "提交 corrective lifecycle change", "description": "提交 corrected Task 13 and Task 14 resolved ticket/map status with Task-ID before trace closure。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-004", "title": "关闭并 assert both lifecycle states", "description": "生成 result，关闭 Task 14 trace，执行 exact both-task assertion 和 Git trace validation，再单独 commit closure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/14-correct-task-13-ticket-status/result.json", ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-002"], "status": "completed"}
   ]},
   "constraints": ["Task 13 trace is closed and immutable.", "Do not change component code, tests or validation tooling.", "Task 14 ticket/map transition must precede the separate trace-close commit."],
   "dependencies": {"tasks": ["ui-foundation/13-correct-task-12-ticket-status"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The user supplied a concrete lifecycle mismatch and explicit close-order requirement; this contract is limited to Ticket/Map/Trace bookkeeping.", "approvedAt": "2026-08-09T17:44:00Z"},
   "execution": {"baseCommit": "f3a5fa44907b24a0da7cb1054daf77ab31c2caaa", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T17:44:00Z", "updatedAt": "2026-08-09T17:46:00Z", "startedAt": "2026-08-09T17:44:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T17:44:00Z", "updatedAt": "2026-08-09T17:50:00Z", "startedAt": "2026-08-09T17:44:00Z", "closedAt": "2026-08-09T17:50:00Z"}
 }

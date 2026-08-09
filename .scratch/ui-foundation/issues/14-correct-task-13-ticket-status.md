@@ -22,3 +22,7 @@ Blocked by: 13
 
 - Tasks 13 and 14 均显示 ticket `resolved`、map row `resolved`、trace `closed`。
 - Task 14 corrective commit 带 Task-ID，trace closure 使用单独 commit。
+
+## Answer
+
+`f7e7c5fefe1de66aa2346272ae11943ab93c6a03` 在 trace-close 前明确将 Task 13 与 Task 14 source ticket/map lifecycle 对齐为 resolved。

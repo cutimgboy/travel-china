@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/14-correct-task-13-ticket-status",
+  "effortId": "ui-foundation",
+  "taskId": "14-correct-task-13-ticket-status",
+  "title": "更正 Task 13 ticket 状态",
+  "outcome": "completed",
+  "summary": "Task 13 stale ticket 状态已更正；Task 14 在独立 trace-close commit 前已明确将自身 ticket/map 转为 resolved。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 13 closed trace/resolved map 与 claimed source ticket 的不一致，并防止 Task 14 复现该错误。",
+    "deliveredBehavior": ["Task 13 ticket now says resolved.", "Task 14 ticket and map row were set to resolved in implementation commit f7e7c5f before closure.", "Exact assertions verify Ticket/Map/Trace closed state for both Tasks 13 and 14 after Task 14 closure."],
+    "keyDecisions": [{"decision": "Resolve Task 14's own ticket and map row in the corrective implementation commit, not the trace-close commit.", "reason": "The prior workflow left a source ticket claimed; explicit pre-close transition prevents recurrence.", "alternativesConsidered": ["Let the default close workflow update ticket later", "modify closed Task 13 trace"]}],
+    "invariants": ["Tasks 13 and 14 tickets, map rows and traces are all terminally consistent.", "No component code, tests or validation tooling changed.", "Closed Task 13 trace remains immutable."],
+    "futureChangeGuidance": ["Before every trace-close commit, assert its own source ticket and map row are resolved alongside task status closure."],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Task 13 ticket now matches resolved map row and closed trace without modifying Task 13 trace.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Task 14 ticket/map became resolved in the implementation commit before separate closure.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Exact post-close assertion checks all three lifecycle states for both tasks.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Pre-close assertion confirmed both tickets and map rows were resolved before Task 14 closure.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Post-close exact assertion and Task 14 Git trace validation passed for both terminal lifecycle triples.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {"files": [{"path": ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", "changeType": "modified", "purpose": "Correct Task 13 stale Status to resolved.", "symbols": [], "requirementIds": ["REQ-001"]}, {"path": ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md", "changeType": "added", "purpose": "Record Task 14 ticket and explicitly resolve it before trace closure.", "symbols": [], "requirementIds": ["REQ-002"]}], "commits": [{"sha": "f7e7c5fefe1de66aa2346272ae11943ab93c6a03", "subject": "chore(trace): correct task 13 ticket status", "role": "implementation"}]},
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Pre-close Task 13/14 ticket and map resolution", "command": "python3 -c \"from pathlib import Path; mapping=Path('.scratch/ui-foundation/map.md').read_text(); assert 'Status: resolved' in Path('.scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md').read_text(); assert 'Status: resolved' in Path('.scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md').read_text(); assert '| 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | resolved | 12 |' in mapping; assert '| 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |' in mapping\"", "status": "passed", "exitCode": 0, "actual": "Both Task 13/14 tickets and map rows were resolved before closure.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-002", "name": "Post-close Task 13/14 lifecycle and Task 14 trace", "command": "python3 -c \"from pathlib import Path; import json; mapping=Path('.scratch/ui-foundation/map.md').read_text(); pairs=[('13-correct-task-12-ticket-status', '更正 Task 12 ticket 状态', '12'), ('14-correct-task-13-ticket-status', '更正 Task 13 ticket 状态', '13')]; [(_ for _ in ()).throw(AssertionError(task)) if 'Status: resolved' not in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text() or f'| {number} | [{title}](issues/{task}.md) | resolved | {dependency} |' not in mapping or json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] != 'closed' else None for number, (task, title, dependency) in enumerate(pairs, start=13)]\" && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/14-correct-task-13-ticket-status --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Exact post-close triples for both tasks and Task 14 trace Git validation passed.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]}
+  ]},
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:f7e7c5fefe1de66aa2346272ae11943ab93c6a03", "summary": "Task 14 implementation commit with required Task-ID and both resolved ticket/map transitions.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-14-preclose-and-postclose-lifecycle", "summary": "Pre-close and post-close exact lifecycle assertions cover Tasks 13 and 14.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "f3a5fa44907b24a0da7cb1054daf77ab31c2caaa", "implementationHead": "f7e7c5fefe1de66aa2346272ae11943ab93c6a03", "generatedBy": "Codex", "completedAt": "2026-08-09T17:50:00Z"}
+}
