@@ -1,6 +1,6 @@
 # 修复 POI OpenAPI 审查问题
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -31,3 +31,7 @@ Blocked by: 02
 ## Comments
 
 - 2026-08-10：本票据仅修复 Task 2 review 的 Critical/Important findings；开放时间正则 Minor 不在本轮范围内。
+
+## Answer
+
+已完成七项 Critical/Important 审查修复并通过契约、双端客户端、router guard、generated drift 和完整 backend quality checks。Task 2 的关闭 trace 保持未修改；本票据以独立 trace 记录实现与验证。

@@ -8,7 +8,7 @@
   "title": "修复 POI OpenAPI 审查问题",
   "summary": "修复 POI 形状、双端生成适配、generated router guard、URL 前缀和生成物漂移门的 Critical/Important 审查缺口。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["backend", "openapi", "codegen", "review-fix", "security"],
   "source": {
@@ -72,8 +72,8 @@
     {"id": "STEP-004", "title": "先写 generated router guard tests", "description": "在 HTTP router seam 上写 RED tests，覆盖 request validation、默认拒绝 Admin、注入 authorizer 和 ErrorWriter error shape。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi"], "requirementIds": ["REQ-005"], "acceptanceIds": ["AC-003"], "status": "completed"},
     {"id": "STEP-005", "title": "实现 router guard", "description": "实现 kin-openapi validator、AdminAuthorizer 和 strict router error writer adapter，使 guard tests 变绿。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi"], "requirementIds": ["REQ-005"], "acceptanceIds": ["AC-003"], "status": "completed"},
     {"id": "STEP-006", "title": "先写并修复 drift gate", "description": "在隔离的 temporary git fixture 中测试四目录重建、额外文件拒绝与 outside sentinel，然后实现受限脚本。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["scripts/generate-api.sh", "scripts/verify-generated.sh", "scripts/verify-generated.test.sh"], "requirementIds": ["REQ-007"], "acceptanceIds": ["AC-004"], "status": "completed"},
-    {"id": "STEP-007", "title": "生成、完整验证并提交", "description": "重新生成 Go/TypeScript outputs，运行所有验收、backend quality gate 和 diff self-review，然后提交 implementation range。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend/gen", "packages/api-client/src/generated", "."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"},
-    {"id": "STEP-008", "title": "压缩并关闭 review-fix trace", "description": "写 result.json、解决 ticket、记录 report append、验证 provenance 并以独立 commit 关闭。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/11-repair-poi-openapi-review/result.json", ".scratch/poi-backend/issues/11-repair-poi-openapi-review.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+    {"id": "STEP-007", "title": "生成、完整验证并提交", "description": "重新生成 Go/TypeScript outputs，运行所有验收、backend quality gate 和 diff self-review，然后提交 implementation range。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend/gen", "packages/api-client/src/generated", "."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-008", "title": "压缩并关闭 review-fix trace", "description": "写 result.json、解决 ticket、记录 report append、验证 provenance 并以独立 commit 关闭。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/11-repair-poi-openapi-review/result.json", ".scratch/poi-backend/issues/11-repair-poi-openapi-review.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
   ]},
   "constraints": [
     "旧 .trace/poi-backend/02-establish-poi-openapi 不可修改。",
@@ -85,5 +85,5 @@
   "dependencies": {"tasks": ["poi-backend/02-establish-poi-openapi"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "本票据由审查修复请求直接建立为 ready-for-agent，范围逐项等同于已指定的七项 Critical/Important findings，未扩展到真实身份、业务 Handler 或数据库。", "approvedAt": "2026-08-10T01:00:00Z"},
   "execution": {"baseCommit": "be591b4028bbb5f9acabee8e29d5490bfcf0d561", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T01:00:00Z", "updatedAt": "2026-08-10T01:00:00Z", "startedAt": "2026-08-10T01:00:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T01:00:00Z", "updatedAt": "2026-08-10T02:30:00Z", "startedAt": "2026-08-10T01:00:00Z", "closedAt": "2026-08-10T02:30:00Z"}
 }

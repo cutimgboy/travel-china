@@ -12,7 +12,7 @@
 | 08 | [实现采集复核与应用](issues/08-review-and-apply-poi-imports.md) | ready-for-agent | 03, 04, 07 |
 | 09 | [接通 Worker 与样例端到端验收](issues/09-run-worker-and-sample-acceptance.md) | ready-for-agent | 05, 06, 08 |
 | 10 | [修复 Go bootstrap 生命周期与路由边界](issues/10-fix-bootstrap-lifecycle-and-routing.md) | resolved | 01 |
-| 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | claimed | 02 |
+| 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | resolved | 02 |
 
 依赖关系：
 
