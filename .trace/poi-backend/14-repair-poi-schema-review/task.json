@@ -8,7 +8,7 @@
   "title": "修复 POI Schema 审查问题",
   "summary": "以独立修复补齐 POI 类型字段、NULL-aware 营业时段唯一性、发布版本 append-only、inactive baseline 和 sqlc 包边界，同时保持 Task 3 trace 不变。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "database", "postgresql", "postgis", "review-fix", "testing"],
   "source": {
@@ -162,7 +162,7 @@
         "targetPaths": ["."],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
-        "status": "in-progress"
+        "status": "completed"
       },
       {
         "id": "STEP-006",
@@ -173,7 +173,7 @@
         "targetPaths": [".trace/poi-backend/14-repair-poi-schema-review/result.json", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"],
         "requirementIds": ["REQ-005"],
         "acceptanceIds": ["AC-004"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -197,8 +197,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T21:43:42Z",
-    "updatedAt": "2026-08-09T21:51:41Z",
+    "updatedAt": "2026-08-09T21:56:07Z",
     "startedAt": "2026-08-09T21:45:15Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T21:56:07Z"
   }
 }

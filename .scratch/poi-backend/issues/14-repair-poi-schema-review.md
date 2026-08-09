@@ -1,6 +1,6 @@
 # 修复 POI Schema 审查问题
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -32,3 +32,7 @@ Blocked by: 03
 ## Comments
 
 - 2026-08-10：独立审查 verdict 为 CHANGES_REQUESTED；已关闭 Task 3 trace 作为不可变历史，仅由本票据和新 trace 承接修复。
+
+## Answer
+
+已补齐 POI 类型强类型字段与适用约束、NULL-aware 营业时段唯一键、publication append-only trigger、58 项 inactive production baseline 和 sqlc unused-model 裁剪。真实 PostGIS、生成边界、无外键、race/build 门均通过；Task 3 trace 保持字节不变，正确 Task 4 ticket 为 `04-implement-poi-domain-and-persistence.md`。
