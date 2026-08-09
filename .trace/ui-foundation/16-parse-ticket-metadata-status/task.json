@@ -1,0 +1,174 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/16-parse-ticket-metadata-status",
+  "effortId": "ui-foundation",
+  "taskId": "16-parse-ticket-metadata-status",
+  "title": "解析 ticket 顶部 Status 元数据",
+  "summary": "以 Task 16 corrective trace 将 ticket lifecycle Status 验证收紧到 H1 后的顶部元数据块，而非扫描整篇文档。",
+  "taskType": "test",
+  "status": "verified",
+  "priority": "normal",
+  "labels": ["trace", "bookkeeping", "regression", "acceptance"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/16-parse-ticket-metadata-status.md",
+    "references": [
+      ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json",
+      ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/result.json",
+      ".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 15 scans every document line beginning `Status:`, so it can accept a malformed or indented top header when a later standalone prose/code line says `Status: resolved`.",
+    "objective": "Parse only the ticket's top metadata block and require its first nonblank metadata line to be exactly `Status: resolved`, with no competing Status field in that block.",
+    "userValue": "Terminal lifecycle evidence reflects the ticket's authoritative header rather than an unrelated line in its body."
+  },
+  "scope": {
+    "inScope": [
+      "Task 16 ticket/map/trace lifecycle",
+      "Task 16 top metadata Status parser acceptance for Tasks 13 through 15",
+      "Task 3 report fix round 5 evidence"
+    ],
+    "outOfScope": [
+      "Closed Tasks 13 through 15 trace and ticket artifacts",
+      "component code and component tests",
+      "general trace validation tooling"
+    ],
+    "assumptions": [
+      "The first blank-delimited block after a ticket H1 title is its metadata block.",
+      "The Status field is authoritative only in that metadata block."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Demonstrate with a temporary uncommitted Task 15 ticket mutation that its closed assertion exits 0 when the intended Status header is indented and a later standalone `Status: resolved` line is added, then restore the ticket.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [
+        ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json",
+        ".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Task 16 acceptance and result validation must parse each ticket's top metadata block: first nonblank line after H1 is exactly `Status: resolved`, and no other Status field appears in that block.",
+      "acceptanceIds": ["AC-002", "AC-004"],
+      "sourceRefs": [".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Task 16 ticket and map row must be resolved in the implementation commit before its separate trace-close commit, and the final check must cover Tasks 13 through 16.",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/16-parse-ticket-metadata-status.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "With a temporary uncommitted indented Task 15 top Status header and later standalone body line `Status: resolved`, Task 15's current assertion exits 0; the source ticket is restored before any commit.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -c \"from pathlib import Path; import json; tasks=('13-correct-task-12-ticket-status', '14-correct-task-13-ticket-status', '15-anchor-task-14-ticket-status-assertion'); assert all([line for line in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text().splitlines() if line.startswith('Status:')] == ['Status: resolved'] for task in tasks); mapping=Path('.scratch/ui-foundation/map.md').read_text(); row='| 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |'; assert mapping.count(row) == 1; assert all(json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] == 'closed' for task in tasks)\"",
+        "expected": "The closed Task 15 command exits 0 despite the temporary adversarial header/body mutation."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "The Task 16 metadata parser rejects the adversarial mutation and, after restoration, accepts the authoritative top metadata Status fields for Tasks 13 through 15.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 - <<'PY'\nfrom pathlib import Path\n\ntasks = ('13-correct-task-12-ticket-status', '14-correct-task-13-ticket-status', '15-anchor-task-14-ticket-status-assertion')\n\ndef valid_status(path):\n    lines = Path(path).read_text().splitlines()\n    assert lines and lines[0].startswith('# ')\n    index = 1\n    while index < len(lines) and not lines[index].strip():\n        index += 1\n    block = []\n    while index < len(lines) and lines[index].strip():\n        block.append(lines[index])\n        index += 1\n    assert block and block[0] == 'Status: resolved'\n    assert [line.strip() for line in block if line.strip().startswith('Status:')] == ['Status: resolved']\n    return True\n\nassert all(valid_status(f'.scratch/ui-foundation/issues/{task}.md') for task in tasks)\nPY",
+        "expected": "The parser is nonzero for a malformed top header even if body prose contains a standalone resolved Status; it exits 0 after restoration."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "Before Task 16 closure, the same metadata parser accepts Task 16's own top Status field and its map row is exactly resolved.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 - <<'PY'\nfrom pathlib import Path\n\nlines = Path('.scratch/ui-foundation/issues/16-parse-ticket-metadata-status.md').read_text().splitlines()\nassert lines and lines[0].startswith('# ')\nindex = 1\nwhile index < len(lines) and not lines[index].strip():\n    index += 1\nblock = []\nwhile index < len(lines) and lines[index].strip():\n    block.append(lines[index])\n    index += 1\nassert block and block[0] == 'Status: resolved'\nassert [line.strip() for line in block if line.strip().startswith('Status:')] == ['Status: resolved']\nrow = '| 16 | [解析 ticket 顶部 Status 元数据](issues/16-parse-ticket-metadata-status.md) | resolved | 15 |'\nassert Path('.scratch/ui-foundation/map.md').read_text().count(row) == 1\nPY",
+        "expected": "Task 16 top metadata Status and exact resolved map row are verified before trace closure."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "After Task 16 closure, the metadata parser, exact map rows, and trace state verify all lifecycle triples for Tasks 13 through 16, and Task 16 Git validation passes.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 - <<'PY'\nfrom pathlib import Path\nimport json\n\ntasks = (\n    ('13-correct-task-12-ticket-status', '| 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | resolved | 12 |'),\n    ('14-correct-task-13-ticket-status', '| 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |'),\n    ('15-anchor-task-14-ticket-status-assertion', '| 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |'),\n    ('16-parse-ticket-metadata-status', '| 16 | [解析 ticket 顶部 Status 元数据](issues/16-parse-ticket-metadata-status.md) | resolved | 15 |'),\n)\n\ndef valid_status(task):\n    lines = Path(f'.scratch/ui-foundation/issues/{task}.md').read_text().splitlines()\n    assert lines and lines[0].startswith('# ')\n    index = 1\n    while index < len(lines) and not lines[index].strip():\n        index += 1\n    block = []\n    while index < len(lines) and lines[index].strip():\n        block.append(lines[index])\n        index += 1\n    assert block and block[0] == 'Status: resolved'\n    assert [line.strip() for line in block if line.strip().startswith('Status:')] == ['Status: resolved']\n\nmapping = Path('.scratch/ui-foundation/map.md').read_text()\nfor task, row in tasks:\n    valid_status(task)\n    assert mapping.count(row) == 1\n    assert json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] == 'closed'\nPY\npython3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/16-parse-ticket-metadata-status --repo-root . --check-git",
+        "expected": "All four lifecycle triples and Task 16 Git trace validation exit 0."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证 Task 16 trace",
+        "description": "创建 Task 16 ticket/map/contract，自动批准并认领后验证 schema。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/16-parse-ticket-metadata-status.md", ".trace/ui-foundation/16-parse-ticket-metadata-status/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "执行顶部元数据 mutation RED/GREEN",
+        "description": "临时缩进 Task 15 intended header 并添加 body Status line，证明旧 assertion false-pass 和新 parser RED，随后恢复并验证 GREEN。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md", ".trace/ui-foundation/16-parse-ticket-metadata-status/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "提交 Task 16 corrective parser acceptance",
+        "description": "在 implementation commit 中 resolve Task 16 ticket/map，并提交 parser contract 与 fix round 5 evidence。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": [".scratch/ui-foundation/issues/16-parse-ticket-metadata-status.md", ".scratch/ui-foundation/map.md", ".trace/ui-foundation/16-parse-ticket-metadata-status/task.json", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"],
+        "requirementIds": ["REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "关闭 Task 16 trace",
+        "description": "生成 result，关闭 trace，执行 Tasks 13–16 final assertion 和 Git validation，再单独 commit closure。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": [".trace/ui-foundation/16-parse-ticket-metadata-status/result.json", ".trace/ui-foundation/16-parse-ticket-metadata-status/task.json"],
+        "requirementIds": ["REQ-003"],
+        "acceptanceIds": ["AC-004"],
+        "status": "pending"
+      }
+    ]
+  },
+  "constraints": [
+    "Closed Tasks 13 through 15 trace artifacts remain immutable.",
+    "Restore the temporary Task 15 ticket mutation before any commit.",
+    "Do not modify components, component tests, or general validation tooling.",
+    "Task 16 ticket/map resolution must precede its separate trace-close commit."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/15-anchor-task-14-ticket-status-assertion"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "Task 16 begins from a ready-for-agent corrective ticket and exactly matches the user-specified top-metadata assertion correction without expanding scope.",
+    "approvedAt": "2026-08-09T18:01:00Z"
+  },
+  "execution": {"baseCommit": "f0867944180cb2ced33085656a297f27e41a216e", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T18:01:00Z", "updatedAt": "2026-08-09T18:06:00Z", "startedAt": "2026-08-09T18:01:00Z", "closedAt": null}
+}
