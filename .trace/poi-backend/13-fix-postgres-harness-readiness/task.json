@@ -8,7 +8,7 @@
   "title": "修复 PostGIS 测试 Harness 就绪竞态",
   "summary": "让共享 StartPostgres 在固定 PostGIS 容器接受 SQL 连接后才返回，并以立即查询回归测试锁定该契约。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "database", "testing", "testcontainers"],
   "source": {
@@ -112,7 +112,7 @@
         "targetPaths": ["backend/tests/integration", ".scratch/poi-backend", ".trace/poi-backend/13-fix-postgres-harness-readiness/task.json"],
         "requirementIds": ["REQ-001", "REQ-002"],
         "acceptanceIds": ["AC-001", "AC-002"],
-        "status": "in-progress"
+        "status": "completed"
       },
       {
         "id": "STEP-005",
@@ -123,7 +123,7 @@
         "targetPaths": [".trace/poi-backend/13-fix-postgres-harness-readiness/result.json", ".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md", ".scratch/poi-backend/map.md"],
         "requirementIds": ["REQ-001", "REQ-002"],
         "acceptanceIds": ["AC-001", "AC-002"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -141,5 +141,5 @@
     "approvedAt": "2026-08-09T20:54:15Z"
   },
   "execution": {"baseCommit": "7e7bd4bca72e69a2e989d0137f5ba3d1dfb692a0", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-09T20:54:15Z", "updatedAt": "2026-08-09T20:57:05Z", "startedAt": "2026-08-09T20:55:05Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T20:54:15Z", "updatedAt": "2026-08-09T20:59:02Z", "startedAt": "2026-08-09T20:55:05Z", "closedAt": "2026-08-09T20:59:02Z"}
 }

@@ -1,6 +1,6 @@
 # 修复 PostGIS 测试 Harness 就绪竞态
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -27,3 +27,7 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-10：testcontainers postgres v0.44.0 的 `Run` 不默认安装等待策略；官方示例显式使用 `postgres.BasicWaitStrategies()`。
+
+## Answer
+
+已在共享 `StartPostgres` 源头增加官方 `postgres.BasicWaitStrategies()`，保留固定 PostGIS 镜像和 cleanup 契约。回归测试证明 Harness 返回后可立即执行真实 SQL；后端竞态测试与三个命令构建通过。

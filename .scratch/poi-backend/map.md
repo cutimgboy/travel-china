@@ -14,7 +14,7 @@
 | 10 | [修复 Go bootstrap 生命周期与路由边界](issues/10-fix-bootstrap-lifecycle-and-routing.md) | resolved | 01 |
 | 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | resolved | 02 |
 | 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
-| 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | claimed | 01 |
+| 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | resolved | 01 |
 
 依赖关系：
 
