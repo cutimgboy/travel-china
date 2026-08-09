@@ -23,6 +23,19 @@ const suffixPaddingStyles: Record<InputSize, string> = {
   lg: "pr-[calc(var(--control-padding-x-lg)*2+1em)]",
 };
 
+const decorationGutterStyles: Record<InputSize, string> = {
+  sm: "px-[var(--control-padding-x-sm)]",
+  md: "px-[var(--control-padding-x-md)]",
+  lg: "px-[var(--control-padding-x-lg)]",
+};
+
+export function inputDecorationStyles(inputSize: InputSize): string {
+  return mergeClasses(
+    "pointer-events-none absolute inset-y-0 flex items-center text-[var(--color-text-muted)]",
+    decorationGutterStyles[inputSize],
+  );
+}
+
 export function inputStyles({
   hasPrefix,
   hasSuffix,

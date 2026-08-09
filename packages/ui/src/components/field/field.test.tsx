@@ -26,6 +26,7 @@ describe("Field", () => {
       "Used in public listings Enter a city name",
     );
     expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveClass("border-danger", "focus-visible:border-danger");
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a city name");
     expect(screen.getByText("*").closest("[aria-hidden]")).toHaveAttribute(
       "aria-hidden",

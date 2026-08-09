@@ -69,14 +69,74 @@ describe("Input", () => {
     expect(ref.current).toBe(input);
   });
 
-  it("keeps caller-supplied aria-invalid and passes axe", async () => {
+  it("uses the compact sm density gutter and reservation for a prefix", () => {
+    render(
+      <div data-density="compact">
+        <Input
+          aria-label="Small path"
+          inputSize="sm"
+          prefix={<span>／</span>}
+        />
+      </div>,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Small path" });
+    const prefix = screen.getByText("／").closest("[aria-hidden]");
+    expect(prefix).toHaveClass("px-[var(--control-padding-x-sm)]");
+    expect(input).toHaveClass(
+      "h-[var(--control-height-sm)]",
+      "pl-[calc(var(--control-padding-x-sm)*2+1em)]",
+    );
+  });
+
+  it("uses the lg density gutter and reservation for a suffix", () => {
+    render(
+      <Input
+        aria-label="Large domain"
+        inputSize="lg"
+        suffix={<span>.cn</span>}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Large domain" });
+    const suffix = screen.getByText(".cn").closest("[aria-hidden]");
+    expect(suffix).toHaveClass("px-[var(--control-padding-x-lg)]");
+    expect(input).toHaveClass(
+      "h-[var(--control-height-lg)]",
+      "pr-[calc(var(--control-padding-x-lg)*2+1em)]",
+    );
+  });
+
+  it.each([true, "true"] as const)(
+    "uses caller aria-invalid=%s for semantic and visual invalid state",
+    (ariaInvalid) => {
+      render(<Input aria-invalid={ariaInvalid} aria-label="Destination" />);
+
+      const input = screen.getByRole("textbox", { name: "Destination" });
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input).toHaveClass("border-danger", "focus-visible:border-danger");
+    },
+  );
+
+  it("keeps caller-supplied false aria-invalid non-danger and passes axe", async () => {
     const { container } = render(
       <Input aria-invalid="false" aria-label="จังหวัดปลายทาง" />,
     );
 
-    expect(
-      screen.getByRole("textbox", { name: "จังหวัดปลายทาง" }),
-    ).toHaveAttribute("aria-invalid", "false");
+    const input = screen.getByRole("textbox", { name: "จังหวัดปลายทาง" });
+    expect(input).toHaveAttribute("aria-invalid", "false");
+    expect(input).not.toHaveClass(
+      "border-danger",
+      "focus-visible:border-danger",
+    );
     await expectNoA11yViolations(container);
+  });
+
+  it("keeps explicit invalid precedence over caller aria-invalid=false", () => {
+    render(<Input aria-invalid="false" aria-label="Destination" invalid />);
+
+    const input = screen.getByRole("textbox", { name: "Destination" });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveClass("border-danger", "focus-visible:border-danger");
   });
 });
