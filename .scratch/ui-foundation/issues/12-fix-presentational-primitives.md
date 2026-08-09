@@ -1,6 +1,6 @@
 # 修复展示原语回归
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 

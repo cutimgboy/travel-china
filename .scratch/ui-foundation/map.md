@@ -14,6 +14,7 @@
 | 10 | [修复 UI Harness 契约](issues/10-fix-ui-harness-contract.md) | resolved | 02 |
 | 11 | [加强 Token Alias 测试](issues/11-strengthen-token-alias-test.md) | resolved | 10 |
 | 12 | [修复展示原语回归](issues/12-fix-presentational-primitives.md) | resolved | 03 |
+| 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | claimed | 12 |
 
 依赖关系：
 
