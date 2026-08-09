@@ -8,7 +8,7 @@
   "title": "解析 ticket 顶部 Status 元数据",
   "summary": "以 Task 16 corrective trace 将 ticket lifecycle Status 验证收紧到 H1 后的顶部元数据块，而非扫描整篇文档。",
   "taskType": "test",
-  "status": "verified",
+  "status": "closed",
   "priority": "normal",
   "labels": ["trace", "bookkeeping", "regression", "acceptance"],
   "source": {
@@ -152,7 +152,7 @@
         "targetPaths": [".trace/ui-foundation/16-parse-ticket-metadata-status/result.json", ".trace/ui-foundation/16-parse-ticket-metadata-status/task.json"],
         "requirementIds": ["REQ-003"],
         "acceptanceIds": ["AC-004"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -170,5 +170,5 @@
     "approvedAt": "2026-08-09T18:01:00Z"
   },
   "execution": {"baseCommit": "f0867944180cb2ced33085656a297f27e41a216e", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T18:01:00Z", "updatedAt": "2026-08-09T18:06:00Z", "startedAt": "2026-08-09T18:01:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:01:00Z", "updatedAt": "2026-08-09T18:09:00Z", "startedAt": "2026-08-09T18:01:00Z", "closedAt": "2026-08-09T18:09:00Z"}
 }
