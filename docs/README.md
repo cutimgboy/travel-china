@@ -33,6 +33,8 @@ The complete target Monorepo tree is in [Project bootstrap specification — Tar
 ## Plans and decisions
 
 - `docs/superpowers/plans/` contains reviewed implementation plans.
+- [POI 采集导入与正式模型设计](superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md) records the approved identity, import, matching, publication, contract, and acceptance design for the first backend POI slice.
+- [ADR-0001：数据库不使用外键约束](adr/0001-no-database-foreign-keys.md) records the application-managed reference-integrity rule shared by all schemas.
 - `docs/adr/` is created only when a hard-to-reverse, surprising trade-off requires a decision record.
 - `.scratch/` contains active implementation specs and issues, not permanent product truth.
 

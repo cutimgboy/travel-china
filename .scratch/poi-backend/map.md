@@ -1,0 +1,27 @@
+# POI 后端首条纵向切片任务地图
+
+| 编号 | Ticket | 状态 | 依赖 |
+|---|---|---|---|
+| 01 | [建立 Go 运行与测试基础](issues/01-bootstrap-go-runtime.md) | ready-for-agent | 无 |
+| 02 | [建立 POI OpenAPI 与双端生成](issues/02-establish-poi-openapi.md) | ready-for-agent | 01 |
+| 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | ready-for-agent | 01 |
+| 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | ready-for-agent | 03 |
+| 05 | [开放 Admin POI HTTP Interface](issues/05-expose-admin-poi-http.md) | ready-for-agent | 02, 04 |
+| 06 | [实现发布与 Public POI 读取](issues/06-publish-and-read-pois.md) | ready-for-agent | 02, 04 |
+| 07 | [解析和规范化 POI 采集工作簿](issues/07-parse-poi-import-workbook.md) | ready-for-agent | 01 |
+| 08 | [实现采集复核与应用](issues/08-review-and-apply-poi-imports.md) | ready-for-agent | 03, 04, 07 |
+| 09 | [接通 Worker 与样例端到端验收](issues/09-run-worker-and-sample-acceptance.md) | ready-for-agent | 05, 06, 08 |
+
+依赖关系：
+
+```text
+01 → 02
+01 → 03 → 04
+01 → 07
+02 + 04 → 05
+02 + 04 → 06
+03 + 04 + 07 → 08
+05 + 06 + 08 → 09
+```
+
+02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。
