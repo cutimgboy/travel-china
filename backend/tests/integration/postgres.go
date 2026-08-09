@@ -15,7 +15,7 @@ type PoolInfo struct {
 
 func StartPostgres(ctx context.Context, t testing.TB) PoolInfo {
 	t.Helper()
-	container, err := postgres.Run(ctx, "postgis/postgis:16-3.4", postgres.WithDatabase("travel_china"), postgres.WithUsername("travel"), postgres.WithPassword("travel"))
+	container, err := postgres.Run(ctx, "postgis/postgis:16-3.4", postgres.WithDatabase("travel_china"), postgres.WithUsername("travel"), postgres.WithPassword("travel"), postgres.BasicWaitStrategies())
 	if err != nil {
 		t.Fatalf("start PostGIS: %v", err)
 	}

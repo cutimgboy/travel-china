@@ -1,0 +1,145 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/13-fix-postgres-harness-readiness",
+  "effortId": "poi-backend",
+  "taskId": "13-fix-postgres-harness-readiness",
+  "title": "修复 PostGIS 测试 Harness 就绪竞态",
+  "summary": "让共享 StartPostgres 在固定 PostGIS 容器接受 SQL 连接后才返回，并以立即查询回归测试锁定该契约。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["backend", "database", "testing", "testcontainers"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md",
+    "references": [
+      ".trace/poi-backend/01-bootstrap-go-runtime/result.json",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "testcontainers postgres v0.44.0 不再为 Run 安装默认就绪等待，现有 StartPostgres 会在数据库接受连接前返回。",
+    "objective": "在共享 Harness 源头安装官方基础等待策略，并用返回后立即查询的回归测试证明就绪契约。",
+    "userValue": "所有 POI 数据库集成测试都能稳定复用一个已就绪的固定 PostGIS 容器，而无需重复轮询。"
+  },
+  "scope": {
+    "inScope": [
+      "共享 StartPostgres 的官方 PostgreSQL 基础等待策略",
+      "立即 SELECT 1 的集成回归测试",
+      "POI backend 任务地图与独立追踪记录"
+    ],
+    "outOfScope": [
+      "Task 3 migration/schema 行为",
+      "PostGIS 镜像升级、生产数据库重试或仓库级 Docker 配置"
+    ],
+    "assumptions": [
+      "postgis/postgis:16-3.4 输出标准 PostgreSQL 就绪日志并开放 5432/tcp。",
+      "testcontainers postgres v0.44.0 官方 BasicWaitStrategies 适用于固定 PostGIS 镜像。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "StartPostgres 必须保持固定 PostGIS 镜像与 cleanup 契约，并仅在数据库真正可连接后返回。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md", ".trace/poi-backend/01-bootstrap-go-runtime/result.json"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "共享 Harness 的就绪契约必须由返回后立即执行真实 SQL 的集成回归测试覆盖。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "StartPostgres 返回后立即执行 SELECT 1 成功，无调用方轮询或睡眠。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestStartPostgresReturnsReadyDatabase", "expected": "真实固定 PostGIS 容器上的立即查询以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "共享 Harness 修复不破坏后端竞态测试或命令构建。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make backend-check", "expected": "go test -race ./... 与 API/Worker/migrate 构建以 0 退出。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证独立追踪",
+        "description": "发布小型 bug ticket、创建 task.json、验证自动批准并认领。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".scratch/poi-backend/map.md", ".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md", ".trace/poi-backend/13-fix-postgres-harness-readiness/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写立即查询回归测试",
+        "description": "调用共享 Harness 后不等待地执行 SELECT 1，并捕获未修复竞态。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["backend/tests/integration/postgres_test.go"],
+        "requirementIds": ["REQ-002"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "修复共享 Harness",
+        "description": "给固定 PostGIS Run 增加 postgres.BasicWaitStrategies，保持其他契约不变。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["backend/tests/integration/postgres.go"],
+        "requirementIds": ["REQ-001"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "验证并提交修复",
+        "description": "运行回归、后端质量门与差异检查，然后以独立 Task-ID 提交。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["backend/tests/integration", ".scratch/poi-backend", ".trace/poi-backend/13-fix-postgres-harness-readiness/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "in-progress"
+      },
+      {
+        "id": "STEP-005",
+        "title": "压缩并关闭追踪",
+        "description": "记录实际结果、解决票据并以独立 closure commit 关闭。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": [".trace/poi-backend/13-fix-postgres-harness-readiness/result.json", ".scratch/poi-backend/issues/13-fix-postgres-harness-readiness.md", ".scratch/poi-backend/map.md"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "pending"
+      }
+    ]
+  },
+  "constraints": [
+    "保持 postgis/postgis:16-3.4 镜像不变。",
+    "修复共享 Harness 源头，不在调用测试中复制轮询或睡眠。",
+    "不提交 DOCKER_HOST、DNS 或代理配置。",
+    "只提交该 bugfix ticket、trace、Harness、回归测试和任务地图。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-runtime"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "新 ticket 为 ready-for-agent，问题由真实 pinned PostGIS 回归稳定复现，范围只修复 Task 1 共享测试 Harness 的就绪契约。",
+    "approvedAt": "2026-08-09T20:54:15Z"
+  },
+  "execution": {"baseCommit": "7e7bd4bca72e69a2e989d0137f5ba3d1dfb692a0", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-09T20:54:15Z", "updatedAt": "2026-08-09T20:57:05Z", "startedAt": "2026-08-09T20:55:05Z", "closedAt": null}
+}

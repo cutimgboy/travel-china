@@ -14,6 +14,7 @@
 | 10 | [修复 Go bootstrap 生命周期与路由边界](issues/10-fix-bootstrap-lifecycle-and-routing.md) | resolved | 01 |
 | 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | resolved | 02 |
 | 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
+| 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | claimed | 01 |
 
 依赖关系：
 
@@ -26,6 +27,7 @@
 03 + 04 + 07 → 08
 05 + 06 + 08 → 09
 01 → 10
+01 → 13
 ```
 
 02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。
