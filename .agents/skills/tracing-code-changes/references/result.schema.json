@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "title": "Travel China Trace Result",
+  "description": "Authoritative compacted context for one implemented Travel China change.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "kind",
+    "traceId",
+    "effortId",
+    "taskId",
+    "title",
+    "outcome",
+    "summary",
+    "contextCapsule",
+    "requirementResults",
+    "acceptanceResults",
+    "changes",
+    "validation",
+    "risks",
+    "followUps",
+    "evidence",
+    "provenance"
+  ],
+  "properties": {
+    "$schema": {"type": "string", "minLength": 1},
+    "schemaVersion": {"const": "1.0.0"},
+    "kind": {"const": "travel-china.trace-result"},
+    "traceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "effortId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "taskId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "title": {"type": "string", "minLength": 1},
+    "outcome": {"enum": ["completed", "partial", "blocked", "cancelled"]},
+    "summary": {"type": "string", "minLength": 1},
+    "contextCapsule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "originalIntent",
+        "deliveredBehavior",
+        "keyDecisions",
+        "invariants",
+        "futureChangeGuidance",
+        "unresolved"
+      ],
+      "properties": {
+        "originalIntent": {"type": "string", "minLength": 1},
+        "deliveredBehavior": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "keyDecisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["decision", "reason", "alternativesConsidered"],
+            "properties": {
+              "decision": {"type": "string", "minLength": 1},
+              "reason": {"type": "string", "minLength": 1},
+              "alternativesConsidered": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        },
+        "invariants": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "futureChangeGuidance": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "unresolved": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "requirementResults": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requirementId", "status", "summary", "evidenceRefs"],
+        "properties": {
+          "requirementId": {"type": "string", "pattern": "^REQ-[0-9]{3}$"},
+          "status": {"enum": ["satisfied", "partial", "unsatisfied", "not-evaluated"]},
+          "summary": {"type": "string", "minLength": 1},
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {"type": "string", "pattern": "^EVID-[0-9]{3}$"}
+          }
+        }
+      }
+    },
+    "acceptanceResults": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["acceptanceId", "status", "summary", "evidenceRefs"],
+        "properties": {
+          "acceptanceId": {"type": "string", "pattern": "^AC-[0-9]{3}$"},
+          "status": {"enum": ["passed", "failed", "not-run", "blocked"]},
+          "summary": {"type": "string", "minLength": 1},
+          "evidenceRefs": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {"type": "string", "pattern": "^EVID-[0-9]{3}$"}
+          }
+        }
+      }
+    },
+    "changes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "commits"],
+      "properties": {
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "changeType", "purpose", "symbols", "requirementIds"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"
+              },
+              "changeType": {"enum": ["added", "modified", "deleted", "renamed"]},
+              "purpose": {"type": "string", "minLength": 1},
+              "symbols": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "minLength": 1}
+              },
+              "requirementIds": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^REQ-[0-9]{3}$"}
+              }
+            }
+          }
+        },
+        "commits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sha", "subject", "role"],
+            "properties": {
+              "sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+              "subject": {"type": "string", "minLength": 1},
+              "role": {"const": "implementation"}
+            }
+          }
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "checks"],
+      "properties": {
+        "status": {"enum": ["passed", "failed", "partial", "not-run"]},
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "command",
+              "status",
+              "exitCode",
+              "actual",
+              "acceptanceIds",
+              "evidenceRefs"
+            ],
+            "properties": {
+              "id": {"type": "string", "pattern": "^CHECK-[0-9]{3}$"},
+              "name": {"type": "string", "minLength": 1},
+              "command": {"type": ["string", "null"], "minLength": 1},
+              "status": {"enum": ["passed", "failed", "not-run", "blocked"]},
+              "exitCode": {"type": ["integer", "null"], "minimum": 0},
+              "actual": {"type": "string", "minLength": 1},
+              "acceptanceIds": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^AC-[0-9]{3}$"}
+              },
+              "evidenceRefs": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {"type": "string", "pattern": "^EVID-[0-9]{3}$"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "description", "severity", "mitigation"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^RISK-[0-9]{3}$"},
+          "description": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["low", "medium", "high"]},
+          "mitigation": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "followUps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "description", "disposition", "sourceRef"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^FOLLOW-[0-9]{3}$"},
+          "description": {"type": "string", "minLength": 1},
+          "disposition": {"enum": ["recommended", "required"]},
+          "sourceRef": {
+            "type": ["string", "null"],
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "ref", "summary", "redacted"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^EVID-[0-9]{3}$"},
+          "type": {"enum": ["git-commit", "test-output", "screenshot", "document", "log", "inspection"]},
+          "ref": {"type": "string", "minLength": 1},
+          "summary": {"type": "string", "minLength": 1},
+          "redacted": {"type": "boolean"}
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseCommit", "implementationHead", "generatedBy", "completedAt"],
+      "properties": {
+        "baseCommit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "implementationHead": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "generatedBy": {"type": "string", "minLength": 1},
+        "completedAt": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "sample-effort/01-sample-task",
+  "effortId": "sample-effort",
+  "taskId": "01-sample-task",
+  "title": "Implement a sample traceable change",
+  "outcome": "completed",
+  "summary": "The sample behavior was implemented and verified.",
+  "contextCapsule": {
+    "originalIntent": "Add the missing sample behavior.",
+    "deliveredBehavior": ["The sample behavior is available."],
+    "keyDecisions": [
+      {
+        "decision": "Keep the implementation local to the sample module.",
+        "reason": "No other module needs the behavior.",
+        "alternativesConsidered": ["Add a shared abstraction."]
+      }
+    ],
+    "invariants": ["The sample behavior remains deterministic."],
+    "futureChangeGuidance": ["Update the acceptance check when behavior changes."],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "The sample behavior is available.",
+      "evidenceRefs": ["EVID-001"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "The automated check passed.",
+      "evidenceRefs": ["EVID-001"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "src/sample.py",
+        "changeType": "added",
+        "purpose": "Provide the sample behavior.",
+        "symbols": ["sample_behavior"],
+        "requirementIds": ["REQ-001"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "2222222222222222222222222222222222222222",
+        "subject": "feat: add sample behavior",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Sample unit tests",
+        "command": "python3 -m unittest",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "All sample tests passed.",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-001"]
+      }
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:2222222222222222222222222222222222222222",
+      "summary": "The committed test demonstrates the behavior.",
+      "redacted": true
+    }
+  ],
+  "provenance": {
+    "baseCommit": "1111111111111111111111111111111111111111",
+    "implementationHead": "2222222222222222222222222222222222222222",
+    "generatedBy": "codex",
+    "completedAt": "2026-08-09T00:05:00Z"
+  }
+}

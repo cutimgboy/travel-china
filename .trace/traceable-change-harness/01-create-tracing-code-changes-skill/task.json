@@ -1,0 +1,238 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "traceable-change-harness/01-create-tracing-code-changes-skill",
+  "effortId": "traceable-change-harness",
+  "taskId": "01-create-tracing-code-changes-skill",
+  "title": "Create the tracing-code-changes repository skill",
+  "summary": "Build the first Travel China repository harness for traceable, schema-validated code changes.",
+  "taskType": "tooling",
+  "status": "in-progress",
+  "priority": "normal",
+  "labels": [
+    "harness",
+    "traceability"
+  ],
+  "source": {
+    "spec": ".scratch/traceable-change-harness/spec.md",
+    "map": ".scratch/traceable-change-harness/map.md",
+    "ticket": ".scratch/traceable-change-harness/issues/01-create-tracing-code-changes-skill.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-traceable-change-skill-design.md",
+      "docs/superpowers/plans/2026-08-09-traceable-change-skill.md"
+    ]
+  },
+  "intent": {
+    "problem": "Agents currently invent incompatible handoff formats, so future agents cannot reliably recover scope, rationale, validation, and implementation history.",
+    "objective": "Provide one repository-local workflow and machine contract for planning, executing, validating, committing, and compacting every committed behavior change.",
+    "userValue": "Every change remains reviewable and safely modifiable even when the original conversation is unavailable."
+  },
+  "scope": {
+    "inScope": [
+      "Create the repository-local skill and implicit trigger metadata.",
+      "Define strict task and result JSON schemas.",
+      "Implement and test deterministic trace validation.",
+      "Document the workflow for agents in English and collaborators in Chinese.",
+      "Dogfood the workflow on this harness task."
+    ],
+    "outOfScope": [
+      "Modify Travel China product runtime code.",
+      "Add a database, event stream, package manager, or third-party Python dependency.",
+      "Guarantee exactly-once external side effects.",
+      "Generalize the skill for other repositories."
+    ],
+    "assumptions": [
+      "Git remains the authoritative record of actual file changes and commits.",
+      "The repository has Python 3 and Git available to Codex."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "The repository must expose an implicitly invokable tracing-code-changes skill.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Task and result records must have strict versioned JSON schemas.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "A standard-library validator must detect structural, semantic, lifecycle, and Git linkage errors.",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "The skill must define approval, dependency scheduling, resumption, scope-change, and failure behavior.",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "A completed result must link requirements, acceptance checks, changed files, implementation commits, and validation evidence.",
+      "acceptanceIds": ["AC-005"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    },
+    {
+      "id": "REQ-006",
+      "statement": "Human documentation must be Chinese, AI contracts English, and UI metadata Chinese.",
+      "acceptanceIds": ["AC-006"],
+      "sourceRefs": [".scratch/traceable-change-harness/spec.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "The skill passes the official skill validator and allows implicit invocation.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "uv run --with pyyaml python /Users/zhengwei/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/tracing-code-changes",
+        "expected": "The command exits 0 and reports that the skill is valid."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "Both trace document kinds reject missing, malformed, and unknown fields.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -m unittest discover -s .agents/skills/tracing-code-changes/tests -v",
+        "expected": "Schema behavior tests pass."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "The validator detects broken references, step cycles, invalid closure, and incorrect Git trailers.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -m unittest discover -s .agents/skills/tracing-code-changes/tests -v",
+        "expected": "Semantic and Git validation tests pass."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "Forward tests follow the approval gate, dependency scheduler, resumption rules, and failure handling.",
+      "required": true,
+      "verification": {
+        "method": "inspection",
+        "command": null,
+        "expected": "Independent agents use the fixed trace contract and stop on unauthorized scope expansion."
+      }
+    },
+    {
+      "id": "AC-005",
+      "statement": "This task closes with a result that passes full Git-aware validation.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/traceable-change-harness/01-create-tracing-code-changes-skill --repo-root . --check-git",
+        "expected": "The command exits 0 and reports the trace ID as OK."
+      }
+    },
+    {
+      "id": "AC-006",
+      "statement": "Human, AI, and UI artifacts use their approved languages.",
+      "required": true,
+      "verification": {
+        "method": "inspection",
+        "command": null,
+        "expected": "Human docs are Chinese, AI workflow and schemas are English, and UI metadata is Chinese."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "Prepare the effort contract",
+        "description": "Create the approved design, implementation plan, human work items, and task trace.",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/traceable-change-harness",
+          ".trace/traceable-change-harness",
+          "docs/superpowers"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "Build schemas and validation",
+        "description": "Write failing tests, strict schemas, and the deterministic standard-library validator.",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [".agents/skills/tracing-code-changes/references", ".agents/skills/tracing-code-changes/scripts", ".agents/skills/tracing-code-changes/tests"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-005"],
+        "acceptanceIds": ["AC-002", "AC-003", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "Write the agent workflow and human guide",
+        "description": "Implement the English skill workflow, Chinese UI metadata, and Chinese collaborator documentation.",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": [".agents/skills/tracing-code-changes/SKILL.md", ".agents/skills/tracing-code-changes/agents/openai.yaml", "docs/agents/change-trace.md", "docs/README.md"],
+        "requirementIds": ["REQ-001", "REQ-004", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-004", "AC-006"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "Forward-test the skill",
+        "description": "Repeat the baseline pressure scenarios with the skill and close only observed gaps.",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": [".agents/skills/tracing-code-changes"],
+        "requirementIds": ["REQ-001", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "Commit and compact the task",
+        "description": "Create the implementation commit, generate the authoritative result, validate Git linkage, and close the trace.",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": [".trace/traceable-change-harness", ".scratch/traceable-change-harness/issues/01-create-tracing-code-changes-skill.md"],
+        "requirementIds": ["REQ-005"],
+        "acceptanceIds": ["AC-005"],
+        "status": "in-progress"
+      }
+    ]
+  },
+  "constraints": [
+    "Use apply_patch for repository file edits.",
+    "Do not add product runtime code or package manifests.",
+    "Do not add third-party Python dependencies.",
+    "Preserve existing domain and architecture documents unless their owned facts change."
+  ],
+  "dependencies": {
+    "tasks": []
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "The source ticket was ready-for-agent and the task does not expand its approved scope.",
+    "approvedAt": "2026-08-09T13:01:34Z"
+  },
+  "execution": {
+    "baseCommit": "80d6875181e60d34fd18f7320154fe33d8f03bc1",
+    "branch": "main"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T13:01:34Z",
+    "updatedAt": "2026-08-09T13:15:11Z",
+    "startedAt": "2026-08-09T13:01:34Z",
+    "closedAt": null
+  }
+}

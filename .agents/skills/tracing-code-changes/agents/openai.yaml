@@ -1,0 +1,6 @@
+interface:
+  display_name: "追踪代码改动"
+  short_description: "让每次需求实现都留下完整、可验证、可恢复的机器记录"
+  default_prompt: "使用 $tracing-code-changes 按可追踪流程实现当前需求。"
+policy:
+  allow_implicit_invocation: true

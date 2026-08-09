@@ -28,6 +28,7 @@ The complete target Monorepo tree is in [Project bootstrap specification — Tar
 | [Issue tracker](agents/issue-tracker.md) | Local Markdown effort, specification, map, and ticket layout |
 | [Triage labels](agents/triage-labels.md) | Priority and work-type vocabulary |
 | [Domain documentation](agents/domain.md) | Single-context glossary and ADR layout |
+| [代码改动追踪](agents/change-trace.md) | 人类工作项、机器 JSON、Git 提交与上下文压缩的协作约定 |
 
 ## Plans and decisions
 

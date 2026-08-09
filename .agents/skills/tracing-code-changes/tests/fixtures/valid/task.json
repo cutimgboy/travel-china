@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "sample-effort/01-sample-task",
+  "effortId": "sample-effort",
+  "taskId": "01-sample-task",
+  "title": "Implement a sample traceable change",
+  "summary": "Exercise the complete task trace contract.",
+  "taskType": "feature",
+  "status": "closed",
+  "priority": "normal",
+  "labels": ["sample"],
+  "source": {
+    "spec": ".scratch/sample-effort/spec.md",
+    "map": ".scratch/sample-effort/map.md",
+    "ticket": ".scratch/sample-effort/issues/01-sample-task.md",
+    "references": []
+  },
+  "intent": {
+    "problem": "The sample behavior does not exist.",
+    "objective": "Add the sample behavior.",
+    "userValue": "Users can rely on the sample behavior."
+  },
+  "scope": {
+    "inScope": ["Add the sample behavior."],
+    "outOfScope": ["Change unrelated behavior."],
+    "assumptions": []
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "The sample behavior must be available.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/sample-effort/spec.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "The sample behavior passes its automated check.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -m unittest",
+        "expected": "The command exits 0."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "Implement the sample behavior",
+        "description": "Add and verify the sample behavior.",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": ["src/sample.py"],
+        "requirementIds": ["REQ-001"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": ["Keep the sample minimal."],
+  "dependencies": {
+    "tasks": []
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "The source ticket was ready-for-agent and scope was unchanged.",
+    "approvedAt": "2026-08-09T00:00:00Z"
+  },
+  "execution": {
+    "baseCommit": "1111111111111111111111111111111111111111",
+    "branch": "codex/sample"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T00:00:00Z",
+    "updatedAt": "2026-08-09T00:05:00Z",
+    "startedAt": "2026-08-09T00:01:00Z",
+    "closedAt": "2026-08-09T00:05:00Z"
+  }
+}
