@@ -1,0 +1,38 @@
+version: "2"
+sql:
+  - name: content
+    engine: postgresql
+    schema: ../db/migrations
+    queries: internal/content/queries
+    gen:
+      go:
+        package: dbgen
+        out: internal/content/postgres/dbgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_json_tags: true
+        emit_empty_slices: true
+  - name: platform_outbox
+    engine: postgresql
+    schema: ../db/migrations
+    queries: internal/platform/outbox/queries
+    gen:
+      go:
+        package: dbgen
+        out: internal/platform/outbox/postgres/dbgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_json_tags: true
+        emit_empty_slices: true
+  - name: platform_jobs
+    engine: postgresql
+    schema: ../db/migrations
+    queries: internal/platform/jobs/queries
+    gen:
+      go:
+        package: dbgen
+        out: internal/platform/jobs/postgres/dbgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_json_tags: true
+        emit_empty_slices: true

@@ -23,8 +23,9 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 || (args[0] != "up" && args[0] != "status" && args[0] != "version") {
-		return errors.New("usage: migrate <up|status|version>")
+	command, err := parseCommand(args)
+	if err != nil {
+		return err
 	}
 	cfg, err := bootstrap.LoadConfig(os.LookupEnv)
 	if err != nil {
@@ -43,7 +44,7 @@ func run(args []string) error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
-	switch args[0] {
+	switch command {
 	case "up":
 		return goose.UpContext(ctx, db, cfg.MigrationDir)
 	case "status":
@@ -56,4 +57,16 @@ func run(args []string) error {
 		return err
 	}
 	return nil
+}
+
+func parseCommand(args []string) (string, error) {
+	if len(args) != 1 {
+		return "", errors.New("usage: migrate <up|status|version>")
+	}
+	switch args[0] {
+	case "up", "status", "version":
+		return args[0], nil
+	default:
+		return "", errors.New("usage: migrate <up|status|version>")
+	}
 }

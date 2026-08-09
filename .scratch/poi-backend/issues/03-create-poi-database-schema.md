@@ -1,6 +1,6 @@
 # 建立 POI 数据库 Schema
 
-Status: ready-for-agent
+Status: claimed
 
 Type: data
 

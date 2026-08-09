@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check api-generate api-check
+.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check api-generate api-check db-test check-no-foreign-keys
 
 frontend-build:
 	pnpm build
@@ -26,3 +26,9 @@ api-generate:
 
 api-check:
 	./scripts/verify-generated.sh
+
+db-test:
+	cd backend && go test ./tests/integration -run 'TestMigrations|TestNoForeignKeys'
+
+check-no-foreign-keys:
+	./scripts/check-no-foreign-keys.sh
