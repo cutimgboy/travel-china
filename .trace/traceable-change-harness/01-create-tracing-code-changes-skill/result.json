@@ -1,0 +1,348 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "traceable-change-harness/01-create-tracing-code-changes-skill",
+  "effortId": "traceable-change-harness",
+  "taskId": "01-create-tracing-code-changes-skill",
+  "title": "Create the tracing-code-changes repository skill",
+  "outcome": "completed",
+  "summary": "Travel China now has a repository-local, schema-validated workflow that traces one ticket from human requirements through implementation commits, validation, and compacted AI context.",
+  "contextCapsule": {
+    "originalIntent": "Make every committed requirement implementation traceable through PRD, task breakdown, code changes, validation, and a compact context record that future AI agents can recover without the original conversation.",
+    "deliveredBehavior": [
+      "Codex can implicitly invoke a repository-local tracing-code-changes skill for committed behavior changes.",
+      "Each independent ticket receives a strict task.json before implementation and a strict result.json after implementation commits.",
+      "A standard-library validator checks JSON shape, repository paths, cross-references, dependency cycles, lifecycle gates, validation coverage, evidence references, commit ranges, changed files, and Task-ID trailers.",
+      "Human work remains in Chinese under .scratch and docs, while AI workflow contracts remain in English under the skill.",
+      "Future agents load compact task/result records first and follow references to Git or optional evidence only when needed."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Keep human work tracking in .scratch and durable machine records in .trace.",
+        "reason": "The two audiences need different representations, while stable IDs and repository-relative paths prevent duplicated requirements.",
+        "alternativesConsidered": [
+          "Replace the existing Markdown tracker with JSON.",
+          "Store all trace information only in Markdown."
+        ]
+      },
+      {
+        "decision": "Use task.json and result.json as the two primary records, with optional evidence only.",
+        "reason": "Git already provides an append-only change ledger; an additional SQLite database or event stream would add complexity without solving a current repository need.",
+        "alternativesConsidered": [
+          "Add events.jsonl for every execution step.",
+          "Use SQLite as a workflow checkpoint store."
+        ]
+      },
+      {
+        "decision": "Treat result.json as the default compact context while preserving Git and source documents as durable facts.",
+        "reason": "This follows the useful Goose separation between complete history and agent-visible context without mistaking a summary for an exactly-once execution checkpoint.",
+        "alternativesConsidered": [
+          "Save complete chat transcripts and tool logs in every trace.",
+          "Rely on conversation compaction without repository artifacts."
+        ]
+      },
+      {
+        "decision": "Implement validation with Python standard library only.",
+        "reason": "The greenfield repository has no package manifests, and trace validation must not introduce a product dependency.",
+        "alternativesConsidered": [
+          "Add jsonschema to a repository Python environment.",
+          "Use a Node-based JSON Schema CLI."
+        ]
+      }
+    ],
+    "invariants": [
+      "One independently reviewable ticket maps to one trace directory and one traceId.",
+      "task.json exists and passes validation before implementation behavior changes begin.",
+      "Approved intent, scope, requirements, acceptance criteria, and plan are not silently rewritten during execution.",
+      "Every implementation commit contains the exact Task-ID trailer and no unrelated commit appears inside the implementation range.",
+      "result.json lists every non-.scratch/.trace file in the implementation range and never includes the later trace-close commit.",
+      "Git determines what changed, source documents determine what was requested, and actual validation commands determine what passes."
+    ],
+    "futureChangeGuidance": [
+      "Add a failing validator test before changing schemas or semantic rules.",
+      "Bump schemaVersion and provide a deliberate compatibility or migration decision when making breaking schema changes.",
+      "Keep closed trace records immutable; create a new ticket and reference the prior result.json for later feature changes.",
+      "Introduce step logs or idempotency keys only when real external side effects require durable execution recovery."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "The repository contains a valid skill with implicit invocation enabled.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Strict versioned schemas define both trace document kinds.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "The validator and 15 tests cover structural, semantic, lifecycle, evidence, and Git failures.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "The workflow defines approval, scheduling, resumption, scope-change, and failure behavior, confirmed by forward tests.",
+      "evidenceRefs": ["EVID-002"]
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "This result links requirements, acceptance, files, validation, and the real implementation commit.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-006",
+      "status": "satisfied",
+      "summary": "Human documents are Chinese, AI contracts are English, and UI metadata is Chinese.",
+      "evidenceRefs": ["EVID-003"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "The official skill validator accepted the skill and openai.yaml enables implicit invocation.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "Tests prove missing, malformed, unknown, array, scalar, and null structures are rejected.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Tests prove broken references, cycles, invalid closure, unsafe evidence, incomplete validation, and incorrect Git trailers are rejected.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "Three independent forward tests followed the urgent, needs-input, and compaction paths without inventing alternate trace files.",
+      "evidenceRefs": ["EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "The completed trace passes validation against the real implementation commit and trailer.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-006",
+      "status": "passed",
+      "summary": "Inspection confirmed the approved language split across human, AI, and UI artifacts.",
+      "evidenceRefs": ["EVID-003"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": ".agents/skills/tracing-code-changes/SKILL.md",
+        "changeType": "added",
+        "purpose": "Define the concise trigger, gates, machine contract, completion rules, and resource routing for AI agents.",
+        "symbols": [],
+        "requirementIds": ["REQ-001", "REQ-004", "REQ-005", "REQ-006"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/agents/openai.yaml",
+        "changeType": "added",
+        "purpose": "Expose Chinese UI metadata and enable implicit invocation.",
+        "symbols": [],
+        "requirementIds": ["REQ-001", "REQ-006"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/references/result.schema.json",
+        "changeType": "added",
+        "purpose": "Define the strict, UI-friendly compacted result contract.",
+        "symbols": [],
+        "requirementIds": ["REQ-002", "REQ-005"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/references/task.schema.json",
+        "changeType": "added",
+        "purpose": "Define the strict, UI-friendly execution task contract.",
+        "symbols": [],
+        "requirementIds": ["REQ-002", "REQ-005"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/references/workflow.md",
+        "changeType": "added",
+        "purpose": "Specify the complete English agent workflow, scheduler, recovery order, commit protocol, and evidence policy.",
+        "symbols": [],
+        "requirementIds": ["REQ-004", "REQ-005", "REQ-006"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/scripts/validate_trace.py",
+        "changeType": "added",
+        "purpose": "Validate schema shape, cross-document semantics, lifecycle, evidence, Git trailers, commit ranges, and file coverage.",
+        "symbols": ["validate_document", "validate_trace_directory", "main"],
+        "requirementIds": ["REQ-003", "REQ-005"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/tests/fixtures/valid/result.json",
+        "changeType": "added",
+        "purpose": "Provide a complete valid result fixture for real behavior tests.",
+        "symbols": [],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-005"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/tests/fixtures/valid/task.json",
+        "changeType": "added",
+        "purpose": "Provide a complete valid task fixture for real behavior tests.",
+        "symbols": [],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-005"]
+      },
+      {
+        "path": ".agents/skills/tracing-code-changes/tests/test_validate_trace.py",
+        "changeType": "added",
+        "purpose": "Exercise 15 validator behaviors with real JSON, filesystem state, CLI output, and temporary Git commits.",
+        "symbols": ["ValidateTraceTests"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-005"]
+      },
+      {
+        "path": "docs/README.md",
+        "changeType": "modified",
+        "purpose": "Index the new stable human trace convention.",
+        "symbols": [],
+        "requirementIds": ["REQ-006"]
+      },
+      {
+        "path": "docs/agents/change-trace.md",
+        "changeType": "added",
+        "purpose": "Explain the trace lifecycle, files, Git linkage, recovery, and validation to Chinese-speaking collaborators.",
+        "symbols": [],
+        "requirementIds": ["REQ-004", "REQ-005", "REQ-006"]
+      },
+      {
+        "path": "docs/superpowers/plans/2026-08-09-traceable-change-skill.md",
+        "changeType": "added",
+        "purpose": "Record the reviewed Chinese implementation plan and verification commands.",
+        "symbols": [],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"]
+      },
+      {
+        "path": "docs/superpowers/specs/2026-08-09-traceable-change-skill-design.md",
+        "changeType": "added",
+        "purpose": "Record the approved Chinese architecture and Goose-inspired context separation.",
+        "symbols": [],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "f0cb30503807b171915cdc817584932277e95c42",
+        "subject": "feat(harness): add traceable change workflow",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Official skill validation",
+        "command": "uv run --with pyyaml python /Users/zhengwei/.codex/skills/.system/skill-creator/scripts/quick_validate.py .agents/skills/tracing-code-changes",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Skill is valid!",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-001"]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Trace validator unit tests",
+        "command": "python3 -m unittest discover -s .agents/skills/tracing-code-changes/tests -v",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "15 tests ran and all passed.",
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "evidenceRefs": ["EVID-001"]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "Independent workflow forward tests",
+        "command": null,
+        "status": "passed",
+        "exitCode": null,
+        "actual": "Three fresh agents converged on the fixed urgent, needs-input, and result compaction workflows.",
+        "acceptanceIds": ["AC-004"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "Git-aware trace validation",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/traceable-change-harness/01-create-tracing-code-changes-skill --repo-root . --check-git",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "OK traceable-change-harness/01-create-tracing-code-changes-skill",
+        "acceptanceIds": ["AC-005"],
+        "evidenceRefs": ["EVID-001"]
+      },
+      {
+        "id": "CHECK-005",
+        "name": "Language boundary inspection",
+        "command": null,
+        "status": "passed",
+        "exitCode": null,
+        "actual": "Human documentation is Chinese, AI contracts are English, and Skill UI metadata is Chinese.",
+        "acceptanceIds": ["AC-006"],
+        "evidenceRefs": ["EVID-003"]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "The official Skill validator imports PyYAML, which is not present in the system Python used by this workspace.",
+      "severity": "low",
+      "mitigation": "Run the official validator through uv with an ephemeral pyyaml environment; no repository dependency is added."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "Exercise the Skill on the first Travel China product implementation ticket and refine only gaps observed in that real use.",
+      "disposition": "recommended",
+      "sourceRef": null
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:f0cb30503807b171915cdc817584932277e95c42",
+      "summary": "The implementation commit contains the Skill, schemas, validator, tests, documents, and matching Task-ID trailer.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:forward-tests",
+      "summary": "Three fresh agents used the Skill for urgent implementation, ambiguous resumption, and final compaction scenarios.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:language-boundaries",
+      "summary": "The committed artifacts follow the approved Chinese human, English AI, and Chinese UI language split.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "80d6875181e60d34fd18f7320154fe33d8f03bc1",
+    "implementationHead": "f0cb30503807b171915cdc817584932277e95c42",
+    "generatedBy": "codex",
+    "completedAt": "2026-08-09T13:27:52Z"
+  }
+}

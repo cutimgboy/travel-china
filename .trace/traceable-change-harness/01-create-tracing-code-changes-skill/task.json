@@ -8,7 +8,7 @@
   "title": "Create the tracing-code-changes repository skill",
   "summary": "Build the first Travel China repository harness for traceable, schema-validated code changes.",
   "taskType": "tooling",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "normal",
   "labels": [
     "harness",
@@ -206,7 +206,7 @@
         "targetPaths": [".trace/traceable-change-harness", ".scratch/traceable-change-harness/issues/01-create-tracing-code-changes-skill.md"],
         "requirementIds": ["REQ-005"],
         "acceptanceIds": ["AC-005"],
-        "status": "in-progress"
+        "status": "completed"
       }
     ]
   },
@@ -231,8 +231,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T13:01:34Z",
-    "updatedAt": "2026-08-09T13:15:11Z",
+    "updatedAt": "2026-08-09T13:27:52Z",
     "startedAt": "2026-08-09T13:01:34Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T13:27:52Z"
   }
 }
