@@ -1,0 +1,52 @@
+# UI 基础组件库实施规格
+
+## 问题
+
+Travel China 已确认使用两个独立 Next.js 应用，但当前仓库只有目录骨架。Web 需要保留内容与媒体驱动的品牌表现，Admin 需要紧凑、稳定的表格和表单交互；若两个应用分别建立控件，会重复实现状态、键盘、焦点和无障碍行为。
+
+## 目标
+
+建立私有仓库包 `@travel-china/ui`，由 Web 和 Admin 共享语义设计令牌与八个基础组件，并通过城市列表与城市编辑表单验证组件 Seam。
+
+## 范围
+
+- pnpm workspace、Turborepo、共享 TypeScript/ESLint 配置和两个可构建的 Next.js 空应用。
+- CSS 变量、Tailwind CSS v4、默认与 compact 密度、Storybook 和组件测试基线。
+- Button、Input、Select、Field、Card、Badge、Dialog、DataTable。
+- Web 城市列表、Admin 城市列表和 Admin 城市编辑基础表单的静态纵向切片。
+- 格式化、lint、类型检查、单元测试、Storybook、双应用构建和三张 Playwright 视觉基线。
+
+## 非目标
+
+- 不接入 Go API、数据库、身份鉴权、发布流程或真实保存。
+- 不复制旧 React/Vite 原型源码或运行时配置。
+- 不在 `packages/ui` 中加入城市、POI、酒店、路线或发布业务知识。
+- 不引入 Ant Design 运行时，不一次性补齐完整组件目录。
+- 不实现搜索型 Combobox、多选 Select、远程数据表或 React Hook Form Adapter。
+
+## 约束
+
+- 设计与验收以 [`UI 组件库设计`](../../docs/superpowers/specs/2026-08-09-ui-component-library-design.md) 为准。
+- 架构边界以 [`项目启动规格`](../../docs/architecture/project-bootstrap.md) 和 [`系统架构`](../../docs/architecture/system-architecture.md) 为准。
+- 领域词汇以 [`CONTEXT.md`](../../CONTEXT.md) 为准。
+- Ant Design 只提供工程组织参考，结论记录在 [`ant-design-reference.md`](ant-design-reference.md)。
+- `@travel-china/ui` 根入口不得统一声明 `use client`，不得向调用方泄漏 Radix 或 TanStack Table 类型。
+- 所有依赖在执行时选择受支持的稳定版，并由 `package.json` 与 `pnpm-lock.yaml` 固定精确版本。
+
+## 验收标准
+
+- **AC-UI-001**：Web 和 Admin 从同一个 `@travel-china/ui` 根入口消费首批基础组件。
+- **AC-UI-002**：组件实现不包含城市、POI、酒店、路线或发布流程知识。
+- **AC-UI-003**：Tailwind 和基础组件只消费已批准的语义 token，不直接使用品牌色、状态色、圆角或控件尺寸硬编码值。
+- **AC-UI-004**：Admin 只通过根布局 `data-density="compact"` 获得紧凑布局，不 fork 组件。
+- **AC-UI-005**：Dialog、Select、Field 和 DataTable 的关键键盘、焦点、语义和受控状态通过自动化测试，并保留人工键盘检查步骤。
+- **AC-UI-006**：城市切片覆盖正常、Loading、Empty 和 Error 状态。
+- **AC-UI-007**：每个组件有 Story，覆盖默认与 compact 密度以及长文本或多语言内容。
+- **AC-UI-008**：组件包不依赖业务 API、Next.js 路由、应用词典或全局业务 Store。
+- **AC-UI-009**：Storybook 静态构建和两个 Next.js 生产构建均能消费组件包，纯展示组件不迫使页面成为 Client Component。
+- **AC-UI-010**：原型只作为视觉与交互参考，仓库不包含从 Vite 原型复制的运行时代码。
+
+## 设计与计划
+
+- [`获批设计`](../../docs/superpowers/specs/2026-08-09-ui-component-library-design.md)
+- [`实施计划`](../../docs/superpowers/plans/2026-08-09-ui-component-library.md)
