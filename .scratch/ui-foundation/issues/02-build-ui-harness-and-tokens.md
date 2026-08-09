@@ -1,6 +1,6 @@
 # 建立 UI Harness 与设计令牌
 
-Status: ready-for-agent
+Status: claimed
 
 Type: tooling
 

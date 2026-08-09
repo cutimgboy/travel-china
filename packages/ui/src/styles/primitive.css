@@ -1,0 +1,56 @@
+:root {
+  --palette-neutral-0: #ffffff;
+  --palette-neutral-50: #f8fafc;
+  --palette-neutral-100: #f1f5f9;
+  --palette-neutral-200: #e2e8f0;
+  --palette-neutral-300: #cbd5e1;
+  --palette-neutral-400: #94a3b8;
+  --palette-neutral-500: #64748b;
+  --palette-neutral-600: #475569;
+  --palette-neutral-700: #334155;
+  --palette-neutral-800: #1e293b;
+  --palette-neutral-900: #0f172a;
+  --palette-brand-50: #fff1f2;
+  --palette-brand-100: #ffe4e6;
+  --palette-brand-600: #c41e3a;
+  --palette-brand-700: #a3162e;
+  --palette-success-50: #ecfdf5;
+  --palette-success-700: #047857;
+  --palette-warning-50: #fffbeb;
+  --palette-warning-800: #92400e;
+  --palette-danger-50: #fef2f2;
+  --palette-danger-700: #b91c1c;
+  --palette-info-50: #eff6ff;
+  --palette-info-700: #1d4ed8;
+  --palette-decorative-gold-500: #d4af37;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  --font-sans: Inter, "Noto Sans SC", "Noto Sans", sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --border-width-default: 1px;
+  --shadow-sm: 0 1px 2px #0f172a14;
+  --shadow-lg: 0 16px 32px #0f172a29;
+  --z-index-dropdown: 1000;
+  --z-index-overlay: 1100;
+  --motion-fast: 150ms;
+  --motion-normal: 200ms;
+}

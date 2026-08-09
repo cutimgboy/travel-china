@@ -1,0 +1,7 @@
+{
+  "extends": "@travel-china/config/typescript/react-library.json",
+  "compilerOptions": {
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", ".storybook/**/*.ts"]
+}

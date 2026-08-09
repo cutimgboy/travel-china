@@ -1,0 +1,14 @@
+@import "./styles/primitive.css";
+@import "./styles/semantic.css";
+@import "./styles/density.css";
+@import "./styles/globals.css";
+
+@theme inline {
+  --color-surface: var(--color-surface-canvas);
+  --color-text: var(--color-text-primary);
+  --color-border: var(--color-border-default);
+  --color-action: var(--color-action-primary);
+  --color-danger: var(--color-status-danger);
+  --radius: var(--radius-control);
+  --shadow-dialog: var(--shadow-overlay);
+}

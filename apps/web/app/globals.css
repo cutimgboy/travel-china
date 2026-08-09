@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source("..");
+@import "@travel-china/ui/styles.css";
+@source "../../../packages/ui/src";
 
 :root {
   color-scheme: light;
