@@ -1,6 +1,6 @@
 # 建立 Go 运行与测试基础
 
-Status: ready-for-agent
+Status: claimed
 
 Type: build
 

@@ -1,0 +1,112 @@
+package bootstrap
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestLoadConfigRejectsMissingDatabaseURL(t *testing.T) {
+	t.Parallel()
+
+	_, err := LoadConfig(lookupFrom(map[string]string{}))
+	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("LoadConfig() error = %v, want DATABASE_URL error", err)
+	}
+}
+
+func TestConfigValidateRejectsIdenticalAddresses(t *testing.T) {
+	t.Parallel()
+
+	cfg := completeConfig()
+	cfg.InternalAddr = cfg.APIAddr
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "must differ") {
+		t.Fatalf("Validate() error = %v, want distinct-address error", err)
+	}
+}
+
+func TestLoadConfigRejectsInvalidTrustedProxyCIDR(t *testing.T) {
+	t.Parallel()
+
+	env := completeEnvironment()
+	env["TRUSTED_PROXY_CIDRS"] = "not-a-cidr"
+	_, err := LoadConfig(lookupFrom(env))
+	if err == nil || !strings.Contains(err.Error(), "TRUSTED_PROXY_CIDRS") {
+		t.Fatalf("LoadConfig() error = %v, want trusted proxy CIDR error", err)
+	}
+}
+
+func TestConfigValidateRejectsNonPositiveTimeouts(t *testing.T) {
+	t.Parallel()
+
+	cfg := completeConfig()
+	cfg.RequestTimeout = 0
+	cfg.JobTimeout = -time.Second
+	cfg.ShutdownTimeout = 0
+	err := cfg.Validate()
+	for _, field := range []string{"REQUEST_TIMEOUT", "JOB_TIMEOUT", "SHUTDOWN_TIMEOUT"} {
+		if !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate() error = %v, want %s error", err, field)
+		}
+	}
+}
+
+func TestLoadConfigRejectsUnknownEnvironment(t *testing.T) {
+	t.Parallel()
+
+	env := completeEnvironment()
+	env["ENVIRONMENT"] = "mars"
+	_, err := LoadConfig(lookupFrom(env))
+	if err == nil || !strings.Contains(err.Error(), "ENVIRONMENT") {
+		t.Fatalf("LoadConfig() error = %v, want environment error", err)
+	}
+}
+
+func TestLoadConfigAcceptsCompleteEnvironment(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(lookupFrom(completeEnvironment()))
+	if err != nil {
+		t.Fatalf("LoadConfig() error = %v", err)
+	}
+	if cfg.APIAddr != ":8080" || cfg.InternalAddr != ":8081" || cfg.Environment != "test" {
+		t.Fatalf("LoadConfig() = %#v, want complete environment", cfg)
+	}
+	if len(cfg.TrustedProxyCIDRs) != 1 || cfg.RequestTimeout != 2*time.Second {
+		t.Fatalf("LoadConfig() = %#v, want parsed CIDR and duration", cfg)
+	}
+}
+
+func completeConfig() Config {
+	return Config{
+		APIAddr:         ":8080",
+		InternalAddr:    ":8081",
+		DatabaseURL:     "postgres://travel:travel@127.0.0.1:5432/travel",
+		MigrationDir:    "migrations",
+		ShutdownTimeout: 10 * time.Second,
+		RequestTimeout:  2 * time.Second,
+		JobTimeout:      30 * time.Second,
+		Environment:     "test",
+	}
+}
+
+func completeEnvironment() map[string]string {
+	return map[string]string{
+		"API_ADDR":            ":8080",
+		"INTERNAL_ADDR":       ":8081",
+		"DATABASE_URL":        "postgres://travel:travel@127.0.0.1:5432/travel",
+		"MIGRATION_DIR":       "migrations",
+		"TRUSTED_PROXY_CIDRS": "127.0.0.0/8",
+		"SHUTDOWN_TIMEOUT":    "10s",
+		"REQUEST_TIMEOUT":     "2s",
+		"JOB_TIMEOUT":         "30s",
+		"ENVIRONMENT":         "test",
+	}
+}
+
+func lookupFrom(values map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		value, ok := values[key]
+		return value, ok
+	}
+}

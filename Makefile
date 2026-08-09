@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev
+.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check
 
 frontend-build:
 	pnpm build
@@ -12,3 +12,11 @@ frontend-check:
 
 frontend-dev:
 	pnpm dev
+
+backend-test:
+	cd backend && go test -race ./...
+
+backend-build:
+	cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate
+
+backend-check: backend-test backend-build

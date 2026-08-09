@@ -1,0 +1,119 @@
+package bootstrap
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+	"time"
+)
+
+const (
+	defaultAPIAddr         = ":8080"
+	defaultInternalAddr    = ":8081"
+	defaultShutdownTimeout = 15 * time.Second
+	defaultRequestTimeout  = 30 * time.Second
+	defaultJobTimeout      = 5 * time.Minute
+	defaultEnvironment     = "development"
+)
+
+type Config struct {
+	APIAddr           string
+	InternalAddr      string
+	DatabaseURL       string
+	MigrationDir      string
+	TrustedProxyCIDRs []netip.Prefix
+	ShutdownTimeout   time.Duration
+	RequestTimeout    time.Duration
+	JobTimeout        time.Duration
+	Environment       string
+}
+
+func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
+	cfg := Config{
+		APIAddr:         valueOrDefault(lookup, "API_ADDR", defaultAPIAddr),
+		InternalAddr:    valueOrDefault(lookup, "INTERNAL_ADDR", defaultInternalAddr),
+		DatabaseURL:     value(lookup, "DATABASE_URL"),
+		MigrationDir:    value(lookup, "MIGRATION_DIR"),
+		ShutdownTimeout: durationOrDefault(lookup, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
+		RequestTimeout:  durationOrDefault(lookup, "REQUEST_TIMEOUT", defaultRequestTimeout),
+		JobTimeout:      durationOrDefault(lookup, "JOB_TIMEOUT", defaultJobTimeout),
+		Environment:     valueOrDefault(lookup, "ENVIRONMENT", defaultEnvironment),
+	}
+
+	var errs []error
+	if raw := value(lookup, "TRUSTED_PROXY_CIDRS"); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(item))
+			if err != nil {
+				errs = append(errs, fmt.Errorf("TRUSTED_PROXY_CIDRS: %w", err))
+				continue
+			}
+			cfg.TrustedProxyCIDRs = append(cfg.TrustedProxyCIDRs, prefix)
+		}
+	}
+	if err := cfg.Validate(); err != nil {
+		errs = append(errs, err)
+	}
+	return cfg, errors.Join(errs...)
+}
+
+func (c Config) Validate() error {
+	var errs []error
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("DATABASE_URL is required"))
+	}
+	if c.MigrationDir == "" {
+		errs = append(errs, errors.New("MIGRATION_DIR is required"))
+	}
+	if c.APIAddr == "" {
+		errs = append(errs, errors.New("API_ADDR is required"))
+	}
+	if c.InternalAddr == "" {
+		errs = append(errs, errors.New("INTERNAL_ADDR is required"))
+	}
+	if c.APIAddr != "" && c.APIAddr == c.InternalAddr {
+		errs = append(errs, errors.New("API_ADDR and INTERNAL_ADDR must differ"))
+	}
+	for field, timeout := range map[string]time.Duration{
+		"SHUTDOWN_TIMEOUT": c.ShutdownTimeout,
+		"REQUEST_TIMEOUT":  c.RequestTimeout,
+		"JOB_TIMEOUT":      c.JobTimeout,
+	} {
+		if timeout <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive", field))
+		}
+	}
+	switch c.Environment {
+	case "development", "test", "staging", "production":
+	default:
+		errs = append(errs, fmt.Errorf("ENVIRONMENT %q is unknown", c.Environment))
+	}
+	return errors.Join(errs...)
+}
+
+func value(lookup func(string) (string, bool), key string) string {
+	if value, ok := lookup(key); ok {
+		return strings.TrimSpace(value)
+	}
+	return ""
+}
+
+func valueOrDefault(lookup func(string) (string, bool), key, fallback string) string {
+	if value := value(lookup, key); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func durationOrDefault(lookup func(string) (string, bool), key string, fallback time.Duration) time.Duration {
+	value := value(lookup, key)
+	if value == "" {
+		return fallback
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0
+	}
+	return duration
+}
