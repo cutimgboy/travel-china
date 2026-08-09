@@ -3,3 +3,91 @@
 //   sqlc v1.31.1
 
 package dbgen
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type ContentPoiEmbassy struct {
+	ID                 pgtype.UUID        `json:"id"`
+	PoiID              pgtype.UUID        `json:"poi_id"`
+	CountryCode        string             `json:"country_code"`
+	MissionType        string             `json:"mission_type"`
+	Phone              pgtype.Text        `json:"phone"`
+	EmergencyPhone     pgtype.Text        `json:"emergency_phone"`
+	Website            pgtype.Text        `json:"website"`
+	Email              pgtype.Text        `json:"email"`
+	ConsularHours      pgtype.Text        `json:"consular_hours"`
+	VisaService        bool               `json:"visa_service"`
+	VisaAppointmentUrl pgtype.Text        `json:"visa_appointment_url"`
+	CreatedByID        pgtype.UUID        `json:"created_by_id"`
+	UpdatedByID        pgtype.UUID        `json:"updated_by_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ContentPoiFacilityLink struct {
+	ID          pgtype.UUID        `json:"id"`
+	PoiID       pgtype.UUID        `json:"poi_id"`
+	FacilityID  pgtype.UUID        `json:"facility_id"`
+	SortOrder   int32              `json:"sort_order"`
+	CreatedByID pgtype.UUID        `json:"created_by_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type ContentPoiMediaTranslation struct {
+	ID          pgtype.UUID        `json:"id"`
+	PoiMediaID  pgtype.UUID        `json:"poi_media_id"`
+	Locale      string             `json:"locale"`
+	Title       pgtype.Text        `json:"title"`
+	AltText     string             `json:"alt_text"`
+	Version     int64              `json:"version"`
+	CreatedByID pgtype.UUID        `json:"created_by_id"`
+	UpdatedByID pgtype.UUID        `json:"updated_by_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ContentPoiMedium struct {
+	ID           pgtype.UUID        `json:"id"`
+	PoiID        pgtype.UUID        `json:"poi_id"`
+	MediaAssetID pgtype.UUID        `json:"media_asset_id"`
+	Purpose      string             `json:"purpose"`
+	SortOrder    int32              `json:"sort_order"`
+	CropFocusX   pgtype.Numeric     `json:"crop_focus_x"`
+	CropFocusY   pgtype.Numeric     `json:"crop_focus_y"`
+	CreatedByID  pgtype.UUID        `json:"created_by_id"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type ContentPoiOpeningPeriod struct {
+	ID              pgtype.UUID        `json:"id"`
+	PoiID           pgtype.UUID        `json:"poi_id"`
+	Weekday         int16              `json:"weekday"`
+	PeriodOrder     int16              `json:"period_order"`
+	OpensAt         pgtype.Time        `json:"opens_at"`
+	ClosesAt        pgtype.Time        `json:"closes_at"`
+	CrossesMidnight bool               `json:"crosses_midnight"`
+	ValidFrom       pgtype.Date        `json:"valid_from"`
+	ValidUntil      pgtype.Date        `json:"valid_until"`
+	CreatedByID     pgtype.UUID        `json:"created_by_id"`
+	UpdatedByID     pgtype.UUID        `json:"updated_by_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ContentPoiTranslation struct {
+	ID                pgtype.UUID        `json:"id"`
+	PoiID             pgtype.UUID        `json:"poi_id"`
+	Locale            string             `json:"locale"`
+	FieldCode         string             `json:"field_code"`
+	Content           string             `json:"content"`
+	SourceKind        string             `json:"source_kind"`
+	TranslationStatus string             `json:"translation_status"`
+	IsManuallyEdited  bool               `json:"is_manually_edited"`
+	Version           int64              `json:"version"`
+	CreatedByID       pgtype.UUID        `json:"created_by_id"`
+	UpdatedByID       pgtype.UUID        `json:"updated_by_id"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}

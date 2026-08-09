@@ -1,0 +1,353 @@
+package poi
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type IDGenerator func() uuid.UUID
+type Clock func() time.Time
+type RequestIDProvider func(context.Context) string
+
+type Service struct {
+	store     Store
+	newID     IDGenerator
+	now       Clock
+	requestID RequestIDProvider
+}
+
+func NewService(store Store, newID IDGenerator, now Clock, requestID RequestIDProvider) *Service {
+	if newID == nil {
+		newID = uuid.New
+	}
+	if now == nil {
+		now = time.Now
+	}
+	if requestID == nil {
+		requestID = func(context.Context) string { return "unknown" }
+	}
+	return &Service{store: store, newID: newID, now: now, requestID: requestID}
+}
+
+func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
+	return s.store.GetPOI(ctx, id)
+}
+
+func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft) (POI, error) {
+	if err := validateActor(actor); err != nil {
+		return POI{}, err
+	}
+	cmd, err := normalizeAndValidateCreate(cmd)
+	if err != nil {
+		return POI{}, err
+	}
+	created := POI{}
+	err = s.store.InTx(ctx, func(ctx context.Context, tx TxStore) error {
+		if err := validateReferences(ctx, tx, cmd); err != nil {
+			return err
+		}
+		now := s.now().UTC()
+		actorID := actor.ID
+		created = poiFromCreate(s.newID(), actorID, now, cmd)
+		if err := tx.CreatePOI(ctx, created); err != nil {
+			return err
+		}
+		if err := s.replaceOwnedRelations(ctx, tx, actorID, now, &created, cmd); err != nil {
+			return err
+		}
+		return s.appendMutation(ctx, tx, actor, created, StatusActionCreated, "poi.created", "content.poi.draft.created", 0)
+	})
+	if err != nil {
+		return POI{}, err
+	}
+	return created, nil
+}
+
+func (s *Service) UpdateDraft(ctx context.Context, actor Actor, id uuid.UUID, expectedVersion int64, update UpdateDraft) (POI, error) {
+	if err := validateActor(actor); err != nil {
+		return POI{}, err
+	}
+	cmd, err := normalizeAndValidateCreate(CreateDraft(update))
+	if err != nil {
+		return POI{}, err
+	}
+	updated := POI{}
+	err = s.store.InTx(ctx, func(ctx context.Context, tx TxStore) error {
+		current, err := tx.GetPOI(ctx, id)
+		if err != nil {
+			return err
+		}
+		if current.DeletedAt != nil {
+			return domainError(CodeReferenceDeleted, "id", id.String())
+		}
+		if current.Version != expectedVersion {
+			return versionConflict(current.Version)
+		}
+		if current.Category != cmd.Category {
+			return domainError(CodeCategoryLocked, "category", fmt.Sprintf("current=%s requested=%s", current.Category, cmd.Category))
+		}
+		if err := validateReferences(ctx, tx, cmd); err != nil {
+			return err
+		}
+		now := s.now().UTC()
+		actorID := actor.ID
+		updated = poiFromCreate(current.ID, actorID, now, cmd)
+		updated.Status = current.Status
+		updated.Version = current.Version + 1
+		updated.RatingTenths = current.RatingTenths
+		updated.ReviewCount = current.ReviewCount
+		updated.CashbackBasisPoints = current.CashbackBasisPoints
+		updated.CurrentPublicationID = current.CurrentPublicationID
+		updated.CreatedByID = current.CreatedByID
+		updated.CreatedAt = current.CreatedAt
+		ok, err := tx.UpdatePOI(ctx, updated, expectedVersion)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			latest, readErr := tx.GetPOI(ctx, id)
+			if readErr != nil {
+				return readErr
+			}
+			return versionConflict(latest.Version)
+		}
+		if err := s.replaceOwnedRelations(ctx, tx, actorID, now, &updated, cmd); err != nil {
+			return err
+		}
+		return s.appendMutation(ctx, tx, actor, updated, StatusActionUpdated, "poi.updated", "content.poi.draft.updated", current.Version)
+	})
+	if err != nil {
+		return POI{}, err
+	}
+	return updated, nil
+}
+
+func (s *Service) SoftDelete(ctx context.Context, actor Actor, id uuid.UUID, expectedVersion int64) error {
+	if err := validateActor(actor); err != nil {
+		return err
+	}
+	return s.store.InTx(ctx, func(ctx context.Context, tx TxStore) error {
+		current, err := tx.GetPOI(ctx, id)
+		if err != nil {
+			return err
+		}
+		if current.DeletedAt != nil {
+			return domainError(CodeReferenceDeleted, "id", id.String())
+		}
+		if current.Version != expectedVersion {
+			return versionConflict(current.Version)
+		}
+		now := s.now().UTC()
+		actorID := actor.ID
+		deleted := current
+		deleted.Status = StatusOffline
+		deleted.Version++
+		deleted.UpdatedAt = now
+		deleted.UpdatedByID = &actorID
+		deleted.DeletedAt = &now
+		deleted.DeletedByID = &actorID
+		ok, err := tx.UpdatePOI(ctx, deleted, expectedVersion)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			latest, readErr := tx.GetPOI(ctx, id)
+			if readErr != nil {
+				return readErr
+			}
+			return versionConflict(latest.Version)
+		}
+		return s.appendMutation(ctx, tx, actor, deleted, StatusActionDeleted, "poi.deleted", "content.poi.deleted", current.Version)
+	})
+}
+
+func (s *Service) appendMutation(ctx context.Context, tx TxStore, actor Actor, value POI, statusAction StatusAction, auditAction, eventKind string, beforeVersion int64) error {
+	now := s.now().UTC()
+	actorID := actor.ID
+	requestID := s.requestID(ctx)
+	if requestID == "" {
+		requestID = "unknown"
+	}
+	if err := tx.AppendStatusLog(ctx, StatusLog{
+		ID: s.newID(), POIID: value.ID, ActorID: &actorID, ActorName: actor.Name,
+		Action: statusAction, BeforeVersion: beforeVersion, AfterVersion: value.Version,
+		RequestID: requestID, OccurredAt: now,
+	}); err != nil {
+		return err
+	}
+	if err := tx.AppendAudit(ctx, AuditEntry{
+		ID: s.newID(), ActorID: &actorID, ActorName: actor.Name, Action: auditAction,
+		ObjectKind: "poi", ObjectID: value.ID, BeforeVersion: beforeVersion, AfterVersion: value.Version,
+		RequestID: requestID, OccurredAt: now,
+	}); err != nil {
+		return err
+	}
+	return tx.EnqueueOutbox(ctx, OutboxEvent{
+		ID: s.newID(), Kind: eventKind, AggregateID: value.ID, Version: value.Version, OccurredAt: now,
+	})
+}
+
+func poiFromCreate(id, actorID uuid.UUID, now time.Time, cmd CreateDraft) POI {
+	return POI{
+		ID: id, CityID: cmd.CityID, Category: cmd.Category, Status: StatusDraft, Version: 1,
+		Location: clonePoint(cmd.Location), PriceCNY: cloneMoney(cmd.PriceCNY), PriceRange: cloneInt16(cmd.PriceRange),
+		SortOrder: cmd.SortOrder, SubTypeID: cloneUUID(cmd.SubTypeID), CuisineID: cloneUUID(cmd.CuisineID),
+		ShoppingID: cloneUUID(cmd.ShoppingID), ExperienceID: cloneUUID(cmd.ExperienceID),
+		IsHalal: cloneBool(cmd.IsHalal), IsVegetarian: cloneBool(cmd.IsVegetarian),
+		RecommendedDurationMinutes: cloneInt32(cmd.RecommendedDurationMinutes),
+		RepresentativeBrands:       append([]string(nil), cmd.RepresentativeBrands...),
+		HasDiningArea:              cloneBool(cmd.HasDiningArea), HasParking: cloneBool(cmd.HasParking),
+		DurationMinutes: cloneInt32(cmd.DurationMinutes),
+		CreatedByID:     &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
+	}
+}
+
+func (s *Service) replaceOwnedRelations(ctx context.Context, tx TxStore, actorID uuid.UUID, now time.Time, value *POI, cmd CreateDraft) error {
+	translations := make([]Translation, len(cmd.Translations))
+	for index, input := range cmd.Translations {
+		sourceKind := input.SourceKind
+		if sourceKind == "" {
+			sourceKind = "manual"
+		}
+		translationStatus := input.TranslationStatus
+		if translationStatus == "" {
+			translationStatus = "draft"
+		}
+		translations[index] = Translation{
+			ID: s.newID(), POIID: value.ID, Locale: input.Locale, FieldCode: input.FieldCode,
+			Content: input.Content, SourceKind: sourceKind, TranslationStatus: translationStatus,
+			IsManuallyEdited: input.IsManuallyEdited, Version: 1,
+			CreatedByID: &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
+		}
+	}
+	media := make([]MediaLink, len(cmd.Media))
+	for index, input := range cmd.Media {
+		mediaID := s.newID()
+		mediaTranslations := make([]MediaTranslation, len(input.Translations))
+		for translationIndex, translation := range input.Translations {
+			mediaTranslations[translationIndex] = MediaTranslation{
+				ID: s.newID(), POIMediaID: mediaID, Locale: translation.Locale,
+				Title: translation.Title, AltText: translation.AltText, Version: 1,
+				CreatedByID: &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
+			}
+		}
+		media[index] = MediaLink{
+			ID: mediaID, POIID: value.ID, MediaAssetID: input.MediaAssetID,
+			Purpose: input.Purpose, SortOrder: input.SortOrder,
+			CropFocusX: cloneFloat64(input.CropFocusX), CropFocusY: cloneFloat64(input.CropFocusY),
+			CreatedByID: &actorID, CreatedAt: now, Translations: mediaTranslations,
+		}
+	}
+	periodOrders := make(map[int16]int16)
+	openingPeriods := make([]OpeningPeriod, len(cmd.OpeningPeriods))
+	for index, input := range cmd.OpeningPeriods {
+		openingPeriods[index] = OpeningPeriod{
+			ID: s.newID(), POIID: value.ID, Weekday: input.Weekday, PeriodOrder: periodOrders[input.Weekday],
+			OpensAt: input.OpensAt, ClosesAt: input.ClosesAt, CrossesMidnight: input.CrossesMidnight,
+			CreatedByID: &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
+		}
+		periodOrders[input.Weekday]++
+	}
+	facilities := make([]FacilityLink, len(cmd.FacilityIDs))
+	for index, facilityID := range cmd.FacilityIDs {
+		facilities[index] = FacilityLink{
+			ID: s.newID(), POIID: value.ID, FacilityID: facilityID,
+			SortOrder: int32(index), CreatedByID: &actorID, CreatedAt: now,
+		}
+	}
+	var embassy *Embassy
+	if cmd.Embassy != nil {
+		embassy = &Embassy{
+			ID: s.newID(), POIID: value.ID, CountryCode: cmd.Embassy.CountryCode,
+			MissionType: cmd.Embassy.MissionType, Phone: cmd.Embassy.Phone,
+			EmergencyPhone: cmd.Embassy.EmergencyPhone, Website: cmd.Embassy.Website,
+			Email: cmd.Embassy.Email, ConsularHours: cmd.Embassy.ConsularHours,
+			VisaService: cmd.Embassy.VisaService, VisaAppointmentURL: cmd.Embassy.VisaAppointmentURL,
+			CreatedByID: &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
+		}
+	}
+	if err := tx.ReplaceTranslations(ctx, value.ID, translations); err != nil {
+		return err
+	}
+	if err := tx.ReplaceOpeningPeriods(ctx, value.ID, openingPeriods); err != nil {
+		return err
+	}
+	if err := tx.ReplaceMedia(ctx, value.ID, media); err != nil {
+		return err
+	}
+	if err := tx.ReplaceFacilities(ctx, value.ID, facilities); err != nil {
+		return err
+	}
+	if err := tx.ReplaceEmbassy(ctx, value.ID, embassy); err != nil {
+		return err
+	}
+	value.Translations = translations
+	value.OpeningPeriods = openingPeriods
+	value.Media = media
+	value.Facilities = facilities
+	value.Embassy = embassy
+	return nil
+}
+
+func versionConflict(current int64) error {
+	return domainError(CodeVersionConflict, "version", fmt.Sprintf("current_version=%d", current))
+}
+
+func clonePoint(value *GeoPoint) *GeoPoint {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneMoney(value *MoneyCNY) *MoneyCNY {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneInt16(value *int16) *int16 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneInt32(value *int32) *int32 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneBool(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneUUID(value *uuid.UUID) *uuid.UUID {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneFloat64(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}

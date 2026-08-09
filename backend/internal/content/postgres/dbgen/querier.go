@@ -6,10 +6,60 @@ package dbgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
 	ContentSchemaProbe(ctx context.Context) (int64, error)
+	CountCityPOIReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountCuisineReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountExperienceCategoryReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountFacilityReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountMediaReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountPOITypeReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CountShoppingTypeReferences(ctx context.Context, id pgtype.UUID) (int64, error)
+	CreatePOI(ctx context.Context, arg CreatePOIParams) error
+	DeletePOIEmbassy(ctx context.Context, poiID pgtype.UUID) error
+	DeletePOIFacilities(ctx context.Context, poiID pgtype.UUID) error
+	DeletePOIMedia(ctx context.Context, poiID pgtype.UUID) error
+	DeletePOIMediaTranslations(ctx context.Context, poiID pgtype.UUID) error
+	DeletePOIOpeningPeriods(ctx context.Context, poiID pgtype.UUID) error
+	DeletePOITranslations(ctx context.Context, poiID pgtype.UUID) error
+	FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UUID) (string, error)
+	FindPOICandidates(ctx context.Context, arg FindPOICandidatesParams) ([]FindPOICandidatesRow, error)
+	GetCurrentComparableFields(ctx context.Context, id pgtype.UUID) (GetCurrentComparableFieldsRow, error)
+	GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
+	GetPOIEmbassy(ctx context.Context, poiID pgtype.UUID) (ContentPoiEmbassy, error)
+	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
+	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error
+	InsertPOIEmbassy(ctx context.Context, arg InsertPOIEmbassyParams) error
+	InsertPOIFacility(ctx context.Context, arg InsertPOIFacilityParams) error
+	InsertPOIMedia(ctx context.Context, arg InsertPOIMediaParams) error
+	InsertPOIMediaTranslation(ctx context.Context, arg InsertPOIMediaTranslationParams) error
+	InsertPOIOpeningPeriod(ctx context.Context, arg InsertPOIOpeningPeriodParams) error
+	InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLogParams) error
+	InsertPOITranslation(ctx context.Context, arg InsertPOITranslationParams) error
+	ListPOIFacilities(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiFacilityLink, error)
+	ListPOIMedia(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMedium, error)
+	ListPOIMediaTranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMediaTranslation, error)
+	ListPOIOpeningPeriods(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiOpeningPeriod, error)
+	ListPOITranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiTranslation, error)
+	LockCity(ctx context.Context, id pgtype.UUID) (LockCityRow, error)
+	LockCityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockCuisine(ctx context.Context, id pgtype.UUID) (LockCuisineRow, error)
+	LockCuisineForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockExperienceCategory(ctx context.Context, id pgtype.UUID) (LockExperienceCategoryRow, error)
+	LockExperienceCategoryForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockFacility(ctx context.Context, id pgtype.UUID) (LockFacilityRow, error)
+	LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockMedia(ctx context.Context, id pgtype.UUID) (LockMediaRow, error)
+	LockMediaForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockPOIType(ctx context.Context, id pgtype.UUID) (LockPOITypeRow, error)
+	LockPOITypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockShoppingType(ctx context.Context, id pgtype.UUID) (LockShoppingTypeRow, error)
+	LockShoppingTypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

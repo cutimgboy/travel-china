@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check api-generate api-check db-test check-no-foreign-keys
+.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check sqlc-generate sqlc-compile api-generate api-check db-test check-no-foreign-keys
 
 frontend-build:
 	pnpm build
@@ -19,7 +19,13 @@ backend-test:
 backend-build:
 	cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate
 
-backend-check: backend-test backend-build
+backend-check: sqlc-compile backend-test backend-build
+
+sqlc-generate:
+	cd backend && go tool sqlc generate
+
+sqlc-compile:
+	cd backend && go tool sqlc compile
 
 api-generate:
 	./scripts/generate-api.sh

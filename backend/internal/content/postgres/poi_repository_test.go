@@ -1,0 +1,669 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	integrationtest "github.com/cutimgboy/travel-china/backend/tests/integration"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	pool := migratedPOIPool(t, ctx)
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "repo-roundtrip" })
+	actor := poi.Actor{ID: uuid.New(), Name: "Repository test operator"}
+
+	t.Run("create read update soft delete and exact money conversion", func(t *testing.T) {
+		id, err := createAttraction(ctx, service, actor, 12_345, 90)
+		if err != nil {
+			t.Fatalf("create attraction: %v", err)
+		}
+		assertPOIRow(t, ctx, pool, id, poiRowWant{
+			category: poi.CategoryAttraction, version: 1, priceFen: 12_345,
+			recommendedDuration: int32Pointer(90),
+		})
+		read, err := service.GetDraft(ctx, id)
+		if err != nil {
+			t.Fatalf("read attraction through Service: %v", err)
+		}
+		if read.PriceCNY == nil || *read.PriceCNY != 12_345 || read.RecommendedDurationMinutes == nil || *read.RecommendedDurationMinutes != 90 {
+			t.Fatalf("Service read = price:%v duration:%v, want 12345 fen/90", read.PriceCNY, read.RecommendedDurationMinutes)
+		}
+
+		updated, err := service.UpdateDraft(ctx, actor, id, 1, poi.UpdateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryAttraction,
+			Location: &poi.GeoPoint{Longitude: 114.07, Latitude: 22.55},
+			PriceCNY: moneyPointer(20_001), RecommendedDurationMinutes: int32Pointer(120), SortOrder: 20,
+		})
+		if err != nil {
+			t.Fatalf("update attraction: %v", err)
+		}
+		if updated.Version != 2 {
+			t.Fatalf("updated Version = %d, want 2", updated.Version)
+		}
+		assertPOIRow(t, ctx, pool, id, poiRowWant{
+			category: poi.CategoryAttraction, version: 2, priceFen: 20_001,
+			recommendedDuration: int32Pointer(120),
+		})
+
+		_, err = service.UpdateDraft(ctx, actor, id, 1, poi.UpdateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryAttraction,
+		})
+		assertDomainCode(t, err, poi.CodeVersionConflict)
+
+		if err := service.SoftDelete(ctx, actor, id, 2); err != nil {
+			t.Fatalf("soft delete attraction: %v", err)
+		}
+		var status string
+		var version int64
+		var deleted bool
+		if err := pool.QueryRow(ctx, `SELECT status, version, deleted_at IS NOT NULL FROM content.pois WHERE id=$1`, id).Scan(&status, &version, &deleted); err != nil {
+			t.Fatalf("read soft-deleted attraction: %v", err)
+		}
+		if status != "offline" || version != 3 || !deleted {
+			t.Fatalf("soft-deleted state = (%q, %d, %t), want (offline, 3, true)", status, version, deleted)
+		}
+	})
+
+	t.Run("Task 14 category fields round trip through Service and Adapter", func(t *testing.T) {
+		shopping, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryShopping,
+			ShoppingID: idPointer(testShoppingTypeID), RepresentativeBrands: []string{"Brand A", "Brand B"},
+			HasDiningArea: boolPointer(true), HasParking: boolPointer(false),
+		})
+		if err != nil {
+			t.Fatalf("create shopping POI: %v", err)
+		}
+		assertPOIRow(t, ctx, pool, shopping.ID, poiRowWant{
+			category: poi.CategoryShopping, version: 1,
+			brands: []string{"Brand A", "Brand B"}, hasDining: boolPointer(true), hasParking: boolPointer(false),
+		})
+
+		experience, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryExperience,
+			ExperienceID: idPointer(testExperienceCategoryID), DurationMinutes: int32Pointer(150),
+		})
+		if err != nil {
+			t.Fatalf("create experience POI: %v", err)
+		}
+		assertPOIRow(t, ctx, pool, experience.ID, poiRowWant{
+			category: poi.CategoryExperience, version: 1, duration: int32Pointer(150),
+		})
+
+		embassy, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryEmbassy,
+			Embassy: &poi.EmbassyInput{
+				CountryCode: "US", MissionType: "embassy", Phone: "+86-10-0000-0000",
+				EmergencyPhone: "+86-10-1111-1111", Website: "https://example.com",
+				Email: "consular@example.com", ConsularHours: "09:00-12:00",
+				VisaService: true, VisaAppointmentURL: "https://example.com/visa",
+			},
+		})
+		if err != nil {
+			t.Fatalf("create embassy POI: %v", err)
+		}
+		embassyRead, err := service.GetDraft(ctx, embassy.ID)
+		if err != nil {
+			t.Fatalf("read embassy POI: %v", err)
+		}
+		if embassyRead.Embassy == nil || embassyRead.Embassy.CountryCode != "US" || embassyRead.Embassy.MissionType != "embassy" || !embassyRead.Embassy.VisaService {
+			t.Fatalf("embassy round trip = %#v", embassyRead.Embassy)
+		}
+	})
+
+	t.Run("cross-kind dictionary reference is distinguished from missing", func(t *testing.T) {
+		_, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: &testFacilityID,
+		})
+		assertDomainCode(t, err, poi.CodeDictionaryKindMismatch)
+	})
+
+	t.Run("database failure rolls back POI and all governed side effects", func(t *testing.T) {
+		rollbackActor := poi.Actor{ID: uuid.New(), Name: "Rollback test operator"}
+		rollbackPOIID := uuid.New()
+		failingService := NewPOIService(pool, func() uuid.UUID { return rollbackPOIID }, time.Now, func(context.Context) string { return strings.Repeat("x", 201) })
+		_, err := failingService.CreateDraft(ctx, rollbackActor, poi.CreateDraft{CityID: testShenzhenID, Category: poi.CategoryAttraction})
+		if err == nil {
+			t.Fatal("CreateDraft with invalid persisted request ID succeeded, want transaction failure")
+		}
+		var pois, statusLogs, audits, outbox int
+		if err := pool.QueryRow(ctx, `
+			SELECT
+				(SELECT count(*) FROM content.pois WHERE id=$2),
+				(SELECT count(*) FROM content.poi_status_log WHERE actor_id=$1),
+				(SELECT count(*) FROM platform.audit_log WHERE actor_id=$1),
+				(SELECT count(*) FROM platform.outbox_events WHERE aggregate_id=$2)`,
+			rollbackActor.ID, rollbackPOIID).Scan(&pois, &statusLogs, &audits, &outbox); err != nil {
+			t.Fatalf("inspect rolled-back mutation: %v", err)
+		}
+		if pois != 0 || statusLogs != 0 || audits != 0 || outbox != 0 {
+			t.Fatalf("rolled-back rows = pois:%d status:%d audit:%d outbox:%d, want zeroes", pois, statusLogs, audits, outbox)
+		}
+	})
+
+	t.Run("every successful mutation appends status audit and outbox", func(t *testing.T) {
+		var pois, statusLogs, audits, outbox int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.pois`).Scan(&pois); err != nil {
+			t.Fatalf("count POIs: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_status_log`).Scan(&statusLogs); err != nil {
+			t.Fatalf("count status logs: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log`).Scan(&audits); err != nil {
+			t.Fatalf("count audits: %v", err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform.outbox_events`).Scan(&outbox); err != nil {
+			t.Fatalf("count outbox: %v", err)
+		}
+		// One POI was created, updated and deleted; three others were created.
+		if pois != 4 || statusLogs != 6 || audits != 6 || outbox != 6 {
+			t.Fatalf("row counts = pois:%d status:%d audit:%d outbox:%d, want 4/6/6/6", pois, statusLogs, audits, outbox)
+		}
+		var actions []string
+		rows, err := pool.Query(ctx, `SELECT action FROM content.poi_status_log ORDER BY occurred_at, id`)
+		if err != nil {
+			t.Fatalf("read status history: %v", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var action string
+			if err := rows.Scan(&action); err != nil {
+				t.Fatalf("scan status history: %v", err)
+			}
+			actions = append(actions, action)
+		}
+		if len(actions) != 6 {
+			t.Fatalf("append-only status history = %v, want six entries", actions)
+		}
+	})
+}
+
+func TestPOIRepositoryReplacesOwnedRelationsOnlyAfterLockingReferences(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	pool := migratedPOIPool(t, ctx)
+	secondMediaID := insertMedia(t, ctx, pool, "second")
+	secondFacilityID := insertFacility(t, ctx, pool, "second")
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "repo-relations" })
+	actor := poi.Actor{ID: uuid.New(), Name: "Relation test operator"}
+
+	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: idPointer(testShoppingTypeID),
+		OpeningPeriods: []poi.OpeningPeriodInput{
+			{Weekday: 1, OpensAt: timeOfDay(9, 0), ClosesAt: timeOfDay(17, 30), CrossesMidnight: false},
+			{Weekday: 5, OpensAt: timeOfDay(20, 0), ClosesAt: timeOfDay(2, 0), CrossesMidnight: true},
+		},
+		Translations: []poi.TranslationInput{
+			{Locale: "en", FieldCode: "name", Content: "Original name"},
+			{Locale: "zh", FieldCode: "name", Content: "Original name"},
+		},
+		Media: []poi.MediaInput{
+			{MediaAssetID: testMediaID, Purpose: "cover", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", Title: "Cover", AltText: "Accessible cover"}, {Locale: "zh", AltText: "无障碍封面"}}},
+			{MediaAssetID: secondMediaID, Purpose: "gallery", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", AltText: "Accessible gallery"}}},
+		},
+		FacilityIDs: []uuid.UUID{testFacilityID, secondFacilityID},
+	})
+	if err != nil {
+		t.Fatalf("create POI with relations: %v", err)
+	}
+	assertRelationCounts(t, ctx, pool, created.ID, 2, 2, 2)
+	aggregate, err := service.GetDraft(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("read created relation aggregate: %v", err)
+	}
+	if len(aggregate.Translations) != 2 || len(aggregate.OpeningPeriods) != 2 || len(aggregate.Media) != 2 || len(aggregate.Facilities) != 2 {
+		t.Fatalf("created aggregate relation counts = %d/%d/%d/%d, want 2/2/2/2", len(aggregate.Translations), len(aggregate.OpeningPeriods), len(aggregate.Media), len(aggregate.Facilities))
+	}
+	if len(aggregate.Media[0].Translations) != 2 || aggregate.Media[0].Translations[0].Locale != "en" || aggregate.Media[0].Translations[0].Title != "Cover" || aggregate.Media[0].Translations[0].AltText == "" {
+		t.Fatalf("media alt text round trip = %#v", aggregate.Media)
+	}
+	candidates, err := service.FindCandidates(ctx, poi.CandidateQuery{CityID: testShenzhenID, NormalizedName: "Original name", Limit: 20})
+	if err != nil {
+		t.Fatalf("find candidates: %v", err)
+	}
+	if len(candidates) != 1 || candidates[0].ID != created.ID {
+		t.Fatalf("same-POI multilingual candidates = %#v, want one POI", candidates)
+	}
+
+	updated, err := service.UpdateDraft(ctx, actor, created.ID, 1, poi.UpdateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: idPointer(testShoppingTypeID),
+		OpeningPeriods: []poi.OpeningPeriodInput{
+			{Weekday: 2, OpensAt: timeOfDay(10, 0), ClosesAt: timeOfDay(19, 0), CrossesMidnight: false},
+		},
+		Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "Replacement name"}},
+		Media:        []poi.MediaInput{{MediaAssetID: secondMediaID, Purpose: "cover", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", AltText: "Replacement alt text"}}}},
+		FacilityIDs:  []uuid.UUID{secondFacilityID},
+	})
+	if err != nil {
+		t.Fatalf("replace POI relations: %v", err)
+	}
+	if updated.Version != 2 {
+		t.Fatalf("updated Version = %d, want 2", updated.Version)
+	}
+	assertRelationCounts(t, ctx, pool, created.ID, 1, 1, 1)
+	aggregate, err = service.GetDraft(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("read replacement relation aggregate: %v", err)
+	}
+	if len(aggregate.Translations) != 1 || aggregate.Translations[0].Content != "Replacement name" || len(aggregate.OpeningPeriods) != 1 || aggregate.OpeningPeriods[0].Weekday != 2 || len(aggregate.Media) != 1 || len(aggregate.Facilities) != 1 {
+		t.Fatalf("replacement aggregate = %#v", aggregate)
+	}
+	var content string
+	if err := pool.QueryRow(ctx, `SELECT content FROM content.poi_translations WHERE poi_id=$1`, created.ID).Scan(&content); err != nil {
+		t.Fatalf("read replacement translation: %v", err)
+	}
+	if content != "Replacement name" {
+		t.Fatalf("replacement translation = %q", content)
+	}
+	var mediaID, facilityID uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT media_asset_id FROM content.poi_media WHERE poi_id=$1`, created.ID).Scan(&mediaID); err != nil {
+		t.Fatalf("read replacement media: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT facility_id FROM content.poi_facility_links WHERE poi_id=$1`, created.ID).Scan(&facilityID); err != nil {
+		t.Fatalf("read replacement facility: %v", err)
+	}
+	if mediaID != secondMediaID || facilityID != secondFacilityID {
+		t.Fatalf("replacement relations = (%s, %s), want (%s, %s)", mediaID, facilityID, secondMediaID, secondFacilityID)
+	}
+}
+
+func TestReferenceSoftDeletionWinsWithoutCreatingANewOrphan(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "reference-lock-order" })
+	actor := poi.Actor{ID: uuid.New(), Name: "Lock test operator"}
+
+	t.Run("city", func(t *testing.T) {
+		cityID := insertCity(t, ctx, pool, "locking-city")
+
+		deleter, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin city deleter: %v", err)
+		}
+		defer func() { _ = deleter.Rollback(context.Background()) }()
+		if _, err := deleter.Exec(ctx, `UPDATE content.cities SET status='offline', deleted_at=now(), deleted_by_id=$2 WHERE id=$1`, cityID, actor.ID); err != nil {
+			t.Fatalf("soft delete city: %v", err)
+		}
+		result := make(chan error, 1)
+		go func() {
+			_, err := service.CreateDraft(ctx, actor, poi.CreateDraft{CityID: cityID, Category: poi.CategoryAttraction})
+			result <- err
+		}()
+		assertStillWaitingForReferenceLock(t, result)
+		if err := deleter.Commit(ctx); err != nil {
+			t.Fatalf("commit city deletion: %v", err)
+		}
+		assertDomainCode(t, <-result, poi.CodeReferenceDeleted)
+		assertNoPOIForCity(t, ctx, pool, cityID)
+	})
+
+	t.Run("dictionary", func(t *testing.T) {
+		cuisineID := insertCuisine(t, ctx, pool, "locking_cuisine")
+
+		deleter, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin cuisine deleter: %v", err)
+		}
+		defer func() { _ = deleter.Rollback(context.Background()) }()
+		if _, err := deleter.Exec(ctx, `UPDATE content.poi_cuisines SET status='inactive', updated_at=now() WHERE id=$1`, cuisineID); err != nil {
+			t.Fatalf("deactivate cuisine: %v", err)
+		}
+		result := make(chan error, 1)
+		go func() {
+			_, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+				CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: &cuisineID,
+			})
+			result <- err
+		}()
+		assertStillWaitingForReferenceLock(t, result)
+		if err := deleter.Commit(ctx); err != nil {
+			t.Fatalf("commit cuisine deactivation: %v", err)
+		}
+		assertDomainCode(t, <-result, poi.CodeDictionaryInactive)
+		assertNoPOIWithCuisine(t, ctx, pool, cuisineID)
+	})
+
+	t.Run("media", func(t *testing.T) {
+		mediaID := insertMedia(t, ctx, pool, "locking")
+		created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+			CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: idPointer(testShoppingTypeID),
+		})
+		if err != nil {
+			t.Fatalf("create media test POI: %v", err)
+		}
+
+		deleter, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin media deleter: %v", err)
+		}
+		defer func() { _ = deleter.Rollback(context.Background()) }()
+		if _, err := deleter.Exec(ctx, `UPDATE platform.media_assets SET deleted_at=now(), deleted_by_id=$2 WHERE id=$1`, mediaID, actor.ID); err != nil {
+			t.Fatalf("soft delete media: %v", err)
+		}
+		result := make(chan error, 1)
+		go func() {
+			_, err := service.UpdateDraft(ctx, actor, created.ID, 1, poi.UpdateDraft{
+				CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: idPointer(testShoppingTypeID),
+				Media: []poi.MediaInput{{MediaAssetID: mediaID, Purpose: "cover", SortOrder: 0}},
+			})
+			result <- err
+		}()
+		assertStillWaitingForReferenceLock(t, result)
+		if err := deleter.Commit(ctx); err != nil {
+			t.Fatalf("commit media deletion: %v", err)
+		}
+		assertDomainCode(t, <-result, poi.CodeReferenceDeleted)
+		assertNoMediaOrVersionChange(t, ctx, pool, created.ID)
+	})
+}
+
+func TestReferenceGuardRejectsDeletionAfterRelationshipCommit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	pool := migratedPOIPool(t, ctx)
+	mediaID := insertMedia(t, ctx, pool, "guarded")
+	cuisineID := insertCuisine(t, ctx, pool, "guarded_cuisine")
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "reverse-lock-order" })
+	actor := poi.Actor{ID: uuid.New(), Name: "Reverse lock operator"}
+
+	if _, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: &cuisineID,
+	}); err != nil {
+		t.Fatalf("commit city/dictionary relationship first: %v", err)
+	}
+	if _, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: &testShoppingTypeID,
+		Media: []poi.MediaInput{{MediaAssetID: mediaID, Purpose: "cover", SortOrder: 0}},
+	}); err != nil {
+		t.Fatalf("commit media relationship first: %v", err)
+	}
+
+	for _, tt := range []struct {
+		name  string
+		guard func(context.Context, *ReferenceUsageGuard) error
+	}{
+		{name: "city", guard: func(ctx context.Context, guard *ReferenceUsageGuard) error {
+			return guard.EnsureCityUnused(ctx, testShenzhenID)
+		}},
+		{name: "dictionary", guard: func(ctx context.Context, guard *ReferenceUsageGuard) error {
+			return guard.EnsureDictionaryUnused(ctx, poi.DictionaryCuisine, cuisineID)
+		}},
+		{name: "media", guard: func(ctx context.Context, guard *ReferenceUsageGuard) error {
+			return guard.EnsureMediaUnused(ctx, mediaID)
+		}},
+	} {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatalf("begin guarded deletion: %v", err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			guard := NewReferenceUsageGuard(tx)
+			assertDomainCode(t, tt.guard(ctx, guard), poi.CodeReferenceInUse)
+		})
+	}
+}
+
+var (
+	testShenzhenID           = uuid.MustParse("60000000-0000-5000-8000-000000000001")
+	testMediaID              = uuid.MustParse("70000000-0000-5000-8000-000000000001")
+	testShoppingTypeID       = uuid.MustParse("3f000000-0000-5000-8000-000000000001")
+	testExperienceCategoryID = uuid.MustParse("4f000000-0000-5000-8000-000000000001")
+	testFacilityID           = uuid.MustParse("5f000000-0000-5000-8000-000000000001")
+)
+
+type poiRowWant struct {
+	category            poi.Category
+	version             int64
+	priceFen            poi.MoneyCNY
+	recommendedDuration *int32
+	brands              []string
+	hasDining           *bool
+	hasParking          *bool
+	duration            *int32
+}
+
+func createAttraction(ctx context.Context, service *poi.Service, actor poi.Actor, price poi.MoneyCNY, duration int32) (uuid.UUID, error) {
+	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryAttraction,
+		Location: &poi.GeoPoint{Longitude: 114.0579, Latitude: 22.5431},
+		PriceCNY: &price, RecommendedDurationMinutes: &duration, SortOrder: 10,
+	})
+	return created.ID, err
+}
+
+func assertPOIRow(t *testing.T, ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, want poiRowWant) {
+	t.Helper()
+	var category string
+	var version int64
+	var priceText *string
+	var recommended, duration *int32
+	var brands []string
+	var dining, parking *bool
+	if err := pool.QueryRow(ctx, `
+		SELECT poi_category, version, price_cny::text, recommended_duration_minutes,
+		       representative_brands, has_dining_area, has_parking, duration_minutes
+		FROM content.pois WHERE id=$1`, id).Scan(&category, &version, &priceText, &recommended, &brands, &dining, &parking, &duration); err != nil {
+		t.Fatalf("read POI %s: %v", id, err)
+	}
+	wantPrice := ""
+	if want.priceFen != 0 {
+		wantPrice = moneyText(want.priceFen)
+	}
+	if category != string(want.category) || version != want.version || valueOrEmpty(priceText) != wantPrice ||
+		!equalInt32(recommended, want.recommendedDuration) || !equalStrings(brands, want.brands) ||
+		!equalBool(dining, want.hasDining) || !equalBool(parking, want.hasParking) || !equalInt32(duration, want.duration) {
+		t.Fatalf("POI row = category:%s version:%d price:%v recommended:%v brands:%v dining:%v parking:%v duration:%v; want %#v",
+			category, version, priceText, recommended, brands, dining, parking, duration, want)
+	}
+}
+
+func migratedPOIPool(t *testing.T, ctx context.Context) *pgxpool.Pool {
+	t.Helper()
+	postgres := integrationtest.StartPostgres(ctx, t)
+	db, err := sql.Open("pgx", postgres.DSN)
+	if err != nil {
+		t.Fatalf("open migration database: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatalf("set Goose dialect: %v", err)
+	}
+	if err := goose.UpContext(ctx, db, repositoryPath(t, "db", "migrations")); err != nil {
+		t.Fatalf("migrate repository database: %v", err)
+	}
+	seed, err := os.ReadFile(repositoryPath(t, "db", "seeds", "dev", "00001_shenzhen_and_media.sql"))
+	if err != nil {
+		t.Fatalf("read development seed: %v", err)
+	}
+	if _, err := postgres.Pool.Exec(ctx, string(seed)); err != nil {
+		t.Fatalf("apply development seed: %v", err)
+	}
+	return postgres.Pool
+}
+
+func repositoryPath(t *testing.T, elements ...string) string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("resolve repository test file")
+	}
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "..", ".."))
+	return filepath.Join(append([]string{root}, elements...)...)
+}
+
+func insertCity(t *testing.T, ctx context.Context, pool *pgxpool.Pool, code string) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO content.cities (id,code,country_code,timezone,status,version) VALUES ($1,$2,'CN','Asia/Shanghai','draft',1)`, id, code); err != nil {
+		t.Fatalf("insert city: %v", err)
+	}
+	return id
+}
+
+func insertCuisine(t *testing.T, ctx context.Context, pool *pgxpool.Pool, code string) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_cuisines (id,code,status) VALUES ($1,$2,'active')`, id, code); err != nil {
+		t.Fatalf("insert cuisine: %v", err)
+	}
+	return id
+}
+
+func insertMedia(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO platform.media_assets
+		(id,storage_key,mime_type,byte_size,sha256,rights_status,publication_status,processing_status,version)
+		VALUES ($1,$2,'image/png',1,$3,'pending','private','ready',1)`, id, "test/"+suffix, repeatedSHA(suffix)); err != nil {
+		t.Fatalf("insert media: %v", err)
+	}
+	return id
+}
+
+func insertFacility(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_facilities (id,code,status) VALUES ($1,$2,'active')`, id, "facility_"+suffix); err != nil {
+		t.Fatalf("insert facility: %v", err)
+	}
+	return id
+}
+
+func assertRelationCounts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, poiID uuid.UUID, translations, media, facilities int) {
+	t.Helper()
+	var gotTranslations, gotMedia, gotFacilities int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_translations WHERE poi_id=$1`, poiID).Scan(&gotTranslations); err != nil {
+		t.Fatalf("count translations: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_media WHERE poi_id=$1`, poiID).Scan(&gotMedia); err != nil {
+		t.Fatalf("count media: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_facility_links WHERE poi_id=$1`, poiID).Scan(&gotFacilities); err != nil {
+		t.Fatalf("count facilities: %v", err)
+	}
+	if gotTranslations != translations || gotMedia != media || gotFacilities != facilities {
+		t.Fatalf("relation counts = (%d,%d,%d), want (%d,%d,%d)", gotTranslations, gotMedia, gotFacilities, translations, media, facilities)
+	}
+}
+
+func assertStillWaitingForReferenceLock(t *testing.T, result <-chan error) {
+	t.Helper()
+	select {
+	case err := <-result:
+		t.Fatalf("relationship write returned before reference deletion committed: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+func assertNoPOIForCity(t *testing.T, ctx context.Context, pool *pgxpool.Pool, cityID uuid.UUID) {
+	t.Helper()
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.pois WHERE city_id=$1`, cityID).Scan(&count); err != nil {
+		t.Fatalf("count city POIs: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("new POIs for deleted city = %d, want 0", count)
+	}
+}
+
+func assertNoPOIWithCuisine(t *testing.T, ctx context.Context, pool *pgxpool.Pool, cuisineID uuid.UUID) {
+	t.Helper()
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.pois WHERE cuisine_id=$1`, cuisineID).Scan(&count); err != nil {
+		t.Fatalf("count cuisine POIs: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("new POIs for inactive cuisine = %d, want 0", count)
+	}
+}
+
+func assertNoMediaOrVersionChange(t *testing.T, ctx context.Context, pool *pgxpool.Pool, poiID uuid.UUID) {
+	t.Helper()
+	var links int
+	var version int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_media WHERE poi_id=$1`, poiID).Scan(&links); err != nil {
+		t.Fatalf("count media links: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT version FROM content.pois WHERE id=$1`, poiID).Scan(&version); err != nil {
+		t.Fatalf("read POI version: %v", err)
+	}
+	if links != 0 || version != 1 {
+		t.Fatalf("media links/version = %d/%d, want 0/1", links, version)
+	}
+}
+
+func assertDomainCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var domainErr *poi.DomainError
+	if !errors.As(err, &domainErr) || domainErr.Code != code {
+		t.Fatalf("error = %v, want DomainError code %s", err, code)
+	}
+}
+
+func moneyPointer(value poi.MoneyCNY) *poi.MoneyCNY { return &value }
+func int32Pointer(value int32) *int32               { return &value }
+func boolPointer(value bool) *bool                  { return &value }
+func idPointer(value uuid.UUID) *uuid.UUID          { return &value }
+func timeOfDay(hour, minute int) time.Time {
+	return time.Date(2000, time.January, 1, hour, minute, 0, 0, time.UTC)
+}
+
+func repeatedSHA(suffix string) string {
+	base := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if suffix == "" {
+		return base
+	}
+	return base[:63] + string("0123456789abcdef"[len(suffix)%16])
+}
+
+func moneyText(fen poi.MoneyCNY) string {
+	return fmt.Sprintf("%d.%02d", fen/100, fen%100)
+}
+
+func valueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func equalInt32(left, right *int32) bool {
+	return (left == nil && right == nil) || (left != nil && right != nil && *left == *right)
+}
+
+func equalBool(left, right *bool) bool {
+	return (left == nil && right == nil) || (left != nil && right != nil && *left == *right)
+}
+
+func equalStrings(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}

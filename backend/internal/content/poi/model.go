@@ -1,0 +1,216 @@
+package poi
+
+import (
+	"time"
+
+	platformaudit "github.com/cutimgboy/travel-china/backend/internal/platform/audit"
+	"github.com/google/uuid"
+)
+
+type Category string
+
+const (
+	CategoryAttraction Category = "attraction"
+	CategoryRestaurant Category = "restaurant"
+	CategoryMuseum     Category = "museum"
+	CategoryShopping   Category = "shopping"
+	CategoryExperience Category = "experience"
+	CategoryEmbassy    Category = "embassy"
+)
+
+type Status string
+
+const (
+	StatusDraft   Status = "draft"
+	StatusOnline  Status = "online"
+	StatusOffline Status = "offline"
+)
+
+type Actor struct {
+	ID   uuid.UUID
+	Name string
+}
+
+type GeoPoint struct {
+	Longitude float64
+	Latitude  float64
+}
+
+// MoneyCNY is an amount in integer fen. It is never a floating-point value.
+type MoneyCNY int64
+
+type POI struct {
+	ID                         uuid.UUID
+	CityID                     uuid.UUID
+	Category                   Category
+	Status                     Status
+	Version                    int64
+	Location                   *GeoPoint
+	PriceCNY                   *MoneyCNY
+	PriceRange                 *int16
+	RatingTenths               int16
+	ReviewCount                int64
+	CashbackBasisPoints        int32
+	SortOrder                  int32
+	SubTypeID                  *uuid.UUID
+	CuisineID                  *uuid.UUID
+	ShoppingID                 *uuid.UUID
+	ExperienceID               *uuid.UUID
+	IsHalal                    *bool
+	IsVegetarian               *bool
+	RecommendedDurationMinutes *int32
+	RepresentativeBrands       []string
+	HasDiningArea              *bool
+	HasParking                 *bool
+	DurationMinutes            *int32
+	CurrentPublicationID       *uuid.UUID
+	CreatedByID                *uuid.UUID
+	UpdatedByID                *uuid.UUID
+	DeletedByID                *uuid.UUID
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
+	DeletedAt                  *time.Time
+	Translations               []Translation
+	OpeningPeriods             []OpeningPeriod
+	Media                      []MediaLink
+	Facilities                 []FacilityLink
+	Embassy                    *Embassy
+}
+
+type DictionaryKind string
+
+const (
+	DictionaryType               DictionaryKind = "type"
+	DictionaryCuisine            DictionaryKind = "cuisine"
+	DictionaryShoppingType       DictionaryKind = "shopping_type"
+	DictionaryExperienceCategory DictionaryKind = "experience_category"
+	DictionaryFacility           DictionaryKind = "facility"
+)
+
+type ReferenceState struct {
+	Exists  bool
+	Deleted bool
+}
+
+type DictionaryRef struct {
+	ID       uuid.UUID
+	Kind     DictionaryKind
+	Category Category
+	Active   bool
+}
+
+type StatusAction string
+
+const (
+	StatusActionCreated StatusAction = "created"
+	StatusActionUpdated StatusAction = "updated"
+	StatusActionDeleted StatusAction = "deleted"
+)
+
+type StatusLog struct {
+	ID            uuid.UUID
+	POIID         uuid.UUID
+	ActorID       *uuid.UUID
+	ActorName     string
+	Action        StatusAction
+	BeforeVersion int64
+	AfterVersion  int64
+	Note          string
+	RequestID     string
+	OccurredAt    time.Time
+}
+
+type AuditEntry = platformaudit.Entry
+
+type OutboxEvent struct {
+	ID          uuid.UUID
+	Kind        string
+	AggregateID uuid.UUID
+	Version     int64
+	OccurredAt  time.Time
+}
+
+type Translation struct {
+	ID                uuid.UUID
+	POIID             uuid.UUID
+	Locale            string
+	FieldCode         string
+	Content           string
+	SourceKind        string
+	TranslationStatus string
+	IsManuallyEdited  bool
+	Version           int64
+	CreatedByID       *uuid.UUID
+	UpdatedByID       *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+type OpeningPeriod struct {
+	ID              uuid.UUID
+	POIID           uuid.UUID
+	Weekday         int16
+	PeriodOrder     int16
+	OpensAt         time.Time
+	ClosesAt        time.Time
+	CrossesMidnight bool
+	ValidFrom       *time.Time
+	ValidUntil      *time.Time
+	CreatedByID     *uuid.UUID
+	UpdatedByID     *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type MediaLink struct {
+	ID           uuid.UUID
+	POIID        uuid.UUID
+	MediaAssetID uuid.UUID
+	Purpose      string
+	SortOrder    int32
+	CropFocusX   *float64
+	CropFocusY   *float64
+	CreatedByID  *uuid.UUID
+	CreatedAt    time.Time
+	Translations []MediaTranslation
+}
+
+type MediaTranslation struct {
+	ID          uuid.UUID
+	POIMediaID  uuid.UUID
+	Locale      string
+	Title       string
+	AltText     string
+	Version     int64
+	CreatedByID *uuid.UUID
+	UpdatedByID *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type FacilityLink struct {
+	ID          uuid.UUID
+	POIID       uuid.UUID
+	FacilityID  uuid.UUID
+	SortOrder   int32
+	CreatedByID *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type Embassy struct {
+	ID                 uuid.UUID
+	POIID              uuid.UUID
+	CountryCode        string
+	MissionType        string
+	Phone              string
+	EmergencyPhone     string
+	Website            string
+	Email              string
+	ConsularHours      string
+	VisaService        bool
+	VisaAppointmentURL string
+	CreatedByID        *uuid.UUID
+	UpdatedByID        *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}

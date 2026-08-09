@@ -1,6 +1,6 @@
 # 实现 POI 领域与持久化
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

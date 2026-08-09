@@ -1,0 +1,350 @@
+package poi
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	platformaudit "github.com/cutimgboy/travel-china/backend/internal/platform/audit"
+	"github.com/google/uuid"
+)
+
+var _ platformaudit.Writer = (*memoryTx)(nil)
+
+var (
+	testCityID       = uuid.MustParse("60000000-0000-5000-8000-000000000001")
+	testPOIID        = uuid.MustParse("90000000-0000-5000-8000-000000000001")
+	testActorID      = uuid.MustParse("a0000000-0000-5000-8000-000000000001")
+	testTypeID       = uuid.MustParse("1f000000-0000-5000-8000-000000000001")
+	testCuisineID    = uuid.MustParse("2f000000-0000-5000-8000-000000000001")
+	testShoppingID   = uuid.MustParse("3f000000-0000-5000-8000-000000000001")
+	testExperienceID = uuid.MustParse("4f000000-0000-5000-8000-000000000001")
+	testNow          = time.Date(2026, time.August, 10, 6, 30, 0, 0, time.UTC)
+)
+
+func TestCreateDraftCommitsPOIStatusAuditAndOutboxTogether(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	created, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{
+		CityID:    testCityID,
+		Category:  CategoryRestaurant,
+		CuisineID: id(testCuisineID),
+		PriceCNY:  money(12880),
+		SortOrder: 12,
+	})
+	if err != nil {
+		t.Fatalf("CreateDraft() error = %v", err)
+	}
+
+	stored, ok := tx.pois[created.ID]
+	if !ok {
+		t.Fatal("created POI was not persisted")
+	}
+	if stored.PriceCNY == nil || *stored.PriceCNY != MoneyCNY(12880) {
+		t.Fatalf("stored PriceCNY = %v, want 12880 fen", stored.PriceCNY)
+	}
+	if len(tx.statusLogs) != 1 || tx.statusLogs[0].Action != StatusActionCreated {
+		t.Fatalf("status logs = %#v, want one created entry", tx.statusLogs)
+	}
+	if len(tx.audits) != 1 || tx.audits[0].Action != "poi.created" {
+		t.Fatalf("audits = %#v, want one poi.created entry", tx.audits)
+	}
+	if len(tx.outbox) != 1 || tx.outbox[0].Kind != "content.poi.draft.created" {
+		t.Fatalf("outbox = %#v, want one content.poi.draft.created event", tx.outbox)
+	}
+	if tx.statusLogs[0].RequestID != "req-poi-test" || tx.audits[0].RequestID != "req-poi-test" {
+		t.Fatalf("request IDs = (%q, %q), want req-poi-test", tx.statusLogs[0].RequestID, tx.audits[0].RequestID)
+	}
+}
+
+func TestCreateDraftRollsBackWhenTransactionFails(t *testing.T) {
+	t.Parallel()
+
+	wantErr := errors.New("transaction unavailable")
+	store := &memoryStore{tx: newMemoryTx(), beginErr: wantErr}
+	service := NewService(store, func() uuid.UUID { return testPOIID }, func() time.Time { return testNow }, func(context.Context) string { return "req-poi-test" })
+	_, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{CityID: testCityID, Category: CategoryAttraction})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("CreateDraft() error = %v, want %v", err, wantErr)
+	}
+	if len(store.tx.pois) != 0 || len(store.tx.statusLogs) != 0 || len(store.tx.audits) != 0 || len(store.tx.outbox) != 0 {
+		t.Fatalf("failed transaction changed state: %#v", store.tx)
+	}
+}
+
+func TestUpdateDraftRejectsCategoryMutation(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryAttraction, Status: StatusDraft, Version: 1}
+	service := newTestService(tx)
+	_, err := service.UpdateDraft(context.Background(), testActor(), testPOIID, 1, UpdateDraft{
+		CityID:   testCityID,
+		Category: CategoryMuseum,
+	})
+	assertDomainError(t, err, CodeCategoryLocked, "category")
+	if tx.pois[testPOIID].Category != CategoryAttraction {
+		t.Fatalf("category changed to %q", tx.pois[testPOIID].Category)
+	}
+	if len(tx.statusLogs) != 0 || len(tx.audits) != 0 || len(tx.outbox) != 0 {
+		t.Fatal("rejected update emitted side effects")
+	}
+}
+
+func TestUpdateDraftReturnsCurrentVersionOnConflict(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryRestaurant, Status: StatusDraft, Version: 3}
+	service := newTestService(tx)
+	_, err := service.UpdateDraft(context.Background(), testActor(), testPOIID, 2, UpdateDraft{
+		CityID:   testCityID,
+		Category: CategoryRestaurant,
+	})
+	domainErr := assertDomainError(t, err, CodeVersionConflict, "version")
+	if domainErr.Detail != "current_version=3" {
+		t.Fatalf("Detail = %q, want current_version=3", domainErr.Detail)
+	}
+	if tx.pois[testPOIID].Version != 3 {
+		t.Fatalf("stored Version = %d, want 3", tx.pois[testPOIID].Version)
+	}
+}
+
+func TestUpdateDraftIncrementsVersionAndEmitsAtomicSideEffects(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryRestaurant, Status: StatusDraft, Version: 1}
+	service := newTestService(tx)
+	updated, err := service.UpdateDraft(context.Background(), testActor(), testPOIID, 1, UpdateDraft{
+		CityID:    testCityID,
+		Category:  CategoryRestaurant,
+		CuisineID: id(testCuisineID),
+		PriceCNY:  money(24600),
+		SortOrder: 20,
+	})
+	if err != nil {
+		t.Fatalf("UpdateDraft() error = %v", err)
+	}
+	if updated.Version != 2 || tx.pois[testPOIID].Version != 2 {
+		t.Fatalf("versions = (%d, %d), want (2, 2)", updated.Version, tx.pois[testPOIID].Version)
+	}
+	if len(tx.statusLogs) != 1 || tx.statusLogs[0].BeforeVersion != 1 || tx.statusLogs[0].AfterVersion != 2 {
+		t.Fatalf("status logs = %#v, want 1 -> 2", tx.statusLogs)
+	}
+	if len(tx.audits) != 1 || tx.audits[0].Action != "poi.updated" {
+		t.Fatalf("audits = %#v, want one poi.updated", tx.audits)
+	}
+	if len(tx.outbox) != 1 || tx.outbox[0].Kind != "content.poi.draft.updated" {
+		t.Fatalf("outbox = %#v, want one content.poi.draft.updated", tx.outbox)
+	}
+}
+
+func TestSoftDeleteUsesOptimisticVersionAndKeepsAnAuditTrail(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryEmbassy, Status: StatusDraft, Version: 1}
+	service := newTestService(tx)
+	if err := service.SoftDelete(context.Background(), testActor(), testPOIID, 1); err != nil {
+		t.Fatalf("SoftDelete() error = %v", err)
+	}
+	deleted := tx.pois[testPOIID]
+	if deleted.Status != StatusOffline || deleted.Version != 2 || deleted.DeletedAt == nil || deleted.DeletedByID == nil || *deleted.DeletedByID != testActorID {
+		t.Fatalf("deleted POI = %#v, want offline version 2 with deletion governance", deleted)
+	}
+	if len(tx.statusLogs) != 1 || tx.statusLogs[0].Action != StatusActionDeleted {
+		t.Fatalf("status logs = %#v, want deleted", tx.statusLogs)
+	}
+	if len(tx.audits) != 1 || tx.audits[0].Action != "poi.deleted" {
+		t.Fatalf("audits = %#v, want poi.deleted", tx.audits)
+	}
+	if len(tx.outbox) != 1 || tx.outbox[0].Kind != "content.poi.deleted" {
+		t.Fatalf("outbox = %#v, want content.poi.deleted", tx.outbox)
+	}
+}
+
+func TestCreateDraftFromImportCanOnlyCreateANewDraft(t *testing.T) {
+	t.Parallel()
+
+	var _ ImportTarget = (*Service)(nil)
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	created, err := service.CreateDraftFromImport(context.Background(), testActor(), ImportDraft{
+		CityID:       testCityID,
+		Category:     CategoryRestaurant,
+		Location:     nil,
+		PriceCNY:     money(8800),
+		CuisineID:    id(testCuisineID),
+		IsHalal:      boolValue(false),
+		IsVegetarian: boolValue(false),
+		SortOrder:    5,
+		Translations: []TranslationInput{{Locale: "zh", FieldCode: "name", Content: "已核验名称"}},
+		OpeningPeriods: []OpeningPeriodInput{{
+			Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0),
+		}},
+	})
+	if err != nil {
+		t.Fatalf("CreateDraftFromImport() error = %v", err)
+	}
+	if created.ID != testPOIID || created.Status != StatusDraft || created.Version != 1 {
+		t.Fatalf("created = %#v, want a new version-1 draft", created)
+	}
+	if len(created.Translations) != 1 || created.Translations[0].Content != "已核验名称" || len(created.OpeningPeriods) != 1 || created.OpeningPeriods[0].Weekday != 1 {
+		t.Fatalf("reviewed import relations = %#v/%#v, want translated name and opening period", created.Translations, created.OpeningPeriods)
+	}
+	if tx.updateAttempts != 0 {
+		t.Fatalf("import attempted %d existing-POI updates", tx.updateAttempts)
+	}
+}
+
+func newTestService(tx *memoryTx) *Service {
+	return NewService(
+		&memoryStore{tx: tx},
+		func() uuid.UUID { return testPOIID },
+		func() time.Time { return testNow },
+		func(context.Context) string { return "req-poi-test" },
+	)
+}
+
+func testActor() Actor { return Actor{ID: testActorID, Name: "POI test operator"} }
+
+func boolValue(value bool) *bool { return &value }
+
+func assertDomainError(t *testing.T, err error, code, field string) *DomainError {
+	t.Helper()
+	var domainErr *DomainError
+	if !errors.As(err, &domainErr) {
+		t.Fatalf("error = %v, want *DomainError", err)
+	}
+	if domainErr.Code != code || domainErr.Field != field {
+		t.Fatalf("DomainError = (%q, %q), want (%q, %q)", domainErr.Code, domainErr.Field, code, field)
+	}
+	return domainErr
+}
+
+type memoryStore struct {
+	tx       *memoryTx
+	beginErr error
+}
+
+func (s *memoryStore) InTx(ctx context.Context, fn func(context.Context, TxStore) error) error {
+	if s.beginErr != nil {
+		return s.beginErr
+	}
+	return fn(ctx, s.tx)
+}
+
+func (s *memoryStore) FindCandidates(context.Context, CandidateQuery) ([]CandidateSummary, error) {
+	return nil, nil
+}
+
+func (s *memoryStore) GetPOI(ctx context.Context, id uuid.UUID) (POI, error) {
+	return s.tx.GetPOI(ctx, id)
+}
+
+func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (ComparableFields, error) {
+	value, ok := s.tx.pois[id]
+	if !ok {
+		return ComparableFields{}, &DomainError{Code: CodeReferenceNotFound, Field: "id"}
+	}
+	return ComparableFields{ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY}, nil
+}
+
+type memoryTx struct {
+	city           ReferenceState
+	dictionaries   map[uuid.UUID]DictionaryRef
+	media          map[uuid.UUID]ReferenceState
+	pois           map[uuid.UUID]POI
+	statusLogs     []StatusLog
+	audits         []AuditEntry
+	outbox         []OutboxEvent
+	updateAttempts int
+}
+
+func newMemoryTx() *memoryTx {
+	return &memoryTx{
+		city: ReferenceState{Exists: true},
+		dictionaries: map[uuid.UUID]DictionaryRef{
+			testTypeID:       {ID: testTypeID, Kind: DictionaryType, Category: CategoryAttraction, Active: true},
+			testCuisineID:    {ID: testCuisineID, Kind: DictionaryCuisine, Active: true},
+			testShoppingID:   {ID: testShoppingID, Kind: DictionaryShoppingType, Active: true},
+			testExperienceID: {ID: testExperienceID, Kind: DictionaryExperienceCategory, Active: true},
+		},
+		media: make(map[uuid.UUID]ReferenceState),
+		pois:  make(map[uuid.UUID]POI),
+	}
+}
+
+func (tx *memoryTx) LockCity(context.Context, uuid.UUID) (ReferenceState, error) {
+	return tx.city, nil
+}
+
+func (tx *memoryTx) LockDictionary(_ context.Context, _ DictionaryKind, id uuid.UUID) (DictionaryRef, error) {
+	return tx.dictionaries[id], nil
+}
+
+func (tx *memoryTx) LockMedia(_ context.Context, id uuid.UUID) (ReferenceState, error) {
+	return tx.media[id], nil
+}
+
+func (tx *memoryTx) GetPOI(_ context.Context, id uuid.UUID) (POI, error) {
+	poi, ok := tx.pois[id]
+	if !ok {
+		return POI{}, &DomainError{Code: CodeReferenceNotFound, Field: "id"}
+	}
+	return poi, nil
+}
+
+func (tx *memoryTx) CreatePOI(_ context.Context, value POI) error {
+	tx.pois[value.ID] = value
+	return nil
+}
+
+func (tx *memoryTx) UpdatePOI(_ context.Context, value POI, expectedVersion int64) (bool, error) {
+	tx.updateAttempts++
+	current, ok := tx.pois[value.ID]
+	if !ok || current.Version != expectedVersion || current.DeletedAt != nil {
+		return false, nil
+	}
+	tx.pois[value.ID] = value
+	return true, nil
+}
+
+func (tx *memoryTx) ReplaceTranslations(context.Context, uuid.UUID, []Translation) error {
+	return nil
+}
+
+func (tx *memoryTx) ReplaceOpeningPeriods(context.Context, uuid.UUID, []OpeningPeriod) error {
+	return nil
+}
+
+func (tx *memoryTx) ReplaceMedia(context.Context, uuid.UUID, []MediaLink) error {
+	return nil
+}
+
+func (tx *memoryTx) ReplaceFacilities(context.Context, uuid.UUID, []FacilityLink) error {
+	return nil
+}
+
+func (tx *memoryTx) ReplaceEmbassy(context.Context, uuid.UUID, *Embassy) error {
+	return nil
+}
+
+func (tx *memoryTx) AppendStatusLog(_ context.Context, entry StatusLog) error {
+	tx.statusLogs = append(tx.statusLogs, entry)
+	return nil
+}
+
+func (tx *memoryTx) AppendAudit(_ context.Context, entry AuditEntry) error {
+	tx.audits = append(tx.audits, entry)
+	return nil
+}
+
+func (tx *memoryTx) EnqueueOutbox(_ context.Context, event OutboxEvent) error {
+	tx.outbox = append(tx.outbox, event)
+	return nil
+}

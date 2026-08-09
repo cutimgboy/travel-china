@@ -1,0 +1,103 @@
+-- name: CreatePOI :exec
+INSERT INTO content.pois (
+    id, city_id, poi_category, status, version, location, price_cny,
+    price_range, rating, review_count, sort_order, sub_type_id, cuisine_id,
+    shopping_type_id, experience_category_id, is_halal, is_vegetarian,
+    recommended_duration_minutes, representative_brands, has_dining_area,
+    has_parking, duration_minutes, current_publication_id,
+    created_by_id, updated_by_id, deleted_by_id, created_at, updated_at, deleted_at
+) VALUES (
+    sqlc.arg(id), sqlc.arg(city_id), sqlc.arg(poi_category), sqlc.arg(status), sqlc.arg(version),
+    CASE
+        WHEN sqlc.narg(longitude)::double precision IS NULL OR sqlc.narg(latitude)::double precision IS NULL THEN NULL
+        ELSE ST_SetSRID(ST_MakePoint(sqlc.narg(longitude)::double precision, sqlc.narg(latitude)::double precision), 4326)::geography
+    END,
+    sqlc.narg(price_cny)::numeric(12,2), sqlc.narg(price_range)::smallint,
+    sqlc.arg(rating)::numeric(2,1), sqlc.arg(review_count), sqlc.arg(sort_order),
+    sqlc.narg(sub_type_id)::uuid, sqlc.narg(cuisine_id)::uuid,
+    sqlc.narg(shopping_type_id)::uuid, sqlc.narg(experience_category_id)::uuid,
+    sqlc.narg(is_halal)::boolean, sqlc.narg(is_vegetarian)::boolean,
+    sqlc.narg(recommended_duration_minutes)::integer,
+    sqlc.narg(representative_brands)::text[], sqlc.narg(has_dining_area)::boolean,
+    sqlc.narg(has_parking)::boolean, sqlc.narg(duration_minutes)::integer,
+    sqlc.narg(current_publication_id)::uuid, sqlc.narg(created_by_id)::uuid,
+    sqlc.narg(updated_by_id)::uuid, sqlc.narg(deleted_by_id)::uuid,
+    sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.narg(deleted_at)::timestamptz
+);
+
+-- name: GetPOI :one
+SELECT
+    id, city_id, poi_category, status, version,
+    (location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    price_cny, price_range, rating, review_count, sort_order,
+    sub_type_id, cuisine_id, shopping_type_id, experience_category_id,
+    is_halal, is_vegetarian, recommended_duration_minutes,
+    representative_brands, has_dining_area, has_parking, duration_minutes,
+    current_publication_id, created_by_id, updated_by_id, deleted_by_id,
+    created_at, updated_at, deleted_at
+FROM content.pois
+WHERE id = sqlc.arg(id);
+
+-- name: UpdatePOI :execrows
+UPDATE content.pois
+SET city_id = sqlc.arg(city_id),
+    poi_category = sqlc.arg(poi_category),
+    status = sqlc.arg(status),
+    version = version + 1,
+    location = CASE
+        WHEN sqlc.narg(longitude)::double precision IS NULL OR sqlc.narg(latitude)::double precision IS NULL THEN NULL
+        ELSE ST_SetSRID(ST_MakePoint(sqlc.narg(longitude)::double precision, sqlc.narg(latitude)::double precision), 4326)::geography
+    END,
+    price_cny = sqlc.narg(price_cny)::numeric(12,2),
+    price_range = sqlc.narg(price_range)::smallint,
+    sort_order = sqlc.arg(sort_order),
+    sub_type_id = sqlc.narg(sub_type_id)::uuid,
+    cuisine_id = sqlc.narg(cuisine_id)::uuid,
+    shopping_type_id = sqlc.narg(shopping_type_id)::uuid,
+    experience_category_id = sqlc.narg(experience_category_id)::uuid,
+    is_halal = sqlc.narg(is_halal)::boolean,
+    is_vegetarian = sqlc.narg(is_vegetarian)::boolean,
+    recommended_duration_minutes = sqlc.narg(recommended_duration_minutes)::integer,
+    representative_brands = sqlc.narg(representative_brands)::text[],
+    has_dining_area = sqlc.narg(has_dining_area)::boolean,
+    has_parking = sqlc.narg(has_parking)::boolean,
+    duration_minutes = sqlc.narg(duration_minutes)::integer,
+    current_publication_id = sqlc.narg(current_publication_id)::uuid,
+    updated_by_id = sqlc.narg(updated_by_id)::uuid,
+    deleted_by_id = sqlc.narg(deleted_by_id)::uuid,
+    updated_at = sqlc.arg(updated_at),
+    deleted_at = sqlc.narg(deleted_at)::timestamptz
+WHERE id = sqlc.arg(id)
+  AND version = sqlc.arg(expected_version)
+  AND deleted_at IS NULL;
+
+-- name: FindPOICandidates :many
+SELECT DISTINCT ON (p.id)
+    p.id, p.city_id, p.poi_category, p.version,
+    name.content AS normalized_name,
+    COALESCE(address.content, '')::text AS address,
+    (p.location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(p.location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(p.location::geometry), 0)::double precision AS latitude
+FROM content.pois p
+JOIN content.poi_translations name
+  ON name.poi_id = p.id AND name.field_code = 'name'
+LEFT JOIN content.poi_translations address
+  ON address.poi_id = p.id AND address.field_code = 'address' AND address.locale = name.locale
+WHERE p.city_id = sqlc.arg(city_id)
+  AND p.deleted_at IS NULL
+  AND lower(btrim(name.content)) = lower(btrim(sqlc.arg(normalized_name)))
+ORDER BY p.id, name.locale
+LIMIT sqlc.arg(row_limit);
+
+-- name: GetCurrentComparableFields :one
+SELECT
+    id, city_id, poi_category, version,
+    (location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    price_cny
+FROM content.pois
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
