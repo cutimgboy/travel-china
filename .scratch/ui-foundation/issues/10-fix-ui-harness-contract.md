@@ -1,6 +1,6 @@
 # 修复 UI Harness 契约
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -30,3 +30,7 @@ Blocked by: 02
 ## Comments
 
 - 2026-08-10：根据 Task 2 审查发现创建；原 trace `ui-foundation/02-build-ui-harness-and-tokens` 保持关闭且不可变。
+
+## Answer
+
+已恢复 strict TypeScript dependency declaration 验证，并补齐三个公开 Tailwind semantic alias；完整 UI/消费者质量门通过。

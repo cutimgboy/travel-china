@@ -8,7 +8,7 @@
   "title": "修复 UI Harness 契约",
   "summary": "恢复 UI source typecheck 的共享严格性，并修正 Tailwind semantic bridge 的必要公开 alias。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "typescript", "tokens", "regression"],
   "source": {
@@ -41,12 +41,12 @@
     {"id": "STEP-001", "title": "创建并验证 follow-up trace", "description": "新增 ticket/map entry，验证契约，自动批准并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md", ".trace/ui-foundation/10-fix-ui-harness-contract/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
     {"id": "STEP-002", "title": "捕获 strictness 与 alias RED", "description": "先写真实 public CSS alias 和 controlled tsc fixture behavior tests，并确认当前实现失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/styles/tokens.test.ts", "packages/ui/src/config/tsconfig-strictness.test.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
     {"id": "STEP-003", "title": "最小修复 harness 契约", "description": "移除 strictness override、缩小 UI typecheck 输入并修复三项 Tailwind alias。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/tsconfig.json", "packages/ui/src/styles.css"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
-    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行所有 follow-up acceptance commands，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", "apps/web", "apps/admin"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "in-progress"},
-    {"id": "STEP-005", "title": "压缩并关闭 follow-up trace", "description": "记录 result、解决 ticket、Git validate并创建独立 trace-close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/10-fix-ui-harness-contract/result.json", ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行所有 follow-up acceptance commands，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", "apps/web", "apps/admin"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+    {"id": "STEP-005", "title": "压缩并关闭 follow-up trace", "description": "记录 result、解决 ticket、Git validate并创建独立 trace-close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/10-fix-ui-harness-contract/result.json", ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
   ]},
   "constraints": ["不得设置 skipLibCheck true 或弱化 shared TypeScript strictness。", "关闭的 Task 2 trace 不可修改。", "必须先观察 public artifact 和 controlled tsc 的断言 RED。", "不实现 Task 3。"],
   "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "源 ticket 为 ready-for-agent，Task 2 closed result 已确认依赖完成，且契约只修复审查明确指出的 strictness 与公开 alias 缺口。", "approvedAt": "2026-08-10T00:41:00Z"},
   "execution": {"baseCommit": "42f78ec92c973dc8f3ee07664b8b1a1c7aa0aa15", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T00:40:00Z", "updatedAt": "2026-08-10T00:41:00Z", "startedAt": "2026-08-10T00:41:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T00:40:00Z", "updatedAt": "2026-08-10T00:49:00Z", "startedAt": "2026-08-10T00:41:00Z", "closedAt": "2026-08-10T00:49:00Z"}
 }
