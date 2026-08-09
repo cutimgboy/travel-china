@@ -13,7 +13,9 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "check:boundaries": "node scripts/check-frontend-boundaries.mjs"
+    "check:boundaries": "node scripts/check-frontend-boundaries.mjs",
+    "api:generate": "./scripts/generate-api.sh",
+    "api:check": "./scripts/verify-generated.sh"
   },
   "devDependencies": {
     "eslint": "9.39.5",

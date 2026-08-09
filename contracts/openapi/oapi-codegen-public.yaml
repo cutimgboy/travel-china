@@ -1,0 +1,11 @@
+package: publicapi
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output: gen/publicapi/public.gen.go
+import-mapping:
+  ./common.yaml: "-"
+output-options:
+  response-type-suffix: HTTPResponse
+  skip-prune: true

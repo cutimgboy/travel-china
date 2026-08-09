@@ -1,0 +1,11 @@
+package: adminapi
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output: gen/adminapi/admin.gen.go
+import-mapping:
+  ./common.yaml: "-"
+output-options:
+  response-type-suffix: HTTPResponse
+  skip-prune: true

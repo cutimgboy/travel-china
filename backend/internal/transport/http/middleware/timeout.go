@@ -17,7 +17,7 @@ func Timeout(timeout time.Duration, next http.Handler) http.Handler {
 			defer close(done)
 			defer func() {
 				if recover() != nil {
-					ErrorWriter(writer, r.WithContext(ctx), http.StatusInternalServerError, "internal_error", "internal server error")
+					ErrorWriter(writer, r.WithContext(ctx), http.StatusInternalServerError, "internal_error", "errors.internalError")
 				}
 			}()
 			next.ServeHTTP(writer, r.WithContext(ctx))
@@ -25,7 +25,7 @@ func Timeout(timeout time.Duration, next http.Handler) http.Handler {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			ErrorWriter(writer, r.WithContext(ctx), http.StatusGatewayTimeout, "request_timeout", "request timed out")
+			ErrorWriter(writer, r.WithContext(ctx), http.StatusGatewayTimeout, "request_timeout", "errors.requestTimeout")
 			writer.timeout()
 		}
 	})

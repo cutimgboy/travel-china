@@ -1,0 +1,19 @@
+{
+  "name": "@travel-china/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser-client": "./src/browser-client.ts",
+    "./server-client": "./src/server-client.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "scripts": {
+    "generate": "orval --config orval.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "orval": "8.24.0"
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/02-establish-poi-openapi",
+  "effortId": "poi-backend",
+  "taskId": "02-establish-poi-openapi",
+  "title": "建立 POI OpenAPI 与双端生成",
+  "summary": "建立 common、Admin 和 Public V1 OpenAPI 契约，以及可重复的 Go strict server 和 TypeScript fetch client 生成边界。",
+  "taskType": "tooling",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["backend", "openapi", "contract", "codegen", "typescript"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/02-establish-poi-openapi.md",
+    "references": [
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "后续 POI HTTP handler 没有单一且可重复生成的 Public/Admin 契约边界，容易在 Go、TypeScript 和 API 行为间产生漂移。",
+    "objective": "定义共享 POI schema、Admin/Public V1 operation，并由其生成 Go strict server Interface 和 TypeScript fetch client。",
+    "userValue": "后续 API、Web 和 Admin 可以依赖同一份已校验的类型化 HTTP 契约，而 CI 可阻止生成物漂移。"
+  },
+  "scope": {
+    "inScope": [
+      "common、Admin 和 Public OpenAPI V1 schema 与 operation",
+      "kin-openapi 契约校验测试和固定枚举/公开隔离断言",
+      "oapi-codegen chi-server + strict-server 和 Orval fetch client 生成",
+      "生成、漂移校验和 Make API 检查命令",
+      "将现有 HTTP ErrorWriter 对齐到已批准的 ErrorResponse JSON shape"
+    ],
+    "outOfScope": [
+      "POI domain handler、数据库、Repository 和前端业务 hooks",
+      "真实管理员身份、Session 或业务授权实现",
+      "手工编辑 backend/gen 或 packages/api-client/src/generated 中的生成物"
+    ],
+    "assumptions": [
+      "源票据为 ready-for-agent，Task 1 和根 pnpm/Turbo workspace 已在当前干净 base 可用。",
+      "请求验证和安全将作为独立 middleware concerns 保持在后续挂载 generated strict handler 时接入，不由生成 strict server 自动承担。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "用 common.yaml 单次拥有共享 ErrorResponse、分页、固定六类 PoiCategory、13 个 Locale、金额、坐标、POI 和采集摘要 schema。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/02-establish-poi-openapi.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "定义安全隔离的 Admin CRUD/发布/下线/导入操作和匿名 Public POI 列表/详情操作，包含稳定 operationId、游标分页、幂等键和版本字段。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/02-establish-poi-openapi.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "从两个 OpenAPI roots 确定性生成 oapi-codegen chi strict server 代码和 Orval TypeScript fetch client，并在生成后验证无漂移。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": [".scratch/poi-backend/issues/02-establish-poi-openapi.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-brief.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "复用 Task 1 ErrorWriter 输出单一 approved ErrorResponse JSON shape，不创建第二个 HTTP error protocol。",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "两份 OpenAPI root 可加载、外部引用可解析，并且固定枚举、路径隔离、安全和列表分页满足契约断言。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/contract", "expected": "contract 测试以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "ErrorResponse 只拥有批准的 requestId、code、messageKey、fieldErrors、retryable 和可选 retryAfterSeconds schema 字段，且中间件 writer 输出该结构。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/contract ./internal/transport/http/middleware", "expected": "契约和现有 middleware 测试以 0 退出。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Admin 使用 adminSession security，Public 不声明 security；所有 list operation 的 limit 为 1–100 并提供 opaque cursor。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/contract", "expected": "security 与分页断言以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Go chi-server + strict-server 和两个 Orval client 可从 OpenAPI roots 生成。",
+      "required": true,
+      "verification": {"method": "automated", "command": "./scripts/generate-api.sh", "expected": "生成脚本以 0 退出。"}
+    },
+    {
+      "id": "AC-005",
+      "statement": "生成重放不产生 Git diff，且 api-client 可通过 targeted TypeScript typecheck。",
+      "required": true,
+      "verification": {"method": "automated", "command": "./scripts/verify-generated.sh && pnpm --filter @travel-china/api-client typecheck", "expected": "漂移检查和包 typecheck 均以 0 退出。"}
+    }
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并验证 trace contract", "description": "建立任务 JSON、自动批准 ready-for-agent ticket 并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/02-establish-poi-openapi/task.json", ".scratch/poi-backend/issues/02-establish-poi-openapi.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-002", "title": "先写 OpenAPI contract tests", "description": "在加载外部引用的公开 seam 上断言固定枚举、错误、分页和 Admin/Public 隔离，并捕获 RED。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/tests/contract/openapi_test.go"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+    {"id": "STEP-003", "title": "定义 contracts 与生成配置", "description": "创建 common、Admin 和 Public root，配置 strict Go 和 Orval 生成，并将 ErrorWriter 对齐 approved JSON shape。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["contracts/openapi", "backend/internal/transport/http/middleware/error_writer.go", "backend/go.mod", "backend/go.sum", "packages/api-client"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-004", "title": "生成并建立 drift gate", "description": "执行生成，新增重放漂移脚本和 Make API 检查，运行针对性验证。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/gen", "packages/api-client/src/generated", "scripts", "Makefile", "package.json", "pnpm-lock.yaml"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-005", "title": "验证并提交实现", "description": "运行所有已映射验收、差异检查和自审，然后提交 implementation range。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"},
+    {"id": "STEP-006", "title": "压缩并关闭 trace", "description": "写 result.json、解决 ticket、执行 Git provenance 验证，并以独立 commit 关闭。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/poi-backend/02-establish-poi-openapi/result.json", ".scratch/poi-backend/issues/02-establish-poi-openapi.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+  ]},
+  "constraints": [
+    "OpenAPI 是唯一 HTTP source；backend/gen 和 packages/api-client/src/generated 禁止手改。",
+    "PoiCategory 固定为 attraction、restaurant、museum、shopping、experience、embassy；Locale 固定为 en、zh、zh-TW、ja、ko、vi、th、ms、fr、it、id、ru、pt。",
+    "保持单一 backend/go.mod；不得创建第二个 Go Module、RFC Problem Details 或第二个 error writer。",
+    "不要修改 apps/** 或 packages/ui/** 的既有 UI baseline 问题。",
+    "生成和漂移脚本只可操作四个明确的生成目录。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-runtime"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "源票据为 ready-for-agent，Task 1 已关闭，任务契约仅落实已批准的 Task 2 范围、接口和验收。", "approvedAt": "2026-08-09T19:01:10Z"},
+  "execution": {"baseCommit": "3565a78acfa265359163bef5db46d652df94e3d4", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-09T19:01:10Z", "updatedAt": "2026-08-10T00:20:00Z", "startedAt": "2026-08-09T19:01:10Z", "closedAt": null}
+}

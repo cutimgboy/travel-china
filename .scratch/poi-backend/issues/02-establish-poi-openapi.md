@@ -1,6 +1,6 @@
 # 建立 POI OpenAPI 与双端生成
 
-Status: ready-for-agent
+Status: claimed
 
 Type: tooling
 

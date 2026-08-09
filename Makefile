@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check
+.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check api-generate api-check
 
 frontend-build:
 	pnpm build
@@ -20,3 +20,9 @@ backend-build:
 	cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate
 
 backend-check: backend-test backend-build
+
+api-generate:
+	./scripts/generate-api.sh
+
+api-check:
+	./scripts/verify-generated.sh

@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Travel China shared API schemas
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    RequestId:
+      type: string
+      minLength: 1
+      maxLength: 128
+    Locale:
+      type: string
+      enum: [en, zh, zh-TW, ja, ko, vi, th, ms, fr, it, id, ru, pt]
+    PoiCategory:
+      type: string
+      enum: [attraction, restaurant, museum, shopping, experience, embassy]
+    PoiStatus:
+      type: string
+      enum: [draft, online, offline]
+    ImportBatchStatus:
+      type: string
+      enum: [uploaded, processing, ready_for_review, applying, completed, failed]
+    ImportRecordStatus:
+      type: string
+      enum: [unmatched, suggested_match, create_draft, link_existing, ignored, invalid]
+      x-enum-varnames:
+        - ImportRecordStatusUnmatched
+        - ImportRecordStatusSuggestedMatch
+        - ImportRecordStatusCreateDraft
+        - ImportRecordStatusLinkExisting
+        - ImportRecordStatusIgnored
+        - ImportRecordStatusInvalid
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        messageKey:
+          type: string
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [requestId, code, messageKey, fieldErrors, retryable]
+      properties:
+        requestId: { type: string }
+        code: { type: string }
+        messageKey: { type: string }
+        fieldErrors:
+          type: array
+          items: { $ref: '#/components/schemas/FieldError' }
+        retryable: { type: boolean }
+        retryAfterSeconds: { type: integer, minimum: 1 }
+    CursorPage:
+      type: object
+      additionalProperties: false
+      required: [limit]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+    GeoPoint:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+    MoneyCNY:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          pattern: '^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$'
+          description: Decimal amount represented as a string to prevent binary floating-point loss.
+        currency:
+          type: string
+          enum: [CNY]
+    PoiTranslation:
+      type: object
+      additionalProperties: false
+      required: [locale, name]
+      properties:
+        locale: { $ref: '#/components/schemas/Locale' }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 300
+        address:
+          type: string
+          maxLength: 1000
+        summary:
+          type: string
+          maxLength: 2000
+        description:
+          type: string
+          maxLength: 20000
+        openingNotes:
+          type: string
+          maxLength: 2000
+    PoiOpeningPeriod:
+      type: object
+      additionalProperties: false
+      required: [weekday, opensAt, closesAt, crossesMidnight]
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+        opensAt:
+          type: string
+          pattern: '^[0-2][0-9]:[0-5][0-9]$'
+        closesAt:
+          type: string
+          pattern: '^[0-2][0-9]:[0-5][0-9]$'
+        crossesMidnight:
+          type: boolean
+    PoiMedia:
+      type: object
+      additionalProperties: false
+      required: [mediaAssetId, purpose, sortOrder]
+      properties:
+        mediaAssetId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          enum: [cover, gallery]
+        sortOrder:
+          type: integer
+          minimum: 0
+        altText:
+          type: string
+          maxLength: 500
+    PoiSummary:
+      type: object
+      additionalProperties: false
+      required: [id, objectKind, cityId, category, status, version, translation, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        objectKind:
+          type: string
+          enum: [poi]
+        cityId:
+          type: string
+          format: uuid
+        category: { $ref: '#/components/schemas/PoiCategory' }
+        status: { $ref: '#/components/schemas/PoiStatus' }
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        translation: { $ref: '#/components/schemas/PoiTranslation' }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+        referencePrice: { $ref: '#/components/schemas/MoneyCNY' }
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PoiDetail:
+      allOf:
+        - $ref: '#/components/schemas/PoiSummary'
+        - type: object
+          additionalProperties: false
+          required: [translations, openingPeriods, media, facilityIds]
+          properties:
+            translations:
+              type: array
+              items: { $ref: '#/components/schemas/PoiTranslation' }
+            openingPeriods:
+              type: array
+              items: { $ref: '#/components/schemas/PoiOpeningPeriod' }
+            media:
+              type: array
+              items: { $ref: '#/components/schemas/PoiMedia' }
+            facilityIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+    PoiSummaryPage:
+      allOf:
+        - $ref: '#/components/schemas/CursorPage'
+        - type: object
+          additionalProperties: false
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/PoiSummary' }
+    PoiStatusLogEntry:
+      type: object
+      additionalProperties: false
+      required: [id, poiId, action, requestId, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        poiId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        requestId: { $ref: '#/components/schemas/RequestId' }
+        occurredAt:
+          type: string
+          format: date-time
+    PoiStatusLogPage:
+      allOf:
+        - $ref: '#/components/schemas/CursorPage'
+        - type: object
+          additionalProperties: false
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/PoiStatusLogEntry' }
+    ImportBatchSummary:
+      type: object
+      additionalProperties: false
+      required: [id, status, version, totalRecords, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status: { $ref: '#/components/schemas/ImportBatchStatus' }
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        totalRecords:
+          type: integer
+          minimum: 0
+        validRecords:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ImportMatchCandidate:
+      type: object
+      additionalProperties: false
+      required: [poiId, score, reasonCodes]
+      properties:
+        poiId:
+          type: string
+          format: uuid
+        score:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        reasonCodes:
+          type: array
+          items: { type: string }
+    ImportRecordSummary:
+      type: object
+      additionalProperties: false
+      required: [id, batchId, rowNumber, status, version, qualityCodes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        batchId:
+          type: string
+          format: uuid
+        rowNumber:
+          type: integer
+          minimum: 1
+        status: { $ref: '#/components/schemas/ImportRecordStatus' }
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        qualityCodes:
+          type: array
+          items: { type: string }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/ImportMatchCandidate' }
+    ImportRecordPage:
+      allOf:
+        - $ref: '#/components/schemas/CursorPage'
+        - type: object
+          additionalProperties: false
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/ImportRecordSummary' }

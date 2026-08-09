@@ -101,11 +101,12 @@ func TestChainWritesStandardJSONErrorForPanicAndTimeout(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]struct {
-		handler  http.Handler
-		wantCode string
+		handler        http.Handler
+		wantCode       string
+		wantMessageKey string
 	}{
-		"panic":   {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), wantCode: "internal_error"},
-		"timeout": {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(50 * time.Millisecond) }), wantCode: "request_timeout"},
+		"panic":   {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), wantCode: "internal_error", wantMessageKey: "errors.internalError"},
+		"timeout": {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(50 * time.Millisecond) }), wantCode: "request_timeout", wantMessageKey: "errors.requestTimeout"},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -114,8 +115,8 @@ func TestChainWritesStandardJSONErrorForPanicAndTimeout(t *testing.T) {
 			if recorder.Header().Get("Content-Type") != "application/problem+json" {
 				t.Fatalf("Content-Type = %q", recorder.Header().Get("Content-Type"))
 			}
-			var body struct{ Code, RequestID string }
-			if err := json.NewDecoder(recorder.Body).Decode(&body); err != nil {
+			var body middleware.ErrorResponse
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 				t.Fatalf("decode error response: %v", err)
 			}
 			if body.Code == "" || body.RequestID == "" {
@@ -123,6 +124,21 @@ func TestChainWritesStandardJSONErrorForPanicAndTimeout(t *testing.T) {
 			}
 			if body.Code != testCase.wantCode {
 				t.Fatalf("error code = %q, want %q", body.Code, testCase.wantCode)
+			}
+			if body.MessageKey != testCase.wantMessageKey {
+				t.Fatalf("messageKey = %q, want %q", body.MessageKey, testCase.wantMessageKey)
+			}
+			if body.FieldErrors == nil || len(body.FieldErrors) != 0 || body.Retryable || body.RetryAfterSeconds != nil {
+				t.Fatalf("error metadata = %#v, want empty fields and a non-retryable response", body)
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(recorder.Body.Bytes(), &raw); err != nil {
+				t.Fatalf("decode raw error response: %v", err)
+			}
+			for _, forbidden := range []string{"message", "status"} {
+				if _, found := raw[forbidden]; found {
+					t.Fatalf("error response must not expose %q: %s", forbidden, recorder.Body.String())
+				}
 			}
 		})
 	}
