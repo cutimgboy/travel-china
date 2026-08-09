@@ -8,7 +8,7 @@
   "title": "收紧 Task 14 ticket Status 断言",
   "summary": "以独立 Task 15 corrective trace 证明并修复 Task 14 lifecycle assertion 对 malformed ticket Status 的 false pass。",
   "taskType": "test",
-  "status": "verified",
+  "status": "closed",
   "priority": "normal",
   "labels": ["trace", "bookkeeping", "regression", "acceptance"],
   "source": {
@@ -167,7 +167,7 @@
         ],
         "requirementIds": ["REQ-003"],
         "acceptanceIds": ["AC-004"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -192,8 +192,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T17:50:00Z",
-    "updatedAt": "2026-08-09T17:52:00Z",
+    "updatedAt": "2026-08-09T17:55:00Z",
     "startedAt": "2026-08-09T17:50:00Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T17:55:00Z"
   }
 }
