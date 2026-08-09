@@ -1,6 +1,6 @@
 # 实现 Select 与 Dialog
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

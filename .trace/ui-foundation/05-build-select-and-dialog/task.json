@@ -1,0 +1,130 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/05-build-select-and-dialog",
+  "effortId": "ui-foundation",
+  "taskId": "05-build-select-and-dialog",
+  "title": "实现 Select 与 Dialog",
+  "summary": "以测试优先方式为 @travel-china/ui 实现 project-owned Select 和 Dialog，通过内部 Radix adapters 提供受控/非受控状态、键盘、焦点、无障碍和 Stories。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "accessibility", "forms", "overlay"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/05-build-select-and-dialog.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/03-build-presentational-primitives/result.json",
+      ".trace/ui-foundation/04-build-form-primitives/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "Web 与 Admin 需要共享的单选和 overlay 交互，但调用方不应处理 Portal、焦点锁定、键盘导航或 Radix 类型。",
+    "objective": "实现无业务知识的 Select 和 Dialog 高层 Interface，保持 Radix 私有，提供 Field 关联、native form 保持、可访问键盘行为、reduced motion 样式、测试和 Stories。",
+    "userValue": "应用可以从同一 UI 根入口使用本地化的单选和对话框，而不用重新实现焦点、Escape、Tab 环或隐藏第三方内部复杂度。"
+  },
+  "scope": {
+    "inScope": [
+      "Select 单选受控/非受控 value/open、placeholder、groups、disabled items、Field trigger association、keyboard/focus and aria behavior。",
+      "Dialog 受控/非受控 open、title、optional description、localized close button、focus return、Tab containment、native form bubbling、pointer dismissal and long scrollable content。",
+      "Component-local semantic/density/reduced-motion styles, real DOM/axe tests, Stories and explicit root exports。"
+    ],
+    "outOfScope": [
+      "Combobox、多选、远程加载、confirm/delete/publish workflow、React Hook Form adapter、DataTable、城市验证切片或全局 token/toolchain redesign。",
+      "任何城市、POI、酒店、路线或发布业务知识，或对已关闭任务的改动。"
+    ],
+    "assumptions": [
+      "Tasks 3 and 4 are closed and provide Button, Input, Field, semantic/density styles, Vitest/axe harness and Storybook density decorator.",
+      "@radix-ui/react-select and @radix-ui/react-dialog are already workspace-scoped dependencies.",
+      "Missing module/config/load failures are not TDD RED evidence; minimal typed non-behavioral scaffolding may be used only to reach observable behavioral assertion failures."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Select 必须通过 exactly-one options/groups discriminated union 提供 single-choice high-level public Interface，并支持 controlled/uncontrolled value/open、placeholder、groups、disabled items、Field association、native form name/required and keyboard/focus behavior，且不导出 Radix types。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/05-build-select-and-dialog.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Dialog 必须通过 project-owned public Interface 提供 controlled/uncontrolled open、localized close button、title/optional description、focus containment/return、Escape、overlay dismissal、long scrollable content 和 native form bubbling，且不导出 Radix types 或业务 workflow。",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/05-build-select-and-dialog.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Select 和 Dialog 必须使用现有 semantic/density tokens and reduced-motion variants，根入口仅显式导出 project types/components，并通过 real DOM/axe tests、Stories、manual keyboard check 和 mapped quality gates 验证。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": [".scratch/ui-foundation/spec.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Select real DOM tests verify controlled/default value, options/groups exactly-one public contract, placeholder, disabled item skip, Arrow/Enter selection, Escape close, focus return, forwarded Field id/required/ARIA and axe without Radix type export.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx", "expected": "Focused Select behavior and axe suite exits 0 after a recorded behavioral RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Select styles use existing static semantic/density classes, respect reduced motion and keep all Radix imports private to the implementation module.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "expected": "TypeScript typecheck and ESLint exit 0."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Dialog real DOM tests verify initial focus, Tab containment, Escape, localized close name, controlled/default open, optional description, long scrolling content, native nested form submission, overlay dismissal policy, focus return and axe.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "expected": "Focused Dialog behavior and axe suite exits 0 after a recorded behavioral RED."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Dialog styles use existing semantic/density tokens and reduced-motion variants while Radix portal/focus behavior stays internal and no confirmation/publishing workflow is added.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "expected": "TypeScript typecheck and ESLint exit 0."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Root exports and component-local Stories expose Select/Dialog controlled and uncontrolled states, groups/disabled/Field invalid association, localized long labels/content, nested form/footer, default/compact density and explicit keyboard guidance.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui build-storybook", "expected": "Storybook static build exits 0; existing documented Vite chunk warning may remain."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Focused/full UI tests, typecheck, lint, Storybook, frontend boundaries, trace Git validation and an actual local-browser Storybook keyboard check all pass with matching Task-ID provenance.",
+      "required": true,
+      "verification": {"method": "manual", "command": "pnpm --filter @travel-china/ui storybook", "expected": "A local browser verifies the required Select/Dialog keyboard sequence; recorded actual browser/result accompanies all automated checks."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证追踪契约", "description": "确认 03/04 trace closed，创建 contract，自动批准 ready ticket，并认领 task。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/05-build-select-and-dialog/task.json", ".scratch/ui-foundation/issues/05-build-select-and-dialog.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "先写并观察 Select behavioral RED", "description": "编写 high-level Select real DOM/a11y tests；只在 module-load failure 后添加 minimal typed scaffold，再观察 expected behavioral assertion failure。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/select/select.test.tsx", "packages/ui/src/components/select/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 Select、Stories 和 exports", "description": "以通过 Select RED 所需的最小 high-level adapter 实现 Select、semantic/density/reduced-motion styles、Stories 和 root exports。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/select", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
+      {"id": "STEP-004", "title": "先写并观察 Dialog behavioral RED", "description": "编写 high-level Dialog real DOM/focus/a11y tests；只在 module-load failure 后添加 minimal typed scaffold，再观察 expected behavioral assertion failure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.test.tsx", "packages/ui/src/components/dialog/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 Dialog、Stories 和 exports", "description": "以通过 Dialog RED 所需的最小 high-level adapter 实现 Dialog、semantic/density/reduced-motion styles、Stories 和 root exports。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "验证、人工键盘检查并提交实现", "description": "运行 mapped automated quality gates, complete local-browser Storybook keyboard check, record actual evidence, write report and commit implementation with matching trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-report.md", ".trace/ui-foundation/05-build-select-and-dialog/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"},
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，closed task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/05-build-select-and-dialog/result.json", ".scratch/ui-foundation/issues/05-build-select-and-dialog.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Use only existing semantic/density Tailwind aliases; do not use hex, var(--palette-*) or new global tokens.",
+    "Select public types must implement an exactly-one options/groups union and all public contracts must match the approved Task 5 brief without Radix type leakage.",
+    "Select and Dialog declare use client only in their smallest implementation modules; the root entrypoint must not declare use client.",
+    "Select must retain Field association props and native form name/required behavior; Dialog must retain native nested form bubbling.",
+    "Missing module/config/load failures are not valid TDD RED evidence; minimal typed non-behavioral scaffolding is permitted only to reach observable behavioral assertion failures.",
+    "Do not implement Task 6+ or alter closed traces; record actual manual-browser evidence rather than fabricated results."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives", "ui-foundation/04-build-form-primitives"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, traces for Task 3 and Task 4 are closed, and this contract remains within the approved task brief, active specification, UI design and plan.", "approvedAt": "2026-08-09T18:54:41Z"},
+  "execution": {"baseCommit": "3bcee92b6a4f0d2f6477976bec2675c8e1e4d033", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T18:54:41Z", "updatedAt": "2026-08-09T19:01:45Z", "startedAt": "2026-08-09T18:54:41Z", "closedAt": null}
+}
