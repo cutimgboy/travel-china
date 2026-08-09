@@ -2,13 +2,14 @@ import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 
+import { expectNoA11yViolations } from "../../test/a11y";
 import { Card, CardContent, CardFooter, CardHeader } from "./card";
 
 describe("Card", () => {
-  it("composes structural sections without becoming interactive", () => {
+  it("composes structural sections without becoming interactive", async () => {
     const ref = createRef<HTMLDivElement>();
 
-    render(
+    const { container } = render(
       <Card data-region="summary" ref={ref}>
         <CardHeader>行程概览</CardHeader>
         <CardContent>
@@ -30,6 +31,7 @@ describe("Card", () => {
       "href",
       "/cities/beijing",
     );
+    await expectNoA11yViolations(container);
   });
 
   it("forwards attributes to each structural element", () => {

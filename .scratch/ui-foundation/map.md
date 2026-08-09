@@ -13,6 +13,7 @@
 | 09 | [加固前端边界检查](issues/09-harden-frontend-boundary-check.md) | ready-for-agent | 01 |
 | 10 | [修复 UI Harness 契约](issues/10-fix-ui-harness-contract.md) | resolved | 02 |
 | 11 | [加强 Token Alias 测试](issues/11-strengthen-token-alias-test.md) | resolved | 10 |
+| 12 | [修复展示原语回归](issues/12-fix-presentational-primitives.md) | claimed | 03 |
 
 依赖关系：
 

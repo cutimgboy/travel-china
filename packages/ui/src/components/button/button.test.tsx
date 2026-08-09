@@ -126,10 +126,14 @@ describe("Button", () => {
     );
   });
 
-  it("prevents loading slotted links from activating", () => {
+  it("prevents loading slotted links from running their child handler or navigating", () => {
+    const onChildClick = vi.fn();
+
     render(
       <Button asChild loading>
-        <a href="/cities">浏览城市</a>
+        <a href="/cities" onClick={onChildClick}>
+          浏览城市
+        </a>
       </Button>,
     );
 
@@ -137,6 +141,7 @@ describe("Button", () => {
     const click = new MouseEvent("click", { bubbles: true, cancelable: true });
 
     expect(link.dispatchEvent(click)).toBe(false);
+    expect(onChildClick).not.toHaveBeenCalled();
     expect(link).toHaveAttribute("aria-disabled", "true");
   });
 });

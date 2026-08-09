@@ -1,0 +1,104 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/12-fix-presentational-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "12-fix-presentational-primitives",
+  "title": "修复展示原语回归",
+  "summary": "修复 loading slotted Button 事件守卫，并为 Card structural composition 增加被 mutation 验证的 axe 回归测试。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["ui", "regression", "accessibility", "button", "card"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md",
+    "references": [
+      ".trace/ui-foundation/03-build-presentational-primitives/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Radix Slot calls a child click handler before a slot click handler, so the original loading asChild guard can prevent navigation too late; Card tests also omit required axe coverage.",
+    "objective": "Guarantee loading slotted links prevent both child activation and navigation, and prove Card structural markup passes axe with a mutation-tested regression.",
+    "userValue": "Shared primitives remain safe for real application handlers and keep their accessibility coverage aligned with the UI component standard."
+  },
+  "scope": {
+    "inScope": [
+      "Button loading asChild event ordering and its real-child-handler regression test.",
+      "Card axe assertion and an uncommitted temporary mutation RED proof.",
+      "Task 3 fix-round report and follow-up trace lifecycle."
+    ],
+    "outOfScope": [
+      "New Button/Card/Badge variants, tokens, business mappings, dependencies, or other components.",
+      "Modifying the immutable Task 3 trace or implementation commits."
+    ],
+    "assumptions": [
+      "Task 3 implementation is the current baseline and its closed trace remains immutable.",
+      "The existing Vitest/axe harness can execute the new real DOM regressions without mocks."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "A loading asChild Button must cancel navigation and must not invoke the actual child onClick handler, despite Radix Slot's child-first event composition.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/ui-foundation/issues/12-fix-presentational-primitives.md", ".trace/ui-foundation/03-build-presentational-primitives/result.json"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Card composition must have an axe assertion whose failure is demonstrated by an uncommitted temporary accessibility-breaking mutation before restoration.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Focused and full UI quality gates, Storybook, boundaries, report and trace lifecycle must pass without scope expansion.",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "A focused Button test proves the loading slotted child onClick spy is not called and dispatchEvent reports navigation prevented; it is observed RED before the guard change and GREEN after.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx", "expected": "focused Button suite exits 0 after recorded RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Card composition runs expectNoA11yViolations; an uncommitted temporary mutation triggers its expected failure, and restored source passes.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- card.test.tsx", "expected": "focused Card suite exits 0 after recorded mutation RED."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Focused Button/Card tests, full UI suite, typecheck, lint, Storybook and frontend boundaries all pass and the trace Git check validates implementation provenance.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx card.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "expected": "all commands exit 0; documented Storybook Vite warning remains visible."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证 follow-up trace", "description": "新增 ticket/map/trace，自动批准并认领，不修改 Task 3 trace。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md", ".trace/ui-foundation/12-fix-presentational-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-002", "title": "写并观察 Button child-handler RED", "description": "添加真实 child onClick spy assertion，证明 current slot-level guard 不足。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.test.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "修复 Button loading asChild guard", "description": "在 child handler 之前引入最小可靠 event guard，并观察 focused GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-004", "title": "添加并 mutation-prove Card axe regression", "description": "添加 Card axe assertion，以未提交 temporary markup mutation 证明 RED，然后恢复并观察 GREEN。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card/card.test.tsx", "packages/ui/src/components/card/card.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+      {"id": "STEP-005", "title": "完整验证并提交实现", "description": "运行 accepted focused/full UI gates，附 Task-ID 提交 fix 与 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "in-progress"},
+      {"id": "STEP-006", "title": "压缩并关闭 follow-up trace", "description": "生成 result，resolve ticket/map，Git validate trace 并单独 commit close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/12-fix-presentational-primitives/result.json", ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Task 3 trace and commits are immutable; this work uses Task 12 only.",
+    "Use real DOM events and axe, not mocks or source-text detectors.",
+    "The Card accessibility-breaking mutation must remain uncommitted and be restored before implementation commit.",
+    "Do not add variants, business behavior, global tokens or unrelated components.",
+    "Keep TypeScript 6.0.3, ESLint 9.39.5, skipLibCheck=false and the documented Storybook warning unchanged."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The user supplied concrete review findings against the closed Task 3 result, the follow-up ticket is ready/claimed, and this contract limits changes to the two requested regressions.", "approvedAt": "2026-08-09T17:25:00Z"},
+  "execution": {"baseCommit": "c5f473c633c1e21ea9d33095a21fb7e976e454c9", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T17:25:00Z", "updatedAt": "2026-08-09T17:31:00Z", "startedAt": "2026-08-09T17:25:00Z", "closedAt": null}
+}

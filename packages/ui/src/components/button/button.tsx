@@ -82,7 +82,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
         onClick?.(event);
       };
-      const child = children as ReactElement<{ children?: ReactNode }>;
+      const child = children as ReactElement<{
+        children?: ReactNode;
+        onClick?: (event: MouseEvent<HTMLElement>) => void;
+      }>;
+      const preventSlottedActivation = (event: MouseEvent<HTMLElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
 
       return (
         <Slot
@@ -93,7 +100,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           onClick={handleClick}
           ref={ref}
         >
-          {cloneElement(child, undefined, withSpinner(child.props.children, loading))}
+          {cloneElement(
+            child,
+            loading ? { onClick: preventSlottedActivation } : undefined,
+            withSpinner(child.props.children, loading),
+          )}
         </Slot>
       );
     }
