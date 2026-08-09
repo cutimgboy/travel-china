@@ -1,0 +1,138 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/03-create-poi-database-schema",
+  "effortId": "poi-backend",
+  "taskId": "03-create-poi-database-schema",
+  "title": "建立 POI 数据库 Schema",
+  "outcome": "completed",
+  "summary": "已交付经过 pinned PostGIS up-down-up 演练的无外键 POI 数据库基础、确定性字典基线、合成开发夹具、sqlc pgx/v5 包和一致质量门。",
+  "contextCapsule": {
+    "originalIntent": "为 POI 草稿、发布、采集和异步处理建立可迁移、可查询、无数据库外键且符合固定六类领域模型的 PostGIS 持久化基础。",
+    "deliveredBehavior": [
+      "五个 Goose migration 建立 content/platform schema、最小城市/媒体支持对象、typed POI 写模型、不可变发布版本、五类字典及翻译表。",
+      "数据库包含恰好四张采集表以及 audit、Outbox 和持久 Job 表，并以本地约束和索引保护可由单行或唯一键表达的不变量。",
+      "PRD 第 29 节全部字典 code 以确定 UUID 幂等写入且无生产翻译；开发 seed 只提供深圳、合成媒体和五类完整 13 语种夹具。",
+      "sqlc 在唯一 backend Go Module 中锁定，为 content、platform/outbox、platform/jobs 生成独立 pgx/v5 package；生产 migrate CLI 仍拒绝 rollback 命令。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "业务关系只存 UUID 和访问索引，不创建 FK 或 cascade。",
+        "reason": "遵循项目无数据库外键 ADR，并把跨聚合校验、删除保护和孤儿对账放在 Go 事务与 Worker 中。",
+        "alternativesConsidered": ["数据库外键", "ON DELETE cascade"]
+      },
+      {
+        "decision": "发布版本复制 city_id、poi_category、location、sort_order 并保存不可变 snapshot。",
+        "reason": "公开筛选无需读取可变草稿，同时 JSONB 只承载获批的不可变发布快照。",
+        "alternativesConsidered": ["公开读取 mutable pois", "将全部业务字段改成 JSONB"]
+      },
+      {
+        "decision": "三个 sqlc 包各保留一条非业务 schema probe。",
+        "reason": "sqlc v1.31.1 拒绝空 query 目录，而 Task 4 才拥有真实 Repository 查询。",
+        "alternativesConsidered": ["提前实现业务查询", "接受 generate 失败"]
+      }
+    ],
+    "invariants": [
+      "POI 主类型固定为 attraction、restaurant、museum、shopping、experience、embassy；酒店和交通枢纽保持独立对象。",
+      "所有 business migration 禁止 FOREIGN KEY、REFERENCES、ON DELETE，并为每个 UUID 关系 ID 保留索引。",
+      "生产 migrate CLI 只接受 up、status、version；down 仅在 disposable 测试容器执行。",
+      "草稿不进入公开读取；公开筛选使用发布版本复制列和不可变 snapshot。",
+      "生产字典 baseline 不包含发明翻译或采集 POI，开发 seed 必须保持显式合成和幂等。"
+    ],
+    "futureChangeGuidance": [
+      "Task 4 在现有三个 query 目录加入真实查询并重新运行 sqlc generate，不得创建第二 Go Module。",
+      "每个新增关系 ID 同时更新写入校验、反向删除保护、Worker 对账查询和索引覆盖测试。",
+      "新增 migration 必须通过 Go 与 shell 两个无外键扫描，并在 pinned PostGIS 上完成 up-down-up。"
+    ],
+    "unresolved": [
+      "Repository、业务用例、HTTP handler 与应用侧关系校验由后续任务实现。",
+      "完整 City/Media Module 和真实采集数据不属于本任务。"
+    ]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "五个 migration 和全部要求表组已在 pinned PostGIS 上完成 up-down-up。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "双扫描确认无外键语法，catalog 测试确认零 FK、关系 ID 索引、部分唯一与 GiST 索引。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "测试精确核对 PRD 第 29 节 27/10/5/6/10 code 集且生产翻译为零。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "合成开发 seed 两次执行幂等并提供五类各 13 locale；数据库文档记录应用完整性协议。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-004"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "migrate 命令边界受测试保护，sqlc 三包生成/编译稳定，Make 数据库门可执行。", "evidenceRefs": ["EVID-001", "EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "空 pinned PostGIS 完成 up-down-zero-up，migrate parser 只允许 up/status/version。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "schema/table/check/index/catalog 和约束行为断言全部通过。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "精确 baseline code、零生产翻译和幂等开发夹具断言通过。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Go 与 shell 扫描均覆盖全部五个 migration 且未发现禁用语法。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "sqlc generate 可重复、compile 成功，三个 pgx/v5 包和 migrate build 通过。", "evidenceRefs": ["EVID-003"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-report.md", "changeType": "added", "purpose": "记录 Task 3 交付、TDD、验证和自审证据。", "symbols": ["Task 3 report"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"]},
+      {"path": "Makefile", "changeType": "modified", "purpose": "增加数据库集成测试和无外键静态门。", "symbols": ["db-test", "check-no-foreign-keys"], "requirementIds": ["REQ-002", "REQ-005"]},
+      {"path": "backend/cmd/migrate/main.go", "changeType": "modified", "purpose": "抽取可测试的生产 migration 命令白名单。", "symbols": ["parseCommand", "run"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/cmd/migrate/main_test.go", "changeType": "added", "purpose": "锁定 up/status/version 并拒绝 down/redo/reset。", "symbols": ["TestParseCommand", "TestParseCommandRejectsRollbackCommands"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/go.mod", "changeType": "modified", "purpose": "在唯一 Go Module 中锁定 sqlc 工具。", "symbols": ["tool github.com/sqlc-dev/sqlc/cmd/sqlc"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/go.sum", "changeType": "modified", "purpose": "记录 sqlc 工具依赖校验。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/.gitkeep", "changeType": "deleted", "purpose": "以实际 content 生成代码替换占位文件。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/db.go", "changeType": "added", "purpose": "sqlc 生成 content pgx/v5 DBTX 与 Queries。", "symbols": ["DBTX", "Queries"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/models.go", "changeType": "added", "purpose": "sqlc 生成 content schema 模型。", "symbols": ["ContentPoi", "ContentPoiPublicationVersion"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/querier.go", "changeType": "added", "purpose": "sqlc 生成 content 查询接口。", "symbols": ["Querier"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/schema_probe.sql.go", "changeType": "added", "purpose": "sqlc 生成 content schema probe。", "symbols": ["ContentSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/queries/.gitkeep", "changeType": "deleted", "purpose": "以实际 content query 输入替换占位文件。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/queries/schema_probe.sql", "changeType": "added", "purpose": "为 Task 3 空业务查询边界提供最小 sqlc schema probe。", "symbols": ["ContentSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/jobs/.gitkeep", "changeType": "deleted", "purpose": "以实际 jobs query 与生成目录替换占位文件。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/jobs/postgres/dbgen/db.go", "changeType": "added", "purpose": "sqlc 生成 jobs pgx/v5 DBTX 与 Queries。", "symbols": ["DBTX", "Queries"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/jobs/postgres/dbgen/models.go", "changeType": "added", "purpose": "sqlc 生成 platform schema 模型。", "symbols": ["PlatformJob"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/platform/jobs/postgres/dbgen/querier.go", "changeType": "added", "purpose": "sqlc 生成 jobs 查询接口。", "symbols": ["Querier"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/jobs/postgres/dbgen/schema_probe.sql.go", "changeType": "added", "purpose": "sqlc 生成 jobs schema probe。", "symbols": ["JobsSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/jobs/queries/schema_probe.sql", "changeType": "added", "purpose": "为 Task 3 空业务查询边界提供最小 jobs schema probe。", "symbols": ["JobsSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/outbox/postgres/dbgen/db.go", "changeType": "added", "purpose": "sqlc 生成 outbox pgx/v5 DBTX 与 Queries。", "symbols": ["DBTX", "Queries"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/outbox/postgres/dbgen/models.go", "changeType": "added", "purpose": "sqlc 生成 platform schema 模型。", "symbols": ["PlatformOutboxEvent"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/platform/outbox/postgres/dbgen/querier.go", "changeType": "added", "purpose": "sqlc 生成 outbox 查询接口。", "symbols": ["Querier"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/outbox/postgres/dbgen/schema_probe.sql.go", "changeType": "added", "purpose": "sqlc 生成 outbox schema probe。", "symbols": ["OutboxSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/platform/outbox/queries/schema_probe.sql", "changeType": "added", "purpose": "为 Task 3 空业务查询边界提供最小 outbox schema probe。", "symbols": ["OutboxSchemaProbe"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/sqlc.yaml", "changeType": "added", "purpose": "配置 content、outbox、jobs 三个 pgx/v5 生成包。", "symbols": ["content", "platform_outbox", "platform_jobs"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/tests/integration/migrations_test.go", "changeType": "added", "purpose": "用真实 PostGIS 验证 up-down-up、catalog、约束、完整 baseline 和 seed。", "symbols": ["TestMigrations", "assertDatabaseArchitecture", "assertDictionaryBaseline"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/tests/integration/no_foreign_keys_test.go", "changeType": "added", "purpose": "去除 SQL 注释后扫描全部 migration 禁用关系语法。", "symbols": ["TestNoForeignKeys", "stripSQLComments"], "requirementIds": ["REQ-002"]},
+      {"path": "db/README.md", "changeType": "added", "purpose": "记录 migration/seed 使用和应用侧关系完整性契约。", "symbols": ["Relationship integrity without database constraints"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "db/migrations/.gitkeep", "changeType": "deleted", "purpose": "以五个实际 migration 替换目录占位文件。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "db/migrations/00001_extensions_and_schemas.sql", "changeType": "added", "purpose": "启用 PostGIS/pg_trgm 并建立 content/platform schema。", "symbols": ["postgis", "pg_trgm", "content", "platform"], "requirementIds": ["REQ-001"]},
+      {"path": "db/migrations/00002_content_support.sql", "changeType": "added", "purpose": "建立最小城市和媒体支持对象及索引。", "symbols": ["content.cities", "platform.media_assets"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "db/migrations/00003_poi_write_and_publish.sql", "changeType": "added", "purpose": "建立 POI、字典、翻译、媒体、设施、状态和发布版本强类型表组。", "symbols": ["content.pois", "content.dictionary_translations", "content.poi_publication_versions"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "db/migrations/00004_import_audit_and_jobs.sql", "changeType": "added", "purpose": "建立恰好四张采集表及 audit、Outbox、Jobs。", "symbols": ["content.poi_import_batches", "platform.outbox_events", "platform.jobs"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "db/migrations/00005_poi_dictionary_baseline.sql", "changeType": "added", "purpose": "以确定 UUID 幂等写入 PRD 第 29 节完整 baseline code。", "symbols": ["poi_types baseline", "poi_cuisines baseline", "poi_facilities baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "db/seeds/dev/.gitkeep", "changeType": "deleted", "purpose": "以实际合成开发 seed 替换目录占位文件。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "db/seeds/dev/00001_shenzhen_and_media.sql", "changeType": "added", "purpose": "提供深圳、权利已确认合成媒体和五类 13 locale 字典夹具。", "symbols": ["shenzhen fixture", "synthetic dictionary fixtures"], "requirementIds": ["REQ-004"]},
+      {"path": "scripts/check-no-foreign-keys.sh", "changeType": "added", "purpose": "在 shell 质量门中去除注释并拒绝 FK、REFERENCES、ON DELETE。", "symbols": ["migration_files"], "requirementIds": ["REQ-002", "REQ-005"]}
+    ],
+    "commits": [
+      {"sha": "754a6a9735173257b3e38a82b5ce5bfe95c15c9b", "subject": "feat(database): add POI schema", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Pinned PostGIS migration architecture suite", "command": "cd backend && go test ./tests/integration -run TestMigrations", "status": "passed", "exitCode": 0, "actual": "最终 declared command 在 postgis/postgis:16-3.4 上通过，14.613s；包含 up-down-up、catalog、约束、精确 baseline 和两次 dev seed。", "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Database Make gates", "command": "make check-no-foreign-keys db-test", "status": "passed", "exitCode": 0, "actual": "shell scanner 检查五个 migration，Go migration suite 在 13.672s 以 0 退出。", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "sqlc compile and migrate build", "command": "cd backend && go tool sqlc compile && go build ./cmd/migrate", "status": "passed", "exitCode": 0, "actual": "declared sqlc 配置编译和 migrate build 以 0 退出；独立 generate 与二次 hash 稳定性检查也已通过。", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-003"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "受限网络环境的默认 Go proxy 会让首次 go tool sqlc 装载等待。", "severity": "low", "mitigation": "使用环境提供的可访问 GOPROXY 作为命令级覆盖；依赖版本与校验已锁定在 go.mod/go.sum。"},
+    {"id": "RISK-002", "description": "三个 sqlc 包共享完整 schema，因此生成模型在包间重复。", "severity": "low", "mitigation": "保持 package 边界以服务后续模块隔离；Task 4 只替换 schema probe 为各包真实查询并运行生成 drift 检查。"}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Task 4 实现 content/outbox/jobs 的真实 sqlc queries、Repository 和事务边界。", "disposition": "required", "sourceRef": ".scratch/poi-backend/issues/04-implement-poi-persistence.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:754a6a9735173257b3e38a82b5ce5bfe95c15c9b", "summary": "实现提交包含精确 Task-ID trailer 和所有数据库、测试、生成及报告文件。", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:poi-schema-final-postgis-validation", "summary": "fresh focused PostGIS、Make 双门、backend race/build 和 diff hygiene 全部以 0 退出。", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:sqlc-v1-31-1-deterministic-generation", "summary": "三包 generate 成功，二次生成 aggregate hash 相同，compile 与 migrate build 通过。", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task-3-report", "summary": "已提交任务报告记录 RED/GREEN、验证、自审与环境边界。", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "1ba7c3688569326c6524274d85ed035f48ed24f2",
+    "implementationHead": "754a6a9735173257b3e38a82b5ce5bfe95c15c9b",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-09T21:25:36Z"
+  }
+}

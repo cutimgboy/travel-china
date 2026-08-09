@@ -8,7 +8,7 @@
   "title": "建立 POI 数据库 Schema",
   "summary": "用 Goose migration 建立无外键的 POI、字典、发布、采集、审计、Outbox/Jobs 与最小支持对象，并提供 PostGIS 演练和静态架构门。",
   "taskType": "database",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "database", "postgresql", "postgis", "migration", "testing"],
   "source": {
@@ -178,7 +178,7 @@
         "targetPaths": ["."],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
-        "status": "in-progress"
+        "status": "completed"
       },
       {
         "id": "STEP-007",
@@ -189,7 +189,7 @@
         "targetPaths": [".trace/poi-backend/03-create-poi-database-schema/result.json", ".scratch/poi-backend/issues/03-create-poi-database-schema.md"],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -214,8 +214,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T20:40:26Z",
-    "updatedAt": "2026-08-09T21:20:36Z",
+    "updatedAt": "2026-08-09T21:25:36Z",
     "startedAt": "2026-08-09T20:41:39Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T21:25:36Z"
   }
 }
