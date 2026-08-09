@@ -1,0 +1,47 @@
+# Travel China Documentation
+
+This directory contains the stable product and architecture sources used to build Travel China. Codex and engineers should begin with this index.
+
+## Start a new implementation effort
+
+1. Read [`CONTEXT.md`](../CONTEXT.md).
+2. Read the [project bootstrap specification](architecture/project-bootstrap.md).
+3. Read the relevant section of the [product requirements](product/product-requirements.md).
+4. Read the [system architecture](architecture/system-architecture.md) when changing modules, data, deployment, security, or infrastructure.
+5. Create the effort specification and tickets under `.scratch/` using the [issue tracker conventions](agents/issue-tracker.md).
+
+## Stable documents
+
+| Document | Purpose | Ownership |
+|---|---|---|
+| [Product requirements](product/product-requirements.md) | Complete product scope, V1 fields, flows, dictionaries, non-functional requirements, and acceptance | Product facts |
+| [Project bootstrap specification](architecture/project-bootstrap.md) | Single launch entry combining V1 scope, architecture, target directory, rewrite rules, and delivery stages | Latest startup decisions |
+| [System architecture](architecture/system-architecture.md) | Detailed frontend, backend, data, deployment, security, testing, and scaling design | Technical design |
+| [`CONTEXT.md`](../CONTEXT.md) | Canonical definitions of POI, 酒店, 交通枢纽, and 探索分类 | Domain language |
+
+The complete target Monorepo tree is in [Project bootstrap specification — Target Monorepo directory](architecture/project-bootstrap.md#10-目标-monorepo-目录). The architecture rationale and module rules are in [System architecture — Application and deployment boundaries](architecture/system-architecture.md#4-应用和部署边界).
+
+## Agent conventions
+
+| Document | Purpose |
+|---|---|
+| [Issue tracker](agents/issue-tracker.md) | Local Markdown effort, specification, map, and ticket layout |
+| [Triage labels](agents/triage-labels.md) | Priority and work-type vocabulary |
+| [Domain documentation](agents/domain.md) | Single-context glossary and ADR layout |
+
+## Plans and decisions
+
+- `docs/superpowers/plans/` contains reviewed implementation plans.
+- `docs/adr/` is created only when a hard-to-reverse, surprising trade-off requires a decision record.
+- `.scratch/` contains active implementation specs and issues, not permanent product truth.
+
+## Source precedence
+
+When documents appear to conflict:
+
+1. Latest explicit user decision captured in the project bootstrap specification.
+2. Canonical terminology in `CONTEXT.md`.
+3. Functional and field-level requirements in the product requirements document.
+4. System architecture for implementation choices.
+5. Active effort specifications for their explicitly scoped implementation.
+6. Prototype visuals and interactions as non-authoritative reference.
