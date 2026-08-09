@@ -164,6 +164,7 @@ POI Module 在自己的 Interface 后隐藏事务、行内数据库约束、引�
 - `content.poi_translations` 保存 13 语种名称、地址、简介、营业说明和其他可翻译字段。
 - `content.poi_facilities` 保存受控设施字典，`content.poi_facility_links` 保存 POI 与设施的多选关系。
 - `content.poi_media` 引用 `platform` 拥有的媒体资产，保存用途和局部顺序；禁止把图片 URL 数组作为 POI 事实。
+- `content.poi_media_translations` 保存关系级标题和替代文本，并按媒体关系与 locale 唯一；发布使用的主媒体必须覆盖 13 语种替代文本。
 - `content.poi_status_log` 追加保存创建、修改、复制、删除、发布、下线和导入决定。
 - `content.poi_publication_versions` 保存不可变公开快照及当前发布版本指针。
 
@@ -194,6 +195,7 @@ POI Module 在自己的 Interface 后隐藏事务、行内数据库约束、引�
 | POI | `content.poi_translations` | `poi_id`、`locale`、受控字段代码、内容、来源/翻译状态、人工编辑标记和版本；`poi_id + locale + field_code` 唯一 |
 | POI | `content.poi_opening_periods` | `poi_id`、星期、日内顺序、开始/结束时间、跨日标记、有效日期范围；跨午夜不能依赖自由文本表达 |
 | POI | `content.poi_media` | `poi_id`、`media_asset_id`、用途、顺序、裁剪焦点和本地化辅助字段引用；同用途内顺序唯一 |
+| POI | `content.poi_media_translations` | POI 媒体关系 ID、locale、标题和替代文本；按媒体关系与 locale 唯一 |
 | POI | `content.poi_facility_links` | `poi_id`、`facility_id`、排序；`poi_id + facility_id` 唯一 |
 | POI | `content.poi_embassies` | `poi_id`、国家、机构类型、联系电话、紧急电话、官网、邮箱、领事时间、签证服务和预约网址；`poi_id` 唯一 |
 | POI | `content.poi_status_log` | `poi_id`、操作者、动作、变更前后、备注、请求 ID 和时间；只追加，不更新 |
