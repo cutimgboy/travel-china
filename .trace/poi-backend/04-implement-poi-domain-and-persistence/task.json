@@ -8,7 +8,7 @@
   "title": "实现 POI 领域与持久化",
   "summary": "实现六类 POI 的强类型领域服务、无外键引用一致性、乐观锁与 pgx/sqlc 持久化，并向采集模块仅暴露受限导入能力。",
   "taskType": "feature",
-  "status": "verified",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "database", "domain", "poi", "postgresql", "testing"],
   "source": {
@@ -203,7 +203,7 @@
         "targetPaths": [".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json", ".trace/poi-backend/04-implement-poi-domain-and-persistence/task.json", ".scratch/poi-backend/issues/04-implement-poi-domain-and-persistence.md"],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
-        "status": "in-progress"
+        "status": "completed"
       }
     ]
   },
@@ -229,8 +229,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T22:09:54Z",
-    "updatedAt": "2026-08-09T23:00:28Z",
+    "updatedAt": "2026-08-09T23:01:58Z",
     "startedAt": "2026-08-09T22:09:54Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T23:01:58Z"
   }
 }

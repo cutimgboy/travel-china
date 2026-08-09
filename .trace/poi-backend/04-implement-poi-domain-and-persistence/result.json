@@ -1,0 +1,134 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/04-implement-poi-domain-and-persistence",
+  "effortId": "poi-backend",
+  "taskId": "04-implement-poi-domain-and-persistence",
+  "title": "实现 POI 领域与持久化",
+  "outcome": "completed",
+  "summary": "Implemented and verified the six-category POI write module, transactional PostgreSQL persistence, owned relations, audit/outbox side effects, reference locking and the narrow import seam.",
+  "contextCapsule": {
+    "originalIntent": "Provide one controlled POI Service that protects six-category domain invariants, optimistic concurrency and no-foreign-key reference consistency while giving Admin, Publication and Import later modules narrow capabilities.",
+    "deliveredBehavior": [
+      "The POI domain validates fixed categories, category-specific fields, coordinates, integer-fen money, translations, opening periods, localized media text, facilities, embassy details, actors and immutable derived fields.",
+      "Create, aggregate read, optimistic update and soft delete run through one Service-owned transaction and append status, shared audit and required outbox facts atomically.",
+      "The PostgreSQL adapter explicitly converts MoneyCNY to and from numeric(12,2), replaces all owned relation rows, and reconstructs translations, opening periods, media translations, facilities and embassy details.",
+      "Reference creation uses FOR SHARE locks; transaction-scoped reverse guards lock targets FOR UPDATE and reject city, dictionary, facility or media deletion while live POIs reference them.",
+      "ImportTarget exposes only candidate lookup, reviewed new-draft creation and comparable reads; reviewed translations and opening periods can enter a new draft, while publishing and existing-POI overwrite remain unavailable.",
+      "Candidate lookup de-duplicates one POI that has the same normalized name in multiple locales."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Expose production construction as NewPOIService while keeping the concrete repository private; expose only a transaction-scoped ReferenceUsageGuard for future reference-owning adapters.",
+        "reason": "Callers receive the validated Service rather than a concrete repository, while deletion protection must share the caller's pgx transaction to close the reverse interleaving window.",
+        "alternativesConsidered": ["Export the repository or its InTx method.", "Run reverse-reference checks in a separate transaction."]
+      },
+      {
+        "decision": "Embed the platform audit Writer port in the POI TxStore.",
+        "reason": "The shared audit vocabulary stays independent of content, and audit append remains in the exact transaction that owns the POI mutation.",
+        "alternativesConsidered": ["Keep a POI-only audit DTO.", "Call a separately transactional audit service."]
+      },
+      {
+        "decision": "Represent media text as per-relation, per-locale MediaTranslationInput values without inventing a default locale.",
+        "reason": "The stable schema requires poi_media_translations uniqueness by media relation and locale, and publication later requires all 13 locales for primary media.",
+        "alternativesConsidered": ["Persist the current unlocalized HTTP altText as English."]
+      },
+      {
+        "decision": "Use integer fen in the domain and pgtype.Numeric integer/exponent conversion in the adapter.",
+        "reason": "This preserves numeric(12,2) exactly without any floating-point money path.",
+        "alternativesConsidered": ["Use float64.", "Expose decimal strings inside the domain."]
+      }
+    ],
+    "invariants": [
+      "Only attraction, restaurant, museum, shopping, experience and embassy are POI categories; hotel and transport hub stay independent objects.",
+      "Service owns validation, transaction boundaries, status history, audit and outbox; adapters do not decide HTTP responses.",
+      "All reference writes validate and lock targets before mutation, and reference deletion uses the transaction-scoped reverse guard in the same delete transaction.",
+      "Draft relations may be incomplete, but public publication must never read drafts or bypass publication completeness checks.",
+      "MoneyCNY remains integer fen and generated dbgen files remain sqlc-owned.",
+      "ImportTarget cannot publish, update or overwrite an existing POI."
+    ],
+    "futureChangeGuidance": [
+      "Task 5 should map the Admin HTTP contract into POI commands without importing generated OpenAPI types into the domain and must first repair the localized media-text contract gap.",
+      "Task 6 should validate a complete aggregate, including all 13 required translations and localized primary-media alt text, before creating a public snapshot.",
+      "Task 8 should rank candidates by city, normalized name, phone, address and location only after the cross-schema/OpenAPI/domain phone field is designed and implemented.",
+      "Any future city, dictionary, facility or media owning adapter must call ReferenceUsageGuard and perform its soft delete in the same pgx transaction."
+    ],
+    "unresolved": [
+      "The schema, OpenAPI and POI domain have no general POI phone field, so CandidateSummary.Phone cannot yet be populated; this is a load-bearing Task 8 prerequisite.",
+      "The current Admin PoiMedia contract exposes scalar altText without locale, while the domain and database correctly require per-locale media translations; the contract must be repaired before Task 5 binds handlers."
+    ]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Typed domain tests cover the fixed categories, coordinates, category fields, derived fields and version rules.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Service owns mutations and atomic side effects; the domain has no pgx, sqlc or OpenAPI dependency.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "The pgx/sqlc adapter persists aggregate CRUD and owned-relation replacement after reference validation.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Both delete-first and relationship-first interleavings are tested for city, dictionary and media references without new orphans.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Money conversion is exact and two sqlc generations were byte-stable across all three generated packages.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-006", "status": "satisfied", "summary": "ImportTarget contains exactly candidate lookup, reviewed new-draft creation and comparable reads.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "The race-enabled POI domain suite passed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Race-enabled PostgreSQL repository and interleaving tests passed on migrated PostGIS.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "The full migration and PostgreSQL integration suite passed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "sqlc generation/compile, full backend race/build, static boundaries, diff and trace checks passed.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "Makefile", "changeType": "modified", "purpose": "Add sqlc generation/compile gates and include compile in backend-check.", "symbols": ["sqlc-generate", "sqlc-compile", "backend-check"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/content/poi/commands.go", "changeType": "added", "purpose": "Define typed draft and owned-relation input commands.", "symbols": ["CreateDraft", "UpdateDraft", "MediaTranslationInput", "OpeningPeriodInput", "EmbassyInput"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "backend/internal/content/poi/errors.go", "changeType": "added", "purpose": "Define stable POI domain error codes.", "symbols": ["DomainError", "CodeVersionConflict", "CodeReferenceInUse"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/poi/import_target.go", "changeType": "added", "purpose": "Define the narrow import capability and reviewed draft mapping.", "symbols": ["ImportTarget", "ImportDraft", "CandidateQuery", "CandidateSummary", "ComparableFields"], "requirementIds": ["REQ-006"]},
+      {"path": "backend/internal/content/poi/model.go", "changeType": "added", "purpose": "Define POI aggregate, value objects, relations and governed side-effect facts.", "symbols": ["POI", "Category", "MoneyCNY", "OpeningPeriod", "MediaTranslation", "Embassy"], "requirementIds": ["REQ-001", "REQ-002", "REQ-005"]},
+      {"path": "backend/internal/content/poi/service.go", "changeType": "added", "purpose": "Own validation, transactions, optimistic writes, relation replacement, audit and outbox.", "symbols": ["Service", "NewService", "CreateDraft", "UpdateDraft", "SoftDelete", "GetDraft"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/poi/service_test.go", "changeType": "added", "purpose": "Verify atomic use cases, optimistic concurrency, deletion and import restrictions.", "symbols": ["TestCreateDraftCommitsPOIStatusAuditAndOutboxTogether", "TestCreateDraftFromImportCanOnlyCreateANewDraft"], "requirementIds": ["REQ-001", "REQ-002", "REQ-006"]},
+      {"path": "backend/internal/content/poi/store.go", "changeType": "added", "purpose": "Define transaction-scoped persistence and shared audit ports.", "symbols": ["Store", "TxStore"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/poi/validation.go", "changeType": "added", "purpose": "Implement domain and locked-reference validation.", "symbols": ["normalizeAndValidateCreate", "validateReferences", "validateOpeningPeriods", "validateEmbassy"], "requirementIds": ["REQ-001", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/poi/validation_test.go", "changeType": "added", "purpose": "Exercise the fixed-category and field/reference invariant matrix.", "symbols": ["TestCreateDraftAcceptsExactlyTheSixPOICategories", "TestCreateDraftValidatesLocalizedMediaText", "TestCreateDraftRejectsInvalidDictionaryReferences"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "backend/internal/content/postgres/dbgen/models.go", "changeType": "modified", "purpose": "Regenerate used content relation row models from sqlc.", "symbols": ["ContentPoiEmbassy", "ContentPoiMediaTranslation", "ContentPoiOpeningPeriod"], "requirementIds": ["REQ-003", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_audit.sql.go", "changeType": "added", "purpose": "Generate status, audit and outbox inserts.", "symbols": ["InsertPOIStatusLog", "InsertAuditLog", "InsertOutboxEvent"], "requirementIds": ["REQ-002", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_references.sql.go", "changeType": "added", "purpose": "Generate forward locks, reverse locks and reference counts.", "symbols": ["LockCity", "LockMedia", "FindDictionaryKind", "CountMediaReferences"], "requirementIds": ["REQ-003", "REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_relations.sql.go", "changeType": "added", "purpose": "Generate aggregate relation insert/delete/list queries.", "symbols": ["InsertPOIOpeningPeriod", "InsertPOIMediaTranslation", "InsertPOIEmbassy"], "requirementIds": ["REQ-003", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/dbgen/pois.sql.go", "changeType": "added", "purpose": "Generate POI CRUD, candidate and comparable queries.", "symbols": ["CreatePOI", "GetPOI", "UpdatePOI", "FindPOICandidates"], "requirementIds": ["REQ-003", "REQ-005", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/dbgen/querier.go", "changeType": "modified", "purpose": "Regenerate the content query interface.", "symbols": ["Querier"], "requirementIds": ["REQ-003", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/poi_repository.go", "changeType": "added", "purpose": "Implement the private pgx/sqlc adapter, exact conversions and reverse deletion guards.", "symbols": ["NewPOIService", "ReferenceUsageGuard", "NewReferenceUsageGuard"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/poi_repository_test.go", "changeType": "added", "purpose": "Verify migrated PostgreSQL CRUD, aggregate replacement, rollback and both lock interleavings.", "symbols": ["TestPOIRepositoryPersistsTheWriteModel", "TestReferenceSoftDeletionWinsWithoutCreatingANewOrphan", "TestReferenceGuardRejectsDeletionAfterRelationshipCommit"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"]},
+      {"path": "backend/internal/content/queries/poi_audit.sql", "changeType": "added", "purpose": "Declare atomic mutation side-effect inserts.", "symbols": ["InsertPOIStatusLog", "InsertAuditLog", "InsertOutboxEvent"], "requirementIds": ["REQ-002", "REQ-005"]},
+      {"path": "backend/internal/content/queries/poi_references.sql", "changeType": "added", "purpose": "Declare target locks and reverse usage queries.", "symbols": ["LockPOIType", "FindDictionaryKind", "LockMediaForDelete"], "requirementIds": ["REQ-003", "REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/queries/poi_relations.sql", "changeType": "added", "purpose": "Declare owned relation replacement and aggregate reads.", "symbols": ["DeletePOIMediaTranslations", "ListPOIOpeningPeriods", "GetPOIEmbassy"], "requirementIds": ["REQ-003", "REQ-005"]},
+      {"path": "backend/internal/content/queries/pois.sql", "changeType": "added", "purpose": "Declare optimistic POI persistence and de-duplicated candidate lookup.", "symbols": ["CreatePOI", "GetPOI", "UpdatePOI", "FindPOICandidates"], "requirementIds": ["REQ-003", "REQ-005", "REQ-006"]},
+      {"path": "backend/internal/platform/audit/.gitkeep", "changeType": "deleted", "purpose": "Remove the placeholder after adding the audit port.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/platform/audit/writer.go", "changeType": "added", "purpose": "Provide a content-independent transaction-scoped audit entry and writer port.", "symbols": ["Entry", "Writer"], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "a6370bd03a4ee8e3b9a081bead6e7130ee0d0926", "subject": "feat(content): implement POI write model", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "POI domain race suite", "command": "cd backend && go test -race ./internal/content/poi", "status": "passed", "exitCode": 0, "actual": "The complete POI domain suite passed with no race report.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "PostgreSQL repository race suite", "command": "cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test -race ./internal/content/postgres", "status": "passed", "exitCode": 0, "actual": "The migrated PostGIS repository, rollback and lock-interleaving suite passed with no race report; the fresh uncached package run completed in 53.023s.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Full PostgreSQL integration regression", "command": "cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test ./tests/integration", "status": "passed", "exitCode": 0, "actual": "All integration tests passed; the fresh uncached run completed in 25.505s.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-004", "name": "Deterministic generation and full backend quality gate", "command": "cd backend && go tool sqlc generate && go tool sqlc generate && go test -race ./... && go build ./cmd/api ./cmd/worker ./cmd/migrate && cd .. && git diff --check", "status": "passed", "exitCode": 0, "actual": "The declared command exited 0 with command-level Docker environment; both sqlc generations were byte-stable at aggregate SHA-1 77a98115129d5b527be2468aabba804742b8709d, all race tests passed, all three commands built, and the diff check passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001", "EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Candidate matching cannot use general POI phone because the field is absent from the schema, OpenAPI and domain.", "severity": "high", "mitigation": "Complete FOLLOW-001 before implementing Task 8 matching and review behavior."},
+    {"id": "RISK-002", "description": "The current Admin media input cannot express the domain's required locale-keyed media translations.", "severity": "high", "mitigation": "Complete FOLLOW-002 before Task 5 binds the Admin contract to POI commands."}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Design and implement general POI phone across migration/schema, OpenAPI, domain, persistence and candidate comparison before Task 8.", "disposition": "required", "sourceRef": "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md"},
+    {"id": "FOLLOW-002", "description": "Replace scalar Admin PoiMedia.altText with locale-keyed media translation input and regenerate clients before Task 5 handler binding.", "disposition": "required", "sourceRef": "contracts/openapi/common.yaml"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:a6370bd03a4ee8e3b9a081bead6e7130ee0d0926", "summary": "The implementation commit contains the domain, adapter and committed automated tests used by AC-001 through AC-003.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-04-boundary-review", "summary": "The implementation tree preserves generated-code, package dependency, no-foreign-key and ImportTarget boundaries.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "c3c4367c4aa7cf44b758683d1dcbc3a509e90a71",
+    "implementationHead": "a6370bd03a4ee8e3b9a081bead6e7130ee0d0926",
+    "generatedBy": "codex",
+    "completedAt": "2026-08-09T23:01:58Z"
+  }
+}

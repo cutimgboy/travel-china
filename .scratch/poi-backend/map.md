@@ -5,7 +5,7 @@
 | 01 | [建立 Go 运行与测试基础](issues/01-bootstrap-go-runtime.md) | resolved | 无 |
 | 02 | [建立 POI OpenAPI 与双端生成](issues/02-establish-poi-openapi.md) | resolved | 01 |
 | 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | resolved | 01 |
-| 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | ready-for-agent | 14 |
+| 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | resolved | 14 |
 | 05 | [开放 Admin POI HTTP Interface](issues/05-expose-admin-poi-http.md) | ready-for-agent | 04, 11, 12 |
 | 06 | [实现发布与 Public POI 读取](issues/06-publish-and-read-pois.md) | ready-for-agent | 04, 11, 12 |
 | 07 | [解析和规范化 POI 采集工作簿](issues/07-parse-poi-import-workbook.md) | ready-for-agent | 01 |
