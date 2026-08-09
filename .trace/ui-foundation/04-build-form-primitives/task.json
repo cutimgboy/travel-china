@@ -8,7 +8,7 @@
   "title": "实现表单原语",
   "summary": "以测试优先方式为 @travel-china/ui 实现无业务知识的 Input 与 Field，提供原生 input passthrough、稳定表单关联、无障碍错误状态和 Stories。",
   "taskType": "feature",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "forms", "accessibility"],
   "source": {
@@ -110,7 +110,7 @@
       {"id": "STEP-004", "title": "先写并观察 Field behavioral RED", "description": "先写 Field real DOM/focus/a11y tests；仅在 module-load errors 后补最小 typed scaffold，再观察非缺失模块的 expected association failure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/field/field.test.tsx", "packages/ui/src/components/field/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
       {"id": "STEP-005", "title": "实现 Field、Stories 和 exports", "description": "以通过 Field RED 所需的最小 deep association implementation 完成 Field、Stories 和根导出。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/field", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
       {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 mapped acceptance commands，记录实际结果、编写 report 并提交 implementation，附 matching Task-ID trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md", ".trace/ui-foundation/04-build-form-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
-      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/04-build-form-primitives/result.json", ".scratch/ui-foundation/issues/04-build-form-primitives.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/04-build-form-primitives/result.json", ".scratch/ui-foundation/issues/04-build-form-primitives.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -123,5 +123,5 @@
   "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, Task 2 is closed, and this contract stays within the approved Task 4 ticket, design, plan and brief with the explicitly supplied TDD ruling.", "approvedAt": "2026-08-09T18:13:57Z"},
   "execution": {"baseCommit": "1d76dd4e3cec7bd7111ae32d5377ee89de256b56", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T18:13:57Z", "updatedAt": "2026-08-09T18:20:49Z", "startedAt": "2026-08-09T18:13:57Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:13:57Z", "updatedAt": "2026-08-09T18:21:29Z", "startedAt": "2026-08-09T18:13:57Z", "closedAt": "2026-08-09T18:21:29Z"}
 }
