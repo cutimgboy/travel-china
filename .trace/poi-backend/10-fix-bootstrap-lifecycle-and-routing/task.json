@@ -8,7 +8,7 @@
   "title": "修复 Go bootstrap 生命周期与路由边界",
   "summary": "修复 Task 1 review 的 listener 清理、shutdown timeout、内部错误 JSON 和 Chi 路由 telemetry 问题。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "bugfix", "bootstrap", "http"],
   "source": {
@@ -37,11 +37,11 @@
     {"id": "STEP-001", "title": "创建并验证 bugfix trace", "description": "创建 ticket、map entry 和 trace，自动批准后认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/poi-backend/map.md", ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md", ".trace/poi-backend/10-fix-bootstrap-lifecycle-and-routing/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
     {"id": "STEP-002", "title": "先写 review 回归测试", "description": "以 API/Worker 和 middleware 测试复现四个 findings。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap", "backend/internal/transport/http/middleware"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
     {"id": "STEP-003", "title": "最小修复与验证", "description": "实现已复现根因的最小修复并运行质量门。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap", "backend/internal/transport/http/middleware"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
-    {"id": "STEP-004", "title": "关闭 bugfix trace", "description": "记录验证结果并以独立 trace close commit 关闭。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/poi-backend/10-fix-bootstrap-lifecycle-and-routing/result.json", ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"}
+    {"id": "STEP-004", "title": "关闭 bugfix trace", "description": "记录验证结果并以独立 trace close commit 关闭。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/poi-backend/10-fix-bootstrap-lifecycle-and-routing/result.json", ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"}
   ]},
   "constraints": ["不得修改 closed Task 1 trace 历史。", "仅修复 review findings。", "先 RED 后 GREEN。"],
   "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-runtime"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "新 ticket 由明确 review findings 创建，范围和验收不扩展既有架构。", "approvedAt": "2026-08-09T18:45:06Z"},
   "execution": {"baseCommit": "9a88f684ea8a5b774b86f10f0fbdd7810ee523d1", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-09T18:45:06Z", "updatedAt": "2026-08-09T18:45:06Z", "startedAt": "2026-08-09T18:45:06Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:45:06Z", "updatedAt": "2026-08-09T18:50:32Z", "startedAt": "2026-08-09T18:45:06Z", "closedAt": "2026-08-09T18:50:32Z"}
 }

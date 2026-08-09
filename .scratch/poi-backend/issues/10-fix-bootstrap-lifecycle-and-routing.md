@@ -1,6 +1,6 @@
 # 修复 Go bootstrap 生命周期与路由边界
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -29,3 +29,7 @@ Blocked by: 01-bootstrap-go-runtime
 ## Comments
 
 - 2026-08-10：Task 1 review fix round 1，范围由 review findings 限定。
+
+## Answer
+
+已修复 listener failure cleanup、配置 shutdown timeout、内部 Router problem JSON 和 Chi route pattern telemetry；回归测试与 `make backend-check` 均通过。
