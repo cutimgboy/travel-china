@@ -58,3 +58,9 @@ func (w *timeoutWriter) Write(body []byte) (int, error) {
 }
 func (w *timeoutWriter) Started() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.started }
 func (w *timeoutWriter) timeout()      { w.mu.Lock(); defer w.mu.Unlock(); w.timedOut = true }
+
+func (w *timeoutWriter) SetRoutePattern(route string) {
+	if routeWriter, ok := w.ResponseWriter.(interface{ SetRoutePattern(string) }); ok {
+		routeWriter.SetRoutePattern(route)
+	}
+}

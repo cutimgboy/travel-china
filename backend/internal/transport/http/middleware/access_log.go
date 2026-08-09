@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/metric"
 )
 
@@ -14,7 +15,7 @@ func AccessLogAndMetrics(logger *slog.Logger, meter metric.Meter, next http.Hand
 		started := time.Now()
 		response := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(response, r)
-		route := r.Pattern
+		route := response.route
 		if route == "" {
 			route = "unmatched"
 		}
@@ -24,10 +25,20 @@ func AccessLogAndMetrics(logger *slog.Logger, meter metric.Meter, next http.Hand
 	})
 }
 
+func CaptureRoutePattern(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if routeWriter, ok := w.(interface{ SetRoutePattern(string) }); ok {
+			routeWriter.SetRoutePattern(chi.RouteContext(r.Context()).RoutePattern())
+		}
+	})
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	status  int
 	started bool
+	route   string
 }
 
 func (w *statusWriter) WriteHeader(status int) {
@@ -43,4 +54,5 @@ func (w *statusWriter) Write(body []byte) (int, error) {
 	}
 	return w.ResponseWriter.Write(body)
 }
-func (w *statusWriter) Started() bool { return w.started }
+func (w *statusWriter) Started() bool                { return w.started }
+func (w *statusWriter) SetRoutePattern(route string) { w.route = route }

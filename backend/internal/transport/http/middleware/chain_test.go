@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
+	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -138,6 +139,21 @@ func TestChainNeverLogsRequestBody(t *testing.T) {
 	})).ServeHTTP(httptest.NewRecorder(), request)
 	if strings.Contains(logs.String(), "secret-request-body") {
 		t.Fatalf("access log exposed request body: %s", logs.String())
+	}
+}
+
+func TestAccessLogUsesChiMatchedRoutePattern(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	router := chi.NewRouter()
+	router.Use(middleware.CaptureRoutePattern)
+	router.Get("/places/{placeID}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	handler := middleware.AccessLogAndMetrics(logger, noop.NewMeterProvider().Meter("test"), router)
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/places/123", nil))
+	if !strings.Contains(logs.String(), `"route":"/places/{placeID}"`) {
+		t.Fatalf("access log = %s, want Chi matched route pattern", logs.String())
 	}
 }
 
