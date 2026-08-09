@@ -1,0 +1,52 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/10-fix-ui-harness-contract",
+  "effortId": "ui-foundation",
+  "taskId": "10-fix-ui-harness-contract",
+  "title": "修复 UI Harness 契约",
+  "summary": "恢复 UI source typecheck 的共享严格性，并修正 Tailwind semantic bridge 的必要公开 alias。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "typescript", "tokens", "regression"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md",
+    "references": [".trace/ui-foundation/02-build-ui-harness-and-tokens/result.json", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md", "docs/architecture/project-bootstrap.md"]
+  },
+  "intent": {
+    "problem": "Task 2 的 UI tsconfig 弱化了共享严格类型配置，且 Tailwind bridge 缺少已批准的 semantic utility aliases。",
+    "objective": "恢复严格依赖声明验证并在公开 CSS artifact 中暴露规定 alias，同时保持 Storybook 和独立应用构建有效。",
+    "userValue": "后续组件既能依赖可靠的 TypeScript 契约，也能使用稳定、可预测的 Tailwind semantic utility 名称。"
+  },
+  "scope": {
+    "inScope": ["UI tsconfig source boundary和严格依赖声明行为测试", "Tailwind public alias contract test 和 styles.css 最小修复", "Task 2 质量门重新验证", "follow-up trace 和 ticket"],
+    "outOfScope": ["修改关闭的 Task 2 trace", "依赖升级或 shared config 弱化", "Task 3 组件和产品功能"],
+    "assumptions": ["Storybook static build 可继续作为排除 Storybook-only TypeScript source 后的配置/故事验证。"]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "UI package 必须继承 shared TypeScript strictness，且受控 invalid dependency declaration 必须使 tsc 非零退出。", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md", "packages/config/typescript/base.json"]},
+    {"id": "REQ-002", "statement": "public Tailwind bridge 必须将 --color-action-primary、--radius-control 和 --shadow-overlay 解析至语义 token。", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md", "packages/ui/src/styles.css"]},
+    {"id": "REQ-003", "statement": "UI tests/lint/typecheck、Storybook、两个应用构建与边界检查必须保持通过。", "acceptanceIds": ["AC-003"], "sourceRefs": [".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "受控 fixture 证明 UI config 不跳过无效 dependency .d.ts；UI source typecheck 仍通过。", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test src/config/tsconfig-strictness.test.ts && pnpm --filter @travel-china/ui typecheck", "expected": "strictness behavior test 与 UI typecheck 均以 0 退出。"}},
+    {"id": "AC-002", "statement": "解析 public CSS artifact 的测试证明规定的三个 @theme inline alias 解析至 semantic token。", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test src/styles/tokens.test.ts", "expected": "token contract tests 以 0 退出。"}},
+    {"id": "AC-003", "statement": "完整 UI 与消费者质量门继续通过。", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui build-storybook && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "expected": "每个命令以 0 退出。"}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并验证 follow-up trace", "description": "新增 ticket/map entry，验证契约，自动批准并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md", ".trace/ui-foundation/10-fix-ui-harness-contract/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+    {"id": "STEP-002", "title": "捕获 strictness 与 alias RED", "description": "先写真实 public CSS alias 和 controlled tsc fixture behavior tests，并确认当前实现失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/styles/tokens.test.ts", "packages/ui/src/config/tsconfig-strictness.test.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-003", "title": "最小修复 harness 契约", "description": "移除 strictness override、缩小 UI typecheck 输入并修复三项 Tailwind alias。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/tsconfig.json", "packages/ui/src/styles.css"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行所有 follow-up acceptance commands，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", "apps/web", "apps/admin"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "in-progress"},
+    {"id": "STEP-005", "title": "压缩并关闭 follow-up trace", "description": "记录 result、解决 ticket、Git validate并创建独立 trace-close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/10-fix-ui-harness-contract/result.json", ".scratch/ui-foundation/issues/10-fix-ui-harness-contract.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+  ]},
+  "constraints": ["不得设置 skipLibCheck true 或弱化 shared TypeScript strictness。", "关闭的 Task 2 trace 不可修改。", "必须先观察 public artifact 和 controlled tsc 的断言 RED。", "不实现 Task 3。"],
+  "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "源 ticket 为 ready-for-agent，Task 2 closed result 已确认依赖完成，且契约只修复审查明确指出的 strictness 与公开 alias 缺口。", "approvedAt": "2026-08-10T00:41:00Z"},
+  "execution": {"baseCommit": "42f78ec92c973dc8f3ee07664b8b1a1c7aa0aa15", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T00:40:00Z", "updatedAt": "2026-08-10T00:41:00Z", "startedAt": "2026-08-10T00:41:00Z", "closedAt": null}
+}

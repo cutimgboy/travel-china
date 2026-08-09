@@ -10,7 +10,8 @@
   --color-border-default: var(--palette-neutral-500);
   --color-border-strong: var(--palette-neutral-600);
   --color-border-action: var(--palette-brand-600);
-  --color-action-primary: var(--palette-brand-600);
+  --semantic-action-primary: var(--palette-brand-600);
+  --color-action-primary: var(--semantic-action-primary);
   --color-on-action-primary: var(--palette-neutral-0);
   --color-action-secondary: var(--palette-neutral-800);
   --color-on-action-secondary: var(--palette-neutral-0);
@@ -26,9 +27,11 @@
   --color-on-status-info: var(--palette-neutral-0);
   --color-focus-ring: var(--palette-info-700);
   --color-decorative-gold: var(--palette-decorative-gold-500);
-  --radius-control: var(--radius-md);
+  --semantic-radius-control: var(--radius-md);
+  --radius-control: var(--semantic-radius-control);
   --radius-container: var(--radius-lg);
   --border-width-control: var(--border-width-default);
   --shadow-raised: var(--shadow-sm);
-  --shadow-overlay: var(--shadow-lg);
+  --semantic-shadow-overlay: var(--shadow-lg);
+  --shadow-overlay: var(--semantic-shadow-overlay);
 }

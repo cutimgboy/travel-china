@@ -7,8 +7,8 @@
   --color-surface: var(--color-surface-canvas);
   --color-text: var(--color-text-primary);
   --color-border: var(--color-border-default);
-  --color-action: var(--color-action-primary);
+  --color-action-primary: var(--semantic-action-primary);
   --color-danger: var(--color-status-danger);
-  --radius: var(--radius-control);
-  --shadow-dialog: var(--shadow-overlay);
+  --radius-control: var(--semantic-radius-control);
+  --shadow-overlay: var(--semantic-shadow-overlay);
 }

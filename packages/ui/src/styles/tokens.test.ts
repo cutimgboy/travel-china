@@ -23,6 +23,11 @@ function readCustomProperties(css: string): Map<string, string> {
   return properties;
 }
 
+function readThemeAliases(css: string): Map<string, string> {
+  const themeBlock = css.match(/@theme inline\s*\{([\s\S]*?)\}/)?.[1] ?? "";
+  return readCustomProperties(themeBlock);
+}
+
 function resolveCustomProperty(
   name: string,
   properties: Map<string, string>,
@@ -87,6 +92,26 @@ test("public styles expose semantic action tokens", () => {
 
   expect(properties.get("--color-action-primary")).toBeDefined();
   expect(properties.get("--color-on-action-primary")).toBeDefined();
+});
+
+test("Tailwind semantic aliases resolve to their public semantic tokens", () => {
+  const stylesCss = loadCss(join(sourceDirectory, "styles.css"));
+  const properties = readCustomProperties(stylesCss);
+  const themeAliases = readThemeAliases(stylesCss);
+
+  for (const name of [
+    "--color-action-primary",
+    "--radius-control",
+    "--shadow-overlay",
+  ]) {
+    expect(
+      themeAliases.get(name),
+      `${name} must be a Tailwind theme alias`,
+    ).toBeDefined();
+    expect(
+      resolveCustomProperty(name, new Map([...properties, ...themeAliases])),
+    ).toBe(resolveCustomProperty(name, properties));
+  }
 });
 
 test("compact density scope contains only the public density variables", () => {

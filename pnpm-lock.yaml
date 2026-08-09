@@ -154,6 +154,9 @@ importers:
       "@travel-china/config":
         specifier: workspace:*
         version: link:../config
+      "@types/node":
+        specifier: 26.2.0
+        version: 26.2.0
       "@types/react":
         specifier: 19.2.18
         version: 19.2.18
