@@ -1,0 +1,128 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/02-build-ui-harness-and-tokens",
+  "effortId": "ui-foundation",
+  "taskId": "02-build-ui-harness-and-tokens",
+  "title": "建立 UI Harness 与设计令牌",
+  "outcome": "completed",
+  "summary": "私有 @travel-china/ui 现提供根 Seam、受验证的语义 token/密度契约、测试 Harness、Storybook 工作台，并由两个独立 Next.js 应用消费。",
+  "contextCapsule": {
+    "originalIntent": "建立 Web 与 Admin 后续共享基础组件所需的私有 UI 包、语义样式 token、default/compact 密度、测试 Harness 与 Storybook 工作台。",
+    "deliveredBehavior": [
+      "@travel-china/ui 提供显式根导出、@travel-china/ui/styles.css 单一样式入口，以及不含 use client 的框架无关内部帮助函数。",
+      "public CSS 由 primitive、semantic、density、globals 四层组成；行动/状态、焦点与边框语义 token 通过解析和 WCAG 对比度行为测试验证。",
+      "compact scope 只覆盖八个固定密度变量，Web/Admin 不需 fork 组件即可共享 token 和样式入口。",
+      "Vitest/jsdom/Testing Library/axe Harness 提供 Radix 所需浏览器 shim、a11y assertion、class 合并与 ref 生命周期测试。",
+      "Storybook 可静态构建并提供 default/compact 密度全局切换和 token foundation story；两项 Next 构建与边界检查均通过。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "用语义 CSS custom properties 承载通用控件和 Tailwind bridge，而把 palette token 保持为私有视觉材料。",
+        "reason": "组件后续只依赖用途而非品牌色原始值，且 token 测试能直接阻止组件绕过语义层。",
+        "alternativesConsidered": ["组件直接使用 hex 色值", "为 Web 和 Admin 维护两套基础 token"]
+      },
+      {
+        "decision": "用 data-density=compact 仅覆盖已批准的密度变量。",
+        "reason": "Admin 获得紧凑布局，同时颜色、焦点、圆角、阴影、接口和键盘行为保持一致。",
+        "alternativesConsidered": ["fork Admin 基础组件", "在组件内增加应用专属 density props"]
+      },
+      {
+        "decision": "为 Storybook Vite preview 配置本地 Tailwind PostCSS processor。",
+        "reason": "首个静态构建证明 Vite 不会自动处理 Tailwind v4 source 指令；最小本地配置保持 Next 和 Storybook 都消费同一 CSS artifact。",
+        "alternativesConsidered": ["移除 source 指令", "使用独立的 Storybook token CSS"]
+      }
+    ],
+    "invariants": [
+      "根入口不得统一声明 use client，也不得泄漏 Radix 或 TanStack Table 类型。",
+      "通用组件和 Tailwind utilities 只能消费 semantic/density token，不能消费 --palette-* 或硬编码 hex。",
+      "#C41E3A 是行动品牌锚点；#D4AF37 仅为 decorative token，不能成为正文、链接、行动、焦点或唯一状态传达。",
+      "compact scope 只能改变固定密度变量；Web 和 Admin 必须继续独立构建且不得互相导入。",
+      "本任务未实现 Task 3 组件，也不含城市、POI、酒店、路线、发布、API、路由或应用词典知识。"
+    ],
+    "futureChangeGuidance": [
+      "Task 3+ 组件继续将 hex/palette 绕过检测保持在 component source scan 覆盖范围内，并先写行为测试。",
+      "新增 token 前确认至少两个调用场景或不可替代的语义；不要为单一页面像素值扩展全局 token。",
+      "如果 Storybook 类型依赖在将来的已批准依赖升级中与 strict TypeScript 6 对齐，再评估移除 UI package 的 skipLibCheck。",
+      "首批复杂组件使用现有 test setup 的 Radix shim 和 expectNoA11yViolations，而不是在组件内添加测试专用 API。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "UI 包、样式出口、Storybook 和两个应用消费路径均已建立并通过构建。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "四层 token 与唯一 compact density scope 已实现并由 CSS artifact 测试验证。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "token 测试递归解析公开 CSS，验证 semantic 映射、对比度与组件绕过保护。", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "jsdom Harness、Radix shim、axe helper 与内部工具的真实行为测试均通过。", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "UI lint/typecheck/test、Storybook、两个应用构建及边界检查均以 0 退出。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Storybook、Web 和 Admin 均成功构建并消费共享样式入口。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "compact scope 测试确认仅包含八个固定密度变量。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "解析 CSS 的测试确认行动/状态 4.5:1、焦点/边框 3:1 及无 palette/hex 组件绕过。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Vitest suite 的 4 个文件、8 个测试验证工具、a11y helper 与 Harness 行为。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "UI typecheck、Storybook、双 Next 构建及前端边界检查均通过。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "apps/admin/app/globals.css", "changeType": "modified", "purpose": "导入共享 Tailwind/UI 样式并声明 UI source。", "symbols": [], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "apps/admin/package.json", "changeType": "modified", "purpose": "声明 workspace UI 依赖。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/app/globals.css", "changeType": "modified", "purpose": "导入共享 Tailwind/UI 样式并声明 UI source。", "symbols": [], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "apps/web/package.json", "changeType": "modified", "purpose": "声明 workspace UI 依赖。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/.gitkeep", "changeType": "deleted", "purpose": "由实际 UI package 内容替代空目录占位。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/.storybook/main.ts", "changeType": "added", "purpose": "配置 Next.js Vite Storybook、stories、docs 与 a11y addon。", "symbols": ["config"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "packages/ui/.storybook/preview.css", "changeType": "added", "purpose": "在 Storybook 中处理 Tailwind source 和共享样式 artifact。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/.storybook/preview.ts", "changeType": "added", "purpose": "提供 default/compact density toolbar 和 decorator。", "symbols": ["preview"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/eslint.config.mjs", "changeType": "added", "purpose": "让 UI 包 lint script 使用共享 base config。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "packages/ui/package.json", "changeType": "added", "purpose": "定义私有 package exports、脚本及精确依赖。", "symbols": [], "requirementIds": ["REQ-001", "REQ-004", "REQ-005"]},
+      {"path": "packages/ui/postcss.config.mjs", "changeType": "added", "purpose": "为 Storybook Vite preview 提供 Tailwind v4 processor。", "symbols": [], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "packages/ui/src/foundation.stories.tsx", "changeType": "added", "purpose": "展示语义颜色、默认/compact 控件高度和多语言长文本。", "symbols": ["Overview"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/index.ts", "changeType": "added", "purpose": "定义无 use client 的显式根导出。", "symbols": ["composeRefs", "mergeClasses"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "packages/ui/src/internal/compose-refs.test.ts", "changeType": "added", "purpose": "验证 callback/object refs 的 mount 和 cleanup 生命周期。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/internal/compose-refs.ts", "changeType": "added", "purpose": "组合 callback 与 mutable object refs。", "symbols": ["composeRefs"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/internal/merge-classes.test.ts", "changeType": "added", "purpose": "验证 Tailwind 冲突 class 的稳定后者胜出行为。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/internal/merge-classes.ts", "changeType": "added", "purpose": "组合 clsx 与 tailwind-merge。", "symbols": ["mergeClasses"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/styles.css", "changeType": "added", "purpose": "组成四层 CSS 并提供 Tailwind semantic bridge。", "symbols": [], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/styles.d.ts", "changeType": "added", "purpose": "允许 TypeScript 识别 Storybook CSS side-effect import。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "packages/ui/src/styles/density.css", "changeType": "added", "purpose": "定义 default 与 compact 的固定密度变量。", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/styles/globals.css", "changeType": "added", "purpose": "从 semantic token 提供基础全局样式。", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/styles/primitive.css", "changeType": "added", "purpose": "定义私有 palette、spacing、type、radius、shadow、z-index 与 motion 材料。", "symbols": [], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/styles/semantic.css", "changeType": "added", "purpose": "将视觉材料映射至 surface、text、border、action、status、focus、radius 与 shadow 语义。", "symbols": [], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/styles/tokens.test.ts", "changeType": "added", "purpose": "递归解析 public CSS 并验证 density isolation、对比度和 source bypass。", "symbols": ["resolveCustomProperty", "contrast"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/test/a11y.test.tsx", "changeType": "added", "purpose": "验证 accessible markup 的真实 axe assertion helper。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/test/a11y.ts", "changeType": "added", "purpose": "以 axe.run 提供无违规 assertion helper。", "symbols": ["expectNoA11yViolations"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/test/setup.ts", "changeType": "added", "purpose": "配置 Testing Library cleanup 与 Radix 所需的确定性浏览器 shim。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/tsconfig.json", "changeType": "added", "purpose": "配置 React library typecheck 和 Storybook upstream declaration compatibility。", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "packages/ui/vitest.config.ts", "changeType": "added", "purpose": "配置 React/jsdom/CSS Vitest Harness。", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "pnpm-lock.yaml", "changeType": "modified", "purpose": "锁定 UI、Storybook、testing、Radix、TanStack 和 Tailwind 的精确依赖解析。", "symbols": [], "requirementIds": ["REQ-001", "REQ-004", "REQ-005"]},
+      {"path": "pnpm-workspace.yaml", "changeType": "modified", "purpose": "批准 Harness 需要的 esbuild install script。", "symbols": [], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "tsconfig.json", "changeType": "modified", "purpose": "将 UI project 纳入根 references。", "symbols": [], "requirementIds": ["REQ-005"]}
+    ],
+    "commits": [
+      {"sha": "186549bd649b6f7403728f5a6302fcc7b2af71af", "subject": "feat(ui): add harness and design tokens", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "UI behavior and a11y tests", "command": "pnpm --filter @travel-china/ui test", "status": "passed", "exitCode": 0, "actual": "4 test files and 8 tests passed.", "acceptanceIds": ["AC-002", "AC-003", "AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Shared style consumer builds", "command": "pnpm --filter @travel-china/ui build-storybook && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build", "status": "passed", "exitCode": 0, "actual": "Storybook and both independent Next.js production builds completed successfully.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "UI production verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui build-storybook && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "UI typecheck, Storybook, both production builds and the boundary check completed successfully.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook upstream declarations are not clean under strict TypeScript 6 checking.", "severity": "low", "mitigation": "The UI package alone uses skipLibCheck; application/source checks remain strict and future approved dependency upgrades should re-evaluate it."},
+    {"id": "RISK-002", "description": "Storybook emits a Vite large-chunk warning for docs/axe preview assets.", "severity": "low", "mitigation": "Static build succeeds; assess code splitting only if the internal workbench is delivered or its load time becomes material."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:186549bd649b6f7403728f5a6302fcc7b2af71af", "summary": "Implementation commit with the required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-2-final-verification", "summary": "Final UI test, lint, typecheck, Storybook, both Next builds and boundary command all exited 0; focused RED and GREEN evidence is recorded in the ignored task report.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "66e3f1cff57be369038127f7e3358a47865c4236",
+    "implementationHead": "186549bd649b6f7403728f5a6302fcc7b2af71af",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T00:36:00Z"
+  }
+}
