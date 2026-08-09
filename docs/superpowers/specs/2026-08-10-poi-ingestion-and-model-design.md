@@ -30,8 +30,9 @@
 9. 采集导入属于 `content` Module 内部能力；它通过 POI Interface 创建草稿或提交变更建议，不能直接修改正式 POI 表。
 10. 导入文件由 Admin API 接收、私有保存并由 Worker 异步解析；管理员通过批次和逐条记录完成匹配决策。
 11. OpenAPI 是 Public/Admin HTTP Interface 的唯一事实来源；Go server Interface 和 TypeScript 客户端均由契约生成。
+12. 所有表不创建数据库外键；关系完整性由 Go Module 的事务校验、删除保护、Worker 对账和集成测试共同维护。
 
-该设计延续既有架构，不增加新顶级后端 Module、数据库 schema、微服务或消息 Broker，也不需要 ADR。
+该设计延续既有架构，不增加新顶级后端 Module、数据库 schema、微服务或消息 Broker。全库禁用外键是难以反转且非默认的架构约束，记录于 [`ADR-0001`](../../adr/0001-no-database-foreign-keys.md)。
 
 ## 3. 目标
 
@@ -95,7 +96,7 @@ content/poi
 - 从已解决的采集记录创建 POI 草稿。
 - 为已关联 POI 创建字段变更建议。
 
-POI Module 在自己的 Interface 后隐藏事务、数据库约束、状态日志、审计和 Outbox。HTTP Transport 只转换 OpenAPI 请求与响应，不解析 Excel、不做匹配，也不决定发布状态。
+POI Module 在自己的 Interface 后隐藏事务、行内数据库约束、引用校验、状态日志、审计和 Outbox。HTTP Transport 只转换 OpenAPI 请求与响应，不解析 Excel、不做匹配，也不决定发布状态。
 
 ## 7. 数据分层
 
@@ -113,7 +114,7 @@ POI Module 在自己的 Interface 后隐藏事务、数据库约束、状态日�
 
 ### 7.1 采集批次
 
-`content.import_batches` 保存：
+`content.poi_import_batches` 保存：
 
 - 内部批次 UUID。
 - 私有对象存储键、原始文件名、SHA-256、文件大小和 MIME。
@@ -129,7 +130,7 @@ POI Module 在自己的 Interface 后隐藏事务、数据库约束、状态日�
 
 ### 7.2 采集记录
 
-`content.collected_place_records` 保存：
+`content.poi_import_records` 保存：
 
 - 内部记录 UUID、`batch_id`、行号和不可靠的 `source_record_id`。
 - 原始行 JSON；JSON 只用于保存采集证据，不作为正式 POI 模型。
@@ -161,12 +162,73 @@ POI Module 在自己的 Interface 后隐藏事务、数据库约束、状态日�
 - 餐厅字段至少包括 `cuisine_id`、`is_halal`、`is_vegetarian`、`price_range` 和 CNY 人均参考价。
 - `content.poi_opening_periods` 保存星期、开始时间、结束时间和跨日标记；例外和说明进入翻译字段。
 - `content.poi_translations` 保存 13 语种名称、地址、简介、营业说明和其他可翻译字段。
-- `content.poi_facilities` 与 POI 设施关系使用受控字典。
+- `content.poi_facilities` 保存受控设施字典，`content.poi_facility_links` 保存 POI 与设施的多选关系。
 - `content.poi_media` 引用 `platform` 拥有的媒体资产，保存用途和局部顺序；禁止把图片 URL 数组作为 POI 事实。
 - `content.poi_status_log` 追加保存创建、修改、复制、删除、发布、下线和导入决定。
 - `content.poi_publication_versions` 保存不可变公开快照及当前发布版本指针。
 
 坐标和媒体在草稿中可为空。发布 Interface 同时校验合法城市、主类型、类型字典、WGS84 坐标、至少一张可公开媒体、13 语种必填内容和类型专属规则。
+
+### 7.5 字段差异建议
+
+`content.poi_import_field_changes` 保存采集记录对已关联 POI 的字段级建议：
+
+- 内部 UUID、`record_id`、`poi_id`、字段代码和建议版本。
+- 当前值与建议值 JSON；JSON 只承载可审计的比较值，不作为正式字段事实。
+- `pending`、`accepted`、`rejected` 决定，决定人、决定时间和原因。
+- 创建建议时观察到的 POI 版本；应用时版本不一致返回冲突并要求重新比较。
+
+同一采集记录不能直接改写 POI。接受建议时由 POI Interface 重新验证字段适用性、引用对象和当前版本，并在同一事务中更新正式强类型字段、状态日志、审计和 Outbox。
+
+### 7.6 物理表设计
+
+首期使用以下表组。表名按业务概念组织，新增字段或字典不会改变既有对象身份。
+
+| 表组 | 表 | 关键字段与约束 |
+|---|---|---|
+| 采集 | `content.poi_import_batches` | `id`、对象存储键、文件 SHA-256、解析/规范化/匹配版本、采集范围、时区、状态、统计、`version`、治理时间；同文件与解析器版本幂等唯一 |
+| 采集 | `content.poi_import_records` | `id`、`batch_id`、`row_number`、`source_record_id`、`raw_payload`、原始/规范化字段、解析候选、质量代码、决定、`linked_poi_id`、`version`；`batch_id + row_number` 唯一 |
+| 采集 | `content.poi_import_matches` | `record_id`、`poi_id`、规则版本、分数、理由代码、顺序、决定及操作者；每条记录最多一个已接受候选 |
+| 采集 | `content.poi_import_field_changes` | `record_id`、`poi_id`、字段代码、当前/建议值、来源 POI 版本、决定及操作者；待处理建议按记录、对象和字段唯一 |
+| POI | `content.pois` | 稳定 UUID、`city_id`、六类 `poi_category`、状态、`version`、WGS84 `location`、全局排序、结构化通用字段、类型适用字典 ID、派生评价、当前发布版本 ID、软删除和治理字段 |
+| POI | `content.poi_translations` | `poi_id`、`locale`、受控字段代码、内容、来源/翻译状态、人工编辑标记和版本；`poi_id + locale + field_code` 唯一 |
+| POI | `content.poi_opening_periods` | `poi_id`、星期、日内顺序、开始/结束时间、跨日标记、有效日期范围；跨午夜不能依赖自由文本表达 |
+| POI | `content.poi_media` | `poi_id`、`media_asset_id`、用途、顺序、裁剪焦点和本地化辅助字段引用；同用途内顺序唯一 |
+| POI | `content.poi_facility_links` | `poi_id`、`facility_id`、排序；`poi_id + facility_id` 唯一 |
+| POI | `content.poi_embassies` | `poi_id`、国家、机构类型、联系电话、紧急电话、官网、邮箱、领事时间、签证服务和预约网址；`poi_id` 唯一 |
+| POI | `content.poi_status_log` | `poi_id`、操作者、动作、变更前后、备注、请求 ID 和时间；只追加，不更新 |
+| 发布 | `content.poi_publication_versions` | `id`、`poi_id`、发布序号、来源对象版本、`schema_version`、不可变 `snapshot`、发布者和时间；`poi_id + 发布序号` 唯一 |
+| 字典 | `content.poi_types` | 适用 POI 主类型、稳定代码、状态和排序；代码唯一 |
+| 字典 | `content.poi_cuisines` | 稳定菜系代码、状态和排序；代码唯一 |
+| 字典 | `content.poi_shopping_types` | 稳定商城类型代码、状态和排序；代码唯一 |
+| 字典 | `content.poi_experience_categories` | 稳定体验类别代码、状态和排序；代码唯一 |
+| 字典 | `content.poi_facilities` | 稳定设施代码、图标、状态和排序；代码唯一 |
+| 字典 | `content.dictionary_translations` | 字典种类、字典项 ID、locale、名称和说明；按种类、字典项、locale 唯一 |
+
+`pois` 使用文本代码配合 `CHECK` 固定六类主类型和三种状态，不使用难以演进的 PostgreSQL enum。`location` 使用 `geography(Point, 4326)` 与 GiST 索引；草稿允许为空。`rating` 和 `review_count` 首期固定为派生字段默认值，不从采集数据复制。`status=online` 只要求存在当前发布版本 ID；运营继续编辑的工作数据可以暂时不完整，公开 API 仍读取此前不可变快照。发布事务会锁定 POI、校验完整聚合、创建新快照并原子切换 `current_publication_id`。
+
+### 7.7 无外键的一致性协议
+
+migration 中禁止出现 `FOREIGN KEY`、`REFERENCES` 和 `ON DELETE CASCADE`。所有 `*_id` 不是隐式“随便填的 UUID”，而是遵循统一协议：
+
+1. 创建或变更关系时，拥有关系的 Go Module 在事务内锁定并读取目标记录，校验存在、未软删除、类型与状态适用，再写关系。
+2. 关系字段按查询和删除检查路径建立索引；必填关系使用 `NOT NULL`，一对一和多对多仍使用 `UNIQUE` 约束。
+3. 删除默认只设置软删除字段。删除前通过拥有对象的 Interface 检查依赖；没有数据库级联，任何子记录处理都必须显式、可审计且可重试。
+4. 硬删除只能由保留期任务执行；任务先运行所有已登记关系的孤儿/反向引用查询，发现引用就拒绝清理并告警。
+5. Worker 定期对 `city_id`、字典 ID、媒体 ID、POI ID、发布版本 ID 和操作者 ID 等关系执行孤儿对账；发现异常只隔离和告警，不自动猜测修复。
+6. 发布事务重新校验当前 POI 的城市、字典、媒体、翻译、类型扩展和发布版本引用，避免把历史孤儿关系复制到公开快照。
+
+每新增一个引用字段，都必须同时交付索引、写入校验、删除保护、孤儿对账查询和数据库集成测试。CI 还会静态扫描 migration，防止意外引入外键语句。
+
+### 7.8 扩展规则
+
+- 正式主数据保持强类型；不得用 EAV、自由文本字段代码或通用 JSON 对象替代 POI、字典和关系表。
+- 原始证据、字段差异和不可变发布快照允许 `JSONB`，并分别携带解析器版本、字段建议版本或 `schema_version`。
+- 新增字典项只增加数据，不改表；字典代码创建后稳定，停用项保留历史引用但禁止新建关系。
+- 新增多选关系使用独立关联表；新增一组仅适用于某一主类型且相互关联的字段时使用一对一类型扩展表，避免持续膨胀 `pois`。
+- 翻译按行扩展 locale 和字段，不增加 `title_xx` 列；字段代码由 Go 与 OpenAPI 的受控定义约束。
+- migration 使用 expand → backfill → switch → contract 的兼容演进方式；不可变发布快照按 `schema_version` 解码，旧快照在保留期内始终可读。
+- 不建立通用 `object_type + object_id` 多态表来承载任意业务关系。字典翻译只支持受控的字典种类封闭集合；其他关系由各 Module 使用明确表名和引用列，使查询、索引、权限、对账和未来拆分保持清晰。
 
 ## 8. 名称规范化与匹配
 
@@ -329,7 +391,9 @@ API 保存文件和批次后，在同一事务中写 Outbox。Worker 使用 `FOR
 
 ### 14.2 PostgreSQL 集成测试
 
-- migration、枚举、外键、唯一性、PostGIS 和软删除约束。
+- migration 静态扫描确保不存在外键或级联删除语句，并验证主键、非空、唯一、检查、索引、PostGIS 和软删除约束。
+- 缺失、已软删除或类型错误的引用被 Go 用例拒绝；关系创建与目标软删除并发时不会产生新孤儿。
+- 所有已登记关系的孤儿对账查询在正常夹具中返回零，并能识别故意注入的异常引用。
 - 重复文件、重复任务和重复应用的幂等性。
 - 并发解决同一记录和并发更新 POI 的版本冲突。
 - 发布快照、状态日志、审计和 Outbox 的事务一致性。
@@ -394,3 +458,5 @@ POI 领域不变量与数据模型设计
 - **AC-POI-010**：管理员导入、查看原始记录、匹配、创建草稿、应用字段、发布和下线均可审计。
 - **AC-POI-011**：OpenAPI 是 HTTP Interface 唯一事实来源，生成代码由 CI 校验无漂移。
 - **AC-POI-012**：样例工作簿的数量、清洗、异常、跨日营业时间和发布阻断场景全部通过自动化验收。
+- **AC-POI-013**：所有 migration 不含外键或级联删除；每个引用字段具备索引、应用层写入校验、删除保护、孤儿对账和集成测试。
+- **AC-POI-014**：正式模型以强类型主表、扩展表、关系表、按行翻译和版本化快照演进，不以 EAV 或无约束 JSON 替代业务事实。
