@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { PoiMedia } from "./poiMedia";
+import type { PoiMedia } from "./poiMedia.ts";
 
 export interface ReplaceMediaRequest {
   /** @minimum 1 */

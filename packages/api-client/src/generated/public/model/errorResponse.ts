@@ -4,7 +4,7 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { FieldError } from "./fieldError";
+import type { FieldError } from "./fieldError.ts";
 
 export interface ErrorResponse {
   requestId: string;

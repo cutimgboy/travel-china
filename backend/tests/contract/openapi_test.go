@@ -2,6 +2,7 @@ package contract_test
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -106,6 +107,113 @@ func TestAdminSecurityPaginationAndErrorResponse(t *testing.T) {
 	}
 }
 
+func TestPoiContractsModelSEOAndTypedCategoryDetails(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	translation := schemaValue(t, common, "PoiTranslation")
+	for _, field := range []string{"seoTitle", "seoDescription"} {
+		if translation.Properties[field] == nil {
+			t.Fatalf("PoiTranslation is missing approved SEO field %q", field)
+		}
+	}
+
+	categoryDetails := schemaValue(t, common, "PoiCategoryDetails")
+	if len(categoryDetails.OneOf) != len(fixedPoiCategories) {
+		t.Fatalf("PoiCategoryDetails variants = %d, want %d fixed POI categories", len(categoryDetails.OneOf), len(fixedPoiCategories))
+	}
+	for _, schemaName := range []string{
+		"AttractionPoiDetails",
+		"RestaurantPoiDetails",
+		"MuseumPoiDetails",
+		"ShoppingPoiDetails",
+		"ExperiencePoiDetails",
+		"EmbassyPoiDetails",
+	} {
+		assertClosedObject(t, schemaName, schemaValue(t, common, schemaName))
+	}
+	for _, field := range []string{"category", "cuisineId", "isHalal", "isVegetarian", "priceRange"} {
+		if schemaValue(t, common, "RestaurantPoiDetails").Properties[field] == nil {
+			t.Fatalf("RestaurantPoiDetails is missing %q", field)
+		}
+	}
+	for _, field := range []string{"countryCode", "missionType", "phone", "emergencyPhone", "website", "email", "consularHours", "visaService", "visaAppointmentUrl"} {
+		if schemaValue(t, common, "EmbassyPoiDetails").Properties[field] == nil {
+			t.Fatalf("EmbassyPoiDetails is missing %q", field)
+		}
+	}
+	for schemaName, field := range map[string]string{
+		"AttractionPoiDetails": "typeId",
+		"MuseumPoiDetails":     "typeId",
+		"ShoppingPoiDetails":   "shoppingTypeId",
+		"ExperiencePoiDetails": "categoryId",
+	} {
+		if schemaValue(t, common, schemaName).Properties[field] == nil {
+			t.Fatalf("%s is missing controlled dictionary ID %q", schemaName, field)
+		}
+	}
+	priceRange := schemaValue(t, common, "PriceRange")
+	if priceRange.Min == nil || *priceRange.Min != 1 || priceRange.Max == nil || *priceRange.Max != 5 {
+		t.Fatalf("PriceRange bounds = min %v max %v, want 1..5", priceRange.Min, priceRange.Max)
+	}
+	if schemaValue(t, common, "PoiDetail").Properties["categoryDetails"] == nil {
+		t.Fatal("PoiDetail is missing typed categoryDetails")
+	}
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for _, requestName := range []string{"CreatePoiRequest", "UpdatePoiRequest"} {
+		if schemaValue(t, admin, requestName).Properties["categoryDetails"] == nil {
+			t.Fatalf("%s is missing typed categoryDetails", requestName)
+		}
+	}
+}
+
+func TestClosedResponseSchemasAcceptRepresentativeInstances(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	poiSummary := representativePoiSummary()
+	poiDetail := representativePoiDetail()
+	assertSchemaAcceptsJSON(t, schemaValue(t, common, "PoiSummary"), poiSummary)
+	assertSchemaAcceptsJSON(t, schemaValue(t, common, "PoiDetail"), poiDetail)
+	assertSchemaAcceptsJSON(t, schemaValue(t, common, "PoiSummaryPage"), map[string]any{
+		"limit": 20,
+		"items": []any{poiSummary},
+	})
+	assertSchemaAcceptsJSON(t, schemaValue(t, common, "PoiStatusLogPage"), map[string]any{
+		"limit": 20,
+		"items": []any{map[string]any{
+			"id":         "00000000-0000-4000-8000-000000000003",
+			"poiId":      "00000000-0000-4000-8000-000000000001",
+			"action":     "created",
+			"requestId":  "req_123",
+			"occurredAt": "2026-08-10T00:00:00Z",
+		}},
+	})
+}
+
+func TestContractRootsHaveOneCanonicalAPIPrefix(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		filename string
+		path     string
+	}{
+		{filename: "admin-v1.yaml", path: "/api/admin/v1/pois"},
+		{filename: "public-v1.yaml", path: "/api/v1/pois"},
+	} {
+		t.Run(testCase.filename, func(t *testing.T) {
+			contract := loadContract(t, testCase.filename)
+			if len(contract.Servers) != 1 || contract.Servers[0].URL != "/" {
+				t.Fatalf("%s servers = %#v, want one root server /", testCase.filename, contract.Servers)
+			}
+			if contract.Paths.Value(testCase.path) == nil {
+				t.Fatalf("%s lacks canonical path %s", testCase.filename, testCase.path)
+			}
+		})
+	}
+}
+
 func loadContract(t *testing.T, filename string) *openapi3.T {
 	t.Helper()
 	loader := openapi3.NewLoader()
@@ -173,4 +281,73 @@ func sortedKeys(values map[string]*openapi3.SchemaRef) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+func schemaValue(t *testing.T, contract *openapi3.T, name string) *openapi3.Schema {
+	t.Helper()
+	schema := contract.Components.Schemas[name]
+	if schema == nil || schema.Value == nil {
+		t.Fatalf("schema %s is missing", name)
+	}
+	return schema.Value
+}
+
+func assertClosedObject(t *testing.T, name string, schema *openapi3.Schema) {
+	t.Helper()
+	if schema.Type == nil || !schema.Type.Is("object") {
+		t.Fatalf("%s is not an object schema", name)
+	}
+	if schema.AdditionalProperties.Has == nil || *schema.AdditionalProperties.Has {
+		t.Fatalf("%s must set additionalProperties to false", name)
+	}
+}
+
+func assertSchemaAcceptsJSON(t *testing.T, schema *openapi3.Schema, value any) {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("marshal representative JSON: %v", err)
+	}
+	var decoded any
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unmarshal representative JSON: %v", err)
+	}
+	if err := schema.VisitJSON(decoded); err != nil {
+		t.Fatalf("representative instance does not satisfy schema: %v", err)
+	}
+}
+
+func representativePoiSummary() map[string]any {
+	return map[string]any{
+		"id":         "00000000-0000-4000-8000-000000000001",
+		"objectKind": "poi",
+		"cityId":     "00000000-0000-4000-8000-000000000002",
+		"category":   "restaurant",
+		"status":     "draft",
+		"version":    1,
+		"translation": map[string]any{
+			"locale":         "en",
+			"name":           "Example Restaurant",
+			"seoTitle":       "Example Restaurant in Shenzhen",
+			"seoDescription": "A representative restaurant response.",
+		},
+		"createdAt": "2026-08-10T00:00:00Z",
+		"updatedAt": "2026-08-10T00:00:00Z",
+	}
+}
+
+func representativePoiDetail() map[string]any {
+	detail := representativePoiSummary()
+	detail["translations"] = []any{detail["translation"]}
+	detail["openingPeriods"] = []any{}
+	detail["media"] = []any{}
+	detail["facilityIds"] = []any{}
+	detail["categoryDetails"] = map[string]any{
+		"category":     "restaurant",
+		"cuisineId":    "00000000-0000-4000-8000-000000000004",
+		"isHalal":      false,
+		"isVegetarian": true,
+		"priceRange":   3,
+	}
+	return detail
 }

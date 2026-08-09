@@ -4,8 +4,8 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { CursorPage } from "./cursorPage";
-import type { PoiDictionaryEntry } from "./poiDictionaryEntry";
+import type { CursorPage } from "./cursorPage.ts";
+import type { PoiDictionaryEntry } from "./poiDictionaryEntry.ts";
 
 export type PoiDictionaryPage = CursorPage & {
   items: PoiDictionaryEntry[];

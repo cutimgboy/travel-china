@@ -3,7 +3,7 @@ info:
   title: Travel China Admin POI API
   version: 1.0.0
 servers:
-  - url: /api/admin/v1
+  - url: /
 security:
   - adminSession: []
 paths:
@@ -359,7 +359,7 @@ components:
     CreatePoiRequest:
       type: object
       additionalProperties: false
-      required: [cityId, category, translations]
+      required: [cityId, category, translations, categoryDetails]
       properties:
         cityId: { type: string, format: uuid }
         category: { $ref: './common.yaml#/components/schemas/PoiCategory' }
@@ -372,6 +372,7 @@ components:
         openingPeriods:
           type: array
           items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }
+        categoryDetails: { $ref: './common.yaml#/components/schemas/PoiCategoryDetails' }
     UpdatePoiRequest:
       type: object
       additionalProperties: false
@@ -384,6 +385,7 @@ components:
         openingPeriods:
           type: array
           items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }
+        categoryDetails: { $ref: './common.yaml#/components/schemas/PoiCategoryDetails' }
     ReplaceTranslationsRequest:
       type: object
       additionalProperties: false

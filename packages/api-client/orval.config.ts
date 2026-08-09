@@ -14,6 +14,13 @@ export default {
       client: "fetch",
       mode: "split",
       clean: true,
+      headers: true,
+      override: {
+        mutator: {
+          path: "./src/request-adapter.ts",
+          name: "apiRequest",
+        },
+      },
     },
   },
   public: {
@@ -31,6 +38,13 @@ export default {
       client: "fetch",
       mode: "split",
       clean: true,
+      headers: true,
+      override: {
+        mutator: {
+          path: "./src/request-adapter.ts",
+          name: "apiRequest",
+        },
+      },
     },
   },
 };

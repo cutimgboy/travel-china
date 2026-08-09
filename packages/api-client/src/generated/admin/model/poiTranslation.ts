@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { Locale } from "./locale";
+import type { Locale } from "./locale.ts";
 
 export interface PoiTranslation {
   locale: Locale;
@@ -21,4 +21,8 @@ export interface PoiTranslation {
   description?: string;
   /** @maxLength 2000 */
   openingNotes?: string;
+  /** @maxLength 300 */
+  seoTitle?: string;
+  /** @maxLength 500 */
+  seoDescription?: string;
 }

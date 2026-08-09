@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { ResolvePoiImportRecordRequestDecision } from "./resolvePoiImportRecordRequestDecision";
+import type { ResolvePoiImportRecordRequestDecision } from "./resolvePoiImportRecordRequestDecision.ts";
 
 export interface ResolvePoiImportRecordRequest {
   /** @minimum 1 */

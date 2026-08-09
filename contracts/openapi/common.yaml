@@ -116,6 +116,12 @@ components:
         openingNotes:
           type: string
           maxLength: 2000
+        seoTitle:
+          type: string
+          maxLength: 300
+        seoDescription:
+          type: string
+          maxLength: 500
     PoiOpeningPeriod:
       type: object
       additionalProperties: false
@@ -150,6 +156,165 @@ components:
         altText:
           type: string
           maxLength: 500
+    PriceRange:
+      type: integer
+      minimum: 1
+      maximum: 5
+      description: Restaurant price range from 1 (lowest) through 5 (highest).
+    MissionType:
+      type: string
+      enum: [embassy, consulate, consulate_general]
+    PoiCategoryDetails:
+      oneOf:
+        - $ref: '#/components/schemas/AttractionPoiDetails'
+        - $ref: '#/components/schemas/RestaurantPoiDetails'
+        - $ref: '#/components/schemas/MuseumPoiDetails'
+        - $ref: '#/components/schemas/ShoppingPoiDetails'
+        - $ref: '#/components/schemas/ExperiencePoiDetails'
+        - $ref: '#/components/schemas/EmbassyPoiDetails'
+      discriminator:
+        propertyName: category
+        mapping:
+          attraction: '#/components/schemas/AttractionPoiDetails'
+          restaurant: '#/components/schemas/RestaurantPoiDetails'
+          museum: '#/components/schemas/MuseumPoiDetails'
+          shopping: '#/components/schemas/ShoppingPoiDetails'
+          experience: '#/components/schemas/ExperiencePoiDetails'
+          embassy: '#/components/schemas/EmbassyPoiDetails'
+    AttractionPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [attraction]
+        typeId:
+          type: string
+          format: uuid
+          description: Controlled attraction subtype dictionary ID.
+        bestTimeToVisit:
+          type: string
+          maxLength: 500
+        recommendedDurationMinutes:
+          type: integer
+          minimum: 1
+        tips:
+          type: string
+          maxLength: 2000
+    RestaurantPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [restaurant]
+        cuisineId:
+          type: string
+          format: uuid
+          description: Controlled cuisine dictionary ID.
+        isHalal:
+          type: boolean
+        isVegetarian:
+          type: boolean
+        priceRange:
+          $ref: '#/components/schemas/PriceRange'
+    MuseumPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [museum]
+        typeId:
+          type: string
+          format: uuid
+          description: Controlled museum subtype dictionary ID.
+        isFree:
+          type: boolean
+          readOnly: true
+          description: Derived from the reference price and free policy.
+        freePolicy:
+          type: string
+          maxLength: 2000
+        collectionHighlights:
+          type: string
+          maxLength: 4000
+    ShoppingPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [shopping]
+        shoppingTypeId:
+          type: string
+          format: uuid
+          description: Controlled shopping type dictionary ID.
+        representativeBrands:
+          type: array
+          items:
+            type: string
+            maxLength: 300
+        hasDiningArea:
+          type: boolean
+        hasParking:
+          type: boolean
+    ExperiencePoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [experience]
+        categoryId:
+          type: string
+          format: uuid
+          description: Controlled experience category dictionary ID.
+        durationMinutes:
+          type: integer
+          minimum: 1
+    EmbassyPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category]
+      properties:
+        category:
+          type: string
+          enum: [embassy]
+        countryCode:
+          type: string
+          pattern: '^[A-Z]{2}$'
+          description: ISO 3166-1 alpha-2 code from the controlled country dictionary.
+        missionType:
+          $ref: '#/components/schemas/MissionType'
+        phone:
+          type: string
+          maxLength: 100
+        emergencyPhone:
+          type: string
+          maxLength: 100
+        website:
+          type: string
+          format: uri
+          maxLength: 2000
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        consularHours:
+          type: string
+          maxLength: 2000
+        visaService:
+          type: boolean
+        visaAppointmentUrl:
+          type: string
+          format: uri
+          maxLength: 2000
     PoiSummary:
       type: object
       additionalProperties: false
@@ -180,36 +345,64 @@ components:
           type: string
           format: date-time
     PoiDetail:
-      allOf:
-        - $ref: '#/components/schemas/PoiSummary'
-        - type: object
-          additionalProperties: false
-          required: [translations, openingPeriods, media, facilityIds]
-          properties:
-            translations:
-              type: array
-              items: { $ref: '#/components/schemas/PoiTranslation' }
-            openingPeriods:
-              type: array
-              items: { $ref: '#/components/schemas/PoiOpeningPeriod' }
-            media:
-              type: array
-              items: { $ref: '#/components/schemas/PoiMedia' }
-            facilityIds:
-              type: array
-              items:
-                type: string
-                format: uuid
+      type: object
+      additionalProperties: false
+      required: [id, objectKind, cityId, category, status, version, translation, translations, openingPeriods, media, facilityIds, categoryDetails, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        objectKind:
+          type: string
+          enum: [poi]
+        cityId:
+          type: string
+          format: uuid
+        category: { $ref: '#/components/schemas/PoiCategory' }
+        status: { $ref: '#/components/schemas/PoiStatus' }
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        translation: { $ref: '#/components/schemas/PoiTranslation' }
+        translations:
+          type: array
+          items: { $ref: '#/components/schemas/PoiTranslation' }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+        referencePrice: { $ref: '#/components/schemas/MoneyCNY' }
+        openingPeriods:
+          type: array
+          items: { $ref: '#/components/schemas/PoiOpeningPeriod' }
+        media:
+          type: array
+          items: { $ref: '#/components/schemas/PoiMedia' }
+        facilityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        categoryDetails: { $ref: '#/components/schemas/PoiCategoryDetails' }
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     PoiSummaryPage:
-      allOf:
-        - $ref: '#/components/schemas/CursorPage'
-        - type: object
-          additionalProperties: false
-          required: [items]
-          properties:
-            items:
-              type: array
-              items: { $ref: '#/components/schemas/PoiSummary' }
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PoiSummary' }
     PoiStatusLogEntry:
       type: object
       additionalProperties: false
@@ -228,15 +421,20 @@ components:
           type: string
           format: date-time
     PoiStatusLogPage:
-      allOf:
-        - $ref: '#/components/schemas/CursorPage'
-        - type: object
-          additionalProperties: false
-          required: [items]
-          properties:
-            items:
-              type: array
-              items: { $ref: '#/components/schemas/PoiStatusLogEntry' }
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PoiStatusLogEntry' }
     ImportBatchSummary:
       type: object
       additionalProperties: false
@@ -306,12 +504,17 @@ components:
           type: array
           items: { $ref: '#/components/schemas/ImportMatchCandidate' }
     ImportRecordPage:
-      allOf:
-        - $ref: '#/components/schemas/CursorPage'
-        - type: object
-          additionalProperties: false
-          required: [items]
-          properties:
-            items:
-              type: array
-              items: { $ref: '#/components/schemas/ImportRecordSummary' }
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ImportRecordSummary' }

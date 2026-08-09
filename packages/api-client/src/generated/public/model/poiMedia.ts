@@ -4,7 +4,7 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { PoiMediaPurpose } from "./poiMediaPurpose";
+import type { PoiMediaPurpose } from "./poiMediaPurpose.ts";
 
 export interface PoiMedia {
   mediaAssetId: string;

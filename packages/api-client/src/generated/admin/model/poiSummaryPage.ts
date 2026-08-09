@@ -4,9 +4,15 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { CursorPage } from "./cursorPage";
-import type { PoiSummary } from "./poiSummary";
+import type { PoiSummary } from "./poiSummary.ts";
 
-export type PoiSummaryPage = CursorPage & {
+export interface PoiSummaryPage {
+  /** Opaque cursor for the next page; omitted when no next page exists. */
+  nextCursor?: string;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit: number;
   items: PoiSummary[];
-};
+}

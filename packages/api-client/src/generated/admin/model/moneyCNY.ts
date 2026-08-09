@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { MoneyCNYCurrency } from "./moneyCNYCurrency";
+import type { MoneyCNYCurrency } from "./moneyCNYCurrency.ts";
 
 export interface MoneyCNY {
   /**

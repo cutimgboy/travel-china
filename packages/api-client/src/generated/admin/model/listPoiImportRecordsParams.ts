@@ -4,9 +4,9 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { CursorParameter } from "./cursorParameter";
-import type { ImportRecordStatus } from "./importRecordStatus";
-import type { LimitParameter } from "./limitParameter";
+import type { CursorParameter } from "./cursorParameter.ts";
+import type { ImportRecordStatus } from "./importRecordStatus.ts";
+import type { LimitParameter } from "./limitParameter.ts";
 
 export type ListPoiImportRecordsParams = {
   /**

@@ -4,12 +4,12 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { GeoPoint } from "./geoPoint";
-import type { MoneyCNY } from "./moneyCNY";
-import type { PoiCategory } from "./poiCategory";
-import type { PoiStatus } from "./poiStatus";
-import type { PoiSummaryObjectKind } from "./poiSummaryObjectKind";
-import type { PoiTranslation } from "./poiTranslation";
+import type { GeoPoint } from "./geoPoint.ts";
+import type { MoneyCNY } from "./moneyCNY.ts";
+import type { PoiCategory } from "./poiCategory.ts";
+import type { PoiStatus } from "./poiStatus.ts";
+import type { PoiSummaryObjectKind } from "./poiSummaryObjectKind.ts";
+import type { PoiTranslation } from "./poiTranslation.ts";
 
 export interface PoiSummary {
   id: string;

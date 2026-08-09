@@ -3,7 +3,7 @@ info:
   title: Travel China Public POI API
   version: 1.0.0
 servers:
-  - url: /api/v1
+  - url: /
 paths:
   /api/v1/pois:
     get:

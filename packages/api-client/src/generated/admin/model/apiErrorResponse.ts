@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { ErrorResponse } from "./errorResponse";
+import type { ErrorResponse } from "./errorResponse.ts";
 
 /**
  * Stable machine-readable error response.

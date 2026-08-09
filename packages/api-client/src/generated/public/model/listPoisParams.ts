@@ -4,10 +4,10 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { CursorParameter } from "./cursorParameter";
-import type { LimitParameter } from "./limitParameter";
-import type { Locale } from "./locale";
-import type { PoiCategory } from "./poiCategory";
+import type { CursorParameter } from "./cursorParameter.ts";
+import type { LimitParameter } from "./limitParameter.ts";
+import type { Locale } from "./locale.ts";
+import type { PoiCategory } from "./poiCategory.ts";
 
 export type ListPoisParams = {
   /**

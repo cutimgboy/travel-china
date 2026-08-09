@@ -4,14 +4,32 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { PoiMedia } from "./poiMedia";
-import type { PoiOpeningPeriod } from "./poiOpeningPeriod";
-import type { PoiSummary } from "./poiSummary";
-import type { PoiTranslation } from "./poiTranslation";
+import type { GeoPoint } from "./geoPoint.ts";
+import type { MoneyCNY } from "./moneyCNY.ts";
+import type { PoiCategory } from "./poiCategory.ts";
+import type { PoiCategoryDetails } from "./poiCategoryDetails.ts";
+import type { PoiDetailObjectKind } from "./poiDetailObjectKind.ts";
+import type { PoiMedia } from "./poiMedia.ts";
+import type { PoiOpeningPeriod } from "./poiOpeningPeriod.ts";
+import type { PoiStatus } from "./poiStatus.ts";
+import type { PoiTranslation } from "./poiTranslation.ts";
 
-export type PoiDetail = PoiSummary & {
+export interface PoiDetail {
+  id: string;
+  objectKind: PoiDetailObjectKind;
+  cityId: string;
+  category: PoiCategory;
+  status: PoiStatus;
+  /** @minimum 1 */
+  version: number;
+  translation: PoiTranslation;
   translations: PoiTranslation[];
+  location?: GeoPoint;
+  referencePrice?: MoneyCNY;
   openingPeriods: PoiOpeningPeriod[];
   media: PoiMedia[];
   facilityIds: string[];
-};
+  categoryDetails: PoiCategoryDetails;
+  createdAt: string;
+  updatedAt: string;
+}

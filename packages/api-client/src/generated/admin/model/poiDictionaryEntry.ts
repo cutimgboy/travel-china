@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { PoiDictionaryEntryKind } from "./poiDictionaryEntryKind";
+import type { PoiDictionaryEntryKind } from "./poiDictionaryEntryKind.ts";
 
 export interface PoiDictionaryEntry {
   id: string;

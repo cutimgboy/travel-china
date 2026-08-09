@@ -4,7 +4,7 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { ImportBatchStatus } from "./importBatchStatus";
+import type { ImportBatchStatus } from "./importBatchStatus.ts";
 
 export interface ImportBatchSummary {
   id: string;

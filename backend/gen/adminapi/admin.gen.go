@@ -74,12 +74,13 @@ type CreatePoiImportRequest struct {
 
 // CreatePoiRequest defines model for CreatePoiRequest.
 type CreatePoiRequest struct {
-	Category       PoiCategory         `json:"category"`
-	CityId         openapi_types.UUID  `json:"cityId"`
-	Location       *GeoPoint           `json:"location,omitempty"`
-	OpeningPeriods *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
-	ReferencePrice *MoneyCNY           `json:"referencePrice,omitempty"`
-	Translations   []PoiTranslation    `json:"translations"`
+	Category        PoiCategory         `json:"category"`
+	CategoryDetails PoiCategoryDetails  `json:"categoryDetails"`
+	CityId          openapi_types.UUID  `json:"cityId"`
+	Location        *GeoPoint           `json:"location,omitempty"`
+	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
+	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
+	Translations    []PoiTranslation    `json:"translations"`
 }
 
 // PoiDictionaryEntry defines model for PoiDictionaryEntry.
@@ -133,11 +134,12 @@ type ResolvePoiImportRecordRequestDecision string
 
 // UpdatePoiRequest defines model for UpdatePoiRequest.
 type UpdatePoiRequest struct {
-	CityId         *openapi_types.UUID `json:"cityId,omitempty"`
-	Location       *GeoPoint           `json:"location,omitempty"`
-	OpeningPeriods *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
-	ReferencePrice *MoneyCNY           `json:"referencePrice,omitempty"`
-	Version        int64               `json:"version"`
+	CategoryDetails *PoiCategoryDetails `json:"categoryDetails,omitempty"`
+	CityId          *openapi_types.UUID `json:"cityId,omitempty"`
+	Location        *GeoPoint           `json:"location,omitempty"`
+	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
+	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
+	Version         int64               `json:"version"`
 }
 
 // VersionedActionRequest defines model for VersionedActionRequest.

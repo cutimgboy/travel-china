@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { RequestId } from "./requestId";
+import type { RequestId } from "./requestId.ts";
 
 export interface PoiStatusLogEntry {
   id: string;

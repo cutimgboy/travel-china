@@ -4,8 +4,8 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { ImportMatchCandidate } from "./importMatchCandidate";
-import type { ImportRecordStatus } from "./importRecordStatus";
+import type { ImportMatchCandidate } from "./importMatchCandidate.ts";
+import type { ImportRecordStatus } from "./importRecordStatus.ts";
 
 export interface ImportRecordSummary {
   id: string;

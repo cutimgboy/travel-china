@@ -6,8 +6,11 @@
  */
 import type {
   ApiErrorResponse,
+  CreatePoiHeaders,
+  CreatePoiImportHeaders,
   CreatePoiImportRequest,
   CreatePoiRequest,
+  DeletePoiHeaders,
   DeletePoiParams,
   ImportBatchSummary,
   ImportRecordPage,
@@ -16,17 +19,54 @@ import type {
   ListPoiDictionariesParams,
   ListPoiImportRecordsParams,
   ListPoiStatusLogParams,
+  OfflinePoiHeaders,
   PoiDetail,
   PoiDictionaryPage,
   PoiStatusLogPage,
   PoiSummaryPage,
+  PublishPoiHeaders,
   ReplaceFacilitiesRequest,
   ReplaceMediaRequest,
+  ReplacePoiFacilitiesHeaders,
+  ReplacePoiMediaHeaders,
+  ReplacePoiTranslationsHeaders,
   ReplaceTranslationsRequest,
+  ResolvePoiImportRecordHeaders,
   ResolvePoiImportRecordRequest,
+  UpdatePoiHeaders,
   UpdatePoiRequest,
   VersionedActionRequest,
 } from "./model";
+
+import { apiRequest } from "../../request-adapter.ts";
+
+// https://stackoverflow.com/questions/49579094/typescript-conditional-types-filter-out-readonly-properties-pick-only-requir/49579497#49579497
+type IfEquals<X, Y, A = X, B = never> =
+  (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? A : B;
+
+type WritableKeys<T> = {
+  [P in keyof T]-?: IfEquals<
+    { [Q in P]: T[P] },
+    { -readonly [Q in P]: T[P] },
+    P
+  >;
+}[keyof T];
+
+type UnionToIntersection<U> = (U extends any ? (k: U) => void : never) extends (
+  k: infer I,
+) => void
+  ? I
+  : never;
+type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
+
+type Writable<T> = Pick<T, WritableKeys<T>>;
+type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
+  ? {
+      [P in keyof Writable<T>]: T[P] extends object
+        ? NonReadonly<NonNullable<T[P]>>
+        : T[P];
+    }
+  : DistributeReadOnlyOverUnions<T>;
 
 export type listAdminPoisResponse200 = {
   data: PoiSummaryPage;
@@ -66,21 +106,12 @@ export const getListAdminPoisUrl = (params?: ListAdminPoisParams) => {
 
 export const listAdminPois = async (
   params?: ListAdminPoisParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<listAdminPoisResponse> => {
-  const res = await fetch(getListAdminPoisUrl(params), {
+  return apiRequest<listAdminPoisResponse>(getListAdminPoisUrl(params), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listAdminPoisResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listAdminPoisResponse;
 };
 
 export type createPoiResponse201 = {
@@ -128,24 +159,20 @@ export const getCreatePoiUrl = () => {
 };
 
 export const createPoi = async (
-  createPoiRequest: CreatePoiRequest,
-  options?: RequestInit,
+  createPoiRequest: NonReadonly<CreatePoiRequest>,
+  headers: CreatePoiHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<createPoiResponse> => {
-  const res = await fetch(getCreatePoiUrl(), {
+  return apiRequest<createPoiResponse>(getCreatePoiUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
     body: JSON.stringify(createPoiRequest),
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: createPoiResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as createPoiResponse;
 };
 
 export type getAdminPoiResponse200 = {
@@ -181,21 +208,12 @@ export const getGetAdminPoiUrl = (poiId: string) => {
 
 export const getAdminPoi = async (
   poiId: string,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<getAdminPoiResponse> => {
-  const res = await fetch(getGetAdminPoiUrl(poiId), {
+  return apiRequest<getAdminPoiResponse>(getGetAdminPoiUrl(poiId), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getAdminPoiResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getAdminPoiResponse;
 };
 
 export type updatePoiResponse200 = {
@@ -250,24 +268,20 @@ export const getUpdatePoiUrl = (poiId: string) => {
 
 export const updatePoi = async (
   poiId: string,
-  updatePoiRequest: UpdatePoiRequest,
-  options?: RequestInit,
+  updatePoiRequest: NonReadonly<UpdatePoiRequest>,
+  headers: UpdatePoiHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<updatePoiResponse> => {
-  const res = await fetch(getUpdatePoiUrl(poiId), {
+  return apiRequest<updatePoiResponse>(getUpdatePoiUrl(poiId), {
     ...options,
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
     body: JSON.stringify(updatePoiRequest),
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: updatePoiResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as updatePoiResponse;
 };
 
 export type deletePoiResponse204 = {
@@ -321,21 +335,14 @@ export const getDeletePoiUrl = (poiId: string, params: DeletePoiParams) => {
 export const deletePoi = async (
   poiId: string,
   params: DeletePoiParams,
-  options?: RequestInit,
+  headers: DeletePoiHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<deletePoiResponse> => {
-  const res = await fetch(getDeletePoiUrl(poiId, params), {
+  return apiRequest<deletePoiResponse>(getDeletePoiUrl(poiId, params), {
     ...options,
     method: "DELETE",
+    headers: { ...headers, ...options?.headers },
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: deletePoiResponse["data"] = body ? JSON.parse(body) : undefined;
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as deletePoiResponse;
 };
 
 export type replacePoiTranslationsResponse200 = {
@@ -386,25 +393,22 @@ export const getReplacePoiTranslationsUrl = (poiId: string) => {
 export const replacePoiTranslations = async (
   poiId: string,
   replaceTranslationsRequest: ReplaceTranslationsRequest,
-  options?: RequestInit,
+  headers: ReplacePoiTranslationsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<replacePoiTranslationsResponse> => {
-  const res = await fetch(getReplacePoiTranslationsUrl(poiId), {
-    ...options,
-    method: "PUT",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(replaceTranslationsRequest),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: replacePoiTranslationsResponse["data"] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as replacePoiTranslationsResponse;
+  return apiRequest<replacePoiTranslationsResponse>(
+    getReplacePoiTranslationsUrl(poiId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(replaceTranslationsRequest),
+    },
+  );
 };
 
 export type replacePoiMediaResponse200 = {
@@ -454,23 +458,19 @@ export const getReplacePoiMediaUrl = (poiId: string) => {
 export const replacePoiMedia = async (
   poiId: string,
   replaceMediaRequest: ReplaceMediaRequest,
-  options?: RequestInit,
+  headers: ReplacePoiMediaHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<replacePoiMediaResponse> => {
-  const res = await fetch(getReplacePoiMediaUrl(poiId), {
+  return apiRequest<replacePoiMediaResponse>(getReplacePoiMediaUrl(poiId), {
     ...options,
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
     body: JSON.stringify(replaceMediaRequest),
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: replacePoiMediaResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as replacePoiMediaResponse;
 };
 
 export type replacePoiFacilitiesResponse200 = {
@@ -521,25 +521,22 @@ export const getReplacePoiFacilitiesUrl = (poiId: string) => {
 export const replacePoiFacilities = async (
   poiId: string,
   replaceFacilitiesRequest: ReplaceFacilitiesRequest,
-  options?: RequestInit,
+  headers: ReplacePoiFacilitiesHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<replacePoiFacilitiesResponse> => {
-  const res = await fetch(getReplacePoiFacilitiesUrl(poiId), {
-    ...options,
-    method: "PUT",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(replaceFacilitiesRequest),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: replacePoiFacilitiesResponse["data"] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as replacePoiFacilitiesResponse;
+  return apiRequest<replacePoiFacilitiesResponse>(
+    getReplacePoiFacilitiesUrl(poiId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(replaceFacilitiesRequest),
+    },
+  );
 };
 
 export type listPoiStatusLogResponse200 = {
@@ -591,21 +588,15 @@ export const getListPoiStatusLogUrl = (
 export const listPoiStatusLog = async (
   poiId: string,
   params?: ListPoiStatusLogParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<listPoiStatusLogResponse> => {
-  const res = await fetch(getListPoiStatusLogUrl(poiId, params), {
-    ...options,
-    method: "GET",
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listPoiStatusLogResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listPoiStatusLogResponse;
+  return apiRequest<listPoiStatusLogResponse>(
+    getListPoiStatusLogUrl(poiId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
 export type listPoiDictionariesResponse200 = {
@@ -650,23 +641,15 @@ export const getListPoiDictionariesUrl = (
 
 export const listPoiDictionaries = async (
   params: ListPoiDictionariesParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<listPoiDictionariesResponse> => {
-  const res = await fetch(getListPoiDictionariesUrl(params), {
-    ...options,
-    method: "GET",
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listPoiDictionariesResponse["data"] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listPoiDictionariesResponse;
+  return apiRequest<listPoiDictionariesResponse>(
+    getListPoiDictionariesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
 export type publishPoiResponse200 = {
@@ -716,23 +699,19 @@ export const getPublishPoiUrl = (poiId: string) => {
 export const publishPoi = async (
   poiId: string,
   versionedActionRequest: VersionedActionRequest,
-  options?: RequestInit,
+  headers: PublishPoiHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<publishPoiResponse> => {
-  const res = await fetch(getPublishPoiUrl(poiId), {
+  return apiRequest<publishPoiResponse>(getPublishPoiUrl(poiId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
     body: JSON.stringify(versionedActionRequest),
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: publishPoiResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as publishPoiResponse;
 };
 
 export type offlinePoiResponse200 = {
@@ -774,23 +753,19 @@ export const getOfflinePoiUrl = (poiId: string) => {
 export const offlinePoi = async (
   poiId: string,
   versionedActionRequest: VersionedActionRequest,
-  options?: RequestInit,
+  headers: OfflinePoiHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<offlinePoiResponse> => {
-  const res = await fetch(getOfflinePoiUrl(poiId), {
+  return apiRequest<offlinePoiResponse>(getOfflinePoiUrl(poiId), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
     body: JSON.stringify(versionedActionRequest),
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: offlinePoiResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as offlinePoiResponse;
 };
 
 export type createPoiImportResponse202 = {
@@ -839,27 +814,20 @@ export const getCreatePoiImportUrl = () => {
 
 export const createPoiImport = async (
   createPoiImportRequest: CreatePoiImportRequest,
-  options?: RequestInit,
+  headers: CreatePoiImportHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<createPoiImportResponse> => {
   const formData = new FormData();
   formData.append(`file`, createPoiImportRequest.file);
   formData.append(`parserVersion`, createPoiImportRequest.parserVersion);
   formData.append(`scope`, createPoiImportRequest.scope);
 
-  const res = await fetch(getCreatePoiImportUrl(), {
+  return apiRequest<createPoiImportResponse>(getCreatePoiImportUrl(), {
     ...options,
     method: "POST",
+    headers: { ...headers, ...options?.headers },
     body: formData,
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: createPoiImportResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as createPoiImportResponse;
 };
 
 export type getPoiImportResponse200 = {
@@ -895,21 +863,12 @@ export const getGetPoiImportUrl = (batchId: string) => {
 
 export const getPoiImport = async (
   batchId: string,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<getPoiImportResponse> => {
-  const res = await fetch(getGetPoiImportUrl(batchId), {
+  return apiRequest<getPoiImportResponse>(getGetPoiImportUrl(batchId), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getPoiImportResponse["data"] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getPoiImportResponse;
 };
 
 export type listPoiImportRecordsResponse200 = {
@@ -962,23 +921,15 @@ export const getListPoiImportRecordsUrl = (
 export const listPoiImportRecords = async (
   batchId: string,
   params?: ListPoiImportRecordsParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<listPoiImportRecordsResponse> => {
-  const res = await fetch(getListPoiImportRecordsUrl(batchId, params), {
-    ...options,
-    method: "GET",
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listPoiImportRecordsResponse["data"] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listPoiImportRecordsResponse;
+  return apiRequest<listPoiImportRecordsResponse>(
+    getListPoiImportRecordsUrl(batchId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
 export type resolvePoiImportRecordResponse200 = {
@@ -1029,23 +980,20 @@ export const getResolvePoiImportRecordUrl = (recordId: string) => {
 export const resolvePoiImportRecord = async (
   recordId: string,
   resolvePoiImportRecordRequest: ResolvePoiImportRecordRequest,
-  options?: RequestInit,
+  headers: ResolvePoiImportRecordHeaders,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<resolvePoiImportRecordResponse> => {
-  const res = await fetch(getResolvePoiImportRecordUrl(recordId), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(resolvePoiImportRecordRequest),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: resolvePoiImportRecordResponse["data"] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as resolvePoiImportRecordResponse;
+  return apiRequest<resolvePoiImportRecordResponse>(
+    getResolvePoiImportRecordUrl(recordId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(resolvePoiImportRecordRequest),
+    },
+  );
 };

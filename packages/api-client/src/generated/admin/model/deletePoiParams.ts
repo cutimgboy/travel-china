@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { VersionParameter } from "./versionParameter";
+import type { VersionParameter } from "./versionParameter.ts";
 
 export type DeletePoiParams = {
   /**

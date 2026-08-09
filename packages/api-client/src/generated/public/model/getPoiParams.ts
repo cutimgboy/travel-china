@@ -4,7 +4,7 @@
  * Travel China Public POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { Locale } from "./locale";
+import type { Locale } from "./locale.ts";
 
 export type GetPoiParams = {
   locale: Locale;

@@ -4,11 +4,12 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { GeoPoint } from "./geoPoint";
-import type { MoneyCNY } from "./moneyCNY";
-import type { PoiCategory } from "./poiCategory";
-import type { PoiOpeningPeriod } from "./poiOpeningPeriod";
-import type { PoiTranslation } from "./poiTranslation";
+import type { GeoPoint } from "./geoPoint.ts";
+import type { MoneyCNY } from "./moneyCNY.ts";
+import type { PoiCategory } from "./poiCategory.ts";
+import type { PoiCategoryDetails } from "./poiCategoryDetails.ts";
+import type { PoiOpeningPeriod } from "./poiOpeningPeriod.ts";
+import type { PoiTranslation } from "./poiTranslation.ts";
 
 export interface CreatePoiRequest {
   cityId: string;
@@ -18,4 +19,5 @@ export interface CreatePoiRequest {
   location?: GeoPoint;
   referencePrice?: MoneyCNY;
   openingPeriods?: PoiOpeningPeriod[];
+  categoryDetails: PoiCategoryDetails;
 }

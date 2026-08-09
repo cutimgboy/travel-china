@@ -4,7 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { PoiTranslation } from "./poiTranslation";
+import type { PoiTranslation } from "./poiTranslation.ts";
 
 export interface ReplaceTranslationsRequest {
   /** @minimum 1 */

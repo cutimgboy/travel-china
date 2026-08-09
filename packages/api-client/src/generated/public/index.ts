@@ -12,6 +12,8 @@ import type {
   PoiSummaryPage,
 } from "./model";
 
+import { apiRequest } from "../../request-adapter.ts";
+
 export type listPoisResponse200 = {
   data: PoiSummaryPage;
   status: 200;
@@ -49,17 +51,12 @@ export const getListPoisUrl = (params: ListPoisParams) => {
 
 export const listPois = async (
   params: ListPoisParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<listPoisResponse> => {
-  const res = await fetch(getListPoisUrl(params), {
+  return apiRequest<listPoisResponse>(getListPoisUrl(params), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listPoisResponse["data"] = body ? JSON.parse(body) : {};
-  return { data, status: res.status, headers: res.headers } as listPoisResponse;
 };
 
 export type getPoiResponse200 = {
@@ -105,15 +102,10 @@ export const getGetPoiUrl = (poiId: string, params: GetPoiParams) => {
 export const getPoi = async (
   poiId: string,
   params: GetPoiParams,
-  options?: RequestInit,
+  options?: Parameters<typeof apiRequest>[1],
 ): Promise<getPoiResponse> => {
-  const res = await fetch(getGetPoiUrl(poiId, params), {
+  return apiRequest<getPoiResponse>(getGetPoiUrl(poiId, params), {
     ...options,
     method: "GET",
   });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getPoiResponse["data"] = body ? JSON.parse(body) : {};
-  return { data, status: res.status, headers: res.headers } as getPoiResponse;
 };
