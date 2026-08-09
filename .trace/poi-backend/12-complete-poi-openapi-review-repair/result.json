@@ -1,0 +1,286 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/12-complete-poi-openapi-review-repair",
+  "effortId": "poi-backend",
+  "taskId": "12-complete-poi-openapi-review-repair",
+  "title": "完成 POI OpenAPI 审查遗留修复",
+  "outcome": "completed",
+  "summary": "完成两项遗留 Important 修复：validator unsupported method 输出标准 405 ErrorResponse，PoiDictionaryPage 成为可满足的 closed schema；报告已记录精确 RED/GREEN evidence。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 11 留下的 405 error alignment、PoiDictionaryPage closed allOf 和报告证据问题，同时保持先前 trace 不变。",
+    "deliveredBehavior": [
+      "Public generated router 对已知 path 的不支持 method 返回 shared 405 method_not_allowed ErrorResponse。",
+      "普通 request validation 仍使用 400 invalid_request，not found 仍使用 shared 404 response。",
+      "Admin PoiDictionaryPage 是单一 closed object，代表性 dictionary page JSON 可通过 schema validation。",
+      "既有 Task 2 report 附有具体测试、RED/GREEN commands/output 和 commits。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "使用 routers.RouteError 的 method-not-allowed reason 补足 validator status。",
+        "reason": "kin-openapi legacy router 将这个 route failure 的 status 传为 404，但 error reason 可以区分 method miss 和 path miss。",
+        "alternativesConsidered": [
+          "把所有 404 映射为 405",
+          "仅检查 status 405"
+        ]
+      },
+      {
+        "decision": "将 dictionary pagination fields 直接声明在 PoiDictionaryPage。",
+        "reason": "两个 independently closed objects 的 allOf 无法接受同时含 limit 和 items 的真实实例。",
+        "alternativesConsidered": [
+          "保留 CursorPage allOf",
+          "放宽 additionalProperties"
+        ]
+      }
+    ],
+    "invariants": [
+      "所有 transport failures 使用 shared middleware ErrorWriter helpers。",
+      "closed OpenAPI page schema 不能以互不认识字段的 closed allOf 组合。",
+      "generated output 只能由 generation script 产生。",
+      "开放时间 regex Minor finding 保持范围外。"
+    ],
+    "futureChangeGuidance": [
+      "升级 kin-openapi 时保留 unsupported-method regression，因为 validator 的 status/error combination 是依赖行为。",
+      "新增 closed page schema 时必须加入 representative instance validation。"
+    ],
+    "unresolved": [
+      "真实身份、Session、RBAC 和 POI business handlers 仍由后续任务实现。",
+      "开放时间 regex Minor finding 未在本轮处理。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "Unsupported method maps through shared MethodNotAllowed while invalid requests remain 400.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "PoiDictionaryPage is flattened and its representative instance validates.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-003"
+      ]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "The existing report has exact round-two test and command evidence.",
+      "evidenceRefs": [
+        "EVID-004"
+      ]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "Focused router suite passed the 405 regression and 400 control.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "Contract, generation, and clean drift checks passed.",
+      "evidenceRefs": [
+        "EVID-003"
+      ]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Typecheck and backend quality gate passed; report evidence was appended.",
+      "evidenceRefs": [
+        "EVID-004",
+        "EVID-005"
+      ]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "backend/internal/transport/http/openapi/router.go",
+        "changeType": "modified",
+        "purpose": "Maps typed validator method-miss errors to the shared 405 response.",
+        "symbols": [
+          "writeValidationError"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/openapi/router_test.go",
+        "changeType": "modified",
+        "purpose": "Covers unsupported public method response semantics.",
+        "symbols": [
+          "TestPublicRouterPreservesMethodNotAllowedFromValidator"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/tests/contract/openapi_test.go",
+        "changeType": "modified",
+        "purpose": "Validates a representative closed PoiDictionaryPage response.",
+        "symbols": [
+          "TestClosedResponseSchemasAcceptRepresentativeInstances"
+        ],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "contracts/openapi/admin-v1.yaml",
+        "changeType": "modified",
+        "purpose": "Flattens PoiDictionaryPage pagination and item properties into one closed object.",
+        "symbols": [
+          "PoiDictionaryPage"
+        ],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated typed dictionary page binding.",
+        "symbols": [
+          "PoiDictionaryPage"
+        ],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "391bc0719283dcbf46397ff3e35717d2d026756f",
+        "subject": "fix(contract): complete POI OpenAPI review repair",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Generated router guard suite",
+        "command": "cd backend && go test ./internal/transport/http/openapi",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Passed sequentially with GOPROXY=https://goproxy.cn,direct; includes the 405 regression and existing 400 control.",
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Dictionary schema, generation, and drift suite",
+        "command": "cd backend && go test ./tests/contract && cd .. && ./scripts/generate-api.sh && ./scripts/verify-generated.sh",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Contract suite, regeneration, and clean drift verification passed sequentially with bundled Node PATH and GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "API client typecheck and backend quality gate",
+        "command": "pnpm --filter @travel-china/api-client typecheck && make backend-check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "TypeScript typecheck and backend race tests/builds passed sequentially with bundled Node PATH and GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "evidenceRefs": [
+          "EVID-004",
+          "EVID-005"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "kin-openapi may change how route errors are reported in a future upgrade.",
+      "severity": "low",
+      "mitigation": "The unsupported-method regression locks status and shared response semantics."
+    },
+    {
+      "id": "RISK-002",
+      "description": "Future closed page schemas can repeat the allOf contradiction.",
+      "severity": "low",
+      "mitigation": "Representative schema instance tests cover this failure mode."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "Treat the deferred opening-time regex Minor finding as a separately approved change.",
+      "disposition": "recommended",
+      "sourceRef": ".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:391bc0719283dcbf46397ff3e35717d2d026756f",
+      "summary": "Implementation commit contains route mapping, flattened schema, tests, and generated binding.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:router-red-green",
+      "summary": "New router test failed with 404 before the mapping and passed with the 400 control after it.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:dictionary-schema-red-green",
+      "summary": "Representative dictionary page failed under closed allOf and passed after flattening, generation, and drift verification.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-004",
+      "type": "inspection",
+      "ref": "inspection:round-two-report",
+      "summary": "Ignored Task 2 report contains exact round-two tests, RED/GREEN commands, output summaries, exits, and implementation commit.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-005",
+      "type": "inspection",
+      "ref": "inspection:full-quality-gate",
+      "summary": "Sequential API client typecheck and backend quality gate exited 0.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "1e432f3b14fbe572e956ae5ccf4c449662e6b307",
+    "implementationHead": "391bc0719283dcbf46397ff3e35717d2d026756f",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T04:30:00Z"
+  }
+}

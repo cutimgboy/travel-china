@@ -13,7 +13,7 @@
 | 09 | [接通 Worker 与样例端到端验收](issues/09-run-worker-and-sample-acceptance.md) | ready-for-agent | 05, 06, 08 |
 | 10 | [修复 Go bootstrap 生命周期与路由边界](issues/10-fix-bootstrap-lifecycle-and-routing.md) | resolved | 01 |
 | 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | resolved | 02 |
-| 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | ready-for-agent | 11 |
+| 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
 
 依赖关系：
 

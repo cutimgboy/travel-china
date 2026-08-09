@@ -1,6 +1,6 @@
 # 完成 POI OpenAPI 审查遗留修复
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -27,3 +27,7 @@ Blocked by: 11
 ## Comments
 
 - 2026-08-10：Task 11 已关闭且不可修改；本票据只记录其审查遗留修复。
+
+## Answer
+
+已保留 unsupported method 的标准 405 method_not_allowed ErrorResponse，扁平化并验证可满足的 PoiDictionaryPage，且已在既有 Task 2 report 追加精确 RED/GREEN evidence。Task 11 trace 保持未修改。

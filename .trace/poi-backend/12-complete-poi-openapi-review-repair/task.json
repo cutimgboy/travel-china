@@ -8,7 +8,7 @@
   "title": "完成 POI OpenAPI 审查遗留修复",
   "summary": "保留 router validator 的 405 ErrorWriter 语义，扁平化可满足的 PoiDictionaryPage，并记录精确测试证据。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "openapi", "review-fix", "validation"],
   "source": {
@@ -59,8 +59,8 @@
     {"id": "STEP-003", "title": "实现 405 mapping 并验证 router GREEN", "description": "以 middleware.MethodNotAllowed 保留 validator 405，确认已有其他 invalid request 仍为 400。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi/router.go", "backend/internal/transport/http/openapi/router_test.go"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
     {"id": "STEP-004", "title": "写 dictionary page RED regression", "description": "先使 contract suite 对代表性 PoiDictionaryPage instance 失败，锁定 closed allOf 不可满足问题。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/tests/contract/openapi_test.go"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
     {"id": "STEP-005", "title": "扁平化 schema、生成并验证 GREEN", "description": "将 PoiDictionaryPage 变为单一 closed object，重新生成契约 outputs 并验证 instance、generation 与 drift。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["contracts/openapi/admin-v1.yaml", "backend/gen/adminapi", "packages/api-client/src/generated/admin"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
-    {"id": "STEP-006", "title": "记录证据、完整验证并提交", "description": "将本轮精确 RED/GREEN evidence 与 commits 加入既有 report，运行 typecheck 和 backend gate，提交 implementation range。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-report.md", "."], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "in-progress"},
-    {"id": "STEP-007", "title": "压缩并关闭第二轮 trace", "description": "写 result、解决 ticket、验证 Git provenance 并独立提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/12-complete-poi-openapi-review-repair/result.json", ".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+    {"id": "STEP-006", "title": "记录证据、完整验证并提交", "description": "将本轮精确 RED/GREEN evidence 与 commits 加入既有 report，运行 typecheck 和 backend gate，提交 implementation range。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-report.md", "."], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
+    {"id": "STEP-007", "title": "压缩并关闭第二轮 trace", "description": "写 result、解决 ticket、验证 Git provenance 并独立提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/12-complete-poi-openapi-review-repair/result.json", ".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
   ]},
   "constraints": [
     "Task 11 trace 与 Task 2 trace 均不可修改。",
@@ -71,5 +71,5 @@
   "dependencies": {"tasks": ["poi-backend/11-repair-poi-openapi-review"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "新 ticket 初始为 ready-for-agent，执行契约逐项复述用户指定的两个 Important finding 与证据要求，未扩大范围。", "approvedAt": "2026-08-10T04:20:00Z"},
   "execution": {"baseCommit": "1e432f3b14fbe572e956ae5ccf4c449662e6b307", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T04:20:00Z", "updatedAt": "2026-08-10T04:25:00Z", "startedAt": "2026-08-10T04:20:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T04:20:00Z", "updatedAt": "2026-08-10T04:30:00Z", "startedAt": "2026-08-10T04:20:00Z", "closedAt": "2026-08-10T04:30:00Z"}
 }
