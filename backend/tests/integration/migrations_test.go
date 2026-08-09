@@ -37,6 +37,7 @@ func TestMigrations(t *testing.T) {
 	assertMigrationVersion(t, ctx, db, 5)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
+	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
 
@@ -243,6 +244,119 @@ func assertRowLocalPOIConstraints(t *testing.T, ctx context.Context, db *sql.DB)
 	}
 }
 
+func assertReviewSchemaRegressions(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+
+	t.Run("category-specific fields round trip for applicable POI types", func(t *testing.T) {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO content.pois (
+				id, city_id, poi_category, status, version, recommended_duration_minutes
+			) VALUES (
+				'93000000-0000-4000-8000-000000000001',
+				'90000000-0000-4000-8000-000000000001',
+				'attraction', 'draft', 1, 90
+			)`); err != nil {
+			t.Fatalf("insert attraction with recommended duration: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO content.pois (
+				id, city_id, poi_category, status, version,
+				representative_brands, has_dining_area, has_parking
+			) VALUES (
+				'93000000-0000-4000-8000-000000000002',
+				'90000000-0000-4000-8000-000000000001',
+				'shopping', 'draft', 1, ARRAY['Brand A', 'Brand B'], true, false
+			)`); err != nil {
+			t.Fatalf("insert shopping POI with shopping fields: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO content.pois (
+				id, city_id, poi_category, status, version, duration_minutes
+			) VALUES (
+				'93000000-0000-4000-8000-000000000003',
+				'90000000-0000-4000-8000-000000000001',
+				'experience', 'draft', 1, 120
+			)`); err != nil {
+			t.Fatalf("insert experience with duration: %v", err)
+		}
+
+		var recommendedDuration, experienceDuration int
+		var brands string
+		var hasDiningArea, hasParking bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT
+				(SELECT recommended_duration_minutes FROM content.pois WHERE id = '93000000-0000-4000-8000-000000000001'),
+				(SELECT array_to_string(representative_brands, ',') FROM content.pois WHERE id = '93000000-0000-4000-8000-000000000002'),
+				(SELECT has_dining_area FROM content.pois WHERE id = '93000000-0000-4000-8000-000000000002'),
+				(SELECT has_parking FROM content.pois WHERE id = '93000000-0000-4000-8000-000000000002'),
+				(SELECT duration_minutes FROM content.pois WHERE id = '93000000-0000-4000-8000-000000000003')
+		`).Scan(&recommendedDuration, &brands, &hasDiningArea, &hasParking, &experienceDuration); err != nil {
+			t.Fatalf("round trip category-specific fields: %v", err)
+		}
+		if recommendedDuration != 90 || brands != "Brand A,Brand B" || !hasDiningArea || hasParking || experienceDuration != 120 {
+			t.Fatalf("category-specific round trip = duration %d, brands %q, dining %t, parking %t, experience duration %d",
+				recommendedDuration, brands, hasDiningArea, hasParking, experienceDuration)
+		}
+	})
+
+	t.Run("category-specific fields reject non-applicable types and non-positive durations", func(t *testing.T) {
+		tests := []struct {
+			name  string
+			query string
+		}{
+			{"recommended duration on museum", `INSERT INTO content.pois (id, city_id, poi_category, status, version, recommended_duration_minutes) VALUES ('93100000-0000-4000-8000-000000000001', '90000000-0000-4000-8000-000000000001', 'museum', 'draft', 1, 30)`},
+			{"zero attraction duration", `INSERT INTO content.pois (id, city_id, poi_category, status, version, recommended_duration_minutes) VALUES ('93100000-0000-4000-8000-000000000002', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, 0)`},
+			{"brands on restaurant", `INSERT INTO content.pois (id, city_id, poi_category, status, version, representative_brands) VALUES ('93100000-0000-4000-8000-000000000003', '90000000-0000-4000-8000-000000000001', 'restaurant', 'draft', 1, ARRAY['Wrong'])`},
+			{"shopping brands contain NULL", `INSERT INTO content.pois (id, city_id, poi_category, status, version, representative_brands) VALUES ('93100000-0000-4000-8000-000000000008', '90000000-0000-4000-8000-000000000001', 'shopping', 'draft', 1, ARRAY[NULL::text])`},
+			{"shopping brands contain empty string", `INSERT INTO content.pois (id, city_id, poi_category, status, version, representative_brands) VALUES ('93100000-0000-4000-8000-000000000009', '90000000-0000-4000-8000-000000000001', 'shopping', 'draft', 1, ARRAY[''])`},
+			{"dining area on attraction", `INSERT INTO content.pois (id, city_id, poi_category, status, version, has_dining_area) VALUES ('93100000-0000-4000-8000-000000000004', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, true)`},
+			{"parking on museum", `INSERT INTO content.pois (id, city_id, poi_category, status, version, has_parking) VALUES ('93100000-0000-4000-8000-000000000005', '90000000-0000-4000-8000-000000000001', 'museum', 'draft', 1, true)`},
+			{"experience duration on shopping", `INSERT INTO content.pois (id, city_id, poi_category, status, version, duration_minutes) VALUES ('93100000-0000-4000-8000-000000000006', '90000000-0000-4000-8000-000000000001', 'shopping', 'draft', 1, 60)`},
+			{"zero experience duration", `INSERT INTO content.pois (id, city_id, poi_category, status, version, duration_minutes) VALUES ('93100000-0000-4000-8000-000000000007', '90000000-0000-4000-8000-000000000001', 'experience', 'draft', 1, 0)`},
+		}
+		for _, test := range tests {
+			t.Run(test.name, func(t *testing.T) {
+				if _, err := db.ExecContext(ctx, test.query); err == nil {
+					t.Fatal("insert succeeded, want category-specific CHECK failure")
+				}
+			})
+		}
+	})
+
+	t.Run("opening period NULL valid_from participates in uniqueness", func(t *testing.T) {
+		const insert = `
+			INSERT INTO content.poi_opening_periods (
+				id, poi_id, weekday, period_order, opens_at, closes_at, crosses_midnight
+			) VALUES ($1, '93200000-0000-4000-8000-000000000001', 1, 0, '09:00', '17:00', false)`
+		if _, err := db.ExecContext(ctx, insert, "93200000-0000-4000-8000-000000000002"); err != nil {
+			t.Fatalf("insert first undated opening period: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, insert, "93200000-0000-4000-8000-000000000003"); err == nil {
+			t.Fatal("second undated opening period succeeded, want NULL-aware unique violation")
+		}
+	})
+
+	t.Run("publication versions reject update and delete", func(t *testing.T) {
+		const publicationID = "93300000-0000-4000-8000-000000000001"
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO content.poi_publication_versions (
+				id, poi_id, publication_number, source_poi_version, schema_version,
+				publication_status, city_id, poi_category, sort_order, snapshot, request_id
+			) VALUES (
+				$1, '93300000-0000-4000-8000-000000000002', 1, 1, 1,
+				'online', '90000000-0000-4000-8000-000000000001', 'attraction', 1, '{}', 'review-append-only'
+			)`, publicationID); err != nil {
+			t.Fatalf("insert publication version: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE content.poi_publication_versions SET sort_order = 2 WHERE id = $1`, publicationID); err == nil {
+			t.Error("publication version update succeeded, want append-only rejection")
+		}
+		if _, err := db.ExecContext(ctx, `DELETE FROM content.poi_publication_versions WHERE id = $1`, publicationID); err == nil {
+			t.Error("publication version delete succeeded, want append-only rejection")
+		}
+	})
+}
+
 func assertDictionaryBaseline(t testing.TB, ctx context.Context, db *pgxpool.Pool) {
 	t.Helper()
 	// This helper intentionally accepts only QueryRow behavior so the assertions exercise
@@ -307,6 +421,22 @@ func assertDictionaryBaseline(t testing.TB, ctx context.Context, db *pgxpool.Poo
 		}
 	}
 
+	var baselineCount, inactiveCount int
+	if err := db.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (WHERE status = 'inactive')
+		FROM (
+			SELECT status FROM content.poi_types
+			UNION ALL SELECT status FROM content.poi_cuisines
+			UNION ALL SELECT status FROM content.poi_shopping_types
+			UNION ALL SELECT status FROM content.poi_experience_categories
+			UNION ALL SELECT status FROM content.poi_facilities
+		) baseline`).Scan(&baselineCount, &inactiveCount); err != nil {
+		t.Fatalf("inspect production baseline status: %v", err)
+	}
+	if baselineCount != 58 || inactiveCount != 58 {
+		t.Errorf("production baseline total/inactive = %d/%d, want 58/58", baselineCount, inactiveCount)
+	}
+
 	var translations int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM content.dictionary_translations`).Scan(&translations); err != nil {
 		t.Fatalf("count production dictionary translations: %v", err)
@@ -356,16 +486,24 @@ func assertDevelopmentSeed(t testing.TB, ctx context.Context, db *pgxpool.Pool) 
 	}
 
 	fixtures := []struct {
-		kind string
-		id   string
+		kind  string
+		table string
+		id    string
 	}{
-		{"type", "1f000000-0000-5000-8000-000000000001"},
-		{"cuisine", "2f000000-0000-5000-8000-000000000001"},
-		{"shopping_type", "3f000000-0000-5000-8000-000000000001"},
-		{"experience_category", "4f000000-0000-5000-8000-000000000001"},
-		{"facility", "5f000000-0000-5000-8000-000000000001"},
+		{"type", "poi_types", "1f000000-0000-5000-8000-000000000001"},
+		{"cuisine", "poi_cuisines", "2f000000-0000-5000-8000-000000000001"},
+		{"shopping_type", "poi_shopping_types", "3f000000-0000-5000-8000-000000000001"},
+		{"experience_category", "poi_experience_categories", "4f000000-0000-5000-8000-000000000001"},
+		{"facility", "poi_facilities", "5f000000-0000-5000-8000-000000000001"},
 	}
 	for _, fixture := range fixtures {
+		var active bool
+		if err := db.QueryRow(ctx, fmt.Sprintf(`SELECT status = 'active' FROM content.%s WHERE id = $1`, fixture.table), fixture.id).Scan(&active); err != nil {
+			t.Fatalf("inspect %s fixture status: %v", fixture.kind, err)
+		}
+		if !active {
+			t.Errorf("%s fixture is not active", fixture.kind)
+		}
 		var translations int
 		if err := db.QueryRow(ctx, `
 			SELECT count(*)

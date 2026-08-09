@@ -125,6 +125,14 @@ CREATE TABLE content.pois (
     experience_category_id uuid,
     is_halal boolean,
     is_vegetarian boolean,
+    recommended_duration_minutes integer CHECK (recommended_duration_minutes IS NULL OR recommended_duration_minutes > 0),
+    representative_brands text[] CHECK (
+        representative_brands IS NULL
+        OR (array_position(representative_brands, NULL) IS NULL AND array_position(representative_brands, '') IS NULL)
+    ),
+    has_dining_area boolean,
+    has_parking boolean,
+    duration_minutes integer CHECK (duration_minutes IS NULL OR duration_minutes > 0),
     current_publication_id uuid,
     created_by_id uuid,
     updated_by_id uuid,
@@ -138,6 +146,9 @@ CREATE TABLE content.pois (
     CHECK (shopping_type_id IS NULL OR poi_category = 'shopping'),
     CHECK (experience_category_id IS NULL OR poi_category = 'experience'),
     CHECK (poi_category = 'restaurant' OR (price_range IS NULL AND is_halal IS NULL AND is_vegetarian IS NULL)),
+    CHECK (recommended_duration_minutes IS NULL OR poi_category = 'attraction'),
+    CHECK (poi_category = 'shopping' OR (representative_brands IS NULL AND has_dining_area IS NULL AND has_parking IS NULL)),
+    CHECK (duration_minutes IS NULL OR poi_category = 'experience'),
     CHECK (poi_category <> 'embassy' OR (rating = 0 AND review_count = 0)),
     CHECK (updated_at >= created_at),
     CHECK ((deleted_at IS NULL AND deleted_by_id IS NULL) OR (deleted_at IS NOT NULL AND deleted_by_id IS NOT NULL)),
@@ -192,7 +203,7 @@ CREATE TABLE content.poi_opening_periods (
     updated_by_id uuid,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (poi_id, weekday, period_order, valid_from),
+    UNIQUE NULLS NOT DISTINCT (poi_id, weekday, period_order, valid_from),
     CHECK (valid_until IS NULL OR valid_from IS NULL OR valid_until >= valid_from),
     CHECK ((crosses_midnight AND closes_at <= opens_at) OR (NOT crosses_midnight AND closes_at > opens_at)),
     CHECK (updated_at >= created_at)
@@ -312,8 +323,26 @@ CREATE INDEX poi_publication_versions_published_by_id_idx ON content.poi_publica
 CREATE INDEX poi_publication_versions_public_listing_idx ON content.poi_publication_versions (publication_status, city_id, poi_category, sort_order, id);
 CREATE INDEX poi_publication_versions_location_gist_idx ON content.poi_publication_versions USING gist (location);
 
+-- +goose StatementBegin
+CREATE FUNCTION content.reject_poi_publication_version_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'content.poi_publication_versions is append-only'
+        USING ERRCODE = '55000';
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER poi_publication_versions_append_only
+BEFORE UPDATE OR DELETE ON content.poi_publication_versions
+FOR EACH ROW
+EXECUTE FUNCTION content.reject_poi_publication_version_mutation();
+
 -- +goose Down
 DROP TABLE content.poi_publication_versions;
+DROP FUNCTION content.reject_poi_publication_version_mutation();
 DROP TABLE content.poi_status_log;
 DROP TABLE content.poi_embassies;
 DROP TABLE content.poi_facility_links;

@@ -1,0 +1,204 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/14-repair-poi-schema-review",
+  "effortId": "poi-backend",
+  "taskId": "14-repair-poi-schema-review",
+  "title": "修复 POI Schema 审查问题",
+  "summary": "以独立修复补齐 POI 类型字段、NULL-aware 营业时段唯一性、发布版本 append-only、inactive baseline 和 sqlc 包边界，同时保持 Task 3 trace 不变。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["backend", "database", "postgresql", "postgis", "review-fix", "testing"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/14-repair-poi-schema-review.md",
+    "references": [
+      ".trace/poi-backend/03-create-poi-database-schema/result.json",
+      "docs/product/product-requirements.md",
+      "contracts/openapi/common.yaml",
+      "docs/architecture/system-architecture.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 3 schema 遗漏已批准的类型字段和三个关键数据库行为，并让生产 baseline 过早 active、platform sqlc 包泄露 content 模型。",
+    "objective": "在不改写已关闭 trace 或增加第六 migration 的前提下，修复审查缺口并以真实 PostgreSQL 行为及生成边界回归锁定。",
+    "userValue": "后续 POI Repository 可依赖完整强类型表面、不可变发布历史、正确字典发布门和干净的模块生成边界。"
+  },
+  "scope": {
+    "inScope": [
+      "补齐 attraction/shopping/experience 类型字段和 type-applicability/positive CHECK",
+      "使用 PostgreSQL 16 NULLS NOT DISTINCT 保护营业时段业务唯一键",
+      "以数据库 trigger 拒绝发布版本 UPDATE/DELETE 并保持 down 可逆",
+      "将 58 项生产 baseline 显式 inactive 且保留 active 合成 dev fixtures",
+      "启用 sqlc omit_unused_structs、重新生成三包并增加生成 API 边界回归",
+      "同步 effort map、记录 Task 3 follow-up sourceRef 勘误并保持 Task 3 task/result 字节不变"
+    ],
+    "outOfScope": [
+      "新增第六 migration 或兼容已部署数据库",
+      "Task 4 Repository、领域用例、HTTP handler 或发布业务事务",
+      "修改已关闭 Task 3 task.json/result.json 或其他稳定产品文档"
+    ],
+    "assumptions": [
+      "项目仍是未部署 greenfield，因此允许修订现有初始 migration。",
+      "运行时 PostgreSQL 为 pinned postgis/postgis:16-3.4，支持 UNIQUE NULLS NOT DISTINCT。",
+      "sqlc v1.31.1 支持 omit_unused_structs；若配置校验否定该事实则回到 approval gate。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "content.pois 必须以强类型列保存 recommended duration、representative brands、shopping amenities 和 experience duration，并由 CHECK 限制正值和主类型适用性。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": ["docs/product/product-requirements.md", "contracts/openapi/common.yaml", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "营业时段业务键必须将 NULL valid_from 视为相等，发布版本必须在数据库层拒绝 UPDATE 和 DELETE，且 migration down 保持可逆。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".trace/poi-backend/03-create-poi-database-schema/result.json", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "全部 58 个 production baseline 字典项必须显式 inactive 且无翻译；五类 synthetic dev fixtures 保持 active 和完整 13 locale。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": ["docs/product/product-requirements.md", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "sqlc 三包必须启用 unused struct 裁剪并可稳定生成/编译，outbox/jobs 生成 API 不得暴露 content models。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": ["docs/architecture/system-architecture.md", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "Task 3 closed trace 保持不可变；Task 14 result 必须勘误 Task 3 错误 follow-up 路径为 04-implement-poi-domain-and-persistence.md。",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".trace/poi-backend/03-create-poi-database-schema/result.json", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Pinned PostGIS migration suite 证明新增字段正确类型可往返、错误类型/非正值被拒绝、NULL 时段冲突、发布版本 UPDATE/DELETE 拒绝、58 baseline inactive/无翻译和 dev fixtures active/完整翻译，并完成 up-down-up。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestMigrations", "expected": "全部真实 PostgreSQL 行为断言以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "sqlc 生成和编译成功，生成边界测试证明 outbox/jobs 不导出 content models。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go tool sqlc generate && go tool sqlc compile && go test ./tests/integration -run TestSQLCGeneratedPackageBoundaries", "expected": "生成、编译和模块边界回归以 0 退出。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "无外键双门、全部数据库测试、backend race tests 和三命令构建保持通过。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make check-no-foreign-keys db-test backend-check", "expected": "根数据库与 backend 质量门以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "新 trace 可按 Git 验证关闭，Task 3 task/result 未修改且 result context 记录正确 Task 4 sourceRef 勘误。",
+      "required": true,
+      "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/poi-backend/14-repair-poi-schema-review --repo-root . --check-git", "expected": "Task 14 trace、提交范围和逐文件记录验证通过。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "建立并认领独立修复 trace",
+        "description": "同步 map、创建 review-fix ticket/task，引用 Task 3 result 并验证自动批准。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".scratch/poi-backend/map.md", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md", ".trace/poi-backend/14-repair-poi-schema-review/task.json"],
+        "requirementIds": ["REQ-005"],
+        "acceptanceIds": ["AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写数据库与生成边界 RED",
+        "description": "增加真实行为测试，确认现有 schema 接受错误状态或缺少字段，且 platform 生成包暴露 content types。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["backend/tests/integration/migrations_test.go", "backend/tests/integration/sqlc_boundary_test.go"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "修复强类型字段和数据库行为",
+        "description": "修改既有初始 migration，加入字段约束、NULL-aware 唯一键、append-only trigger 和 inactive baseline。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["db/migrations/00003_poi_write_and_publish.sql", "db/migrations/00005_poi_dictionary_baseline.sql"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "收紧 sqlc 生成边界",
+        "description": "启用 omit_unused_structs，重新生成三包并确认 outbox/jobs 不泄露 content models。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["backend/sqlc.yaml", "backend/internal/content/postgres/dbgen", "backend/internal/platform/outbox/postgres/dbgen", "backend/internal/platform/jobs/postgres/dbgen"],
+        "requirementIds": ["REQ-001", "REQ-004"],
+        "acceptanceIds": ["AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "运行全量验证并提交实现",
+        "description": "执行 declared acceptance、生成稳定性、backend broad gate、diff check 和 Task 3 immutable 检查后提交。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["."],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "in-progress"
+      },
+      {
+        "id": "STEP-006",
+        "title": "记录勘误并关闭 trace",
+        "description": "创建 result、明确 Task 3 sourceRef 勘误、解决 ticket、Git 验证并独立提交 closure。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": [".trace/poi-backend/14-repair-poi-schema-review/result.json", ".scratch/poi-backend/issues/14-repair-poi-schema-review.md"],
+        "requirementIds": ["REQ-005"],
+        "acceptanceIds": ["AC-004"],
+        "status": "pending"
+      }
+    ]
+  },
+  "constraints": [
+    "Task 3 closed task.json/result.json 是不可变历史，不得修改。",
+    "项目尚未部署，修复既有五个初始 migration，不新增 00006。",
+    "继续禁止 FOREIGN KEY、REFERENCES 和 ON DELETE；trigger 不得引入 scanner 误报。",
+    "生产 baseline 全部 inactive，只有清晰合成的 dev fixtures 可以 active。",
+    "继续使用 backend 唯一 Go Module、sqlc v1.31.1 和 pgx/v5。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/03-create-poi-database-schema"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "源 ticket 为 ready-for-agent，父任务明确批准六项审查修复，范围没有扩展到 Task 4 或已部署 migration 兼容。",
+    "approvedAt": "2026-08-09T21:43:42Z"
+  },
+  "execution": {
+    "baseCommit": "879495c1bb97a173cdb135061459e8d87ec59bf7",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T21:43:42Z",
+    "updatedAt": "2026-08-09T21:51:41Z",
+    "startedAt": "2026-08-09T21:45:15Z",
+    "closedAt": null
+  }
+}

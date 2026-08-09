@@ -4,8 +4,8 @@
 |---|---|---|---|
 | 01 | [建立 Go 运行与测试基础](issues/01-bootstrap-go-runtime.md) | resolved | 无 |
 | 02 | [建立 POI OpenAPI 与双端生成](issues/02-establish-poi-openapi.md) | resolved | 01 |
-| 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | ready-for-agent | 01 |
-| 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | ready-for-agent | 03 |
+| 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | resolved | 01 |
+| 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | ready-for-agent | 14 |
 | 05 | [开放 Admin POI HTTP Interface](issues/05-expose-admin-poi-http.md) | ready-for-agent | 04, 11, 12 |
 | 06 | [实现发布与 Public POI 读取](issues/06-publish-and-read-pois.md) | ready-for-agent | 04, 11, 12 |
 | 07 | [解析和规范化 POI 采集工作簿](issues/07-parse-poi-import-workbook.md) | ready-for-agent | 01 |
@@ -15,12 +15,13 @@
 | 11 | [修复 POI OpenAPI 审查问题](issues/11-repair-poi-openapi-review.md) | resolved | 02 |
 | 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
 | 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | resolved | 01 |
+| 14 | [修复 POI Schema 审查问题](issues/14-repair-poi-schema-review.md) | ready-for-agent | 03 |
 
 依赖关系：
 
 ```text
 01 → 02
-01 → 03 → 04
+01 → 03 → 14 → 04
 01 → 07
 11 + 12 + 04 → 05
 11 + 12 + 04 → 06
@@ -30,4 +31,4 @@
 01 → 13
 ```
 
-02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。
+02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。Task 14 作为已关闭 Task 3 的独立审查修复，完成后才解锁 04。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。
