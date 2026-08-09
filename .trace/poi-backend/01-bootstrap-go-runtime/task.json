@@ -8,7 +8,7 @@
   "title": "建立 Go 运行与测试基础",
   "summary": "建立单一 Go Module、显式 API/Worker/migrate 装配、配置验证、HTTP 基础中间件与 PostgreSQL 集成测试 Harness。",
   "taskType": "build",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "go", "bootstrap", "testing"],
   "source": {
@@ -106,8 +106,8 @@
     {"id": "STEP-001", "title": "创建并验证追踪契约", "description": "建立任务 JSON、验证自动批准条件并认领票据。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/01-bootstrap-go-runtime/task.json", ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
     {"id": "STEP-002", "title": "先写配置与中间件行为测试", "description": "通过配置和 HTTP middleware 测试定义可观察的 runtime 行为。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap/config_test.go", "backend/internal/transport/http/middleware/chain_test.go"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
     {"id": "STEP-003", "title": "初始化模块并实现基础运行时", "description": "锁定依赖，最小实现配置、中间件、composition root、命令和集成测试 Harness。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend", "Makefile", ".env.example", ".gitignore"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
-    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行后端质量门和差异检查，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"},
-    {"id": "STEP-005", "title": "压缩并关闭追踪", "description": "写入结果、解决票据、Git 验证后以独立提交关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/01-bootstrap-go-runtime/result.json", ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "pending"}
+    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行后端质量门和差异检查，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-005", "title": "压缩并关闭追踪", "description": "写入结果、解决票据、Git 验证后以独立提交关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/01-bootstrap-go-runtime/result.json", ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"}
   ]},
   "constraints": [
     "保持 backend/go.mod 单一 Go module，不能创建 go.work。",
@@ -119,5 +119,5 @@
   "dependencies": {"tasks": []},
   "approval": {"mode": "auto", "status": "approved", "reason": "源票据为 ready-for-agent，且任务契约仅落实既有范围、接口和验收，没有扩展架构边界。", "approvedAt": "2026-08-09T18:17:53Z"},
   "execution": {"baseCommit": "a03efc16abc4af6d6e1b9711983dc72aceee5592", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-09T18:17:53Z", "updatedAt": "2026-08-09T18:34:46Z", "startedAt": "2026-08-09T18:18:46Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:17:53Z", "updatedAt": "2026-08-09T18:35:29Z", "startedAt": "2026-08-09T18:18:46Z", "closedAt": "2026-08-09T18:35:29Z"}
 }
