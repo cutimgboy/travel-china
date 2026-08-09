@@ -10,6 +10,7 @@
 | 06 | [实现 DataTable](issues/06-build-data-table.md) | ready-for-agent | 03, 04 |
 | 07 | [实现城市验证切片](issues/07-build-city-validation-slice.md) | ready-for-agent | 03, 04, 05, 06 |
 | 08 | [建立 UI 质量门与视觉基线](issues/08-establish-ui-quality-gates.md) | ready-for-agent | 07 |
+| 09 | [加固前端边界检查](issues/09-harden-frontend-boundary-check.md) | ready-for-agent | 01 |
 
 依赖关系：
 

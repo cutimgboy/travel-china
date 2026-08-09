@@ -37,15 +37,19 @@ async function createValidWorkspace() {
   return root;
 }
 
-test("accepts a valid independent web and admin workspace", async (t) => {
-  const workspaceRoot = await createValidWorkspace();
-  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
-
-  const result = spawnSync(
+function runBoundaryCheck(workspaceRoot) {
+  return spawnSync(
     process.execPath,
     [join(repositoryRoot, "scripts/check-frontend-boundaries.mjs")],
     { cwd: workspaceRoot, encoding: "utf8" },
   );
+}
+
+test("accepts a valid independent web and admin workspace", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+
+  const result = runBoundaryCheck(workspaceRoot);
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /3 valid workspace packages/);
@@ -61,15 +65,59 @@ test("rejects Admin imports from the Web application", async (t) => {
     'import { page } from "@travel-china/web/app/page";\nexport { page };\n',
   );
 
-  const result = spawnSync(
-    process.execPath,
-    [join(repositoryRoot, "scripts/check-frontend-boundaries.mjs")],
-    { cwd: workspaceRoot, encoding: "utf8" },
-  );
+  const result = runBoundaryCheck(workspaceRoot);
 
   assert.notEqual(result.status, 0);
   assert.match(
     result.stderr,
     /Cross-app import in apps\/admin\/app\/page\.tsx/,
   );
+});
+
+test("rejects Web imports from the Admin application", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/web/app/page.tsx",
+    'import { page } from "@travel-china/admin/app/page";\nexport { page };\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cross-app import in apps\/web\/app\/page\.tsx/);
+});
+
+test("rejects CommonJS requires from Admin to Web", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/lib/page.cts",
+    'const page = require("@travel-china/web/app/page");\nexport = page;\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /Cross-app import in apps\/admin\/lib\/page\.cts/,
+  );
+});
+
+test("rejects TypeScript import-equals imports from Admin to Web", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/lib/page.ts",
+    'import page = require("@travel-china/web/app/page");\nexport = page;\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cross-app import in apps\/admin\/lib\/page\.ts/);
 });

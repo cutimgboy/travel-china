@@ -28,7 +28,7 @@ const ignoredDirectories = new Set([
   "storybook-static",
 ]);
 const importSpecifierPattern =
-  /\b(?:import|export)\s+(?:[^"']*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+  /\b(?:import|export)\s+(?:[^"']*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)/g;
 
 function requiredFile(path) {
   assert.ok(existsSync(path), `Missing required path: ${path}`);
@@ -59,8 +59,10 @@ function assertNoCrossAppImports(directory, forbiddenImport) {
     const source = readFileSync(path, "utf8");
     const imports = [...source.matchAll(importSpecifierPattern)];
     assert.ok(
-      !imports.some(([, staticSpecifier, dynamicSpecifier]) =>
-        (staticSpecifier ?? dynamicSpecifier).startsWith(forbiddenImport),
+      !imports.some(([, staticSpecifier, dynamicSpecifier, requireSpecifier]) =>
+        (staticSpecifier ?? dynamicSpecifier ?? requireSpecifier).startsWith(
+          forbiddenImport,
+        ),
       ),
       `Cross-app import in ${relative(process.cwd(), path)}: ${forbiddenImport}`,
     );
