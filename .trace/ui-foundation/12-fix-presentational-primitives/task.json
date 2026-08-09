@@ -8,7 +8,7 @@
   "title": "修复展示原语回归",
   "summary": "修复 loading slotted Button 事件守卫，并为 Card structural composition 增加被 mutation 验证的 axe 回归测试。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["ui", "regression", "accessibility", "button", "card"],
   "source": {
@@ -86,8 +86,8 @@
       {"id": "STEP-002", "title": "写并观察 Button child-handler RED", "description": "添加真实 child onClick spy assertion，证明 current slot-level guard 不足。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.test.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
       {"id": "STEP-003", "title": "修复 Button loading asChild guard", "description": "在 child handler 之前引入最小可靠 event guard，并观察 focused GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
       {"id": "STEP-004", "title": "添加并 mutation-prove Card axe regression", "description": "添加 Card axe assertion，以未提交 temporary markup mutation 证明 RED，然后恢复并观察 GREEN。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card/card.test.tsx", "packages/ui/src/components/card/card.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
-      {"id": "STEP-005", "title": "完整验证并提交实现", "description": "运行 accepted focused/full UI gates，附 Task-ID 提交 fix 与 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "in-progress"},
-      {"id": "STEP-006", "title": "压缩并关闭 follow-up trace", "description": "生成 result，resolve ticket/map，Git validate trace 并单独 commit close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/12-fix-presentational-primitives/result.json", ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"}
+      {"id": "STEP-005", "title": "完整验证并提交实现", "description": "运行 accepted focused/full UI gates，附 Task-ID 提交 fix 与 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components", ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-006", "title": "压缩并关闭 follow-up trace", "description": "生成 result，resolve ticket/map，Git validate trace 并单独 commit close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/12-fix-presentational-primitives/result.json", ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -100,5 +100,5 @@
   "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The user supplied concrete review findings against the closed Task 3 result, the follow-up ticket is ready/claimed, and this contract limits changes to the two requested regressions.", "approvedAt": "2026-08-09T17:25:00Z"},
   "execution": {"baseCommit": "c5f473c633c1e21ea9d33095a21fb7e976e454c9", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T17:25:00Z", "updatedAt": "2026-08-09T17:31:00Z", "startedAt": "2026-08-09T17:25:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T17:25:00Z", "updatedAt": "2026-08-09T17:37:00Z", "startedAt": "2026-08-09T17:25:00Z", "closedAt": "2026-08-09T17:37:00Z"}
 }

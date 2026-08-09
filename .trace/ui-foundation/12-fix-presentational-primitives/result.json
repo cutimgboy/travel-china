@@ -1,0 +1,72 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/12-fix-presentational-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "12-fix-presentational-primitives",
+  "title": "修复展示原语回归",
+  "outcome": "completed",
+  "summary": "Loading slotted Button 现在在 child handler 之前取消 activation；Card structural composition 获得 mutation-proven axe coverage。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 3 review 发现的 slotted Button event ordering flaw，并补齐 Card a11y regression coverage。",
+    "deliveredBehavior": [
+      "Loading asChild Button replaces the slotted child's click handler with a prevent-default/stop-propagation guard before Radix Slot composes its outer handler.",
+      "A real child onClick spy regression proves loading slotted links neither navigate nor invoke the child activation handler.",
+      "Card's real structural composition test now runs axe; a temporary uncommitted role=img mutation produced the expected role-img-alt failure before restoration.",
+      "Focused/full UI tests, typecheck, lint, Storybook and boundaries continue to pass."
+    ],
+    "keyDecisions": [
+      {"decision": "Guard the cloned child's onClick in the loading asChild branch.", "reason": "Radix Slot composes child onClick first, so a slot-level guard alone is too late to prevent application handler side effects.", "alternativesConsidered": ["Rely on the Slot onClick guard", "render a wrapper around the link", "write disabled to an anchor"]},
+      {"decision": "Prove the new Card axe assertion with a temporary role=img mutation rather than changing otherwise-correct Card behavior.", "reason": "The correct component already passes axe; the controlled violation demonstrates that the new test detects a real accessibility defect.", "alternativesConsidered": ["Assume an immediately passing test is adequate", "commit a production accessibility change"]}
+    ],
+    "invariants": [
+      "Task 3 trace and commits remain immutable; this follow-up has its own ticket and trace.",
+      "Loading asChild controls retain link semantics while cancelling both default activation and child handler execution.",
+      "Card remains a structural noninteractive div primitive; axe coverage does not introduce component behavior.",
+      "No variants, business mappings, tokens, dependencies or unrelated components are added."
+    ],
+    "futureChangeGuidance": [
+      "For Slot-composed events, test a real child handler side effect in addition to default prevention whenever the component claims to block activation.",
+      "When adding a passing a11y assertion to correct markup, demonstrate test sensitivity with a short-lived uncommitted accessibility mutation and restore it before commit."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "The regression proves loading asChild neither invokes the child spy nor permits default navigation.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Card axe coverage was added and its failure was proven with an uncommitted role-img-alt mutation.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Focused/full UI quality gates, Storybook, boundaries and trace validation passed without scope expansion.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Button RED showed one child handler call; restored guard yields 0 calls and prevented navigation.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Card axe passes restored markup and the temporary role=img mutation failed role-img-alt as expected.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused/full UI suite, typecheck, lint, Storybook and boundaries exited 0; Storybook kept its documented warning.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/components/button/button.tsx", "changeType": "modified", "purpose": "Prevent loading slotted child handlers before Radix Slot event composition.", "symbols": ["Button"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "modified", "purpose": "Exercise a real loading slotted link child onClick spy and default prevention.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/card/card.test.tsx", "changeType": "modified", "purpose": "Run axe against real structural Card composition.", "symbols": [], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "b85408b037721d79d116a84bb0c314b824591e90", "subject": "fix(ui): guard loading slotted activation", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused Button regression", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx", "status": "passed", "exitCode": 0, "actual": "8 files and 35 tests passed after the recorded child-handler RED.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Focused Card axe regression", "command": "pnpm --filter @travel-china/ui test -- card.test.tsx", "status": "passed", "exitCode": 0, "actual": "8 files and 35 tests passed after restoring the documented temporary role-img-alt RED mutation.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Full follow-up quality gate", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx card.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Focused and full suite each passed 8 files/35 tests; typecheck/lint/Storybook passed; boundaries found 3 valid workspace packages with no cross-app imports.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook retains the documented Vite >500 kB chunk warning.", "severity": "low", "mitigation": "Build succeeds; no unrelated bundling change was made."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:b85408b037721d79d116a84bb0c314b824591e90", "summary": "Task 12 implementation commit with required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-12-red-green-and-final-verification", "summary": "Task 3 report fix round records exact Button child-spy RED/GREEN and the temporary Card role-img-alt axe RED/restored GREEN, plus final verification.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "c5f473c633c1e21ea9d33095a21fb7e976e454c9", "implementationHead": "b85408b037721d79d116a84bb0c314b824591e90", "generatedBy": "Codex", "completedAt": "2026-08-09T17:37:00Z"}
+}

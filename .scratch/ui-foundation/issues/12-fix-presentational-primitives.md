@@ -23,3 +23,7 @@ Blocked by: 03
 - loading `asChild` child handler 不执行，click default 被阻止。
 - Card composition 无 axe violations，测试可被临时 mutation 真实击穿。
 - focused/full UI tests、typecheck、lint、Storybook、boundaries 及 trace Git validation 均通过。
+
+## Answer
+
+`b85408b037721d79d116a84bb0c314b824591e90` 修复 loading slotted Button child-handler guard，并添加 mutation-proven Card axe regression coverage。
