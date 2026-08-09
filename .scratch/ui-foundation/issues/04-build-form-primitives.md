@@ -1,6 +1,6 @@
 # 实现表单原语
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

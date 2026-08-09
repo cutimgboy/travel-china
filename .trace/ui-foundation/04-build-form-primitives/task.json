@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/04-build-form-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "04-build-form-primitives",
+  "title": "实现表单原语",
+  "summary": "以测试优先方式为 @travel-china/ui 实现无业务知识的 Input 与 Field，提供原生 input passthrough、稳定表单关联、无障碍错误状态和 Stories。",
+  "taskType": "feature",
+  "status": "implemented",
+  "priority": "high",
+  "labels": ["frontend", "ui", "forms", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/04-build-form-primitives.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/02-build-ui-harness-and-tokens/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-4-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "Web 与 Admin 缺少共享、可访问且能可靠关联 label、description 和 error 的单控制项表单原语。",
+    "objective": "实现 Input 原生能力与 Field 深层关联模块，并提供 semantic/density 样式、真实 DOM/axe 测试、Stories 和根入口导出。",
+    "userValue": "调用方可从同一 UI 根入口组合本地化的原生表单控件，而无需依赖业务校验、表单库或 API 错误解析。"
+  },
+  "scope": {
+    "inScope": [
+      "Input 的 native input attribute/ref passthrough、invalid、sm/md/lg、prefix/suffix 和 semantic/density styles。",
+      "Field 对 exactly one native-compatible control 的 label、description、error、required、stable id、ARIA merge 和 label-focus association。",
+      "Input/Field 的真实 DOM、focus、accessibility tests、Stories、local exports 和根入口 exports。"
+    ],
+    "outOfScope": [
+      "校验 schema、React Hook Form context、业务格式化、API error parsing 或任何城市/POI/酒店/路线/发布知识。",
+      "Select、Dialog、DataTable、城市切片、全局 token、依赖或工具链变更。"
+    ],
+    "assumptions": [
+      "Task 2 已提供 @travel-china/ui、semantic/density token、Vitest/axe Harness 和 Storybook density decorator。",
+      "Task 4 may add minimal typed non-behavioral module/export scaffolding only to turn missing-module test errors into observable behavioral assertion failures before implementation."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Input 必须保留其受限 public props 中的所有 native input fields、ref 和 caller ARIA attributes，并提供 invalid、sizes、装饰和 semantic/density styles，且不拥有校验规则。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/04-build-form-primitives.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Field 必须独立于 Input 生成稳定关联，保留 child id 和 caller ARIA tokens，合并 description/error ids，传递 required/invalid，并提供 error alert 与 label focus。",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/04-build-form-primitives.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Input 与 Field 必须由根入口显式导出，并通过组件行为/axe、UI typecheck/lint、Storybook、全量 UI tests、frontend boundaries 和 trace Git validation。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": [".scratch/ui-foundation/issues/04-build-form-primitives.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Input forwards name, type, inputMode, autoComplete, ref and caller aria-describedby; invalid adds aria-invalid only when required; prefix/suffix remain aria-hidden and decoration does not enter the accessible name; sm/md/lg and disabled work.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx", "expected": "Focused Input behavior and axe suite exits 0 after recorded behavioral RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Input styles use complete static semantic/density classes and its public interface does not add business validation or form-library coupling.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "expected": "TypeScript typecheck and ESLint exit 0."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Field associates label, description and error with one control, preserves supplied ids/ARIA tokens, sets required/invalid semantics, renders error role=alert and label click focuses the control with stable ids across rerender.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx", "expected": "Focused Field association, focus and axe suite exits 0 after recorded behavioral RED."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Field remains a deep association module that accepts its documented generic FieldControlProps child rather than importing or exposing Input-specific/form-library behavior.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui test -- field.test.tsx", "expected": "Public types compile and Field's real generic control tests exit 0."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Root exports and component-local Stories expose Input and Field states, default/compact density, long English and Thai text, and explicit keyboard/focus notes without application dictionaries or React Hook Form.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui build-storybook", "expected": "Storybook static build exits 0; existing documented Vite chunk warning may remain."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Focused/full UI tests, typecheck, lint, Storybook, frontend boundaries and trace Git validation pass with implementation provenance and matching Task-ID trailer.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx field.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "expected": "All commands exit 0; trace Git validation succeeds after result and lifecycle closure."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证追踪契约", "description": "创建 task contract，自动批准 ready ticket，并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/04-build-form-primitives/task.json", ".scratch/ui-foundation/issues/04-build-form-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "先写并观察 Input behavioral RED", "description": "先写 Input real DOM/a11y tests；仅在 module-load errors 后补最小 typed scaffold，再观察非缺失模块的 expected assertion failure。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/input/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 Input", "description": "以通过 Input RED 所需的最小 public contract、semantic/density styles 和 Story 实现 Input。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input"], "requirementIds": ["REQ-001", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
+      {"id": "STEP-004", "title": "先写并观察 Field behavioral RED", "description": "先写 Field real DOM/focus/a11y tests；仅在 module-load errors 后补最小 typed scaffold，再观察非缺失模块的 expected association failure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/field/field.test.tsx", "packages/ui/src/components/field/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 Field、Stories 和 exports", "description": "以通过 Field RED 所需的最小 deep association implementation 完成 Field、Stories 和根导出。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/field", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 mapped acceptance commands，记录实际结果、编写 report 并提交 implementation，附 matching Task-ID trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md", ".trace/ui-foundation/04-build-form-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/04-build-form-primitives/result.json", ".scratch/ui-foundation/issues/04-build-form-primitives.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Use only existing semantic/density Tailwind aliases; do not use hex, var(--palette-*) or new global tokens.",
+    "Input and Field public interfaces must match the approved Task 4 brief and must not expose form-library or business types.",
+    "Field declares use client in its smallest implementation module; the root entrypoint must not declare use client.",
+    "Missing module/config/load failures are not valid TDD RED evidence; minimal typed non-behavioral scaffolding is permitted only to reach observable behavioral assertion failures.",
+    "Do not implement Task 5+, alter prior closed traces, or hide the documented Storybook Vite >500 kB warning."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, Task 2 is closed, and this contract stays within the approved Task 4 ticket, design, plan and brief with the explicitly supplied TDD ruling.", "approvedAt": "2026-08-09T18:13:57Z"},
+  "execution": {"baseCommit": "1d76dd4e3cec7bd7111ae32d5377ee89de256b56", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T18:13:57Z", "updatedAt": "2026-08-09T18:20:49Z", "startedAt": "2026-08-09T18:13:57Z", "closedAt": null}
+}
