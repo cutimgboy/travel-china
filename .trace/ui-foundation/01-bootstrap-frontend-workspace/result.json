@@ -1,0 +1,129 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/01-bootstrap-frontend-workspace",
+  "effortId": "ui-foundation",
+  "taskId": "01-bootstrap-frontend-workspace",
+  "title": "初始化 pnpm/Turbo 与两个 Next.js 应用",
+  "outcome": "completed",
+  "summary": "已交付锁定依赖的 pnpm/Turbo 工作区、共享配置、独立 Web/Admin Next.js 应用及可执行跨应用边界检查。",
+  "contextCapsule": {
+    "originalIntent": "为后续共享 UI 包建立两个可独立构建和部署的 Next.js 消费端及其前端工具链基础。",
+    "deliveredBehavior": [
+      "根工作区提供 pnpm、Turbo、格式化、lint、类型检查、测试、构建和边界检查命令。",
+      "@travel-china/config 导出严格 TypeScript、基础 ESLint 和 Next.js ESLint 配置。",
+      "@travel-china/web 与 @travel-china/admin 是具有独立端口、Next 配置和生产构建的最小 App Router 应用。",
+      "边界检查验证三份固定名称的清单、两个 UI 转译声明，并拒绝应用之间的路径导入。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "使用 TypeScript 6.0.3 和 ESLint 9.39.5，而不是 registry 的 latest 版本。",
+        "reason": "typescript-eslint 8.66.0 支持 TypeScript <6.1，Next 16 的 eslint-plugin-react 依赖支持 ESLint 9；选择各自支持范围内的当前精确版本。",
+        "alternativesConsidered": ["继续使用 TypeScript 7.0.2", "继续使用 ESLint 10.8.1"]
+      },
+      {
+        "decision": "Next TypeScript 配置包含 ES2024 库。",
+        "reason": "Next 16 类型声明使用 PromiseWithResolvers，需由 ES2024 promise library 提供。",
+        "alternativesConsidered": ["保留 ES2022 并跳过库检查", "降低 Next 版本"]
+      },
+      {
+        "decision": "边界规则通过 Node 可执行检查和受控临时工作区测试实现。",
+        "reason": "它验证包名、Next 配置和实际导入输入的可观察结果，而非检查源文本是否存在。",
+        "alternativesConsidered": ["仅人工审查", "对配置文件做字符串存在性测试"]
+      }
+    ],
+    "invariants": [
+      "Web 与 Admin 保持独立应用，禁止互相导入应用路径。",
+      "两端都必须保留 @travel-china/ui 的 transpilePackages 预配置。",
+      "应用不直接访问 PostgreSQL，业务 API 和共享 UI 的实现不属于本任务范围。",
+      "依赖版本必须精确固定在 manifests 和 pnpm-lock.yaml。"
+    ],
+    "futureChangeGuidance": [
+      "新增共享 UI 包后，两端仅从其公共入口消费，并保留当前边界检查通过。",
+      "若升级 TypeScript、ESLint、Next 或 typescript-eslint，先运行 lint 与 typecheck 验证兼容区间。",
+      "新增依赖出现 pnpm build-script approval 时，审查后再更新 pnpm-workspace.yaml 的 allowBuilds。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "根 pnpm/Turbo 工作区、精确 lockfile 和命令均已交付并通过验证。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "共享严格 TypeScript 与 Next ESLint 配置已导出并被两个应用使用。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Web 和 Admin 最小 App Router 应用分别完成生产构建。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "可执行边界检查确认没有跨应用导入。", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "边界检查报告三个有效工作区包和没有跨应用导入。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "格式、lint、类型检查和测试命令均以 0 退出。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Web 与 Admin 的独立生产构建均以 0 退出。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "边界检查没有检测到任一方向的跨应用导入。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".gitignore", "changeType": "added", "purpose": "忽略 Node、Next、测试与本地环境产物。", "symbols": ["ignore rules"], "requirementIds": ["REQ-001"]},
+      {"path": ".prettierignore", "changeType": "added", "purpose": "将根格式化范围限制为工程文件。", "symbols": ["prettier ignore rules"], "requirementIds": ["REQ-001"]},
+      {"path": "Makefile", "changeType": "added", "purpose": "提供前端构建、检查和开发便捷入口。", "symbols": ["frontend-build", "frontend-check", "frontend-dev"], "requirementIds": ["REQ-001"]},
+      {"path": "package.json", "changeType": "added", "purpose": "定义根工作区命令、Node/pnpm 契约和精确工具依赖。", "symbols": ["scripts", "devDependencies"], "requirementIds": ["REQ-001"]},
+      {"path": "pnpm-workspace.yaml", "changeType": "added", "purpose": "声明 apps 与 packages 工作区并记录审核过的构建脚本许可。", "symbols": ["packages", "allowBuilds"], "requirementIds": ["REQ-001"]},
+      {"path": "pnpm-lock.yaml", "changeType": "added", "purpose": "固定全部 Node 依赖解析。", "symbols": ["lockfileVersion"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "turbo.json", "changeType": "added", "purpose": "定义上游依赖、构建输出、持久开发任务和缓存策略。", "symbols": ["tasks"], "requirementIds": ["REQ-001"]},
+      {"path": "tsconfig.json", "changeType": "added", "purpose": "建立根 TypeScript 项目引用。", "symbols": ["references"], "requirementIds": ["REQ-002"]},
+      {"path": "eslint.config.mjs", "changeType": "added", "purpose": "从共享包重新导出根 ESLint 配置。", "symbols": ["baseConfig"], "requirementIds": ["REQ-002"]},
+      {"path": "prettier.config.mjs", "changeType": "added", "purpose": "配置 Prettier 与 Tailwind 插件。", "symbols": ["plugins"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/config/.gitkeep", "changeType": "deleted", "purpose": "由实际共享配置文件取代的目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/package.json", "changeType": "added", "purpose": "声明 @travel-china/config 及其显式导出。", "symbols": ["exports"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/eslint/base.mjs", "changeType": "added", "purpose": "提供根共享 ESLint 忽略规则。", "symbols": ["baseConfig"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/eslint/next.mjs", "changeType": "added", "purpose": "组合 Next core-web-vitals、TypeScript 与生成目录忽略规则。", "symbols": ["nextConfig"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/typescript/base.json", "changeType": "added", "purpose": "提供严格共享 TypeScript 编译器选项。", "symbols": ["compilerOptions"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/typescript/nextjs.json", "changeType": "added", "purpose": "提供带 DOM、ES2024、Next 插件和 noEmit 的 Next 配置。", "symbols": ["compilerOptions"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/config/typescript/react-library.json", "changeType": "added", "purpose": "提供 React 库 TypeScript 配置。", "symbols": ["compilerOptions"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/web/package.json", "changeType": "added", "purpose": "定义 Web 的独立脚本和精确依赖。", "symbols": ["scripts", "dependencies"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/tsconfig.json", "changeType": "added", "purpose": "让 Web 使用共享 Next TypeScript 配置。", "symbols": ["extends"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/web/eslint.config.mjs", "changeType": "added", "purpose": "让 Web 使用共享 Next ESLint 配置。", "symbols": ["nextConfig"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/web/next.config.ts", "changeType": "added", "purpose": "启用严格模式和共享 UI 包转译。", "symbols": ["nextConfig"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "apps/web/next-env.d.ts", "changeType": "added", "purpose": "提供 Web Next 环境类型引用。", "symbols": ["Next type references"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/postcss.config.mjs", "changeType": "added", "purpose": "将 Web PostCSS 限定为 Tailwind 插件。", "symbols": ["postcssConfig"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/app/layout.tsx", "changeType": "added", "purpose": "提供 Web 根布局和中文语言声明。", "symbols": ["RootLayout"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/app/page.tsx", "changeType": "added", "purpose": "提供不导入 UI 库的 Web Server Component 页面。", "symbols": ["HomePage"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/app/globals.css", "changeType": "added", "purpose": "导入 Web Tailwind 全局样式。", "symbols": ["tailwind import"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/package.json", "changeType": "added", "purpose": "定义 Admin 的独立脚本和精确依赖。", "symbols": ["scripts", "dependencies"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/tsconfig.json", "changeType": "added", "purpose": "让 Admin 使用共享 Next TypeScript 配置。", "symbols": ["extends"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/eslint.config.mjs", "changeType": "added", "purpose": "让 Admin 使用共享 Next ESLint 配置。", "symbols": ["nextConfig"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/next.config.ts", "changeType": "added", "purpose": "启用严格模式和共享 UI 包转译。", "symbols": ["nextConfig"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "apps/admin/next-env.d.ts", "changeType": "added", "purpose": "提供 Admin Next 环境类型引用。", "symbols": ["Next type references"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/postcss.config.mjs", "changeType": "added", "purpose": "将 Admin PostCSS 限定为 Tailwind 插件。", "symbols": ["postcssConfig"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/app/layout.tsx", "changeType": "added", "purpose": "提供 Admin 根布局和中文语言声明。", "symbols": ["RootLayout"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/app/page.tsx", "changeType": "added", "purpose": "提供不导入 UI 库的 Admin Server Component 页面。", "symbols": ["HomePage"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/app/globals.css", "changeType": "added", "purpose": "导入 Admin Tailwind 全局样式。", "symbols": ["tailwind import"], "requirementIds": ["REQ-003"]},
+      {"path": "scripts/.gitkeep", "changeType": "deleted", "purpose": "由实际边界检查脚本取代的目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "scripts/check-frontend-boundaries.mjs", "changeType": "added", "purpose": "执行工作区名称、UI 转译与跨应用导入边界检查。", "symbols": ["assertNoCrossAppImports"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "scripts/check-frontend-boundaries.test.mjs", "changeType": "added", "purpose": "通过受控临时工作区验证边界检查的成功和拒绝行为。", "symbols": ["createValidWorkspace"], "requirementIds": ["REQ-001", "REQ-004"]}
+    ],
+    "commits": [
+      {"sha": "dbb88752dbb714b4bfa429858298633027685458", "subject": "feat(frontend): bootstrap pnpm turbo workspace", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "workspace boundary check", "command": "pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Reported 3 valid workspace packages and no cross-app imports.", "acceptanceIds": ["AC-001", "AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "format lint typecheck and test", "command": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test", "status": "passed", "exitCode": 0, "actual": "Prettier passed; Turbo lint, typecheck and test each completed successfully for Web and Admin.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "independent consumer builds", "command": "pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build", "status": "passed", "exitCode": 0, "actual": "Both Next.js production builds compiled, typechecked and statically prerendered their root routes.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "The desktop shell does not place node on PATH, although the project contract requires Node >=22.", "severity": "low", "mitigation": "CI and developer environments must provide Node >=22; local verification used the bundled Node 24.14.0 runtime."},
+    {"id": "RISK-002", "description": "unrs-resolver requires an approved postinstall script in the selected dependency graph.", "severity": "low", "mitigation": "pnpm-workspace.yaml explicitly scopes allowBuilds to unrs-resolver; review future approval additions."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:dbb88752dbb714b4bfa429858298633027685458", "summary": "Implementation commit with the required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:workspace-validation", "summary": "Fresh final boundary, formatting, lint, typecheck, test and independent build commands all exited 0.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "4f4603cd60efae8b12644913dcbb01201eeadc42",
+    "implementationHead": "dbb88752dbb714b4bfa429858298633027685458",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-09T16:01:11Z"
+  }
+}

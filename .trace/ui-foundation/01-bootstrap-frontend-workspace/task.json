@@ -8,7 +8,7 @@
   "title": "初始化 pnpm/Turbo 与两个 Next.js 应用",
   "summary": "建立 pnpm/Turborepo 前端工作区、共享配置和两个独立的最小 Next.js App Router 应用。",
   "taskType": "build",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "workspace", "nextjs", "tooling"],
   "source": {
@@ -208,7 +208,7 @@
         ],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -232,8 +232,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-09T15:41:00Z",
-    "updatedAt": "2026-08-09T15:58:37Z",
+    "updatedAt": "2026-08-09T16:01:11Z",
     "startedAt": "2026-08-09T15:42:00Z",
-    "closedAt": null
+    "closedAt": "2026-08-09T16:01:11Z"
   }
 }
