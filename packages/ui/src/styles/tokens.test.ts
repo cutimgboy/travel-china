@@ -99,18 +99,15 @@ test("Tailwind semantic aliases resolve to their public semantic tokens", () => 
   const properties = readCustomProperties(stylesCss);
   const themeAliases = readThemeAliases(stylesCss);
 
-  for (const name of [
-    "--color-action-primary",
-    "--radius-control",
-    "--shadow-overlay",
-  ]) {
-    expect(
-      themeAliases.get(name),
-      `${name} must be a Tailwind theme alias`,
-    ).toBeDefined();
-    expect(
-      resolveCustomProperty(name, new Map([...properties, ...themeAliases])),
-    ).toBe(resolveCustomProperty(name, properties));
+  const aliases = {
+    "--color-action-primary": "--semantic-action-primary",
+    "--radius-control": "--semantic-radius-control",
+    "--shadow-overlay": "--semantic-shadow-overlay",
+  } as const;
+
+  for (const [name, target] of Object.entries(aliases)) {
+    expect(themeAliases.get(name), `${name} must target its semantic intermediate`).toBe(`var(${target})`);
+    expect(resolveCustomProperty(target, properties)).toBeDefined();
   }
 });
 

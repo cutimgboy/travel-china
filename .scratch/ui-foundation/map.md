@@ -12,6 +12,7 @@
 | 08 | [建立 UI 质量门与视觉基线](issues/08-establish-ui-quality-gates.md) | ready-for-agent | 07 |
 | 09 | [加固前端边界检查](issues/09-harden-frontend-boundary-check.md) | ready-for-agent | 01 |
 | 10 | [修复 UI Harness 契约](issues/10-fix-ui-harness-contract.md) | resolved | 02 |
+| 11 | [加强 Token Alias 测试](issues/11-strengthen-token-alias-test.md) | ready-for-agent | 10 |
 
 依赖关系：
 
