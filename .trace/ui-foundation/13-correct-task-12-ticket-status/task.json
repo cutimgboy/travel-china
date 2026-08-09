@@ -8,7 +8,7 @@
   "title": "更正 Task 12 ticket 状态",
   "summary": "以独立 corrective trace 对齐 Task 12 ticket、map 和 closed trace 的 lifecycle status。",
   "taskType": "tooling",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "normal",
   "labels": ["trace", "bookkeeping", "regression"],
   "source": {
@@ -42,12 +42,12 @@
   "plan": {"steps": [
     {"id": "STEP-001", "title": "创建并验证 corrective trace", "description": "添加 ticket/map/task contract，自动批准、认领并验证。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md", ".trace/ui-foundation/13-correct-task-12-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
     {"id": "STEP-002", "title": "更正并验证 Task 12 status", "description": "观察 stale status assertion，再将 Task 12 ticket Status 更正为 resolved 并验证一致性。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/issues/12-fix-presentational-primitives.md"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
-    {"id": "STEP-003", "title": "提交 corrective change", "description": "以 matching Task-ID 提交 ticket correction 和 Task 13 setup。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/13-correct-task-12-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "in-progress"},
-    {"id": "STEP-004", "title": "压缩并关闭 corrective trace", "description": "生成 result、resolve Task 13、validate Git 并提交独立 closure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/13-correct-task-12-ticket-status/result.json", ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "pending"}
+    {"id": "STEP-003", "title": "提交 corrective change", "description": "以 matching Task-ID 提交 ticket correction 和 Task 13 setup。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/13-correct-task-12-ticket-status/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-004", "title": "压缩并关闭 corrective trace", "description": "生成 result、resolve Task 13、validate Git 并提交独立 closure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/13-correct-task-12-ticket-status/result.json", ".scratch/ui-foundation/issues/13-correct-task-12-ticket-status.md"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"}
   ]},
   "constraints": ["Task 12 trace is closed and immutable.", "Do not modify component code or tests.", "Keep this correction limited to lifecycle bookkeeping."],
   "dependencies": {"tasks": ["ui-foundation/12-fix-presentational-primitives"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The user supplied a concrete stale status finding, Task 12's map/result prove the intended terminal status, and this task only corrects the lifecycle record.", "approvedAt": "2026-08-09T17:34:00Z"},
   "execution": {"baseCommit": "ee5a7cde3e9c7a3eaf6250255c74eaf1d728ba67", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T17:34:00Z", "updatedAt": "2026-08-09T17:36:00Z", "startedAt": "2026-08-09T17:34:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T17:34:00Z", "updatedAt": "2026-08-09T17:40:00Z", "startedAt": "2026-08-09T17:34:00Z", "closedAt": "2026-08-09T17:40:00Z"}
 }

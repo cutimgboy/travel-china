@@ -22,3 +22,7 @@ Blocked by: 12
 
 - Task 12 ticket 和 map row 都显示 `resolved`，Task 12 trace 仍为 `closed`。
 - Task 13 trace Git validation 通过，并以单独 closing commit 结束。
+
+## Answer
+
+`b8299981440e82d0ec1e81a4d563be579a281d58` 仅将 Task 12 ticket 的 stale `Status: claimed` 更正为 `resolved`，并保留 Task 12 trace 不变。
