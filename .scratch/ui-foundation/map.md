@@ -16,6 +16,7 @@
 | 12 | [修复展示原语回归](issues/12-fix-presentational-primitives.md) | resolved | 03 |
 | 13 | [更正 Task 12 ticket 状态](issues/13-correct-task-12-ticket-status.md) | resolved | 12 |
 | 14 | [更正 Task 13 ticket 状态](issues/14-correct-task-13-ticket-status.md) | resolved | 13 |
+| 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |
 
 依赖关系：
 
