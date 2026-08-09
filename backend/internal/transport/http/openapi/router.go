@@ -11,6 +11,7 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
 	legacyrouter "github.com/getkin/kin-openapi/routers/legacy"
 )
 
@@ -95,9 +96,14 @@ func newRequestValidator(doc *openapi3.T, next http.Handler) (http.Handler, erro
 	}), nil
 }
 
-func writeValidationError(ctx context.Context, writer http.ResponseWriter, status int, _ openapi3filter.ErrCode, _ error) {
+func writeValidationError(ctx context.Context, writer http.ResponseWriter, status int, _ openapi3filter.ErrCode, err error) {
 	request, ok := ctx.Value(requestContextKey{}).(*http.Request)
 	if !ok || request == nil {
+		return
+	}
+	var routeError *routers.RouteError
+	if status == http.StatusMethodNotAllowed || (errors.As(err, &routeError) && routeError.Reason == routers.ErrMethodNotAllowed.Error()) {
+		middleware.MethodNotAllowed(writer, request)
 		return
 	}
 	if status == http.StatusNotFound {

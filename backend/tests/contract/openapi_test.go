@@ -190,6 +190,17 @@ func TestClosedResponseSchemasAcceptRepresentativeInstances(t *testing.T) {
 			"occurredAt": "2026-08-10T00:00:00Z",
 		}},
 	})
+	admin := loadContract(t, "admin-v1.yaml")
+	assertSchemaAcceptsJSON(t, schemaValue(t, admin, "PoiDictionaryPage"), map[string]any{
+		"limit": 20,
+		"items": []any{map[string]any{
+			"id":     "00000000-0000-4000-8000-000000000005",
+			"kind":   "cuisine",
+			"code":   "cantonese",
+			"name":   "Cantonese",
+			"active": true,
+		}},
+	})
 }
 
 func TestContractRootsHaveOneCanonicalAPIPrefix(t *testing.T) {

@@ -58,6 +58,19 @@ func TestPublicStrictHandlerErrorsUseSharedErrorWriter(t *testing.T) {
 	assertProblem(t, recorder, http.StatusInternalServerError, "internal_error", "errors.internalError")
 }
 
+func TestPublicRouterPreservesMethodNotAllowedFromValidator(t *testing.T) {
+	t.Parallel()
+
+	handler, err := transportopenapi.NewPublicRouter(loadContract(t, "public-v1.yaml"), failingPublicHandler{})
+	if err != nil {
+		t.Fatalf("NewPublicRouter: %v", err)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pois?locale=en", nil))
+
+	assertProblem(t, recorder, http.StatusMethodNotAllowed, "method_not_allowed", "errors.methodNotAllowed")
+}
+
 func mustAdminRouter(t *testing.T, authorizer transportopenapi.AdminAuthorizer) http.Handler {
 	t.Helper()
 	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), nil, authorizer)
