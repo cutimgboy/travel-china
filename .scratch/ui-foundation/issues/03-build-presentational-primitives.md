@@ -1,6 +1,6 @@
 # 实现展示与动作原语
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -29,3 +29,8 @@ Blocked by: 02
 ## Comments
 
 - 2026-08-09：首批 Interface 已在获批设计中确认；范围未扩大。
+
+## Answer
+
+- 已实现并验证 Button、Card、Badge 的公共 Interface、行为/a11y 测试和 default/compact Stories。
+- 实现提交：`c76b569d8a39a390f86235de92c88d0cbdc72a9f`。

@@ -8,7 +8,7 @@
   "title": "实现展示与动作原语",
   "summary": "以测试优先方式为 @travel-china/ui 实现 Button、Card 和 Badge 的公共契约、语义样式、无障碍行为和 Stories。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "components", "accessibility"],
   "source": {
@@ -117,8 +117,8 @@
       {"id": "STEP-003", "title": "实现 Button", "description": "以通过 RED tests 所需的最小 public contract、semantic/density styles 与 stories 实现 Button。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button"], "requirementIds": ["REQ-001", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
       {"id": "STEP-004", "title": "先写并观察 Card/Badge RED", "description": "为 structural Card 和 semantic Badge 写真实 DOM/a11y tests 并观察预期断言失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card/card.test.tsx", "packages/ui/src/components/badge/badge.test.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
       {"id": "STEP-005", "title": "实现 Card、Badge、Stories 和 exports", "description": "以通过 RED tests 所需的最小 structural/semantic implementation 完成 Card、Badge、Stories 和根导出。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/card", "packages/ui/src/components/badge", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
-      {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 Task 3 acceptance commands，记录实际结果并提交 implementation，附 matching Task-ID trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".trace/ui-foundation/03-build-presentational-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"},
-      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "创建 result.json，解决 ticket，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/03-build-presentational-primitives/result.json", ".scratch/ui-foundation/issues/03-build-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+      {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 Task 3 acceptance commands，记录实际结果并提交 implementation，附 matching Task-ID trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".trace/ui-foundation/03-build-presentational-primitives/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "创建 result.json，解决 ticket，完成 task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/03-build-presentational-primitives/result.json", ".scratch/ui-foundation/issues/03-build-presentational-primitives.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -131,5 +131,5 @@
   "dependencies": {"tasks": ["ui-foundation/02-build-ui-harness-and-tokens"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "源 ticket 为 ready-for-agent，Task 2 result 证明依赖完成，且本契约仅执行 approved design、ticket 和 task brief 中既定的 Button/Card/Badge scope 与验收。", "approvedAt": "2026-08-09T17:09:00Z"},
   "execution": {"baseCommit": "c6f86511b28d9fe471480cbe51dacb3b0dd792e7", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T17:09:00Z", "updatedAt": "2026-08-09T17:15:00Z", "startedAt": "2026-08-09T17:09:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T17:09:00Z", "updatedAt": "2026-08-09T17:18:00Z", "startedAt": "2026-08-09T17:09:00Z", "closedAt": "2026-08-09T17:18:00Z"}
 }
