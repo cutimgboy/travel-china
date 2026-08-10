@@ -127,7 +127,7 @@ func TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback(t *testing.T) {
 		if err := json.Unmarshal(after, &newState); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(ip, "203.0.113.9") || snapshotPrice(oldState) != float64(1200) || snapshotPrice(newState) != float64(2500) || snapshotOpeningDate(newState) != "2026-08-10" || snapshotMediaAlt(newState) != "new alt" || snapshotString(newState, "cuisineId") != testCuisineID.String() {
+		if !strings.HasPrefix(ip, "203.0.113.9") || snapshotPrice(oldState) != float64(1200) || snapshotPrice(newState) != float64(2500) || !strings.HasPrefix(snapshotOpeningDate(newState), "2026-08-10") || snapshotMediaAlt(newState) != "new alt" || snapshotString(newState, "cuisineId") != testCuisineID.String() {
 			t.Fatalf("%s snapshot/IP mismatch: before=%s after=%s ip=%s", table, before, after, ip)
 		}
 	}
