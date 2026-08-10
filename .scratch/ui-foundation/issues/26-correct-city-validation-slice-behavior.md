@@ -1,6 +1,6 @@
 # 修正城市验证切片行为
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -32,3 +32,8 @@ Blocked by: 07
 ## Comments
 
 - 2026-08-11：根据 `.superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md` 的四项 Important findings 创建独立 corrective task；Task 7 trace 保持不可变。
+
+## Answer
+
+- Retry 改为 server-safe GET form，empty CTA 改为根路由，城市图片改为保持原 JPG 字节的 `next/image` 响应式优化输出。
+- 默认 Admin Save 现在仅本地更新显示行，并明确提示“未保存到服务端”；focused tests、双应用 typecheck/build、boundary、SHA、trace/Git validation 均通过。

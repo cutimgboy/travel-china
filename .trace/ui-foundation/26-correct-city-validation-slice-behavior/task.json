@@ -8,7 +8,7 @@
   "title": "修正城市验证切片行为",
   "summary": "独立修复 Task 7 review 确认的 Retry、empty CTA、默认 local save 和 Next Image 四项 Important 缺口，不修改已关闭 Task 7 trace/result 或 packages/ui。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "city", "bugfix", "review-followup"],
   "source": {
@@ -60,7 +60,7 @@
     {"id": "STEP-004", "title": "写 Admin default-save RED", "description": "以 no-callback production composition 写 displayed-row local update/local-only cue regression test 并观察失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
     {"id": "STEP-005", "title": "实现 honest local Admin save", "description": "引入限定 local row override 与 visible local-only cue，保留 optional onSubmit callback 并绿化 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
     {"id": "STEP-006", "title": "运行 corrective gates 与检查路由", "description": "运行 focused/full mapped gates、SHA/boundary/diff/trace validation并检查 live routes，append Fix Round 1/5 evidence。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
-    {"id": "STEP-007", "title": "提交并关闭 corrective trace", "description": "提交 with exact Task-ID，生成 result、resolve ticket/map row、Git validate并单独提交 close trace。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/26-correct-city-validation-slice-behavior/result.json", ".scratch/ui-foundation/issues/26-correct-city-validation-slice-behavior.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"}
+    {"id": "STEP-007", "title": "提交并关闭 corrective trace", "description": "提交 with exact Task-ID，生成 result、resolve ticket/map row、Git validate并单独提交 close trace。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/26-correct-city-validation-slice-behavior/result.json", ".scratch/ui-foundation/issues/26-correct-city-validation-slice-behavior.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
   ]},
   "constraints": [
     "Do not modify Task 7 task.json or result.json; they are closed immutable history.",
@@ -73,5 +73,5 @@
   "dependencies": {"tasks": ["ui-foundation/07-build-city-validation-slice"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The new source ticket is ready-for-agent, Task 7 has an observed closed completed result, and this contract exactly isolates the four user-provided Important review findings without expanding scope.", "approvedAt": "2026-08-11T01:00:00Z"},
   "execution": {"baseCommit": "7b1f17293e821d6570b5deb6d4aecec8bf9b8007", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-11T01:00:00Z", "updatedAt": "2026-08-11T01:12:00Z", "startedAt": "2026-08-11T01:00:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T01:00:00Z", "updatedAt": "2026-08-11T01:18:00Z", "startedAt": "2026-08-11T01:00:00Z", "closedAt": "2026-08-11T01:18:00Z"}
 }
