@@ -12,7 +12,9 @@ Status: DONE
 - Fix round 1 complete snapshot: `a44fb0197d80baf7f9c4e5e9d75aec1f0ae57baf`
 - Fix round 2 canonical date/time and SQL inet assertion: `77246ab70c10b273cc3e3432d2dfd89244b8c35a`
 - Trace evidence updates committed: `81861e116cc0924da5d76924835dbee72a957b2d`, `7723a32686f017843bc4e2d86a49a586ff44e9c2`, `4803c3fa7807d1559979587ca4519b22376003bc`, and `943fec63ce01ce0b0b5c0e5e8b03f6f6bbdfa9ce`.
-- Fix round 3 full aggregate canonicalization test committed as `dfd6aeff492ba6e2487b35e829fb6e09e437d0c3`.
+- Fix round 3 lifecycle coverage: `a689a55d30901992e7cd5048881decde8e8a64cf` asserts create/update/delete status and global audit snapshots plus exact request IP propagation.
+- Fix round 3 completeness iterations: `dfd6aeff492ba6e2487b35e829fb6e09e437d0c3` introduced the full aggregate fixture; `2528867d89d20b2473b84c12112aff25c1984c4b` compared canonical outputs but did not independently pin every JSON key.
+- Fix round 3 independent golden: `f313e2e46f607c735c5c1fc3d15b0f744f66e821` assigns observable values to every top-level and nested audit field, permutes every owned collection and every media translation collection, and compares the canonical bytes against a static full JSON golden.
 
 ## RED / GREEN evidence
 
@@ -27,6 +29,7 @@ Status: DONE
 - PostgreSQL audit/date GREEN: `go test ./internal/content/postgres -run TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback -count=1` passed. It decodes both logs, validates price/date/dictionary/media/IP, and proves rollback using a BEFORE INSERT audit trigger.
 - Fix round 1 RED/GREEN: the former map snapshot omitted governance and mutable POI fields. The replacement private DTO has explicit tags and covers core, derived, category-specific, governance, relation, media crop, facility and embassy state; `go test ./internal/content/poi` and the focused PostgreSQL audit/snapshot command passed.
 - Fix round 2 GREEN: canonical audit opening clocks now encode `HH:MM:SS`; validity dates encode `YYYY-MM-DD` or null. Focused PostgreSQL tests use SQL `inet` equality, not textual-prefix matching.
+- Fix round 3 GREEN: `cd backend && go test ./internal/content/poi -count=1` passed with lifecycle assertions and the independent complete snapshot golden; removing a DTO field, changing a key, or changing collection canonicalization now changes the expected bytes and fails the test.
 
 ## Final acceptance commands and results
 
