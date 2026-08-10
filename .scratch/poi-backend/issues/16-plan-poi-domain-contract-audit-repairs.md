@@ -1,6 +1,6 @@
 # 编写 POI 领域、契约与审计修复实施计划
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -30,4 +30,4 @@ Blocked by: 15
 
 ## Answer
 
-实施计划编写中。
+已在 `8c307bd9e50853203325302ce37b946eaad00df4` 交付包含 46 个可执行步骤的测试驱动实施计划，创建 Task 17、18 并把两项修复真实加入 Task 5、6、8 的依赖。计划完成设计覆盖、占位扫描、类型一致性和 trace validation，自此沿用 Subagent-Driven 方式从 Task 17 开始执行。

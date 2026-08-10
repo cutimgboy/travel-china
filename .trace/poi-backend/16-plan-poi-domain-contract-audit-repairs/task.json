@@ -8,7 +8,7 @@
   "title": "编写 POI 领域、契约与审计修复实施计划",
   "summary": "把已批准设计展开成两个测试驱动 repair tickets 和准确任务依赖。",
   "taskType": "bugfix",
-  "status": "verified",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "design", "planning", "poi"],
   "source": {
@@ -154,8 +154,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-10T03:30:49Z",
-    "updatedAt": "2026-08-10T03:35:57Z",
+    "updatedAt": "2026-08-10T03:36:26Z",
     "startedAt": "2026-08-10T03:30:49Z",
-    "closedAt": null
+    "closedAt": "2026-08-10T03:36:26Z"
   }
 }
