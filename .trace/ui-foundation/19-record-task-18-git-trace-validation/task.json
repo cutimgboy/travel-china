@@ -1,0 +1,90 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/19-record-task-18-git-trace-validation",
+  "effortId": "ui-foundation",
+  "taskId": "19-record-task-18-git-trace-validation",
+  "title": "记录 Task 18 Git 追踪验证",
+  "summary": "在 Task 18 implementation provenance 已存在后，执行并持久记录其精确的 --check-git trace validation。",
+  "taskType": "tooling",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["trace", "validation", "provenance", "correction"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md",
+    "references": [
+      ".trace/ui-foundation/18-align-form-control-focus-colors/task.json",
+      ".trace/ui-foundation/18-align-form-control-focus-colors/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 18's required Git-aware trace validation was claimed but not durably recorded as a distinct executed command after implementation provenance existed.",
+    "objective": "Execute the exact Task 18 --check-git command and preserve its successful command, exit code and output in an independent corrective trace.",
+    "userValue": "Reviewers can verify Task 18's provenance gate from durable, independently reviewable evidence."
+  },
+  "scope": {
+    "inScope": [
+      "Task 19 human ticket, machine contract, validation evidence, result and close lifecycle.",
+      "One exact post-provenance validation command against the immutable Task 18 trace.",
+      "Fix Round 1 report append."
+    ],
+    "outOfScope": [
+      "Changes to closed Task 18 files or trace history.",
+      "Task 5 blocked trace, product code, tests, styles, dependencies or configuration."
+    ],
+    "assumptions": [
+      "Task 18 implementation commit 17a43e98d73642f326e73eef5a97dd78a8eddcbd and close commit 173e8c8da72ecb26ae1c710d9f464a80d2f066c5 already exist.",
+      "The requested command is read-only and may validate the closed Task 18 trace without modifying it."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Execute exactly python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/18-align-form-control-focus-colors --repo-root . --check-git after Task 18 provenance exists, and store its exit code and output under Task 19 evidence.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Close Task 19 independently without rewriting Task 18 or Task 5, and append the Fix Round 1 record to the requested report.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "The exact post-provenance Task 18 Git-aware trace validation exits 0 and its output is preserved as Task 19 evidence and result validation.",
+      "required": true,
+      "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/18-align-form-control-focus-colors --repo-root . --check-git", "expected": "Exit 0 with OK ui-foundation/18-align-form-control-focus-colors after implementation provenance exists."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Task 19's trace validates against Git and its close record changes no Task 18 or Task 5 trace file.",
+      "required": true,
+      "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/19-record-task-18-git-trace-validation --repo-root . --check-git", "expected": "Task 19 schema, lifecycle and implementation provenance validate; immutable Task 18 is untouched."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证 corrective trace", "description": "新增 Task 19 ticket/map/contract，验证 automatic approval 前提并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md", ".trace/ui-foundation/19-record-task-18-git-trace-validation/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+      {"id": "STEP-002", "title": "执行并记录 Task 18 provenance gate", "description": "在 Task 18 implementation commit 已存在后，运行精确 --check-git command 并写入 compact evidence。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/19-record-task-18-git-trace-validation/evidence/task-18-check-git.md"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "提交 validation evidence", "description": "以 matching Task-ID trailer 提交 Task 19 human work items, contract and executed evidence。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/19-record-task-18-git-trace-validation"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "in-progress"},
+      {"id": "STEP-004", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 19 ticket/map，Git validate 后单独提交 close record。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/19-record-task-18-git-trace-validation/result.json", ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Do not modify closed Task 18 trace files or the blocked Task 5 trace.",
+    "Do not change product code, tests, styles, dependencies or configuration.",
+    "The Task 18 validation command must match the requested string exactly and be recorded after implementation provenance exists.",
+    "Every Task 19 implementation commit must have Task-ID: ui-foundation/19-record-task-18-git-trace-validation."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/18-align-form-control-focus-colors"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket starts ready-for-agent and exactly implements the reviewer-directed independent provenance-recording correction without changing Task 18's closed history.", "approvedAt": "2026-08-10T03:00:00Z"},
+  "execution": {"baseCommit": "173e8c8da72ecb26ae1c710d9f464a80d2f066c5", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T03:00:00Z", "updatedAt": "2026-08-10T03:06:31Z", "startedAt": "2026-08-10T03:05:53Z", "closedAt": null}
+}
