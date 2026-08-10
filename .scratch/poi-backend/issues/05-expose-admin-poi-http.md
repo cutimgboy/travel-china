@@ -1,10 +1,10 @@
 # 开放 Admin POI HTTP Interface
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 
-Blocked by: 02, 04
+Blocked by: resolved 02, 04, 11, 12, 17, 18
 
 ## 目标
 
