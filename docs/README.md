@@ -33,6 +33,7 @@ The complete target Monorepo tree is in [Project bootstrap specification — Tar
 ## Plans and decisions
 
 - `docs/superpowers/plans/` contains reviewed implementation plans.
+- `docs/superpowers/specs/` contains approved design specifications, including the [DataTable visual refinement](superpowers/specs/2026-08-10-data-table-visual-refinement-design.md).
 - `docs/adr/` is created only when a hard-to-reverse, surprising trade-off requires a decision record.
 - `.scratch/` contains active implementation specs and issues, not permanent product truth.
 

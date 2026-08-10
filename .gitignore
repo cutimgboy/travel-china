@@ -5,6 +5,7 @@ storybook-static/
 coverage/
 playwright-report/
 test-results/
+.superpowers/brainstorm/
 *.tsbuildinfo
 .env
 .env.local
