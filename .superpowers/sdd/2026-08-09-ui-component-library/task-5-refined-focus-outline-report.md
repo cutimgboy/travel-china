@@ -96,3 +96,99 @@ Reviewed the diff against the brief. Production edits are exactly the two
 requested `ring-2` → `ring-1` substitutions. The real component tests assert
 semantic colors, 1px ring width, absence of wider/unknown ring widths, and
 absence of nonzero offsets. Closed traces 05, 18, 19, and 20 were not changed.
+
+## Fix round 1/5: Task 22 corrective evidence
+
+Task 22 corrects reviewer findings against Task 21 without reopening or
+modifying the closed Task 21 trace. Base commit:
+`e3012544c7c217ba49b54474946088db89b1f80d`.
+
+### Covering tests and ring-1.5 RED
+
+Changed real rendered-component coverage:
+
+- `packages/ui/src/components/input/input.test.tsx` — normal and invalid
+  Input.
+- `packages/ui/src/components/select/select.test.tsx` — normal and
+  Field-composed invalid Select.
+
+Each test now separates the two approved semantic color utilities
+(`focus-visible:ring-[var(--color-focus-ring)]` and
+`focus-visible:ring-[var(--color-danger)]`) from width utilities and requires
+the latter to equal exactly `["focus-visible:ring-1"]`. Thus `ring-1.5`,
+`ring-2`, arbitrary non-color rings, ring opacity, and nonzero offsets are not
+accepted.
+
+After writing that helper, both base styles were temporarily mutated from
+`focus-visible:ring-1` to `focus-visible:ring-1.5` solely for RED evidence:
+
+```sh
+zsh -lic 'pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx'
+```
+
+Raw result: exit 1; the four required real states failed at
+`expectOnlyOnePixelFocusRing` with
+`Expected ["focus-visible:ring-1"]` and
+`Received ["focus-visible:ring-1.5"]`. The base styles were restored to
+`ring-1`, then the same focused command passed with 12 files and 72 tests.
+
+### Clean jsdom axe output
+
+The original focused/full UI output printed repeated
+`Not implemented: Window's getComputedStyle() method: with pseudo-elements`
+notices. A regression in `packages/ui/src/test/a11y.test.tsx` first recorded
+the actual cause: `expectNoA11yViolations` requested pseudo-element computed
+styles and failed in jsdom. The helper now disables only axe's
+`color-contrast` and `color-contrast-enhanced` rules, whose pseudo-element
+layout analysis jsdom cannot implement. It still runs all remaining axe rules;
+the new test proves an unlabeled button is still rejected.
+
+```sh
+zsh -lic 'pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx a11y.test.tsx'
+zsh -lic 'pnpm --filter @travel-china/ui test'
+```
+
+Both commands exited 0 with 12 files / 72 tests and no jsdom notice, warning,
+or error output.
+
+### Clean Storybook output
+
+The original Storybook build produced Vite's >500kB chunk-size warning from a
+1.317MB preview iframe chunk. `packages/ui/.storybook/main.ts` now uses the
+installed Vite 8/Rolldown `viteFinal` output configuration to actually split
+`node_modules` vendor modules at 450KiB. The largest resulting individual
+vendor chunks are 806.10kB (Storybook preview) and 587.03kB (axe-core), so the
+retained Vite budget is 850kB: this does not disable warning reporting and
+continues to surface future chunks above that documented budget.
+
+The only local runtime is Node v26.5.1 (the repository declares `>=22` and
+has no `.nvmrc`). With that runtime, Storybook internals emit Node's unrelated
+`DEP0205` warning. The reviewer-authorized final gate suppresses only that
+exact code; it does not use `--no-warnings` or hide Vite, test, lint, or build
+errors.
+
+```sh
+zsh -lic 'NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook'
+```
+
+Exit 0. Raw final output contains `Vite ✓ built` and `Storybook build
+completed successfully`, with no jsdom notice, Vite chunk-size warning,
+DEP0205 notice, or other warning/error.
+
+### Final Task 22 gates
+
+```sh
+zsh -lic 'pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx a11y.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check'
+```
+
+Exit 0. Focused/full tests passed 12 files / 72 tests; typecheck and lint were
+silent; Storybook was warning-free under the exact DEP0205-only option;
+boundaries reported `3 valid workspace packages; no cross-app imports`; and
+the whitespace check was clean.
+
+Implementation commit:
+`5f1e93f1048e94759edde4c9ce9bd7716627dcbb` —
+`fix(ui): harden focus outline checks`
+(`Task-ID: ui-foundation/22-fix-focus-outline-tests-and-clean-gates`). The
+following evidence commit records this appended report; Task 22 will then run
+post-provenance Git-aware validation before its separate trace-close commit.
