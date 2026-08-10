@@ -361,12 +361,12 @@ func validateFacilities(values []uuid.UUID) error {
 }
 
 func validLocale(value string) bool {
-	switch value {
-	case "en", "zh", "zh-TW", "ja", "ko", "vi", "th", "ms", "fr", "it", "id", "ru", "pt":
-		return true
-	default:
-		return false
+	for _, locale := range RequiredLocales {
+		if value == string(locale) {
+			return true
+		}
 	}
+	return false
 }
 
 func validTranslationField(value string) bool {

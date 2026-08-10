@@ -193,7 +193,7 @@ func (q *Queries) ListPOIDictionaries(ctx context.Context, arg ListPOIDictionari
 }
 
 const lockCity = `-- name: LockCity :one
-SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted
+SELECT id, status, (deleted_at IS NOT NULL)::boolean AS deleted
 FROM content.cities
 WHERE id = $1
 FOR SHARE
@@ -201,13 +201,14 @@ FOR SHARE
 
 type LockCityRow struct {
 	ID      pgtype.UUID `json:"id"`
+	Status  string      `json:"status"`
 	Deleted bool        `json:"deleted"`
 }
 
 func (q *Queries) LockCity(ctx context.Context, id pgtype.UUID) (LockCityRow, error) {
 	row := q.db.QueryRow(ctx, lockCity, id)
 	var i LockCityRow
-	err := row.Scan(&i.ID, &i.Deleted)
+	err := row.Scan(&i.ID, &i.Status, &i.Deleted)
 	return i, err
 }
 
@@ -226,21 +227,23 @@ func (q *Queries) LockCityForDelete(ctx context.Context, id pgtype.UUID) (pgtype
 }
 
 const lockCuisine = `-- name: LockCuisine :one
-SELECT id, status
-FROM content.poi_cuisines
-WHERE id = $1
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='cuisine' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_cuisines item
+WHERE item.id = $1
 FOR SHARE
 `
 
 type LockCuisineRow struct {
-	ID     pgtype.UUID `json:"id"`
-	Status string      `json:"status"`
+	ID               pgtype.UUID `json:"id"`
+	Status           string      `json:"status"`
+	PublicationReady bool        `json:"publication_ready"`
 }
 
 func (q *Queries) LockCuisine(ctx context.Context, id pgtype.UUID) (LockCuisineRow, error) {
 	row := q.db.QueryRow(ctx, lockCuisine, id)
 	var i LockCuisineRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(&i.ID, &i.Status, &i.PublicationReady)
 	return i, err
 }
 
@@ -259,21 +262,23 @@ func (q *Queries) LockCuisineForDelete(ctx context.Context, id pgtype.UUID) (pgt
 }
 
 const lockExperienceCategory = `-- name: LockExperienceCategory :one
-SELECT id, status
-FROM content.poi_experience_categories
-WHERE id = $1
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='experience_category' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_experience_categories item
+WHERE item.id = $1
 FOR SHARE
 `
 
 type LockExperienceCategoryRow struct {
-	ID     pgtype.UUID `json:"id"`
-	Status string      `json:"status"`
+	ID               pgtype.UUID `json:"id"`
+	Status           string      `json:"status"`
+	PublicationReady bool        `json:"publication_ready"`
 }
 
 func (q *Queries) LockExperienceCategory(ctx context.Context, id pgtype.UUID) (LockExperienceCategoryRow, error) {
 	row := q.db.QueryRow(ctx, lockExperienceCategory, id)
 	var i LockExperienceCategoryRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(&i.ID, &i.Status, &i.PublicationReady)
 	return i, err
 }
 
@@ -292,21 +297,23 @@ func (q *Queries) LockExperienceCategoryForDelete(ctx context.Context, id pgtype
 }
 
 const lockFacility = `-- name: LockFacility :one
-SELECT id, status
-FROM content.poi_facilities
-WHERE id = $1
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='facility' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_facilities item
+WHERE item.id = $1
 FOR SHARE
 `
 
 type LockFacilityRow struct {
-	ID     pgtype.UUID `json:"id"`
-	Status string      `json:"status"`
+	ID               pgtype.UUID `json:"id"`
+	Status           string      `json:"status"`
+	PublicationReady bool        `json:"publication_ready"`
 }
 
 func (q *Queries) LockFacility(ctx context.Context, id pgtype.UUID) (LockFacilityRow, error) {
 	row := q.db.QueryRow(ctx, lockFacility, id)
 	var i LockFacilityRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(&i.ID, &i.Status, &i.PublicationReady)
 	return i, err
 }
 
@@ -325,21 +332,31 @@ func (q *Queries) LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pg
 }
 
 const lockMedia = `-- name: LockMedia :one
-SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted
+SELECT id, rights_status, publication_status, processing_status,
+       (deleted_at IS NOT NULL)::boolean AS deleted
 FROM platform.media_assets
 WHERE id = $1
 FOR SHARE
 `
 
 type LockMediaRow struct {
-	ID      pgtype.UUID `json:"id"`
-	Deleted bool        `json:"deleted"`
+	ID                pgtype.UUID `json:"id"`
+	RightsStatus      string      `json:"rights_status"`
+	PublicationStatus string      `json:"publication_status"`
+	ProcessingStatus  string      `json:"processing_status"`
+	Deleted           bool        `json:"deleted"`
 }
 
 func (q *Queries) LockMedia(ctx context.Context, id pgtype.UUID) (LockMediaRow, error) {
 	row := q.db.QueryRow(ctx, lockMedia, id)
 	var i LockMediaRow
-	err := row.Scan(&i.ID, &i.Deleted)
+	err := row.Scan(
+		&i.ID,
+		&i.RightsStatus,
+		&i.PublicationStatus,
+		&i.ProcessingStatus,
+		&i.Deleted,
+	)
 	return i, err
 }
 
@@ -358,22 +375,29 @@ func (q *Queries) LockMediaForDelete(ctx context.Context, id pgtype.UUID) (pgtyp
 }
 
 const lockPOIType = `-- name: LockPOIType :one
-SELECT id, poi_category, status
-FROM content.poi_types
-WHERE id = $1
+SELECT item.id, item.poi_category, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='type' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_types item
+WHERE item.id = $1
 FOR SHARE
 `
 
 type LockPOITypeRow struct {
-	ID          pgtype.UUID `json:"id"`
-	PoiCategory string      `json:"poi_category"`
-	Status      string      `json:"status"`
+	ID               pgtype.UUID `json:"id"`
+	PoiCategory      string      `json:"poi_category"`
+	Status           string      `json:"status"`
+	PublicationReady bool        `json:"publication_ready"`
 }
 
 func (q *Queries) LockPOIType(ctx context.Context, id pgtype.UUID) (LockPOITypeRow, error) {
 	row := q.db.QueryRow(ctx, lockPOIType, id)
 	var i LockPOITypeRow
-	err := row.Scan(&i.ID, &i.PoiCategory, &i.Status)
+	err := row.Scan(
+		&i.ID,
+		&i.PoiCategory,
+		&i.Status,
+		&i.PublicationReady,
+	)
 	return i, err
 }
 
@@ -392,21 +416,23 @@ func (q *Queries) LockPOITypeForDelete(ctx context.Context, id pgtype.UUID) (pgt
 }
 
 const lockShoppingType = `-- name: LockShoppingType :one
-SELECT id, status
-FROM content.poi_shopping_types
-WHERE id = $1
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='shopping_type' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_shopping_types item
+WHERE item.id = $1
 FOR SHARE
 `
 
 type LockShoppingTypeRow struct {
-	ID     pgtype.UUID `json:"id"`
-	Status string      `json:"status"`
+	ID               pgtype.UUID `json:"id"`
+	Status           string      `json:"status"`
+	PublicationReady bool        `json:"publication_ready"`
 }
 
 func (q *Queries) LockShoppingType(ctx context.Context, id pgtype.UUID) (LockShoppingTypeRow, error) {
 	row := q.db.QueryRow(ctx, lockShoppingType, id)
 	var i LockShoppingTypeRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(&i.ID, &i.Status, &i.PublicationReady)
 	return i, err
 }
 

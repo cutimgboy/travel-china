@@ -88,9 +88,6 @@ func TestMutationHandlersPropagateUnexpectedApplicationErrors(t *testing.T) {
 func TestOutOfScopeOperationsReturnExplicitTransportErrors(t *testing.T) {
 	handler := NewHandler(failingApplication{}, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
 
-	if response, err := handler.PublishPoi(context.Background(), generated.PublishPoiRequestObject{}); response != nil || !errors.Is(err, ErrNotImplemented) {
-		t.Fatalf("publish response=%T err=%v", response, err)
-	}
 	if response, err := handler.CreatePoiImport(context.Background(), generated.CreatePoiImportRequestObject{}); response != nil || !errors.Is(err, ErrNotImplemented) {
 		t.Fatalf("import response=%T err=%v", response, err)
 	}

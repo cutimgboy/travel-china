@@ -24,10 +24,17 @@ export type listPoisResponse400 = {
   status: 400;
 };
 
+export type listPoisResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type listPoisResponseSuccess = listPoisResponse200 & {
   headers: Headers;
 };
-export type listPoisResponseError = listPoisResponse400 & {
+export type listPoisResponseError = (
+  listPoisResponse400 | listPoisResponse500
+) & {
   headers: Headers;
 };
 
@@ -74,10 +81,17 @@ export type getPoiResponse404 = {
   status: 404;
 };
 
+export type getPoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type getPoiResponseSuccess = getPoiResponse200 & {
   headers: Headers;
 };
-export type getPoiResponseError = (getPoiResponse400 | getPoiResponse404) & {
+export type getPoiResponseError = (
+  getPoiResponse400 | getPoiResponse404 | getPoiResponse500
+) & {
   headers: Headers;
 };
 

@@ -1,6 +1,9 @@
 package poi
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 const (
 	CodeCategoryInvalid            = "POI_CATEGORY_INVALID"
@@ -17,7 +20,31 @@ const (
 	CodeDictionaryInactive         = "POI_DICTIONARY_INACTIVE"
 	CodeVersionConflict            = "POI_VERSION_CONFLICT"
 	CodeActorInvalid               = "POI_ACTOR_INVALID"
+	CodeIdempotencyConflict        = "POI_IDEMPOTENCY_CONFLICT"
+	CodePublicationStateConflict   = "POI_PUBLICATION_STATE_CONFLICT"
+	CodePublicationInvalid         = "POI_PUBLICATION_INVALID"
 )
+
+type PublicationFieldError struct {
+	Field  string `json:"field"`
+	Code   string `json:"code"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type PublicationValidationError struct {
+	Fields []PublicationFieldError
+}
+
+func (e *PublicationValidationError) Error() string {
+	if e == nil || len(e.Fields) == 0 {
+		return CodePublicationInvalid
+	}
+	parts := make([]string, len(e.Fields))
+	for index, field := range e.Fields {
+		parts[index] = field.Field + ":" + field.Code
+	}
+	return CodePublicationInvalid + ": " + strings.Join(parts, ", ")
+}
 
 type DomainError struct {
 	Code   string

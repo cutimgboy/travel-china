@@ -1,41 +1,47 @@
 -- name: LockCity :one
-SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted
+SELECT id, status, (deleted_at IS NOT NULL)::boolean AS deleted
 FROM content.cities
 WHERE id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockPOIType :one
-SELECT id, poi_category, status
-FROM content.poi_types
-WHERE id = sqlc.arg(id)
+SELECT item.id, item.poi_category, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='type' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_types item
+WHERE item.id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockCuisine :one
-SELECT id, status
-FROM content.poi_cuisines
-WHERE id = sqlc.arg(id)
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='cuisine' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_cuisines item
+WHERE item.id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockShoppingType :one
-SELECT id, status
-FROM content.poi_shopping_types
-WHERE id = sqlc.arg(id)
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='shopping_type' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_shopping_types item
+WHERE item.id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockExperienceCategory :one
-SELECT id, status
-FROM content.poi_experience_categories
-WHERE id = sqlc.arg(id)
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='experience_category' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_experience_categories item
+WHERE item.id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockFacility :one
-SELECT id, status
-FROM content.poi_facilities
-WHERE id = sqlc.arg(id)
+SELECT item.id, item.status,
+       ((SELECT count(*) FROM content.dictionary_translations dt WHERE dt.dictionary_kind='facility' AND dt.dictionary_item_id=item.id) = 13)::boolean AS publication_ready
+FROM content.poi_facilities item
+WHERE item.id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockMedia :one
-SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted
+SELECT id, rights_status, publication_status, processing_status,
+       (deleted_at IS NOT NULL)::boolean AS deleted
 FROM platform.media_assets
 WHERE id = sqlc.arg(id)
 FOR SHARE;

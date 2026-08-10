@@ -14,6 +14,7 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/postgres/dbgen"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -245,7 +246,7 @@ func (s *poiTxStore) LockCity(ctx context.Context, id uuid.UUID) (poi.ReferenceS
 	if err != nil {
 		return poi.ReferenceState{}, err
 	}
-	return poi.ReferenceState{Exists: row.ID.Valid, Deleted: row.Deleted}, nil
+	return poi.ReferenceState{Exists: row.ID.Valid, Deleted: row.Deleted, Status: row.Status}, nil
 }
 
 func (s *poiTxStore) LockDictionary(ctx context.Context, kind poi.DictionaryKind, id uuid.UUID) (poi.DictionaryRef, error) {
@@ -258,32 +259,32 @@ func (s *poiTxStore) LockDictionary(ctx context.Context, kind poi.DictionaryKind
 		if err != nil {
 			return poi.DictionaryRef{}, err
 		}
-		return poi.DictionaryRef{ID: uuidValue(row.ID), Kind: kind, Category: poi.Category(row.PoiCategory), Active: row.Status == "active"}, nil
+		return poi.DictionaryRef{ID: uuidValue(row.ID), Kind: kind, Category: poi.Category(row.PoiCategory), Active: row.Status == "active", PublicationReady: row.PublicationReady}, nil
 	case poi.DictionaryCuisine:
 		row, err := s.queries.LockCuisine(ctx, pgUUID(id))
-		return s.dictionaryRef(ctx, id, row.ID, row.Status, kind, err)
+		return s.dictionaryRef(ctx, id, row.ID, row.Status, row.PublicationReady, kind, err)
 	case poi.DictionaryShoppingType:
 		row, err := s.queries.LockShoppingType(ctx, pgUUID(id))
-		return s.dictionaryRef(ctx, id, row.ID, row.Status, kind, err)
+		return s.dictionaryRef(ctx, id, row.ID, row.Status, row.PublicationReady, kind, err)
 	case poi.DictionaryExperienceCategory:
 		row, err := s.queries.LockExperienceCategory(ctx, pgUUID(id))
-		return s.dictionaryRef(ctx, id, row.ID, row.Status, kind, err)
+		return s.dictionaryRef(ctx, id, row.ID, row.Status, row.PublicationReady, kind, err)
 	case poi.DictionaryFacility:
 		row, err := s.queries.LockFacility(ctx, pgUUID(id))
-		return s.dictionaryRef(ctx, id, row.ID, row.Status, kind, err)
+		return s.dictionaryRef(ctx, id, row.ID, row.Status, row.PublicationReady, kind, err)
 	default:
 		return poi.DictionaryRef{}, &poi.DomainError{Code: poi.CodeDictionaryKindMismatch, Field: "dictionaryKind", Detail: string(kind)}
 	}
 }
 
-func (s *poiTxStore) dictionaryRef(ctx context.Context, requestedID uuid.UUID, id pgtype.UUID, status string, kind poi.DictionaryKind, err error) (poi.DictionaryRef, error) {
+func (s *poiTxStore) dictionaryRef(ctx context.Context, requestedID uuid.UUID, id pgtype.UUID, status string, publicationReady bool, kind poi.DictionaryKind, err error) (poi.DictionaryRef, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s.findDictionaryKind(ctx, requestedID)
 	}
 	if err != nil {
 		return poi.DictionaryRef{}, err
 	}
-	return poi.DictionaryRef{ID: uuidValue(id), Kind: kind, Active: status == "active"}, nil
+	return poi.DictionaryRef{ID: uuidValue(id), Kind: kind, Active: status == "active", PublicationReady: publicationReady}, nil
 }
 
 func (s *poiTxStore) findDictionaryKind(ctx context.Context, id uuid.UUID) (poi.DictionaryRef, error) {
@@ -297,19 +298,116 @@ func (s *poiTxStore) findDictionaryKind(ctx context.Context, id uuid.UUID) (poi.
 	return poi.DictionaryRef{ID: id, Kind: poi.DictionaryKind(kind), Active: true}, nil
 }
 
-func (s *poiTxStore) LockMedia(ctx context.Context, id uuid.UUID) (poi.ReferenceState, error) {
+func (s *poiTxStore) LockMedia(ctx context.Context, id uuid.UUID) (poi.MediaReferenceState, error) {
 	row, err := s.queries.LockMedia(ctx, pgUUID(id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return poi.ReferenceState{}, nil
+		return poi.MediaReferenceState{}, nil
 	}
 	if err != nil {
-		return poi.ReferenceState{}, err
+		return poi.MediaReferenceState{}, err
 	}
-	return poi.ReferenceState{Exists: row.ID.Valid, Deleted: row.Deleted}, nil
+	return poi.MediaReferenceState{
+		Exists: row.ID.Valid, Deleted: row.Deleted, RightsStatus: row.RightsStatus,
+		PublicationStatus: row.PublicationStatus, ProcessingStatus: row.ProcessingStatus,
+	}, nil
 }
 
 func (s *poiTxStore) GetPOI(ctx context.Context, id uuid.UUID) (poi.POI, error) {
 	return getPOIAggregate(ctx, s.queries, id)
+}
+
+func (s *poiTxStore) LockPOIForPublication(ctx context.Context, id uuid.UUID) (poi.POI, error) {
+	if _, err := s.queries.LockPOIRootForPublication(ctx, pgUUID(id)); errors.Is(err, pgx.ErrNoRows) {
+		return poi.POI{}, &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "id", Detail: id.String()}
+	} else if err != nil {
+		return poi.POI{}, err
+	}
+	return getPOIAggregate(ctx, s.queries, id)
+}
+
+func (s *poiTxStore) FindPublicationByID(ctx context.Context, id uuid.UUID) (poi.Publication, error) {
+	row, err := s.queries.FindPOIPublicationByID(ctx, pgUUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return poi.Publication{}, &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "currentPublicationId", Detail: id.String()}
+	}
+	if err != nil {
+		return poi.Publication{}, err
+	}
+	return publicationFromValues(
+		row.ID, row.PoiID, row.PublicationNumber, row.SourcePoiVersion, row.SchemaVersion,
+		row.PublicationStatus, row.CityID, row.PoiCategory, row.HasLocation, row.Longitude,
+		row.Latitude, row.SortOrder, row.Snapshot, row.PublishedByID, row.RequestID,
+		row.IdempotencyKey, row.PublishedAt,
+	)
+}
+
+func (s *poiTxStore) FindPublicationByIdempotencyKey(ctx context.Context, key string) (poi.Publication, bool, error) {
+	row, err := s.queries.FindPOIPublicationByIdempotencyKey(ctx, pgText(key))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return poi.Publication{}, false, nil
+	}
+	if err != nil {
+		return poi.Publication{}, false, err
+	}
+	value, err := publicationFromValues(
+		row.ID, row.PoiID, row.PublicationNumber, row.SourcePoiVersion, row.SchemaVersion,
+		row.PublicationStatus, row.CityID, row.PoiCategory, row.HasLocation, row.Longitude,
+		row.Latitude, row.SortOrder, row.Snapshot, row.PublishedByID, row.RequestID,
+		textValue(row.IdempotencyKey), row.PublishedAt,
+	)
+	return value, err == nil, err
+}
+
+func (s *poiTxStore) NextPublicationNumber(ctx context.Context, poiID uuid.UUID) (int64, error) {
+	return s.queries.NextPOIPublicationNumber(ctx, pgUUID(poiID))
+}
+
+func (s *poiTxStore) InsertPublication(ctx context.Context, publication poi.Publication) error {
+	snapshot, err := publication.MarshalSnapshot()
+	if err != nil {
+		return err
+	}
+	longitude, latitude := pgPoint(publication.Location)
+	err = s.queries.InsertPOIPublication(ctx, dbgen.InsertPOIPublicationParams{
+		ID: pgUUID(publication.ID), PoiID: pgUUID(publication.POIID),
+		PublicationNumber: publication.PublicationNumber, SourcePoiVersion: publication.SourcePOIVersion,
+		SchemaVersion: int32(publication.SchemaVersion), PublicationStatus: string(publication.Status),
+		CityID: pgUUID(publication.CityID), PoiCategory: string(publication.Category),
+		Longitude: longitude, Latitude: latitude, SortOrder: publication.SortOrder,
+		Snapshot: snapshot, PublishedByID: pgUUID(publication.PublishedByID),
+		RequestID: publication.RequestID, IdempotencyKey: pgText(publication.IdempotencyKey), PublishedAt: pgTime(publication.PublishedAt),
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "poi_publication_versions_idempotency_key_uidx" {
+		return &poi.DomainError{Code: poi.CodeIdempotencyConflict, Field: "idempotencyKey", Detail: publication.IdempotencyKey}
+	}
+	return err
+}
+
+func publicationFromValues(
+	id, poiID pgtype.UUID, number, sourceVersion int64, schemaVersion int32,
+	status string, cityID pgtype.UUID, category string, hasLocation bool, longitude, latitude float64,
+	sortOrder int32, snapshotJSON []byte, publishedByID pgtype.UUID, requestID, idempotencyKey string,
+	publishedAt pgtype.Timestamptz,
+) (poi.Publication, error) {
+	if int(schemaVersion) != poi.SnapshotSchemaVersion {
+		return poi.Publication{}, fmt.Errorf("unsupported POI publication schema version %d", schemaVersion)
+	}
+	var snapshot poi.SnapshotV1
+	if err := json.Unmarshal(snapshotJSON, &snapshot); err != nil {
+		return poi.Publication{}, fmt.Errorf("decode POI publication snapshot: %w", err)
+	}
+	if snapshot.SchemaVersion != int(schemaVersion) {
+		return poi.Publication{}, fmt.Errorf("POI publication schema mismatch: row=%d snapshot=%d", schemaVersion, snapshot.SchemaVersion)
+	}
+	return poi.Publication{
+		ID: uuidValue(id), POIID: uuidValue(poiID), PublicationNumber: number,
+		SourcePOIVersion: sourceVersion, SchemaVersion: int(schemaVersion), Status: poi.PublicationStatus(status),
+		CityID: uuidValue(cityID), Category: poi.Category(category),
+		Location: pointValue(hasLocation, longitude, latitude), SortOrder: sortOrder, Snapshot: snapshot,
+		PublishedByID: uuidValue(publishedByID), RequestID: requestID,
+		IdempotencyKey: idempotencyKey, PublishedAt: publishedAt.Time,
+	}, nil
 }
 
 func getPOIAggregate(ctx context.Context, queries *dbgen.Queries, id uuid.UUID) (poi.POI, error) {
@@ -555,7 +653,23 @@ func appendAudit(ctx context.Context, queries *dbgen.Queries, entry poi.AuditEnt
 }
 
 func (s *poiTxStore) EnqueueOutbox(ctx context.Context, event poi.OutboxEvent) error {
-	payload, err := json.Marshal(map[string]any{"version": event.Version})
+	payloadValue := map[string]any{"version": event.Version}
+	if event.PublicationID != nil {
+		payloadValue["publicationId"] = *event.PublicationID
+	}
+	if event.PublicationNumber != nil {
+		payloadValue["publicationNumber"] = *event.PublicationNumber
+	}
+	if event.PublicationStatus != nil {
+		payloadValue["status"] = *event.PublicationStatus
+	}
+	if event.SchemaVersion != nil {
+		payloadValue["schemaVersion"] = *event.SchemaVersion
+	}
+	if event.SourcePOIVersion != nil {
+		payloadValue["sourcePoiVersion"] = *event.SourcePOIVersion
+	}
+	payload, err := json.Marshal(payloadValue)
 	if err != nil {
 		return err
 	}

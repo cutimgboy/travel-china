@@ -487,7 +487,7 @@ func (s *memoryStore) ListStatusLog(context.Context, uuid.UUID, int, *StatusLogC
 type memoryTx struct {
 	city           ReferenceState
 	dictionaries   map[uuid.UUID]DictionaryRef
-	media          map[uuid.UUID]ReferenceState
+	media          map[uuid.UUID]MediaReferenceState
 	pois           map[uuid.UUID]POI
 	statusLogs     []StatusLog
 	audits         []AuditEntry
@@ -504,7 +504,7 @@ func newMemoryTx() *memoryTx {
 			testShoppingID:   {ID: testShoppingID, Kind: DictionaryShoppingType, Active: true},
 			testExperienceID: {ID: testExperienceID, Kind: DictionaryExperienceCategory, Active: true},
 		},
-		media: make(map[uuid.UUID]ReferenceState),
+		media: make(map[uuid.UUID]MediaReferenceState),
 		pois:  make(map[uuid.UUID]POI),
 	}
 }
@@ -517,7 +517,7 @@ func (tx *memoryTx) LockDictionary(_ context.Context, _ DictionaryKind, id uuid.
 	return tx.dictionaries[id], nil
 }
 
-func (tx *memoryTx) LockMedia(_ context.Context, id uuid.UUID) (ReferenceState, error) {
+func (tx *memoryTx) LockMedia(_ context.Context, id uuid.UUID) (MediaReferenceState, error) {
 	return tx.media[id], nil
 }
 

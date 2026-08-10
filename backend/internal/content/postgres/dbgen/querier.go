@@ -28,9 +28,12 @@ type Querier interface {
 	DeletePOITranslations(ctx context.Context, poiID pgtype.UUID) error
 	FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UUID) (string, error)
 	FindPOICandidates(ctx context.Context, arg FindPOICandidatesParams) ([]FindPOICandidatesRow, error)
+	FindPOIPublicationByID(ctx context.Context, id pgtype.UUID) (FindPOIPublicationByIDRow, error)
+	FindPOIPublicationByIdempotencyKey(ctx context.Context, idempotencyKey pgtype.Text) (FindPOIPublicationByIdempotencyKeyRow, error)
 	GetCurrentComparableFields(ctx context.Context, id pgtype.UUID) (GetCurrentComparableFieldsRow, error)
 	GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 	GetPOIEmbassy(ctx context.Context, poiID pgtype.UUID) (ContentPoiEmbassy, error)
+	GetPublicPOI(ctx context.Context, poiID pgtype.UUID) (GetPublicPOIRow, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventParams) error
 	InsertPOIEmbassy(ctx context.Context, arg InsertPOIEmbassyParams) error
@@ -38,6 +41,7 @@ type Querier interface {
 	InsertPOIMedia(ctx context.Context, arg InsertPOIMediaParams) error
 	InsertPOIMediaTranslation(ctx context.Context, arg InsertPOIMediaTranslationParams) error
 	InsertPOIOpeningPeriod(ctx context.Context, arg InsertPOIOpeningPeriodParams) error
+	InsertPOIPublication(ctx context.Context, arg InsertPOIPublicationParams) error
 	InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLogParams) error
 	InsertPOITranslation(ctx context.Context, arg InsertPOITranslationParams) error
 	ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]ListAdminPOIIDsRow, error)
@@ -48,6 +52,7 @@ type Querier interface {
 	ListPOIOpeningPeriods(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiOpeningPeriod, error)
 	ListPOIStatusLogs(ctx context.Context, arg ListPOIStatusLogsParams) ([]ListPOIStatusLogsRow, error)
 	ListPOITranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiTranslation, error)
+	ListPublicPOIs(ctx context.Context, arg ListPublicPOIsParams) ([]ListPublicPOIsRow, error)
 	LockCity(ctx context.Context, id pgtype.UUID) (LockCityRow, error)
 	LockCityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockCuisine(ctx context.Context, id pgtype.UUID) (LockCuisineRow, error)
@@ -58,10 +63,12 @@ type Querier interface {
 	LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockMedia(ctx context.Context, id pgtype.UUID) (LockMediaRow, error)
 	LockMediaForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockPOIRootForPublication(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockPOIType(ctx context.Context, id pgtype.UUID) (LockPOITypeRow, error)
 	LockPOITypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockShoppingType(ctx context.Context, id pgtype.UUID) (LockShoppingTypeRow, error)
 	LockShoppingTypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	NextPOIPublicationNumber(ctx context.Context, poiID pgtype.UUID) (int64, error)
 	UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, error)
 }
 

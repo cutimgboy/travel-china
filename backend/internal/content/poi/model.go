@@ -11,6 +11,12 @@ import (
 
 type Category string
 
+type Locale string
+
+var RequiredLocales = [...]Locale{
+	"en", "zh", "zh-TW", "ja", "ko", "vi", "th", "ms", "fr", "it", "id", "ru", "pt",
+}
+
 const (
 	CategoryAttraction Category = "attraction"
 	CategoryRestaurant Category = "restaurant"
@@ -94,13 +100,26 @@ const (
 type ReferenceState struct {
 	Exists  bool
 	Deleted bool
+	Status  string
+}
+
+// MediaReferenceState carries the publication governance facts owned by the
+// media module. It is separate from city/reference state so rights and
+// processing rules cannot accidentally be applied to another object kind.
+type MediaReferenceState struct {
+	Exists            bool
+	Deleted           bool
+	RightsStatus      string
+	PublicationStatus string
+	ProcessingStatus  string
 }
 
 type DictionaryRef struct {
-	ID       uuid.UUID
-	Kind     DictionaryKind
-	Category Category
-	Active   bool
+	ID               uuid.UUID
+	Kind             DictionaryKind
+	Category         Category
+	Active           bool
+	PublicationReady bool
 }
 
 // AdminListFilter and the page types deliberately belong to the POI module so
@@ -122,6 +141,43 @@ type POIPage struct {
 	Items []POI
 	Next  *AdminPOICursor
 }
+
+// PublicPOI is the immutable publication fact returned by the public-read
+// seam. Mutable working data and governance metadata deliberately cannot cross
+// this interface.
+type PublicPOI struct {
+	POIID             uuid.UUID
+	PublicationID     uuid.UUID
+	PublicationNumber int64
+	Snapshot          SnapshotV1
+}
+
+type PublicPOIFilter struct {
+	CityID     *uuid.UUID
+	Category   *Category
+	CuisineID  *uuid.UUID
+	FacilityID *uuid.UUID
+	GeoRadius  *PublicGeoRadius
+	Limit      int
+	After      *PublicPOICursor
+}
+
+type PublicGeoRadius struct {
+	Latitude     float64
+	Longitude    float64
+	RadiusMeters int
+}
+
+type PublicPOICursor struct {
+	SortOrder int32
+	POIID     uuid.UUID
+}
+
+type PublicPOIPage struct {
+	Items []PublicPOI
+	Next  *PublicPOICursor
+}
+
 type DictionaryEntry struct {
 	ID         uuid.UUID
 	Kind       DictionaryKind
@@ -148,9 +204,11 @@ type StatusLogCursor struct {
 type StatusAction string
 
 const (
-	StatusActionCreated StatusAction = "created"
-	StatusActionUpdated StatusAction = "updated"
-	StatusActionDeleted StatusAction = "deleted"
+	StatusActionCreated   StatusAction = "created"
+	StatusActionUpdated   StatusAction = "updated"
+	StatusActionDeleted   StatusAction = "deleted"
+	StatusActionPublished StatusAction = "published"
+	StatusActionOfflined  StatusAction = "offlined"
 )
 
 type StatusLog struct {
@@ -172,11 +230,16 @@ type StatusLog struct {
 type AuditEntry = platformaudit.Entry
 
 type OutboxEvent struct {
-	ID          uuid.UUID
-	Kind        string
-	AggregateID uuid.UUID
-	Version     int64
-	OccurredAt  time.Time
+	ID                uuid.UUID
+	Kind              string
+	AggregateID       uuid.UUID
+	Version           int64
+	PublicationID     *uuid.UUID
+	PublicationNumber *int64
+	PublicationStatus *PublicationStatus
+	SchemaVersion     *int
+	SourcePOIVersion  *int64
+	OccurredAt        time.Time
 }
 
 type Translation struct {

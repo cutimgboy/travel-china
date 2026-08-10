@@ -35,12 +35,13 @@ func TestMigrations(t *testing.T) {
 
 	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 8)
+	assertMigrationVersion(t, ctx, db, 9)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
 	assertPOIPhoneSchema(t, ctx, db)
 	assertPOISortOrderSchema(t, ctx, db)
+	assertPOIPublicationIdempotencySchema(t, ctx, db)
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
@@ -58,9 +59,54 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 8)
+	assertMigrationVersion(t, ctx, db, 9)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
+	assertPOIPublicationIdempotencySchema(t, ctx, db)
+}
+
+func assertPOIPublicationIdempotencySchema(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var dataType, nullable string
+	if err := db.QueryRowContext(ctx, `
+		SELECT data_type, is_nullable
+		FROM information_schema.columns
+		WHERE table_schema='content' AND table_name='poi_publication_versions' AND column_name='idempotency_key'`).Scan(&dataType, &nullable); err != nil {
+		t.Fatalf("inspect publication idempotency column: %v", err)
+	}
+	if dataType != "text" || nullable != "YES" {
+		t.Fatalf("publication idempotency column = (%s,%s), want legacy-compatible nullable text", dataType, nullable)
+	}
+	var unique bool
+	var predicate string
+	if err := db.QueryRowContext(ctx, `
+		SELECT i.indisunique, pg_get_expr(i.indpred, i.indrelid)
+		FROM pg_index i
+		WHERE i.indexrelid='content.poi_publication_versions_idempotency_key_uidx'::regclass`).Scan(&unique, &predicate); err != nil {
+		t.Fatalf("inspect publication idempotency index: %v", err)
+	}
+	if !unique || predicate != "(idempotency_key IS NOT NULL)" {
+		t.Fatalf("publication idempotency index = unique:%v predicate:%q", unique, predicate)
+	}
+	var listingIndex string
+	if err := db.QueryRowContext(ctx, `SELECT pg_get_indexdef('content.poi_publication_versions_public_listing_idx'::regclass)`).Scan(&listingIndex); err != nil {
+		t.Fatalf("inspect publication listing index: %v", err)
+	}
+	if !strings.Contains(listingIndex, "sort_order, poi_id") {
+		t.Fatalf("publication listing index does not end with public cursor identity: %s", listingIndex)
+	}
+
+	const insert = `
+		INSERT INTO content.poi_publication_versions (
+			id,poi_id,publication_number,source_poi_version,schema_version,publication_status,
+			city_id,poi_category,sort_order,snapshot,request_id,idempotency_key
+		) VALUES ($1,$2,1,1,1,'online',gen_random_uuid(),'restaurant',0,'{}','migration-idempotency-test','same-global-key')`
+	if _, err := db.ExecContext(ctx, insert, "93400000-0000-4000-8000-000000000001", "93400000-0000-4000-8000-000000000002"); err != nil {
+		t.Fatalf("insert first globally keyed publication: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, insert, "93400000-0000-4000-8000-000000000003", "93400000-0000-4000-8000-000000000004"); err == nil {
+		t.Fatal("same publication idempotency key succeeded for a different POI")
+	}
 }
 
 func assertSortOrderMigrationRejectsDirtyUpgrade(t testing.TB, ctx context.Context, db *sql.DB) {

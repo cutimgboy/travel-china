@@ -43,6 +43,7 @@ paths:
             application/json:
               schema: { $ref: './common.yaml#/components/schemas/PoiSummaryPage' }
         '400': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/v1/pois/{poiId}:
     parameters:
       - name: poiId
@@ -64,6 +65,7 @@ paths:
               schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
         '400': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
 components:
   parameters:
     Limit:

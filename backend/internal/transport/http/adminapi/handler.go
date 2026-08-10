@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"context"
+	"strings"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -15,6 +16,8 @@ type Application interface {
 	LoadDraft(context.Context, uuid.UUID) (poi.POI, error)
 	UpdateDraft(context.Context, poi.Actor, uuid.UUID, int64, poi.UpdateDraft) (poi.POI, error)
 	SoftDelete(context.Context, poi.Actor, uuid.UUID, int64) error
+	Publish(context.Context, poi.Actor, poi.PublishCommand) (poi.Publication, error)
+	Offline(context.Context, poi.Actor, uuid.UUID, int64, string) error
 	ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error)
 	ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error)
 	ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error)
@@ -252,8 +255,8 @@ func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplaceP
 	return generated.ReplacePoiFacilities200JSONResponse(detailFromPOI(value)), nil
 }
 
-// These operations are owned by later publication/import slices. They remain
-// explicit contract responses rather than silently succeeding.
+// Import operations are owned by a later slice. They remain explicit contract
+// responses rather than silently succeeding.
 func limit(value *int) int {
 	if value == nil {
 		return 20
@@ -360,10 +363,70 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	return generated.ListPoiStatusLog200JSONResponse(response), nil
 }
 func (h *Handler) PublishPoi(ctx context.Context, r generated.PublishPoiRequestObject) (generated.PublishPoiResponseObject, error) {
-	return nil, ErrNotImplemented
+	actor, err := h.actor(ctx, ActionWrite)
+	if err != nil {
+		return publishProblem(ctx, err), nil
+	}
+	if r.Body == nil {
+		return publishProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
+	}
+	command := poi.PublishCommand{
+		POIID:           uuid.UUID(r.PoiId),
+		ExpectedVersion: r.Body.Version,
+		IdempotencyKey:  string(r.Params.IdempotencyKey),
+	}
+	if err := publicationActionInputError(command.POIID, command.ExpectedVersion, command.IdempotencyKey); err != nil {
+		return publishProblem(ctx, err), nil
+	}
+	operationContext := withIdempotencyKey(ctx, command.IdempotencyKey)
+	publication, err := h.app.Publish(operationContext, actor, command)
+	if err != nil {
+		return publishProblem(ctx, err), nil
+	}
+	detail, err := detailFromPublication(publication)
+	if err != nil {
+		return publishProblem(ctx, err), nil
+	}
+	return generated.PublishPoi200JSONResponse(detail), nil
 }
 func (h *Handler) OfflinePoi(ctx context.Context, r generated.OfflinePoiRequestObject) (generated.OfflinePoiResponseObject, error) {
-	return nil, ErrNotImplemented
+	actor, err := h.actor(ctx, ActionWrite)
+	if err != nil {
+		return offlineProblem(ctx, err), nil
+	}
+	if r.Body == nil {
+		return offlineProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
+	}
+	id := uuid.UUID(r.PoiId)
+	key := string(r.Params.IdempotencyKey)
+	if err := publicationActionInputError(id, r.Body.Version, key); err != nil {
+		return offlineProblem(ctx, err), nil
+	}
+	operationContext := withIdempotencyKey(ctx, key)
+	if err := h.app.Offline(operationContext, actor, id, r.Body.Version, key); err != nil {
+		return offlineProblem(ctx, err), nil
+	}
+	value, err := h.app.LoadDraft(operationContext, id)
+	if err != nil {
+		return offlineProblem(ctx, err), nil
+	}
+	if value.Status != poi.StatusOffline {
+		return offlineProblem(ctx, &poi.DomainError{Code: poi.CodePublicationStateConflict, Field: "status", Detail: string(value.Status)}), nil
+	}
+	return generated.OfflinePoi200JSONResponse(detailFromPOI(value)), nil
+}
+
+func publicationActionInputError(id uuid.UUID, version int64, key string) error {
+	if id == uuid.Nil {
+		return &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "id"}
+	}
+	if version < 1 {
+		return &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "version"}
+	}
+	if strings.TrimSpace(key) == "" || len(key) > 200 {
+		return &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "idempotencyKey"}
+	}
+	return nil
 }
 func (h *Handler) CreatePoiImport(ctx context.Context, r generated.CreatePoiImportRequestObject) (generated.CreatePoiImportResponseObject, error) {
 	return nil, ErrNotImplemented

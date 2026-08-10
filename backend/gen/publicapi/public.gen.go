@@ -432,6 +432,20 @@ func (response ListPois400ApplicationProblemPlusJSONResponse) VisitListPoisRespo
 	return err
 }
 
+type ListPois500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPois500ApplicationProblemPlusJSONResponse) VisitListPoisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPoiRequestObject struct {
 	PoiId  openapi_types.UUID `json:"poiId"`
 	Params GetPoiParams
@@ -481,6 +495,20 @@ func (response GetPoi404ApplicationProblemPlusJSONResponse) VisitGetPoiResponse(
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetPoi500ApplicationProblemPlusJSONResponse) VisitGetPoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }

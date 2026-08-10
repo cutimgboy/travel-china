@@ -348,6 +348,27 @@ func TestEveryAdminOperationDeclaresSharedInternalErrorResponse(t *testing.T) {
 	}
 }
 
+func TestEveryPublicOperationDeclaresSharedInternalErrorResponse(t *testing.T) {
+	t.Parallel()
+
+	public := loadContract(t, "public-v1.yaml")
+	for path, item := range public.Paths.Map() {
+		for method, operation := range item.Operations() {
+			response := operation.Responses.Value("500")
+			if response == nil {
+				t.Errorf("%s %s (%s) has no 500 response", method, path, operation.OperationID)
+				continue
+			}
+			if response.Ref != "#/components/responses/ApiError" {
+				t.Errorf("%s %s (%s) 500 response ref = %q, want shared ApiError", method, path, operation.OperationID, response.Ref)
+			}
+			if response.Value == nil || response.Value.Content.Get("application/problem+json") == nil {
+				t.Errorf("%s %s (%s) 500 response does not resolve to problem JSON", method, path, operation.OperationID)
+			}
+		}
+	}
+}
+
 func TestClosedResponseSchemasAcceptRepresentativeInstances(t *testing.T) {
 	t.Parallel()
 

@@ -103,8 +103,13 @@ func NewPublicRouter(doc *openapi3.T, handler publicapi.StrictServerInterface) (
 	})
 	generatedRouter := publicapi.HandlerWithOptions(strictHandler, publicapi.ChiServerOptions{
 		ErrorHandlerFunc: writeInvalidRequest,
+		Middlewares:      []publicapi.MiddlewareFunc{middleware.CaptureRoutePatternBefore},
 	})
-	return newRequestValidator(doc, generatedRouter)
+	validatedRouter, err := newRequestValidator(doc, generatedRouter)
+	if err != nil {
+		return nil, err
+	}
+	return isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter)), nil
 }
 
 func requireAdmin(authorizer AdminAuthorizer, next http.Handler) http.Handler {

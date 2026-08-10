@@ -8,11 +8,13 @@ import (
 	"time"
 
 	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
+	generatedpublic "github.com/cutimgboy/travel-china/backend/gen/publicapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/postgres"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
+	publictransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/publicapi"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -46,7 +48,12 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	business := newBusinessRouter(admin)
+	public, err := buildPublicRouter(pool, logger)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	business := newBusinessRouter(admin, public)
 	logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
 	internal := newInternalRouter(pool.Ping)
 	internal.Handle("/metrics", promhttp.Handler())
@@ -59,12 +66,13 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 	}, nil
 }
 
-func newBusinessRouter(admin http.Handler) chi.Router {
+func newBusinessRouter(admin, public http.Handler) chi.Router {
 	business := chi.NewRouter()
 	business.Use(middleware.CaptureRoutePattern)
 	business.NotFound(middleware.NotFound)
 	business.MethodNotAllowed(middleware.MethodNotAllowed)
 	business.Handle("/api/admin/v1/*", admin)
+	business.Handle("/api/v1/*", public)
 	return business
 }
 
@@ -80,6 +88,34 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, er
 	})
 	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{})
 	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
+}
+
+func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+	document, err := generatedpublic.GetSwagger()
+	if err != nil {
+		return nil, err
+	}
+	store := postgres.NewPublicPOIStore(pool)
+	handler := publictransport.NewHandler(store, slogLocaleFallbackObserver{logger: logger})
+	return transportopenapi.NewPublicRouter(document, handler)
+}
+
+type slogLocaleFallbackObserver struct {
+	logger *slog.Logger
+}
+
+func (observer slogLocaleFallbackObserver) ObserveLocaleFallback(ctx context.Context, event publictransport.LocaleFallbackEvent) {
+	logger := observer.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	requestID, _ := middleware.RequestIDFromContext(ctx)
+	logger.InfoContext(ctx, "public POI locale fallback",
+		"request_id", requestID,
+		"poi_id", event.POIID,
+		"requested_locale", event.Requested,
+		"actual_locale", event.Actual,
+	)
 }
 
 func (a *API) Run(ctx context.Context) error {

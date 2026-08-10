@@ -270,6 +270,133 @@ func detailFromPOI(value poi.POI) generated.PoiDetail {
 	_ = detailsToAPI(&detail, value)
 	return detail
 }
+
+// detailFromPublication maps the immutable snapshot written by Publish. It
+// deliberately does not reload the mutable working aggregate, so a concurrent
+// draft edit cannot change the representation returned for this publication.
+func detailFromPublication(publication poi.Publication) (generated.PoiDetail, error) {
+	snapshot := publication.Snapshot
+	if publication.Status != poi.PublicationOnline || publication.SchemaVersion != poi.SnapshotSchemaVersion || snapshot.SchemaVersion != poi.SnapshotSchemaVersion || publication.POIID != snapshot.POIID {
+		return generated.PoiDetail{}, fmt.Errorf("invalid online publication snapshot metadata")
+	}
+	value := poi.POI{
+		ID: snapshot.POIID, CityID: snapshot.CityID, Category: snapshot.Category,
+		Status: poi.StatusOnline, Version: publication.SourcePOIVersion + 1,
+		Location: &poi.GeoPoint{Longitude: snapshot.Location.Longitude, Latitude: snapshot.Location.Latitude},
+		Phone:    snapshot.Phone, PriceCNY: snapshot.PriceCNY, RatingTenths: snapshot.RatingTenths,
+		ReviewCount: snapshot.ReviewCount, SortOrder: snapshot.SortOrder,
+		CreatedAt: snapshot.CreatedAt, UpdatedAt: publication.PublishedAt,
+	}
+	for _, translation := range snapshot.Translations {
+		value.Translations = append(value.Translations, poi.Translation{
+			POIID: value.ID, Locale: string(translation.Locale), FieldCode: translation.FieldCode,
+			Content: translation.Content, TranslationStatus: "approved",
+		})
+	}
+	for _, period := range snapshot.OpeningPeriods {
+		opensAt, err := time.Parse("15:04", period.OpensAt)
+		if err != nil {
+			return generated.PoiDetail{}, fmt.Errorf("decode publication opensAt: %w", err)
+		}
+		closesAt, err := time.Parse("15:04", period.ClosesAt)
+		if err != nil {
+			return generated.PoiDetail{}, fmt.Errorf("decode publication closesAt: %w", err)
+		}
+		validFrom, err := publicationDate(period.ValidFrom)
+		if err != nil {
+			return generated.PoiDetail{}, err
+		}
+		validUntil, err := publicationDate(period.ValidUntil)
+		if err != nil {
+			return generated.PoiDetail{}, err
+		}
+		value.OpeningPeriods = append(value.OpeningPeriods, poi.OpeningPeriod{
+			POIID: value.ID, Weekday: period.Weekday, PeriodOrder: period.PeriodOrder,
+			OpensAt: opensAt, ClosesAt: closesAt, CrossesMidnight: period.CrossesMidnight,
+			ValidFrom: validFrom, ValidUntil: validUntil,
+		})
+	}
+	for _, media := range snapshot.Media {
+		link := poi.MediaLink{POIID: value.ID, MediaAssetID: media.MediaAssetID, Purpose: media.Purpose, SortOrder: media.SortOrder, CropFocusX: media.CropFocusX, CropFocusY: media.CropFocusY}
+		for _, translation := range media.Translations {
+			link.Translations = append(link.Translations, poi.MediaTranslation{Locale: string(translation.Locale), Title: translation.Title, AltText: translation.AltText})
+		}
+		value.Media = append(value.Media, link)
+	}
+	for index, facilityID := range snapshot.FacilityIDs {
+		value.Facilities = append(value.Facilities, poi.FacilityLink{POIID: value.ID, FacilityID: facilityID, SortOrder: int32(index)})
+	}
+	if err := applyPublicationCategory(&value, snapshot); err != nil {
+		return generated.PoiDetail{}, err
+	}
+	return detailFromPOI(value), nil
+}
+
+func publicationDate(value *string) (*time.Time, error) {
+	if value == nil {
+		return nil, nil
+	}
+	parsed, err := time.Parse("2006-01-02", *value)
+	if err != nil {
+		return nil, fmt.Errorf("decode publication date: %w", err)
+	}
+	return &parsed, nil
+}
+
+func applyPublicationCategory(value *poi.POI, snapshot poi.SnapshotV1) error {
+	switch snapshot.Category {
+	case poi.CategoryAttraction:
+		if snapshot.Attraction == nil {
+			return fmt.Errorf("publication snapshot missing attraction projection")
+		}
+		value.SubTypeID = &snapshot.Attraction.TypeID
+		value.RecommendedDurationMinutes = snapshot.Attraction.RecommendedDurationMinutes
+	case poi.CategoryRestaurant:
+		if snapshot.Restaurant == nil {
+			return fmt.Errorf("publication snapshot missing restaurant projection")
+		}
+		value.CuisineID = &snapshot.Restaurant.CuisineID
+		value.IsHalal = snapshot.Restaurant.IsHalal
+		value.IsVegetarian = snapshot.Restaurant.IsVegetarian
+		value.PriceRange = snapshot.Restaurant.PriceRange
+	case poi.CategoryMuseum:
+		if snapshot.Museum == nil {
+			return fmt.Errorf("publication snapshot missing museum projection")
+		}
+		value.SubTypeID = &snapshot.Museum.TypeID
+		if snapshot.Museum.IsFree {
+			free := poi.MoneyCNY(0)
+			value.PriceCNY = &free
+		}
+	case poi.CategoryShopping:
+		if snapshot.Shopping == nil {
+			return fmt.Errorf("publication snapshot missing shopping projection")
+		}
+		value.ShoppingID = &snapshot.Shopping.ShoppingTypeID
+		value.RepresentativeBrands = append([]string(nil), snapshot.Shopping.RepresentativeBrands...)
+		value.HasDiningArea = snapshot.Shopping.HasDiningArea
+		value.HasParking = snapshot.Shopping.HasParking
+	case poi.CategoryExperience:
+		if snapshot.Experience == nil {
+			return fmt.Errorf("publication snapshot missing experience projection")
+		}
+		value.ExperienceID = &snapshot.Experience.CategoryID
+		value.DurationMinutes = snapshot.Experience.DurationMinutes
+	case poi.CategoryEmbassy:
+		if snapshot.Embassy == nil {
+			return fmt.Errorf("publication snapshot missing embassy projection")
+		}
+		value.Embassy = &poi.Embassy{
+			POIID: value.ID, CountryCode: snapshot.Embassy.CountryCode, MissionType: snapshot.Embassy.MissionType,
+			Phone: snapshot.Embassy.Phone, EmergencyPhone: snapshot.Embassy.EmergencyPhone, Website: snapshot.Embassy.Website,
+			Email: snapshot.Embassy.Email, ConsularHours: snapshot.Embassy.ConsularHours, VisaService: snapshot.Embassy.VisaService,
+			VisaAppointmentURL: snapshot.Embassy.VisaAppointmentURL,
+		}
+	default:
+		return fmt.Errorf("publication snapshot has unsupported category %q", snapshot.Category)
+	}
+	return nil
+}
 func translationsToAPI(values []poi.Translation) []generated.PoiTranslation {
 	by := map[string]*generated.PoiTranslation{}
 	for _, v := range values {

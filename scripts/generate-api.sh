@@ -11,7 +11,8 @@ generated_paths=(
   packages/api-client/src/generated/public
 )
 bundled_admin=$(mktemp "${TMPDIR:-/tmp}/travel-china-admin-openapi.XXXXXX.json")
-trap 'rm -f "$bundled_admin"' EXIT
+bundled_public=$(mktemp "${TMPDIR:-/tmp}/travel-china-public-openapi.XXXXXX.json")
+trap 'rm -f "$bundled_admin" "$bundled_public"' EXIT
 
 (
   cd backend
@@ -29,7 +30,9 @@ done
   go tool oapi-codegen -config ../contracts/openapi/oapi-codegen-admin.yaml ../contracts/openapi/admin-v1.yaml
   go tool oapi-codegen -config ../contracts/openapi/oapi-codegen-public.yaml ../contracts/openapi/public-v1.yaml
   go run ./internal/tools/openapibundle -root ../contracts/openapi/admin-v1.yaml -common ../contracts/openapi/common.yaml -output "$bundled_admin"
+  go run ./internal/tools/openapibundle -root ../contracts/openapi/public-v1.yaml -common ../contracts/openapi/common.yaml -output "$bundled_public"
   go tool oapi-codegen --package adminapi --generate spec -o gen/adminapi/spec.gen.go "$bundled_admin"
+  go tool oapi-codegen --package publicapi --generate spec -o gen/publicapi/spec.gen.go "$bundled_public"
 )
 
 pnpm --filter @travel-china/api-client generate

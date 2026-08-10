@@ -17,6 +17,7 @@ import (
 	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -82,7 +83,7 @@ func TestProductionAdminRouterDeniesHeadersAndMalformedBodyBeforeDatabaseUse(t *
 	if err != nil {
 		t.Fatalf("buildAdminRouter: %v", err)
 	}
-	server := middleware.RequestID(newBusinessRouter(router))
+	server := middleware.RequestID(newBusinessRouter(router, http.NotFoundHandler()))
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader("{"))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Admin-ID", "header-must-not-authorize")
@@ -111,7 +112,12 @@ func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
 		gotPath = request.URL.Path
 		writer.WriteHeader(http.StatusNoContent)
 	})
-	router := newBusinessRouter(admin)
+	var gotPublicPath string
+	public := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		gotPublicPath = request.URL.Path
+		writer.WriteHeader(http.StatusAccepted)
+	})
+	router := newBusinessRouter(admin, public)
 
 	adminResponse := httptest.NewRecorder()
 	router.ServeHTTP(adminResponse, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
@@ -120,8 +126,41 @@ func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
 	}
 	publicResponse := httptest.NewRecorder()
 	router.ServeHTTP(publicResponse, httptest.NewRequest(http.MethodGet, "/api/v1/pois", nil))
-	if publicResponse.Code != http.StatusNotFound {
-		t.Fatalf("out-of-scope path status = %d, want 404", publicResponse.Code)
+	if publicResponse.Code != http.StatusAccepted || gotPublicPath != "/api/v1/pois" {
+		t.Fatalf("public route status/path = %d/%q", publicResponse.Code, gotPublicPath)
+	}
+	unknownResponse := httptest.NewRecorder()
+	router.ServeHTTP(unknownResponse, httptest.NewRequest(http.MethodGet, "/unknown", nil))
+	if unknownResponse.Code != http.StatusNotFound {
+		t.Fatalf("out-of-scope path status = %d, want 404", unknownResponse.Code)
+	}
+}
+
+func TestProductionBusinessRouterKeepsAdminDenyAllAndPublicUnauthenticatedValidation(t *testing.T) {
+	t.Chdir(t.TempDir())
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	admin, err := buildAdminRouter(nil, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := buildPublicRouter(nil, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := middleware.RequestID(newBusinessRouter(admin, public))
+
+	adminResponse := httptest.NewRecorder()
+	adminRequest := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	adminRequest.Header.Set("X-Admin-ID", uuid.NewString())
+	server.ServeHTTP(adminResponse, adminRequest)
+	if adminResponse.Code != http.StatusUnauthorized {
+		t.Fatalf("Admin status = %d, want 401", adminResponse.Code)
+	}
+
+	publicResponse := httptest.NewRecorder()
+	server.ServeHTTP(publicResponse, httptest.NewRequest(http.MethodGet, "/api/v1/pois?locale=invalid", nil))
+	if publicResponse.Code != http.StatusBadRequest {
+		t.Fatalf("Public validation status = %d, want unauthenticated 400: %s", publicResponse.Code, publicResponse.Body.String())
 	}
 }
 
@@ -149,7 +188,7 @@ func TestBusinessRouterPreservesGeneratedAdminOperationForErrorsLogsAndMetrics(t
 	server := middleware.RequestID(middleware.AccessLogAndMetrics(
 		logger,
 		provider.Meter("test"),
-		newBusinessRouter(admin),
+		newBusinessRouter(admin, http.NotFoundHandler()),
 	))
 	response := httptest.NewRecorder()
 	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
@@ -213,7 +252,7 @@ func TestBusinessRouterRecordsExactGeneratedRouteBeforeTimeout(t *testing.T) {
 		provider.Meter("test"),
 		nil,
 		20*time.Millisecond,
-	)(newBusinessRouter(admin))
+	)(newBusinessRouter(admin, http.NotFoundHandler()))
 	response := httptest.NewRecorder()
 	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
 

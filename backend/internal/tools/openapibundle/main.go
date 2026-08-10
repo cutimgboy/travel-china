@@ -23,7 +23,7 @@ func main() {
 	root := readDocument(*rootPath)
 	common := readDocument(*commonPath)
 	rootComponents := object(root, "components")
-	rootSchemas := object(rootComponents, "schemas")
+	rootSchemas := ensureObject(rootComponents, "schemas")
 	for name, schema := range object(object(common, "components"), "schemas") {
 		if _, exists := rootSchemas[name]; exists {
 			fatalf("schema %q exists in both root and common documents", name)
@@ -58,6 +58,19 @@ func object(parent map[string]any, key string) map[string]any {
 		fatalf("%s must be an object", key)
 	}
 	return value
+}
+
+func ensureObject(parent map[string]any, key string) map[string]any {
+	if value, exists := parent[key]; exists {
+		object, ok := value.(map[string]any)
+		if !ok {
+			fatalf("%s must be an object", key)
+		}
+		return object
+	}
+	created := map[string]any{}
+	parent[key] = created
+	return created
 }
 
 func rewriteCommonRefs(value any) {

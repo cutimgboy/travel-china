@@ -18,11 +18,18 @@ type Store interface {
 	ListStatusLog(ctx context.Context, poiID uuid.UUID, limit int, after *StatusLogCursor) (StatusLogPage, error)
 }
 
+// PublicPOIStore is the read-only seam used by the unauthenticated transport.
+// Its adapter must return only immutable current publication snapshots.
+type PublicPOIStore interface {
+	Get(ctx context.Context, id uuid.UUID) (PublicPOI, error)
+	List(ctx context.Context, filter PublicPOIFilter) (PublicPOIPage, error)
+}
+
 type TxStore interface {
 	platformaudit.Writer
 	LockCity(ctx context.Context, id uuid.UUID) (ReferenceState, error)
 	LockDictionary(ctx context.Context, kind DictionaryKind, id uuid.UUID) (DictionaryRef, error)
-	LockMedia(ctx context.Context, id uuid.UUID) (ReferenceState, error)
+	LockMedia(ctx context.Context, id uuid.UUID) (MediaReferenceState, error)
 	GetPOI(ctx context.Context, id uuid.UUID) (POI, error)
 	CreatePOI(ctx context.Context, poi POI) error
 	UpdatePOI(ctx context.Context, poi POI, expectedVersion int64) (bool, error)
@@ -33,4 +40,16 @@ type TxStore interface {
 	ReplaceEmbassy(ctx context.Context, poiID uuid.UUID, value *Embassy) error
 	AppendStatusLog(ctx context.Context, entry StatusLog) error
 	EnqueueOutbox(ctx context.Context, event OutboxEvent) error
+}
+
+// PublicationTxStore is the narrower transactional capability needed by
+// Publish and Offline. Keeping it separate avoids making import/admin draft
+// stores depend on publication persistence details.
+type PublicationTxStore interface {
+	TxStore
+	LockPOIForPublication(ctx context.Context, id uuid.UUID) (POI, error)
+	FindPublicationByID(ctx context.Context, id uuid.UUID) (Publication, error)
+	FindPublicationByIdempotencyKey(ctx context.Context, key string) (Publication, bool, error)
+	NextPublicationNumber(ctx context.Context, poiID uuid.UUID) (int64, error)
+	InsertPublication(ctx context.Context, publication Publication) error
 }

@@ -19,6 +19,16 @@ func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 		response.MessageKey = "errors.unauthorized"
 		return http.StatusUnauthorized, response
 	}
+	var publicationValidation *poi.PublicationValidationError
+	if errors.As(err, &publicationValidation) {
+		response.Code = poi.CodePublicationInvalid
+		response.MessageKey = "errors.validation"
+		response.FieldErrors = make([]generated.FieldError, len(publicationValidation.Fields))
+		for index, field := range publicationValidation.Fields {
+			response.FieldErrors[index] = generated.FieldError{Field: field.Field, Code: field.Code}
+		}
+		return http.StatusUnprocessableEntity, response
+	}
 	var domain *poi.DomainError
 	if !errors.As(err, &domain) {
 		return http.StatusInternalServerError, response
@@ -39,7 +49,7 @@ func domainErrorResponse(code string) (int, string, bool) {
 	switch code {
 	case poi.CodeReferenceNotFound, poi.CodeReferenceDeleted:
 		return http.StatusNotFound, "errors.notFound", true
-	case poi.CodeCategoryLocked, poi.CodeVersionConflict, poi.CodeDictionaryKindMismatch, poi.CodeDictionaryCategoryMismatch, poi.CodeDictionaryInactive, poi.CodeReferenceInUse:
+	case poi.CodeCategoryLocked, poi.CodeVersionConflict, poi.CodeDictionaryKindMismatch, poi.CodeDictionaryCategoryMismatch, poi.CodeDictionaryInactive, poi.CodeReferenceInUse, poi.CodeIdempotencyConflict, poi.CodePublicationStateConflict:
 		return http.StatusConflict, "errors.conflict", true
 	case poi.CodeCategoryInvalid, poi.CodeCoordinateInvalid, poi.CodeFieldInvalid, poi.CodeFieldNotApplicable, poi.CodeDerivedFieldReadOnly, poi.CodeActorInvalid:
 		return http.StatusUnprocessableEntity, "errors.validation", true
@@ -68,6 +78,36 @@ func unexpected(err error) bool {
 	}
 	_, _, known := domainErrorResponse(domain.Code)
 	return !known
+}
+
+func publishProblem(ctx context.Context, err error) generated.PublishPoiResponseObject {
+	status, p := problem(requestIDFromContext(ctx), err)
+	switch status {
+	case http.StatusUnauthorized:
+		return generated.PublishPoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case http.StatusNotFound:
+		return generated.PublishPoi404ApplicationProblemPlusJSONResponse(p)
+	case http.StatusConflict:
+		return generated.PublishPoi409ApplicationProblemPlusJSONResponse(p)
+	case http.StatusUnprocessableEntity:
+		return generated.PublishPoi422ApplicationProblemPlusJSONResponse(p)
+	default:
+		return generated.PublishPoi500ApplicationProblemPlusJSONResponse(p)
+	}
+}
+
+func offlineProblem(ctx context.Context, err error) generated.OfflinePoiResponseObject {
+	status, p := problem(requestIDFromContext(ctx), err)
+	switch status {
+	case http.StatusUnauthorized:
+		return generated.OfflinePoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case http.StatusNotFound:
+		return generated.OfflinePoi404ApplicationProblemPlusJSONResponse(p)
+	case http.StatusConflict, http.StatusUnprocessableEntity:
+		return generated.OfflinePoi409ApplicationProblemPlusJSONResponse(p)
+	default:
+		return generated.OfflinePoi500ApplicationProblemPlusJSONResponse(p)
+	}
 }
 
 func createProblem(ctx context.Context, err error) generated.CreatePoiResponseObject {
