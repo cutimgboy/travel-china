@@ -1,11 +1,14 @@
 # Task 17 implementation report
 
-Status: DONE_WITH_CONCERNS
+Status: DONE
 
 ## Commits
 
 - Trace claim: `712ec06f6be4b9d16f90ea6c46c3a5901b0c1fbb`
 - Implementation: `cbc857c3fd834db5090429a03b0cc81c72ae5090`
+- Evidence record: `00c45ed7080acdb371212473b5ea733286d56097`
+- Open-trace state: `6c743620a866e1f9b073bfbe9f971056283155bb`
+- PostgreSQL proof tests: `c27431338b9e262fe651d09c377e0adafd9f7789`
 
 ## RED / GREEN evidence
 
@@ -16,6 +19,8 @@ Status: DONE_WITH_CONCERNS
 - Domain RED: `cd backend && go test ./internal/content/poi -run 'TestCreateDraftRejectsInvalidOpeningPeriods|Test.*Opening.*Valid' -count=1` failed to compile because `OpeningPeriodInput` lacked `ValidFrom`/`ValidUntil`.
 - Domain GREEN: `cd backend && go test ./internal/content/poi -count=1` passed after date validation and cloning.
 - Adapter GREEN: `cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test -race ./internal/content/poi ./internal/content/postgres` passed.
+- Snapshot proof RED: parent `cbc857c^` implemented `GetPOI` as `getPOIAggregate(ctx, r.queries, id)`, so each aggregate query ran independently and the new root-query barrier would permit a committed version-two relation read after a version-one root read. The current test is GREEN under `REPEATABLE READ`: `go test ./internal/content/postgres -run TestGetPOIUsesOneDatabaseSnapshot -count=1` passed with the tracer barrier, no sleeps.
+- PostgreSQL audit/date GREEN: `go test ./internal/content/postgres -run TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback -count=1` passed. It decodes both logs, validates price/date/dictionary/media/IP, and proves rollback using a BEFORE INSERT audit trigger.
 
 ## Final acceptance commands and results
 
@@ -34,4 +39,4 @@ Status: DONE_WITH_CONCERNS
 
 ## Concerns
 
-- The prescribed deterministic pgx `QueryTracer` concurrency test and the full PostgreSQL audit/rollback round-trip assertions were not added before this report; the implementation behavior and existing adapter suite passed, but those focused proof tests remain recommended follow-up coverage.
+- None. PostgreSQL `inet` textual rendering is `203.0.113.9/32`; the test verifies the exact address prefix while the SQL parameter is still cast as `inet`.
