@@ -5,6 +5,23 @@ import { describe, expect, it } from "vitest";
 import { expectNoA11yViolations } from "../../test/a11y";
 import { Input } from "./input";
 
+const semanticFocusRingUtilities = new Set([
+  "focus-visible:ring-[var(--color-focus-ring)]",
+  "focus-visible:ring-[var(--color-danger)]",
+]);
+
+function expectOnlyOnePixelFocusRing(element: HTMLElement): void {
+  const ringWidthUtilities = element.className
+    .split(/\s+/)
+    .filter(
+      (utility) =>
+        utility.startsWith("focus-visible:ring-") &&
+        !semanticFocusRingUtilities.has(utility),
+    );
+
+  expect(ringWidthUtilities).toEqual(["focus-visible:ring-1"]);
+}
+
 describe("Input", () => {
   it("forwards native fields and exposes the invalid state on the input", () => {
     render(
@@ -55,6 +72,7 @@ describe("Input", () => {
     render(<Input aria-label="Normal destination" />);
 
     const input = screen.getByRole("textbox", { name: "Normal destination" });
+    expectOnlyOnePixelFocusRing(input);
     expect(input).toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
       "focus-visible:ring-1",
@@ -66,9 +84,6 @@ describe("Input", () => {
       "focus-visible:ring-[var(--color-danger)]",
       "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
-    );
-    expect(input.className).not.toMatch(
-      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(input.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
@@ -168,6 +183,7 @@ describe("Input", () => {
     render(<Input aria-label="Invalid destination" invalid />);
 
     const input = screen.getByRole("textbox", { name: "Invalid destination" });
+    expectOnlyOnePixelFocusRing(input);
     expect(input).toHaveClass(
       "border-danger",
       "focus-visible:border-danger",
@@ -179,9 +195,6 @@ describe("Input", () => {
       "focus-visible:ring-[var(--color-focus-ring)]",
       "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
-    );
-    expect(input.className).not.toMatch(
-      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(input.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,

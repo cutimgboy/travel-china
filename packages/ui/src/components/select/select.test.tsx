@@ -7,6 +7,23 @@ import { Field } from "../field";
 import { expectNoA11yViolations } from "../../test/a11y";
 import { Select, type SelectProps } from "./select";
 
+const semanticFocusRingUtilities = new Set([
+  "focus-visible:ring-[var(--color-focus-ring)]",
+  "focus-visible:ring-[var(--color-danger)]",
+]);
+
+function expectOnlyOnePixelFocusRing(element: HTMLElement): void {
+  const ringWidthUtilities = element.className
+    .split(/\s+/)
+    .filter(
+      (utility) =>
+        utility.startsWith("focus-visible:ring-") &&
+        !semanticFocusRingUtilities.has(utility),
+    );
+
+  expect(ringWidthUtilities).toEqual(["focus-visible:ring-1"]);
+}
+
 const options = [
   { value: "low", label: "低" },
   { value: "medium", label: "中" },
@@ -30,6 +47,7 @@ describe("Select", () => {
     );
 
     const trigger = screen.getByRole("combobox", { name: "Normal status" });
+    expectOnlyOnePixelFocusRing(trigger);
     expect(trigger).toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
       "focus-visible:ring-1",
@@ -41,9 +59,6 @@ describe("Select", () => {
       "focus-visible:ring-[var(--color-danger)]",
       "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
-    );
-    expect(trigger.className).not.toMatch(
-      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(trigger.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
@@ -183,6 +198,7 @@ describe("Select", () => {
     );
 
     const trigger = screen.getByRole("combobox", { name: "Status" });
+    expectOnlyOnePixelFocusRing(trigger);
     expect(trigger).toHaveClass(
       "border-danger",
       "focus-visible:border-danger",
@@ -194,9 +210,6 @@ describe("Select", () => {
       "focus-visible:ring-[var(--color-focus-ring)]",
       "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
-    );
-    expect(trigger.className).not.toMatch(
-      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(trigger.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,

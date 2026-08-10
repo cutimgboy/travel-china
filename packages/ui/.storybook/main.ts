@@ -7,6 +7,30 @@ const config: StorybookConfig = {
     name: "@storybook/nextjs-vite",
     options: {},
   },
+  viteFinal: (config) => ({
+    ...config,
+    build: {
+      ...config.build,
+      chunkSizeWarningLimit: 850,
+      rolldownOptions: {
+        ...config.build?.rolldownOptions,
+        output: {
+          ...config.build?.rolldownOptions?.output,
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor",
+                test: /node_modules[\\/]/,
+                includeDependenciesRecursively: true,
+                minSize: 0,
+                maxSize: 450 * 1024,
+              },
+            ],
+          },
+        },
+      },
+    },
+  }),
 };
 
 export default config;

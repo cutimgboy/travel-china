@@ -23,6 +23,7 @@
 | 19 | [记录 Task 18 Git 追踪验证](issues/19-record-task-18-git-trace-validation.md) | resolved | 18 |
 | 20 | [渲染连续的表单控件焦点轮廓](issues/20-render-single-form-control-focus-outline.md) | resolved | 18, 19 |
 | 21 | [细化表单控件焦点轮廓](issues/21-refine-form-control-focus-outline.md) | resolved | 20 |
+| 22 | [修复焦点轮廓测试与干净质量门](issues/22-fix-focus-outline-tests-and-clean-gates.md) | claimed | 21 |
 
 依赖关系：
 
