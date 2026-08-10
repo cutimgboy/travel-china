@@ -3,22 +3,198 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	integrationtest "github.com/cutimgboy/travel-china/backend/tests/integration"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
+
+func TestGetPOIUsesOneDatabaseSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	actor := poi.Actor{ID: uuid.New(), Name: "Snapshot test operator"}
+	writer := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "snapshot-writer"} })
+	created, err := writer.CreateDraft(ctx, actor, poi.CreateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "version one"}}})
+	if err != nil {
+		t.Fatalf("create snapshot fixture: %v", err)
+	}
+	tracer := &getPOITracer{rootRead: make(chan struct{}), continueRead: make(chan struct{})}
+	config, err := pgxpool.ParseConfig(pool.Config().ConnString())
+	if err != nil {
+		t.Fatalf("parse traced pool config: %v", err)
+	}
+	config.ConnConfig.Tracer = tracer
+	tracedPool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("create traced pool: %v", err)
+	}
+	defer tracedPool.Close()
+	reader := NewPOIService(tracedPool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "snapshot-reader"} })
+	type outcome struct {
+		value poi.POI
+		err   error
+	}
+	result := make(chan outcome, 1)
+	go func() { value, err := reader.GetDraft(ctx, created.ID); result <- outcome{value, err} }()
+	select {
+	case <-tracer.rootRead:
+	case <-ctx.Done():
+		t.Fatal("GetPOI root query was not observed")
+	}
+	_, err = writer.UpdateDraft(ctx, actor, created.ID, 1, poi.UpdateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "version two"}}})
+	if err != nil {
+		t.Fatalf("commit version-two translation replacement: %v", err)
+	}
+	close(tracer.continueRead)
+	select {
+	case got := <-result:
+		if got.err != nil {
+			t.Fatalf("GetDraft: %v", got.err)
+		}
+		if got.value.Version != 1 || len(got.value.Translations) != 1 || got.value.Translations[0].Content != "version one" {
+			t.Fatalf("aggregate crossed snapshots: %#v", got.value)
+		}
+	case <-ctx.Done():
+		t.Fatal("GetDraft did not finish")
+	}
+}
+
+type getPOITracer struct {
+	rootRead     chan struct{}
+	continueRead chan struct{}
+	once         sync.Once
+}
+type getPOITraceKey struct{}
+
+func (t *getPOITracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, getPOITraceKey{}, strings.Contains(data.SQL, "-- name: GetPOI"))
+}
+func (t *getPOITracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if root, _ := ctx.Value(getPOITraceKey{}).(bool); root {
+		t.once.Do(func() { close(t.rootRead); <-t.continueRead })
+	}
+}
+
+func TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	actor := poi.Actor{ID: uuid.New(), Name: "Audit test operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-poi-test", ClientIP: netip.MustParseAddr("203.0.113.9")}
+	})
+	from := time.Date(2026, time.August, 10, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, time.August, 20, 0, 0, 0, 0, time.UTC)
+	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), PriceCNY: moneyPointer(1200), OpeningPeriods: []poi.OpeningPeriodInput{{Weekday: 1, OpensAt: timeOfDay(9, 0), ClosesAt: timeOfDay(17, 0), ValidFrom: &from, ValidUntil: &until}}, Media: []poi.MediaInput{{MediaAssetID: testMediaID, Purpose: "cover", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", AltText: "old alt"}}}}})
+	if err != nil {
+		t.Fatalf("create audit fixture: %v", err)
+	}
+	updated, err := service.UpdateDraft(ctx, actor, created.ID, 1, poi.UpdateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), PriceCNY: moneyPointer(2500), OpeningPeriods: []poi.OpeningPeriodInput{{Weekday: 1, OpensAt: timeOfDay(9, 0), ClosesAt: timeOfDay(17, 0), ValidFrom: &from, ValidUntil: &until}}, Media: []poi.MediaInput{{MediaAssetID: testMediaID, Purpose: "cover", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", AltText: "new alt"}}}}})
+	if err != nil {
+		t.Fatalf("update audit fixture: %v", err)
+	}
+	for _, table := range []string{"content.poi_status_log", "platform.audit_log"} {
+		var before, after []byte
+		var ip string
+		query := fmt.Sprintf(`SELECT before_state, after_state, client_ip::text FROM %s WHERE %s=$1 AND action=$2`, table, map[bool]string{true: "poi_id", false: "object_id"}[table == "content.poi_status_log"])
+		action := "updated"
+		if table == "platform.audit_log" {
+			action = "poi.updated"
+		}
+		if err := pool.QueryRow(ctx, query, created.ID, action).Scan(&before, &after, &ip); err != nil {
+			t.Fatalf("read %s audit row: %v", table, err)
+		}
+		var oldState, newState map[string]any
+		if err := json.Unmarshal(before, &oldState); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(after, &newState); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(ip, "203.0.113.9") || snapshotPrice(oldState) != float64(1200) || snapshotPrice(newState) != float64(2500) || snapshotOpeningDate(newState) != "2026-08-10" || snapshotMediaAlt(newState) != "new alt" || snapshotString(newState, "cuisineId") != testCuisineID.String() {
+			t.Fatalf("%s snapshot/IP mismatch: before=%s after=%s ip=%s", table, before, after, ip)
+		}
+	}
+	var statusBefore, outboxBefore int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_status_log WHERE poi_id=$1`, created.ID).Scan(&statusBefore); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform.outbox_events WHERE aggregate_id=$1`, created.ID).Scan(&outboxBefore); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE FUNCTION platform.fail_audit_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit failure'; END $$; CREATE TRIGGER fail_audit_test BEFORE INSERT ON platform.audit_log FOR EACH ROW EXECUTE FUNCTION platform.fail_audit_test()`); err != nil {
+		t.Fatalf("install audit trigger: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS fail_audit_test ON platform.audit_log; DROP FUNCTION IF EXISTS platform.fail_audit_test()`)
+	})
+	_, err = service.UpdateDraft(ctx, actor, created.ID, updated.Version, poi.UpdateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), PriceCNY: moneyPointer(9999)})
+	if err == nil {
+		t.Fatal("UpdateDraft succeeded despite audit trigger")
+	}
+	var version int64
+	var statusAfter, outboxAfter, translations int
+	if err := pool.QueryRow(ctx, `SELECT version FROM content.pois WHERE id=$1`, created.ID).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_status_log WHERE poi_id=$1`, created.ID).Scan(&statusAfter); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform.outbox_events WHERE aggregate_id=$1`, created.ID).Scan(&outboxAfter); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_media_translations WHERE poi_media_id IN (SELECT id FROM content.poi_media WHERE poi_id=$1)`, created.ID).Scan(&translations); err != nil {
+		t.Fatal(err)
+	}
+	if version != updated.Version || statusAfter != statusBefore || outboxAfter != outboxBefore || translations != 1 {
+		t.Fatalf("audit failure partially committed: version=%d status=%d/%d outbox=%d/%d translations=%d", version, statusAfter, statusBefore, outboxAfter, outboxBefore, translations)
+	}
+}
+
+func snapshotPrice(state map[string]any) any { return state["priceCny"] }
+func snapshotString(state map[string]any, key string) string {
+	value, _ := state[key].(string)
+	return value
+}
+func snapshotOpeningDate(state map[string]any) string {
+	periods, _ := state["openingPeriods"].([]any)
+	if len(periods) == 0 {
+		return ""
+	}
+	period, _ := periods[0].(map[string]any)
+	value, _ := period["validFrom"].(string)
+	return value
+}
+func snapshotMediaAlt(state map[string]any) string {
+	media, _ := state["media"].([]any)
+	if len(media) == 0 {
+		return ""
+	}
+	item, _ := media[0].(map[string]any)
+	translations, _ := item["translations"].([]any)
+	if len(translations) == 0 {
+		return ""
+	}
+	translation, _ := translations[0].(map[string]any)
+	value, _ := translation["altText"].(string)
+	return value
+}
 
 func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -430,6 +606,7 @@ func TestReferenceGuardRejectsDeletionAfterRelationshipCommit(t *testing.T) {
 var (
 	testShenzhenID           = uuid.MustParse("60000000-0000-5000-8000-000000000001")
 	testMediaID              = uuid.MustParse("70000000-0000-5000-8000-000000000001")
+	testCuisineID            = uuid.MustParse("2f000000-0000-5000-8000-000000000001")
 	testShoppingTypeID       = uuid.MustParse("3f000000-0000-5000-8000-000000000001")
 	testExperienceCategoryID = uuid.MustParse("4f000000-0000-5000-8000-000000000001")
 	testFacilityID           = uuid.MustParse("5f000000-0000-5000-8000-000000000001")
