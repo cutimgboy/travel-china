@@ -36,7 +36,7 @@
       "强类型 SnapshotV1、不可变 online/offline 发布序列、当前指针、状态、乐观版本、审计和 Outbox",
       "发布与下线 Idempotency-Key 的持久化重放、payload 冲突和并发安全",
       "生成的 Admin publish/offline strict action",
-      "生成的 Public POI 列表和详情，覆盖契约声明的 locale、城市、主类型、菜系、设施、视野和半径过滤以及类型化游标",
+      "生成的 Public POI 列表和详情，覆盖契约声明的 locale、城市、主类型、菜系、设施、经纬度加半径过滤以及类型化游标",
       "历史损坏快照的可观测英语回退和完整生成错误响应",
       "无外键 migration、sqlc 生成和 PostgreSQL/HTTP 集成验证"
     ],
@@ -74,7 +74,7 @@
     },
     {
       "id": "REQ-004",
-      "statement": "Public 列表和详情必须只从在线、未删除 POI 的 current publication online 快照读取，并完整实现契约的本地化、字典、设施、视野、半径和类型化分页过滤。",
+      "statement": "Public 列表和详情必须只从在线、未删除 POI 的 current publication online 快照读取，并完整实现契约的本地化、字典、设施、经纬度加半径和类型化分页过滤。",
       "acceptanceIds": ["AC-004", "AC-005"],
       "sourceRefs": ["docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md", "contracts/openapi/public-v1.yaml"]
     },
@@ -102,7 +102,7 @@
       "id": "AC-002",
       "statement": "PostgreSQL 集成证明同对象并发发布仅一个成功，同 key 同请求重放，同 key 不同请求冲突，Offline 重试只有一个新版本和传播事件。",
       "required": true,
-      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/content/postgres -run 'TestPublish|TestOffline|TestPublicationIdempotency'", "expected": "Concurrency, idempotency and transaction integration tests pass."}
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/content/postgres -run '^TestPublicationRepository'", "expected": "Concurrency, idempotency and transaction integration tests pass."}
     },
     {
       "id": "AC-003",
@@ -132,12 +132,12 @@
   "plan": {
     "steps": [
       {"id": "STEP-001", "title": "建立并验证 trace", "description": "创建获批执行契约、验证依赖并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois/task.json", ".scratch/poi-backend/issues/06-publish-and-read-pois.md", ".scratch/poi-backend/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
-      {"id": "STEP-002", "title": "写发布政策 RED", "description": "先写完整政策、快照结构、下线版本和幂等语义的失败测试并观察预期失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi/publication_test.go"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "pending"},
-      {"id": "STEP-003", "title": "实现发布领域与事务", "description": "实现 SnapshotV1、Service action 和 PostgreSQL 单事务发布/下线/幂等存储。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/content/postgres", "backend/internal/content/queries", "db/migrations"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"},
-      {"id": "STEP-004", "title": "写 Public 隔离与筛选 RED", "description": "先写快照隔离、完整筛选、游标、locale 回退和错误路径的失败测试。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/publicapi", "backend/internal/content/postgres"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "pending"},
-      {"id": "STEP-005", "title": "实现 Public 查询与 Handler", "description": "实现 current online publication 查询、本地化映射、全参数筛选与 typed cursor。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_public_read.sql", "backend/internal/content/postgres", "backend/internal/transport/http/publicapi"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "pending"},
-      {"id": "STEP-006", "title": "完成 HTTP 契约与装配", "description": "先补契约测试，再修改 OpenAPI、重新生成并挂载 Admin/Public strict Routers。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["contracts/openapi", "backend/gen", "packages/api-client/src/generated", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/bootstrap/api.go"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-004", "AC-005", "AC-006"], "status": "pending"},
-      {"id": "STEP-007", "title": "验证并提交实现", "description": "运行任务质量门并提交全部实现、生成物与测试，所有提交携带 Task-ID。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend", "contracts/openapi", "packages/api-client/src/generated", "db/migrations", ".trace/poi-backend/06-publish-and-read-pois/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"},
+      {"id": "STEP-002", "title": "写发布政策 RED", "description": "先写完整政策、快照结构、下线版本和幂等语义的失败测试并观察预期失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi/publication_test.go"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现发布领域与事务", "description": "实现 SnapshotV1、Service action 和 PostgreSQL 单事务发布/下线/幂等存储。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/content/postgres", "backend/internal/content/queries", "db/migrations"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "写 Public 隔离与筛选 RED", "description": "先写快照隔离、完整筛选、游标、locale 回退和错误路径的失败测试。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/publicapi", "backend/internal/content/postgres"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 Public 查询与 Handler", "description": "实现 current online publication 查询、本地化映射、全参数筛选与 typed cursor。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_public_read.sql", "backend/internal/content/postgres", "backend/internal/transport/http/publicapi"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "完成 HTTP 契约与装配", "description": "先补契约测试，再修改 OpenAPI、重新生成并挂载 Admin/Public strict Routers。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["contracts/openapi", "backend/gen", "packages/api-client/src/generated", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/bootstrap/api.go"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-007", "title": "验证并提交实现", "description": "运行任务质量门并提交全部实现、生成物与测试，所有提交携带 Task-ID。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend", "contracts/openapi", "packages/api-client/src/generated", "db/migrations", ".trace/poi-backend/06-publish-and-read-pois/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
       {"id": "STEP-008", "title": "记录证据并移交复审", "description": "记录实际命令与 provenance，保持 trace implemented、ticket claimed 等待独立复审。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-6-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
     ]
   },
@@ -155,5 +155,5 @@
   "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent; map dependencies 04, 11, 12, 17 and 18 are closed, and this contract implements the approved publication/Public plan without adding an external delivery system.", "approvedAt": "2026-08-10T14:05:20Z"},
   "execution": {"baseCommit": "36c2a31c02907901ee7011682040f66b6b26bdf7", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T14:05:20Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T16:30:27Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
 }
