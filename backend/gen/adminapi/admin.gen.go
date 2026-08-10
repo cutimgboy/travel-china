@@ -1501,6 +1501,20 @@ func (response ListPoiDictionaries401ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
+type ListPoiDictionaries500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiDictionaries500ApplicationProblemPlusJSONResponse) VisitListPoiDictionariesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResolvePoiImportRecordRequestObject struct {
 	RecordId RecordId `json:"recordId"`
 	Params   ResolvePoiImportRecordParams
@@ -1579,6 +1593,20 @@ func (response ResolvePoiImportRecord422ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResolvePoiImportRecord500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResolvePoiImportRecord500ApplicationProblemPlusJSONResponse) VisitResolvePoiImportRecordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1664,6 +1692,20 @@ func (response CreatePoiImport422ApplicationProblemPlusJSONResponse) VisitCreate
 	return err
 }
 
+type CreatePoiImport500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreatePoiImport500ApplicationProblemPlusJSONResponse) VisitCreatePoiImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPoiImportRequestObject struct {
 	BatchId BatchId `json:"batchId"`
 }
@@ -1712,6 +1754,20 @@ func (response GetPoiImport404ApplicationProblemPlusJSONResponse) VisitGetPoiImp
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPoiImport500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetPoiImport500ApplicationProblemPlusJSONResponse) VisitGetPoiImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1769,6 +1825,20 @@ func (response ListPoiImportRecords404ApplicationProblemPlusJSONResponse) VisitL
 	return err
 }
 
+type ListPoiImportRecords500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiImportRecords500ApplicationProblemPlusJSONResponse) VisitListPoiImportRecordsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAdminPoisRequestObject struct {
 	Params ListAdminPoisParams
 }
@@ -1817,6 +1887,20 @@ func (response ListAdminPois401ApplicationProblemPlusJSONResponse) VisitListAdmi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminPois500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListAdminPois500ApplicationProblemPlusJSONResponse) VisitListAdminPoisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1902,6 +1986,20 @@ func (response CreatePoi422ApplicationProblemPlusJSONResponse) VisitCreatePoiRes
 	return err
 }
 
+type CreatePoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreatePoi500ApplicationProblemPlusJSONResponse) VisitCreatePoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeletePoiRequestObject struct {
 	PoiId  PoiId `json:"poiId"`
 	Params DeletePoiParams
@@ -1963,6 +2061,20 @@ func (response DeletePoi409ApplicationProblemPlusJSONResponse) VisitDeletePoiRes
 	return err
 }
 
+type DeletePoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeletePoi500ApplicationProblemPlusJSONResponse) VisitDeletePoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAdminPoiRequestObject struct {
 	PoiId PoiId `json:"poiId"`
 }
@@ -2011,6 +2123,20 @@ func (response GetAdminPoi404ApplicationProblemPlusJSONResponse) VisitGetAdminPo
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminPoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetAdminPoi500ApplicationProblemPlusJSONResponse) VisitGetAdminPoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2111,6 +2237,20 @@ func (response UpdatePoi422ApplicationProblemPlusJSONResponse) VisitUpdatePoiRes
 	return err
 }
 
+type UpdatePoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdatePoi500ApplicationProblemPlusJSONResponse) VisitUpdatePoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplacePoiFacilitiesRequestObject struct {
 	PoiId  PoiId `json:"poiId"`
 	Params ReplacePoiFacilitiesParams
@@ -2189,6 +2329,20 @@ func (response ReplacePoiFacilities422ApplicationProblemPlusJSONResponse) VisitR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePoiFacilities500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReplacePoiFacilities500ApplicationProblemPlusJSONResponse) VisitReplacePoiFacilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2275,6 +2429,20 @@ func (response ReplacePoiMedia422ApplicationProblemPlusJSONResponse) VisitReplac
 	return err
 }
 
+type ReplacePoiMedia500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReplacePoiMedia500ApplicationProblemPlusJSONResponse) VisitReplacePoiMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type OfflinePoiRequestObject struct {
 	PoiId  PoiId `json:"poiId"`
 	Params OfflinePoiParams
@@ -2339,6 +2507,20 @@ func (response OfflinePoi409ApplicationProblemPlusJSONResponse) VisitOfflinePoiR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OfflinePoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response OfflinePoi500ApplicationProblemPlusJSONResponse) VisitOfflinePoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2425,6 +2607,20 @@ func (response PublishPoi422ApplicationProblemPlusJSONResponse) VisitPublishPoiR
 	return err
 }
 
+type PublishPoi500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PublishPoi500ApplicationProblemPlusJSONResponse) VisitPublishPoiResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPoiStatusLogRequestObject struct {
 	PoiId  PoiId `json:"poiId"`
 	Params ListPoiStatusLogParams
@@ -2488,6 +2684,20 @@ func (response ListPoiStatusLog404ApplicationProblemPlusJSONResponse) VisitListP
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiStatusLog500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiStatusLog500ApplicationProblemPlusJSONResponse) VisitListPoiStatusLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2570,6 +2780,20 @@ func (response ReplacePoiTranslations422ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplacePoiTranslations500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReplacePoiTranslations500ApplicationProblemPlusJSONResponse) VisitReplacePoiTranslationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }

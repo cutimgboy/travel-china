@@ -76,6 +76,47 @@ func TestCreateDraftAcceptsExactlyTheSixPOICategories(t *testing.T) {
 	}
 }
 
+func TestCreateAndUpdateDraftRejectLocalizedFieldsFromAnotherCategory(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name      string
+		category  Category
+		fieldCode string
+	}{
+		{name: "attraction rejects museum field", category: CategoryAttraction, fieldCode: "free_policy"},
+		{name: "museum rejects attraction field", category: CategoryMuseum, fieldCode: "tips"},
+		{name: "restaurant rejects attraction field", category: CategoryRestaurant, fieldCode: "best_time_to_visit"},
+		{name: "shopping rejects museum field", category: CategoryShopping, fieldCode: "collection_highlights"},
+	} {
+		testCase := testCase
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := CreateDraft{
+				CityID:       testCityID,
+				Category:     testCase.category,
+				Translations: []TranslationInput{{Locale: "en", FieldCode: testCase.fieldCode, Content: "not applicable"}},
+			}
+			service := newTestService(newMemoryTx())
+			_, createErr := service.CreateDraft(context.Background(), testActor(), cmd)
+			assertDomainError(t, createErr, CodeFieldNotApplicable, "translations.fieldCode")
+			_, updateErr := service.UpdateDraft(context.Background(), testActor(), uuid.New(), 1, UpdateDraft(cmd))
+			assertDomainError(t, updateErr, CodeFieldNotApplicable, "translations.fieldCode")
+		})
+	}
+}
+
+func TestCreateAndUpdateDraftRejectNegativeSortOrder(t *testing.T) {
+	t.Parallel()
+
+	cmd := CreateDraft{CityID: testCityID, Category: CategoryAttraction, SortOrder: -1}
+	service := newTestService(newMemoryTx())
+	_, createErr := service.CreateDraft(context.Background(), testActor(), cmd)
+	assertDomainError(t, createErr, CodeFieldInvalid, "sortOrder")
+	_, updateErr := service.UpdateDraft(context.Background(), testActor(), uuid.New(), 1, UpdateDraft(cmd))
+	assertDomainError(t, updateErr, CodeFieldInvalid, "sortOrder")
+}
+
 func TestNormalizePhone(t *testing.T) {
 	t.Parallel()
 

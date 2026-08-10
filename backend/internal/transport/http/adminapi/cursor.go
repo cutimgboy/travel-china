@@ -21,7 +21,7 @@ type cursorEnvelope struct {
 }
 
 func encodeAdminPOICursor(value *poi.AdminPOICursor) string {
-	if value == nil {
+	if value == nil || value.SortOrder < 0 || value.ID == uuid.Nil {
 		return ""
 	}
 	return encodeCursor(cursorEnvelope{Version: cursorVersion, Kind: "poi", SortOrder: value.SortOrder, ID: value.ID.String()})

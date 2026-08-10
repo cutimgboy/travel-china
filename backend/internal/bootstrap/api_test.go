@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,7 +14,12 @@ import (
 	"testing"
 	"time"
 
+	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
+	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
+	"go.opentelemetry.io/otel/attribute"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func TestRunHTTPServersStopsPeerAndClosesPoolOnListenerFailure(t *testing.T) {
@@ -116,6 +122,98 @@ func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
 	if publicResponse.Code != http.StatusNotFound {
 		t.Fatalf("out-of-scope path status = %d, want 404", publicResponse.Code)
 	}
+}
+
+func TestBusinessRouterPreservesGeneratedAdminOperationForErrorsLogsAndMetrics(t *testing.T) {
+	document, err := generatedadmin.GetSwagger()
+	if err != nil {
+		t.Fatalf("GetSwagger: %v", err)
+	}
+	reporter := &recordingErrorReporter{}
+	admin, err := transportopenapi.NewAdminRouter(
+		document,
+		failingListAdminPOIHandler{},
+		transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }),
+		reporter,
+	)
+	if err != nil {
+		t.Fatalf("NewAdminRouter: %v", err)
+	}
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	server := middleware.RequestID(middleware.AccessLogAndMetrics(
+		logger,
+		provider.Meter("test"),
+		newBusinessRouter(admin),
+	))
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
+
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500: %s", response.Code, response.Body.String())
+	}
+	const wantRoute = "/api/admin/v1/pois"
+	if reporter.operation != "GET "+wantRoute {
+		t.Fatalf("reported operation = %q, want %q", reporter.operation, "GET "+wantRoute)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
+		t.Fatalf("decode access log %q: %v", logs.String(), err)
+	}
+	if entry["route"] != wantRoute {
+		t.Fatalf("access log route = %q, want %q; log=%s", entry["route"], wantRoute, logs.String())
+	}
+
+	var metrics metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &metrics); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	if got := metricRoute(t, metrics, "http.server.requests"); got != wantRoute {
+		t.Fatalf("metric route = %q, want %q", got, wantRoute)
+	}
+}
+
+type recordingErrorReporter struct {
+	operation string
+}
+
+func (r *recordingErrorReporter) ReportUnexpected(_ context.Context, operation string, _ error) {
+	r.operation = operation
+}
+
+type failingListAdminPOIHandler struct {
+	generatedadmin.StrictServerInterface
+}
+
+func (failingListAdminPOIHandler) ListAdminPois(context.Context, generatedadmin.ListAdminPoisRequestObject) (generatedadmin.ListAdminPoisResponseObject, error) {
+	return nil, errors.New("database unavailable")
+}
+
+func metricRoute(t *testing.T, metrics metricdata.ResourceMetrics, name string) string {
+	t.Helper()
+	for _, scope := range metrics.ScopeMetrics {
+		for _, value := range scope.Metrics {
+			if value.Name != name {
+				continue
+			}
+			sum, ok := value.Data.(metricdata.Sum[int64])
+			if !ok || len(sum.DataPoints) != 1 {
+				t.Fatalf("metric %q data = %#v, want one int64 sum point", name, value.Data)
+			}
+			for _, item := range sum.DataPoints[0].Attributes.ToSlice() {
+				if item.Key == attribute.Key("http.route") {
+					return item.Value.AsString()
+				}
+			}
+			t.Fatalf("metric %q has no http.route attribute", name)
+		}
+	}
+	t.Fatalf("metric %q not found", name)
+	return ""
 }
 
 type fakeHTTPServer struct {

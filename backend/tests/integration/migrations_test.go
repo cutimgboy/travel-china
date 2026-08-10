@@ -33,12 +33,14 @@ func TestMigrations(t *testing.T) {
 		t.Fatalf("set Goose dialect: %v", err)
 	}
 
+	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 7)
+	assertMigrationVersion(t, ctx, db, 8)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
 	assertPOIPhoneSchema(t, ctx, db)
+	assertPOISortOrderSchema(t, ctx, db)
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
@@ -56,9 +58,59 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 7)
+	assertMigrationVersion(t, ctx, db, 8)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
+}
+
+func assertSortOrderMigrationRejectsDirtyUpgrade(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	if err := goose.UpToContext(ctx, db, migrationDir(t), 7); err != nil {
+		t.Fatalf("migrate to pre-sort-order-constraint version: %v", err)
+	}
+	assertMigrationVersion(t, ctx, db, 7)
+	const dirtyPOIID = "90800000-0000-4000-8000-000000000001"
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO content.pois (id, city_id, poi_category, status, version, sort_order)
+		VALUES ($1, gen_random_uuid(), 'attraction', 'draft', 1, -1)`, dirtyPOIID); err != nil {
+		t.Fatalf("insert pre-migration negative sort_order: %v", err)
+	}
+
+	err := goose.UpToContext(ctx, db, migrationDir(t), 8)
+	if err == nil || !strings.Contains(err.Error(), "contains negative sort_order values") {
+		t.Fatalf("dirty migration error = %v, want explicit negative sort_order failure", err)
+	}
+	assertMigrationVersion(t, ctx, db, 7)
+	var retainedSortOrder int
+	if err := db.QueryRowContext(ctx, `SELECT sort_order FROM content.pois WHERE id = $1`, dirtyPOIID).Scan(&retainedSortOrder); err != nil {
+		t.Fatalf("read dirty row after rejected migration: %v", err)
+	}
+	if retainedSortOrder != -1 {
+		t.Fatalf("dirty sort_order = %d after rejected migration, want unchanged -1", retainedSortOrder)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM content.pois WHERE id = $1`, dirtyPOIID); err != nil {
+		t.Fatalf("remove explicitly reviewed dirty row: %v", err)
+	}
+}
+
+func assertPOISortOrderSchema(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var definition string
+	if err := db.QueryRowContext(ctx, `
+		SELECT pg_get_constraintdef(oid)
+		FROM pg_constraint
+		WHERE conrelid = 'content.pois'::regclass
+		  AND conname = 'pois_sort_order_nonnegative_check'`).Scan(&definition); err != nil {
+		t.Fatalf("inspect POI sort_order constraint: %v", err)
+	}
+	if !strings.Contains(definition, "sort_order >= 0") {
+		t.Fatalf("POI sort_order constraint = %q, want nonnegative check", definition)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO content.pois (id, city_id, poi_category, status, version, sort_order)
+		VALUES (gen_random_uuid(), gen_random_uuid(), 'attraction', 'draft', 1, -1)`); err == nil {
+		t.Fatal("negative POI sort_order insert succeeded after migration")
+	}
 }
 
 func assertPOIPhoneSchema(t *testing.T, ctx context.Context, db *sql.DB) {

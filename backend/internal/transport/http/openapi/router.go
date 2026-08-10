@@ -73,7 +73,16 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, aut
 	if err != nil {
 		return nil, err
 	}
-	return requireAdmin(authorizer, validatedRouter), nil
+	isolatedRouter := isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter))
+	return requireAdmin(authorizer, isolatedRouter), nil
+}
+
+func isolateChiRouteContext(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		innerRouteContext := chi.NewRouteContext()
+		ctx := context.WithValue(request.Context(), chi.RouteCtxKey, innerRouteContext)
+		next.ServeHTTP(writer, request.WithContext(ctx))
+	})
 }
 
 func requestOperation(request *http.Request) string {

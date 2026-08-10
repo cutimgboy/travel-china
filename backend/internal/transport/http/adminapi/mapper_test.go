@@ -92,32 +92,71 @@ func TestCreateCommandRejectsCategoryDetailsDiscriminatorMismatch(t *testing.T) 
 }
 
 func TestTranslationMapperRoundTripsLocalizedCategoryCopy(t *testing.T) {
-	bestTime := "Spring"
-	tips := "Book ahead"
-	freePolicy := "Free on Mondays"
-	highlights := "Bronze collection"
-	input := []generated.PoiTranslation{{
-		Locale:               generated.En,
-		Name:                 "Localized",
-		BestTimeToVisit:      &bestTime,
-		Tips:                 &tips,
-		FreePolicy:           &freePolicy,
-		CollectionHighlights: &highlights,
-	}}
-
-	mapped, err := translationsFromAPI(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stored := make([]poi.Translation, len(mapped))
-	for index, value := range mapped {
-		stored[index] = poi.Translation{Locale: value.Locale, FieldCode: value.FieldCode, Content: value.Content}
-	}
-	output := translationsToAPI(stored)
-	if len(output) != 1 || output[0].BestTimeToVisit == nil || *output[0].BestTimeToVisit != bestTime || output[0].Tips == nil || *output[0].Tips != tips || output[0].FreePolicy == nil || *output[0].FreePolicy != freePolicy || output[0].CollectionHighlights == nil || *output[0].CollectionHighlights != highlights {
-		t.Fatalf("localized translation round trip = %#v", output)
+	for _, testCase := range []struct {
+		name        string
+		category    poi.Category
+		translation generated.PoiTranslation
+		assert      func(t *testing.T, output generated.PoiTranslation)
+	}{
+		{
+			name:     "attraction",
+			category: poi.CategoryAttraction,
+			translation: generated.PoiTranslation{Locale: generated.En, Name: "Localized",
+				BestTimeToVisit: stringPointer("Spring"), Tips: stringPointer("Book ahead")},
+			assert: func(t *testing.T, output generated.PoiTranslation) {
+				if output.BestTimeToVisit == nil || *output.BestTimeToVisit != "Spring" || output.Tips == nil || *output.Tips != "Book ahead" {
+					t.Fatalf("attraction translation = %#v", output)
+				}
+			},
+		},
+		{
+			name:     "museum",
+			category: poi.CategoryMuseum,
+			translation: generated.PoiTranslation{Locale: generated.En, Name: "Localized",
+				FreePolicy: stringPointer("Free on Mondays"), CollectionHighlights: stringPointer("Bronze collection")},
+			assert: func(t *testing.T, output generated.PoiTranslation) {
+				if output.FreePolicy == nil || *output.FreePolicy != "Free on Mondays" || output.CollectionHighlights == nil || *output.CollectionHighlights != "Bronze collection" {
+					t.Fatalf("museum translation = %#v", output)
+				}
+			},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			mapped, err := translationsFromAPI([]generated.PoiTranslation{testCase.translation})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored := make([]poi.Translation, len(mapped))
+			for index, value := range mapped {
+				stored[index] = poi.Translation{Locale: value.Locale, FieldCode: value.FieldCode, Content: value.Content}
+			}
+			output := translationsToAPI(testCase.category, stored)
+			if len(output) != 1 {
+				t.Fatalf("localized translation count = %d, want 1", len(output))
+			}
+			testCase.assert(t, output[0])
+		})
 	}
 }
+
+func TestDetailFromPOIFiltersLegacyLocalizedFieldsByCategory(t *testing.T) {
+	value := poi.POI{
+		ID: uuid.New(), CityID: uuid.New(), Category: poi.CategoryAttraction, Status: poi.StatusDraft, Version: 1,
+		Translations: []poi.Translation{
+			{Locale: "en", FieldCode: "name", Content: "Attraction"},
+			{Locale: "en", FieldCode: "best_time_to_visit", Content: "Spring"},
+			{Locale: "en", FieldCode: "free_policy", Content: "legacy dirty value"},
+		},
+	}
+
+	detail := detailFromPOI(value)
+
+	if len(detail.Translations) != 1 || detail.Translations[0].BestTimeToVisit == nil || detail.Translations[0].FreePolicy != nil {
+		t.Fatalf("filtered attraction translations = %#v", detail.Translations)
+	}
+}
+
+func stringPointer(value string) *string { return &value }
 
 func TestDetailFromPOIIncludesSortOrder(t *testing.T) {
 	value := poi.POI{ID: uuid.New(), CityID: uuid.New(), Category: poi.CategoryAttraction, Status: poi.StatusDraft, Version: 1, SortOrder: 17, Translations: []poi.Translation{{Locale: "en", FieldCode: "name", Content: "Sorted"}}}

@@ -51,24 +51,34 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	actor := poi.Actor{ID: uuid.New(), Name: "integration"}
 	server := newAllowedAdminServer(t, service, actor)
 
-	create := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois", `{"cityId":"`+adminCityID+`","category":"attraction","categoryDetails":{"category":"attraction","typeId":"`+adminTypeID+`","recommendedDurationMinutes":90},"openingPeriods":[{"weekday":1,"opensAt":"09:00","closesAt":"17:00","crossesMidnight":false,"validFrom":"2026-08-01","validUntil":"2026-12-31"}],"translations":[{"locale":"en","name":"HTTP POI","address":"Shenzhen"}]}`, "req-create", true)
+	create := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois", `{"cityId":"`+adminCityID+`","category":"attraction","sortOrder":7,"categoryDetails":{"category":"attraction","typeId":"`+adminTypeID+`","recommendedDurationMinutes":90},"openingPeriods":[{"weekday":1,"opensAt":"09:00","closesAt":"17:00","crossesMidnight":false,"validFrom":"2026-08-01","validUntil":"2026-12-31"}],"translations":[{"locale":"en","name":"HTTP POI","address":"Shenzhen","bestTimeToVisit":"Spring","tips":"Book ahead"}]}`, "req-create", true)
 	if create.Code != http.StatusCreated {
 		t.Fatalf("create=%d %s", create.Code, create.Body.String())
 	}
 	created := decodeDetail(t, create)
-	if created.Phone != nil || created.Version != 1 {
-		t.Fatalf("created phone/version = %#v/%d", created.Phone, created.Version)
+	if created.Phone != nil || created.Version != 1 || created.SortOrder != 7 {
+		t.Fatalf("created phone/version/sortOrder = %#v/%d/%d", created.Phone, created.Version, created.SortOrder)
 	}
+	assertAttractionTranslation(t, created, "Spring", "Book ahead")
 
-	phoneValue := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String(), `{"version":1,"phone":"+1 212 555 0100"}`, "req-phone-value", true)
+	phoneValue := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String(), `{"version":1,"phone":"+1 212 555 0100","sortOrder":9}`, "req-phone-value", true)
 	assertDetailPhoneVersion(t, phoneValue, "+1 212 555 0100", 2)
+	phoneDetail := decodeDetail(t, phoneValue)
+	if phoneDetail.SortOrder != 9 {
+		t.Fatalf("updated sortOrder = %d, want 9", phoneDetail.SortOrder)
+	}
+	assertAttractionTranslation(t, phoneDetail, "Spring", "Book ahead")
 
-	translations := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String()+"/translations", `{"version":2,"translations":[{"locale":"zh","name":"中文名"},{"locale":"en","name":"English name","address":"Preserved merge"}]}`, "req-translations", true)
+	translations := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String()+"/translations", `{"version":2,"translations":[{"locale":"zh","name":"中文名"},{"locale":"en","name":"English name","address":"Preserved merge","bestTimeToVisit":"Autumn","tips":"Reserve online"}]}`, "req-translations", true)
 	translated := decodeDetail(t, translations)
 	assertResponseRequestID(t, translations, "req-translations")
-	if translations.Code != http.StatusOK || translated.Phone == nil || *translated.Phone != "+1 212 555 0100" || translated.Version != 3 {
+	if translations.Code != http.StatusOK || translated.Phone == nil || *translated.Phone != "+1 212 555 0100" || translated.Version != 3 || translated.SortOrder != 9 {
 		t.Fatalf("translation replace lost omitted phone: status=%d detail=%#v", translations.Code, translated)
 	}
+	assertAttractionTranslation(t, translated, "Autumn", "Reserve online")
+
+	wrongTranslation := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String()+"/translations", `{"version":3,"translations":[{"locale":"en","name":"Wrong museum copy","freePolicy":"Not applicable"}]}`, "req-translations-wrong-type", true)
+	assertHTTPProblem(t, wrongTranslation, http.StatusUnprocessableEntity, poi.CodeFieldNotApplicable, "req-translations-wrong-type")
 
 	media := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String()+"/media", `{"version":3,"media":[{"mediaAssetId":"`+adminMediaID+`","purpose":"cover","sortOrder":0,"translations":[{"locale":"zh","altText":"中文替代"},{"locale":"en","title":"Cover","altText":"English alt"}]}]}`, "req-media", true)
 	mediaDetail := decodeDetail(t, media)
@@ -97,9 +107,10 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if get.Code != http.StatusOK || detail.Phone != nil || len(detail.Translations) != 2 || len(detail.Media) != 1 || len(detail.FacilityIds) != 1 || len(detail.OpeningPeriods) != 1 || detail.OpeningPeriods[0].ValidFrom == nil || categoryDetails.TypeId == nil || categoryDetails.TypeId.String() != adminTypeID || categoryDetails.RecommendedDurationMinutes == nil || *categoryDetails.RecommendedDurationMinutes != 90 {
+	if get.Code != http.StatusOK || detail.Phone != nil || detail.SortOrder != 9 || len(detail.Translations) != 2 || len(detail.Media) != 1 || len(detail.FacilityIds) != 1 || len(detail.OpeningPeriods) != 1 || detail.OpeningPeriods[0].ValidFrom == nil || categoryDetails.TypeId == nil || categoryDetails.TypeId.String() != adminTypeID || categoryDetails.RecommendedDurationMinutes == nil || *categoryDetails.RecommendedDurationMinutes != 90 {
 		t.Fatalf("get detail=%#v category=%#v", detail, categoryDetails)
 	}
+	assertAttractionTranslation(t, detail, "Autumn", "Reserve online")
 
 	second := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois", `{"cityId":"`+adminCityID+`","category":"attraction","categoryDetails":{"category":"attraction"},"translations":[{"locale":"en","name":"Second"}]}`, "req-create-second", true)
 	if second.Code != http.StatusCreated {
@@ -110,6 +121,18 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	unfiltered := decodeJSON[generated.PoiSummaryPage](t, unfilteredResponse)
 	if unfilteredResponse.Code != http.StatusOK || len(unfiltered.Items) != 2 {
 		t.Fatalf("unfiltered list=%d %#v", unfilteredResponse.Code, unfiltered)
+	}
+	foundCreated := false
+	for _, item := range unfiltered.Items {
+		if item.Id == created.Id {
+			foundCreated = true
+			if item.SortOrder != 9 || item.Translation.BestTimeToVisit == nil || *item.Translation.BestTimeToVisit != "Autumn" || item.Translation.Tips == nil || *item.Translation.Tips != "Reserve online" || item.Translation.FreePolicy != nil {
+				t.Fatalf("listed created POI lost sort/category translation: %#v", item)
+			}
+		}
+	}
+	if !foundCreated {
+		t.Fatal("unfiltered list did not contain created POI")
 	}
 
 	listPath := "/api/admin/v1/pois?cityId=" + adminCityID + "&category=attraction&status=draft&limit=1"
@@ -155,6 +178,17 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	assertHTTPProblem(t, invalidReference, http.StatusUnprocessableEntity, poi.CodeReferenceNotFound, "req-validation")
 	malformed := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois/not-a-uuid", "", "req-invalid", false)
 	assertHTTPProblem(t, malformed, http.StatusBadRequest, "INVALID_REQUEST", "req-invalid")
+	for _, testCase := range []struct {
+		path      string
+		requestID string
+	}{
+		{path: "/api/admin/v1/pois?cursor=not-a-cursor", requestID: "req-bad-poi-cursor"},
+		{path: "/api/admin/v1/poi-dictionaries?locale=en&cursor=not-a-cursor", requestID: "req-bad-dictionary-cursor"},
+		{path: "/api/admin/v1/pois/" + created.Id.String() + "/status-log?cursor=not-a-cursor", requestID: "req-bad-status-cursor"},
+	} {
+		response := performAdminRequest(t, server, http.MethodGet, testCase.path, "", testCase.requestID, false)
+		assertHTTPProblem(t, response, http.StatusBadRequest, poi.CodeFieldInvalid, testCase.requestID)
+	}
 
 	deleted := performAdminRequest(t, server, http.MethodDelete, "/api/admin/v1/pois/"+created.Id.String()+"?version=6", "", "req-delete", true)
 	if deleted.Code != http.StatusNoContent {
@@ -242,6 +276,20 @@ func assertDetailPhoneVersion(t *testing.T, response *httptest.ResponseRecorder,
 	if response.Code != http.StatusOK || detail.Phone == nil || *detail.Phone != phone || detail.Version != version {
 		t.Fatalf("detail response=%d %#v", response.Code, detail)
 	}
+}
+
+func assertAttractionTranslation(t *testing.T, detail generated.PoiDetail, bestTime, tips string) {
+	t.Helper()
+	for _, translation := range detail.Translations {
+		if translation.Locale != generated.En {
+			continue
+		}
+		if translation.BestTimeToVisit == nil || *translation.BestTimeToVisit != bestTime || translation.Tips == nil || *translation.Tips != tips || translation.FreePolicy != nil || translation.CollectionHighlights != nil {
+			t.Fatalf("attraction translation = %#v, want bestTime=%q tips=%q and no museum fields", translation, bestTime, tips)
+		}
+		return
+	}
+	t.Fatal("English attraction translation not found")
 }
 
 func assertHTTPProblem(t *testing.T, response *httptest.ResponseRecorder, status int, code, requestID string) {

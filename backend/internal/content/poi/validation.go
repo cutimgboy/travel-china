@@ -31,6 +31,9 @@ func validateCreate(cmd CreateDraft) (CreateDraft, error) {
 	if cmd.CityID == uuid.Nil {
 		return cmd, domainError(CodeReferenceNotFound, "cityId", "empty")
 	}
+	if cmd.SortOrder < 0 {
+		return cmd, domainError(CodeFieldInvalid, "sortOrder", "must be greater than or equal to zero")
+	}
 	if cmd.Location != nil {
 		if math.IsNaN(cmd.Location.Longitude) || math.IsInf(cmd.Location.Longitude, 0) || cmd.Location.Longitude < -180 || cmd.Location.Longitude > 180 {
 			return cmd, domainError(CodeCoordinateInvalid, "location.longitude", "must be within [-180,180]")
@@ -62,7 +65,7 @@ func validateCreate(cmd CreateDraft) (CreateDraft, error) {
 		return cmd, err
 	}
 	cmd.RepresentativeBrands = brands
-	if err := validateTranslations(cmd.Translations); err != nil {
+	if err := validateTranslations(cmd.Category, cmd.Translations); err != nil {
 		return cmd, err
 	}
 	if err := validateOpeningPeriods(cmd.OpeningPeriods); err != nil {
@@ -189,7 +192,7 @@ func normalizeBrands(values []string) ([]string, error) {
 	return result, nil
 }
 
-func validateTranslations(values []TranslationInput) error {
+func validateTranslations(category Category, values []TranslationInput) error {
 	seen := make(map[string]struct{}, len(values))
 	for index, value := range values {
 		if !validLocale(value.Locale) {
@@ -197,6 +200,9 @@ func validateTranslations(values []TranslationInput) error {
 		}
 		if !validTranslationField(value.FieldCode) {
 			return domainError(CodeFieldInvalid, "translations.fieldCode", fmt.Sprintf("item %d", index))
+		}
+		if !TranslationFieldAppliesToCategory(category, value.FieldCode) {
+			return domainError(CodeFieldNotApplicable, "translations.fieldCode", fmt.Sprintf("item %d field %s does not apply to %s", index, value.FieldCode, category))
 		}
 		if strings.TrimSpace(value.Content) == "" {
 			return domainError(CodeFieldInvalid, "translations.content", fmt.Sprintf("item %d", index))
@@ -208,6 +214,19 @@ func validateTranslations(values []TranslationInput) error {
 		seen[key] = struct{}{}
 	}
 	return nil
+}
+
+// TranslationFieldAppliesToCategory reports whether a localized field belongs
+// to the fixed POI category that is being written or rendered.
+func TranslationFieldAppliesToCategory(category Category, fieldCode string) bool {
+	switch fieldCode {
+	case "best_time_to_visit", "tips":
+		return category == CategoryAttraction
+	case "free_policy", "collection_highlights":
+		return category == CategoryMuseum
+	default:
+		return true
+	}
 }
 
 func validateMedia(values []MediaInput) error {

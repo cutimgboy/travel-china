@@ -54,5 +54,11 @@ func (w *statusWriter) Write(body []byte) (int, error) {
 	}
 	return w.ResponseWriter.Write(body)
 }
-func (w *statusWriter) Started() bool                { return w.started }
-func (w *statusWriter) SetRoutePattern(route string) { w.route = route }
+func (w *statusWriter) Started() bool { return w.started }
+func (w *statusWriter) SetRoutePattern(route string) {
+	// Nested routers report from the inside out. Preserve the first non-empty
+	// pattern so a coarse outer wildcard cannot overwrite the exact operation.
+	if w.route == "" && route != "" {
+		w.route = route
+	}
+}

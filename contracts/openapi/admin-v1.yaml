@@ -30,6 +30,7 @@ paths:
               schema: { $ref: './common.yaml#/components/schemas/PoiSummaryPage' }
         '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
     post:
       operationId: createPoi
       parameters:
@@ -49,6 +50,7 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -62,6 +64,7 @@ paths:
               schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
     put:
       operationId: updatePoi
       parameters:
@@ -82,6 +85,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
     delete:
       operationId: deletePoi
       parameters:
@@ -92,6 +96,7 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/translations:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -114,6 +119,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/media:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -136,6 +142,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/facilities:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -158,6 +165,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/status-log:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -175,6 +183,7 @@ paths:
         '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-dictionaries:
     get:
       operationId: listPoiDictionaries
@@ -193,6 +202,7 @@ paths:
               schema: { $ref: '#/components/schemas/PoiDictionaryPage' }
         '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -215,6 +225,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/offline:
     parameters:
       - $ref: '#/components/parameters/PoiId'
@@ -236,6 +247,7 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-imports:
     post:
       operationId: createPoiImport
@@ -256,6 +268,7 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-imports/{batchId}:
     parameters:
       - $ref: '#/components/parameters/BatchId'
@@ -269,6 +282,7 @@ paths:
               schema: { $ref: './common.yaml#/components/schemas/ImportBatchSummary' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-imports/{batchId}/records:
     parameters:
       - $ref: '#/components/parameters/BatchId'
@@ -288,6 +302,7 @@ paths:
               schema: { $ref: './common.yaml#/components/schemas/ImportRecordPage' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-import-records/{recordId}/resolve:
     parameters:
       - $ref: '#/components/parameters/RecordId'
@@ -310,6 +325,7 @@ paths:
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+        '500': { $ref: '#/components/responses/ApiError' }
 components:
   securitySchemes:
     adminSession:

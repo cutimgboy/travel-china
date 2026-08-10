@@ -83,11 +83,16 @@ export type listAdminPoisResponse401 = {
   status: 401;
 };
 
+export type listAdminPoisResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type listAdminPoisResponseSuccess = listAdminPoisResponse200 & {
   headers: Headers;
 };
 export type listAdminPoisResponseError = (
-  listAdminPoisResponse400 | listAdminPoisResponse401
+  listAdminPoisResponse400 | listAdminPoisResponse401 | listAdminPoisResponse500
 ) & {
   headers: Headers;
 };
@@ -146,6 +151,11 @@ export type createPoiResponse422 = {
   status: 422;
 };
 
+export type createPoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type createPoiResponseSuccess = createPoiResponse201 & {
   headers: Headers;
 };
@@ -154,6 +164,7 @@ export type createPoiResponseError = (
   | createPoiResponse401
   | createPoiResponse409
   | createPoiResponse422
+  | createPoiResponse500
 ) & {
   headers: Headers;
 };
@@ -197,11 +208,16 @@ export type getAdminPoiResponse404 = {
   status: 404;
 };
 
+export type getAdminPoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type getAdminPoiResponseSuccess = getAdminPoiResponse200 & {
   headers: Headers;
 };
 export type getAdminPoiResponseError = (
-  getAdminPoiResponse401 | getAdminPoiResponse404
+  getAdminPoiResponse401 | getAdminPoiResponse404 | getAdminPoiResponse500
 ) & {
   headers: Headers;
 };
@@ -253,6 +269,11 @@ export type updatePoiResponse422 = {
   status: 422;
 };
 
+export type updatePoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type updatePoiResponseSuccess = updatePoiResponse200 & {
   headers: Headers;
 };
@@ -262,6 +283,7 @@ export type updatePoiResponseError = (
   | updatePoiResponse404
   | updatePoiResponse409
   | updatePoiResponse422
+  | updatePoiResponse500
 ) & {
   headers: Headers;
 };
@@ -311,11 +333,19 @@ export type deletePoiResponse409 = {
   status: 409;
 };
 
+export type deletePoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type deletePoiResponseSuccess = deletePoiResponse204 & {
   headers: Headers;
 };
 export type deletePoiResponseError = (
-  deletePoiResponse401 | deletePoiResponse404 | deletePoiResponse409
+  | deletePoiResponse401
+  | deletePoiResponse404
+  | deletePoiResponse409
+  | deletePoiResponse500
 ) & {
   headers: Headers;
 };
@@ -377,6 +407,11 @@ export type replacePoiTranslationsResponse422 = {
   status: 422;
 };
 
+export type replacePoiTranslationsResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type replacePoiTranslationsResponseSuccess =
   replacePoiTranslationsResponse200 & {
     headers: Headers;
@@ -386,6 +421,7 @@ export type replacePoiTranslationsResponseError = (
   | replacePoiTranslationsResponse404
   | replacePoiTranslationsResponse409
   | replacePoiTranslationsResponse422
+  | replacePoiTranslationsResponse500
 ) & {
   headers: Headers;
 };
@@ -443,6 +479,11 @@ export type replacePoiMediaResponse422 = {
   status: 422;
 };
 
+export type replacePoiMediaResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type replacePoiMediaResponseSuccess = replacePoiMediaResponse200 & {
   headers: Headers;
 };
@@ -451,6 +492,7 @@ export type replacePoiMediaResponseError = (
   | replacePoiMediaResponse404
   | replacePoiMediaResponse409
   | replacePoiMediaResponse422
+  | replacePoiMediaResponse500
 ) & {
   headers: Headers;
 };
@@ -505,6 +547,11 @@ export type replacePoiFacilitiesResponse422 = {
   status: 422;
 };
 
+export type replacePoiFacilitiesResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type replacePoiFacilitiesResponseSuccess =
   replacePoiFacilitiesResponse200 & {
     headers: Headers;
@@ -514,6 +561,7 @@ export type replacePoiFacilitiesResponseError = (
   | replacePoiFacilitiesResponse404
   | replacePoiFacilitiesResponse409
   | replacePoiFacilitiesResponse422
+  | replacePoiFacilitiesResponse500
 ) & {
   headers: Headers;
 };
@@ -566,6 +614,11 @@ export type listPoiStatusLogResponse404 = {
   status: 404;
 };
 
+export type listPoiStatusLogResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type listPoiStatusLogResponseSuccess = listPoiStatusLogResponse200 & {
   headers: Headers;
 };
@@ -573,6 +626,7 @@ export type listPoiStatusLogResponseError = (
   | listPoiStatusLogResponse400
   | listPoiStatusLogResponse401
   | listPoiStatusLogResponse404
+  | listPoiStatusLogResponse500
 ) & {
   headers: Headers;
 };
@@ -628,12 +682,19 @@ export type listPoiDictionariesResponse401 = {
   status: 401;
 };
 
+export type listPoiDictionariesResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type listPoiDictionariesResponseSuccess =
   listPoiDictionariesResponse200 & {
     headers: Headers;
   };
 export type listPoiDictionariesResponseError = (
-  listPoiDictionariesResponse400 | listPoiDictionariesResponse401
+  | listPoiDictionariesResponse400
+  | listPoiDictionariesResponse401
+  | listPoiDictionariesResponse500
 ) & {
   headers: Headers;
 };
@@ -697,6 +758,11 @@ export type publishPoiResponse422 = {
   status: 422;
 };
 
+export type publishPoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type publishPoiResponseSuccess = publishPoiResponse200 & {
   headers: Headers;
 };
@@ -705,6 +771,7 @@ export type publishPoiResponseError = (
   | publishPoiResponse404
   | publishPoiResponse409
   | publishPoiResponse422
+  | publishPoiResponse500
 ) & {
   headers: Headers;
 };
@@ -754,11 +821,19 @@ export type offlinePoiResponse409 = {
   status: 409;
 };
 
+export type offlinePoiResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type offlinePoiResponseSuccess = offlinePoiResponse200 & {
   headers: Headers;
 };
 export type offlinePoiResponseError = (
-  offlinePoiResponse401 | offlinePoiResponse404 | offlinePoiResponse409
+  | offlinePoiResponse401
+  | offlinePoiResponse404
+  | offlinePoiResponse409
+  | offlinePoiResponse500
 ) & {
   headers: Headers;
 };
@@ -813,6 +888,11 @@ export type createPoiImportResponse422 = {
   status: 422;
 };
 
+export type createPoiImportResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type createPoiImportResponseSuccess = createPoiImportResponse202 & {
   headers: Headers;
 };
@@ -821,6 +901,7 @@ export type createPoiImportResponseError = (
   | createPoiImportResponse401
   | createPoiImportResponse409
   | createPoiImportResponse422
+  | createPoiImportResponse500
 ) & {
   headers: Headers;
 };
@@ -865,11 +946,16 @@ export type getPoiImportResponse404 = {
   status: 404;
 };
 
+export type getPoiImportResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type getPoiImportResponseSuccess = getPoiImportResponse200 & {
   headers: Headers;
 };
 export type getPoiImportResponseError = (
-  getPoiImportResponse401 | getPoiImportResponse404
+  getPoiImportResponse401 | getPoiImportResponse404 | getPoiImportResponse500
 ) & {
   headers: Headers;
 };
@@ -906,12 +992,19 @@ export type listPoiImportRecordsResponse404 = {
   status: 404;
 };
 
+export type listPoiImportRecordsResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type listPoiImportRecordsResponseSuccess =
   listPoiImportRecordsResponse200 & {
     headers: Headers;
   };
 export type listPoiImportRecordsResponseError = (
-  listPoiImportRecordsResponse401 | listPoiImportRecordsResponse404
+  | listPoiImportRecordsResponse401
+  | listPoiImportRecordsResponse404
+  | listPoiImportRecordsResponse500
 ) & {
   headers: Headers;
 };
@@ -977,6 +1070,11 @@ export type resolvePoiImportRecordResponse422 = {
   status: 422;
 };
 
+export type resolvePoiImportRecordResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
 export type resolvePoiImportRecordResponseSuccess =
   resolvePoiImportRecordResponse200 & {
     headers: Headers;
@@ -986,6 +1084,7 @@ export type resolvePoiImportRecordResponseError = (
   | resolvePoiImportRecordResponse404
   | resolvePoiImportRecordResponse409
   | resolvePoiImportRecordResponse422
+  | resolvePoiImportRecordResponse500
 ) & {
   headers: Headers;
 };

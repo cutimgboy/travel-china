@@ -86,3 +86,10 @@ func TestCursorCodecRejectsCraftedZeroKeysets(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminPOICursorEncoderNeverEmitsUndecodableNegativeSortOrder(t *testing.T) {
+	encoded := encodeAdminPOICursor(&poi.AdminPOICursor{SortOrder: -1, ID: uuid.New()})
+	if encoded != "" {
+		t.Fatalf("encoded negative sort-order cursor = %q, want omitted cursor", encoded)
+	}
+}
