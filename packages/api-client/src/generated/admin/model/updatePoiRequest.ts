@@ -15,6 +15,13 @@ export interface UpdatePoiRequest {
   cityId?: string;
   location?: GeoPoint;
   referencePrice?: MoneyCNY;
+  /**
+   * @minLength 8
+   * @maxLength 50
+   * @nullable
+   * @pattern ^\+[0-9][0-9 .()\-]*[0-9]$
+   */
+  phone?: string | null;
   openingPeriods?: PoiOpeningPeriod[];
   categoryDetails?: PoiCategoryDetails;
 }

@@ -13,7 +13,7 @@ import (
 
 const createPOI = `-- name: CreatePOI :exec
 INSERT INTO content.pois (
-    id, city_id, poi_category, status, version, location, price_cny,
+    id, city_id, poi_category, status, version, location, phone, phone_normalized, price_cny,
     price_range, rating, review_count, sort_order, sub_type_id, cuisine_id,
     shopping_type_id, experience_category_id, is_halal, is_vegetarian,
     recommended_duration_minutes, representative_brands, has_dining_area,
@@ -25,17 +25,18 @@ INSERT INTO content.pois (
         WHEN $6::double precision IS NULL OR $7::double precision IS NULL THEN NULL
         ELSE ST_SetSRID(ST_MakePoint($6::double precision, $7::double precision), 4326)::geography
     END,
-    $8::numeric(12,2), $9::smallint,
-    $10::numeric(2,1), $11, $12,
-    $13::uuid, $14::uuid,
+    $8::text, $9::text,
+    $10::numeric(12,2), $11::smallint,
+    $12::numeric(2,1), $13, $14,
     $15::uuid, $16::uuid,
-    $17::boolean, $18::boolean,
-    $19::integer,
-    $20::text[], $21::boolean,
-    $22::boolean, $23::integer,
-    $24::uuid, $25::uuid,
+    $17::uuid, $18::uuid,
+    $19::boolean, $20::boolean,
+    $21::integer,
+    $22::text[], $23::boolean,
+    $24::boolean, $25::integer,
     $26::uuid, $27::uuid,
-    $28, $29, $30::timestamptz
+    $28::uuid, $29::uuid,
+    $30, $31, $32::timestamptz
 )
 `
 
@@ -47,6 +48,8 @@ type CreatePOIParams struct {
 	Version                    int64              `json:"version"`
 	Longitude                  pgtype.Float8      `json:"longitude"`
 	Latitude                   pgtype.Float8      `json:"latitude"`
+	Phone                      pgtype.Text        `json:"phone"`
+	PhoneNormalized            pgtype.Text        `json:"phone_normalized"`
 	PriceCny                   pgtype.Numeric     `json:"price_cny"`
 	PriceRange                 pgtype.Int2        `json:"price_range"`
 	Rating                     pgtype.Numeric     `json:"rating"`
@@ -81,6 +84,8 @@ func (q *Queries) CreatePOI(ctx context.Context, arg CreatePOIParams) error {
 		arg.Version,
 		arg.Longitude,
 		arg.Latitude,
+		arg.Phone,
+		arg.PhoneNormalized,
 		arg.PriceCny,
 		arg.PriceRange,
 		arg.Rating,
@@ -110,7 +115,7 @@ func (q *Queries) CreatePOI(ctx context.Context, arg CreatePOIParams) error {
 
 const findPOICandidates = `-- name: FindPOICandidates :many
 SELECT DISTINCT ON (p.id)
-    p.id, p.city_id, p.poi_category, p.version,
+    p.id, p.city_id, p.poi_category, p.version, p.phone,
     name.content AS normalized_name,
     COALESCE(address.content, '')::text AS address,
     (p.location IS NOT NULL)::boolean AS has_location,
@@ -123,15 +128,22 @@ LEFT JOIN content.poi_translations address
   ON address.poi_id = p.id AND address.field_code = 'address' AND address.locale = name.locale
 WHERE p.city_id = $1
   AND p.deleted_at IS NULL
-  AND lower(btrim(name.content)) = lower(btrim($2))
+  AND (
+    lower(btrim(name.content)) = lower(btrim($2))
+    OR (
+      NULLIF($3, '') IS NOT NULL
+      AND p.phone_normalized = $3
+    )
+  )
 ORDER BY p.id, name.locale
-LIMIT $3
+LIMIT $4
 `
 
 type FindPOICandidatesParams struct {
-	CityID         pgtype.UUID `json:"city_id"`
-	NormalizedName string      `json:"normalized_name"`
-	RowLimit       int32       `json:"row_limit"`
+	CityID          pgtype.UUID `json:"city_id"`
+	NormalizedName  string      `json:"normalized_name"`
+	NormalizedPhone interface{} `json:"normalized_phone"`
+	RowLimit        int32       `json:"row_limit"`
 }
 
 type FindPOICandidatesRow struct {
@@ -139,6 +151,7 @@ type FindPOICandidatesRow struct {
 	CityID         pgtype.UUID `json:"city_id"`
 	PoiCategory    string      `json:"poi_category"`
 	Version        int64       `json:"version"`
+	Phone          pgtype.Text `json:"phone"`
 	NormalizedName string      `json:"normalized_name"`
 	Address        string      `json:"address"`
 	HasLocation    bool        `json:"has_location"`
@@ -147,7 +160,12 @@ type FindPOICandidatesRow struct {
 }
 
 func (q *Queries) FindPOICandidates(ctx context.Context, arg FindPOICandidatesParams) ([]FindPOICandidatesRow, error) {
-	rows, err := q.db.Query(ctx, findPOICandidates, arg.CityID, arg.NormalizedName, arg.RowLimit)
+	rows, err := q.db.Query(ctx, findPOICandidates,
+		arg.CityID,
+		arg.NormalizedName,
+		arg.NormalizedPhone,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +178,7 @@ func (q *Queries) FindPOICandidates(ctx context.Context, arg FindPOICandidatesPa
 			&i.CityID,
 			&i.PoiCategory,
 			&i.Version,
+			&i.Phone,
 			&i.NormalizedName,
 			&i.Address,
 			&i.HasLocation,
@@ -182,6 +201,7 @@ SELECT
     (location IS NOT NULL)::boolean AS has_location,
     COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
     COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    phone,
     price_cny
 FROM content.pois
 WHERE id = $1 AND deleted_at IS NULL
@@ -195,6 +215,7 @@ type GetCurrentComparableFieldsRow struct {
 	HasLocation bool           `json:"has_location"`
 	Longitude   float64        `json:"longitude"`
 	Latitude    float64        `json:"latitude"`
+	Phone       pgtype.Text    `json:"phone"`
 	PriceCny    pgtype.Numeric `json:"price_cny"`
 }
 
@@ -209,6 +230,7 @@ func (q *Queries) GetCurrentComparableFields(ctx context.Context, id pgtype.UUID
 		&i.HasLocation,
 		&i.Longitude,
 		&i.Latitude,
+		&i.Phone,
 		&i.PriceCny,
 	)
 	return i, err
@@ -220,6 +242,7 @@ SELECT
     (location IS NOT NULL)::boolean AS has_location,
     COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
     COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    phone, phone_normalized,
     price_cny, price_range, rating, review_count, sort_order,
     sub_type_id, cuisine_id, shopping_type_id, experience_category_id,
     is_halal, is_vegetarian, recommended_duration_minutes,
@@ -239,6 +262,8 @@ type GetPOIRow struct {
 	HasLocation                bool               `json:"has_location"`
 	Longitude                  float64            `json:"longitude"`
 	Latitude                   float64            `json:"latitude"`
+	Phone                      pgtype.Text        `json:"phone"`
+	PhoneNormalized            pgtype.Text        `json:"phone_normalized"`
 	PriceCny                   pgtype.Numeric     `json:"price_cny"`
 	PriceRange                 pgtype.Int2        `json:"price_range"`
 	Rating                     pgtype.Numeric     `json:"rating"`
@@ -276,6 +301,8 @@ func (q *Queries) GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 		&i.HasLocation,
 		&i.Longitude,
 		&i.Latitude,
+		&i.Phone,
+		&i.PhoneNormalized,
 		&i.PriceCny,
 		&i.PriceRange,
 		&i.Rating,
@@ -313,27 +340,29 @@ SET city_id = $1,
         WHEN $4::double precision IS NULL OR $5::double precision IS NULL THEN NULL
         ELSE ST_SetSRID(ST_MakePoint($4::double precision, $5::double precision), 4326)::geography
     END,
-    price_cny = $6::numeric(12,2),
-    price_range = $7::smallint,
-    sort_order = $8,
-    sub_type_id = $9::uuid,
-    cuisine_id = $10::uuid,
-    shopping_type_id = $11::uuid,
-    experience_category_id = $12::uuid,
-    is_halal = $13::boolean,
-    is_vegetarian = $14::boolean,
-    recommended_duration_minutes = $15::integer,
-    representative_brands = $16::text[],
-    has_dining_area = $17::boolean,
-    has_parking = $18::boolean,
-    duration_minutes = $19::integer,
-    current_publication_id = $20::uuid,
-    updated_by_id = $21::uuid,
-    deleted_by_id = $22::uuid,
-    updated_at = $23,
-    deleted_at = $24::timestamptz
-WHERE id = $25
-  AND version = $26
+    phone = $6::text,
+    phone_normalized = $7::text,
+    price_cny = $8::numeric(12,2),
+    price_range = $9::smallint,
+    sort_order = $10,
+    sub_type_id = $11::uuid,
+    cuisine_id = $12::uuid,
+    shopping_type_id = $13::uuid,
+    experience_category_id = $14::uuid,
+    is_halal = $15::boolean,
+    is_vegetarian = $16::boolean,
+    recommended_duration_minutes = $17::integer,
+    representative_brands = $18::text[],
+    has_dining_area = $19::boolean,
+    has_parking = $20::boolean,
+    duration_minutes = $21::integer,
+    current_publication_id = $22::uuid,
+    updated_by_id = $23::uuid,
+    deleted_by_id = $24::uuid,
+    updated_at = $25,
+    deleted_at = $26::timestamptz
+WHERE id = $27
+  AND version = $28
   AND deleted_at IS NULL
 `
 
@@ -343,6 +372,8 @@ type UpdatePOIParams struct {
 	Status                     string             `json:"status"`
 	Longitude                  pgtype.Float8      `json:"longitude"`
 	Latitude                   pgtype.Float8      `json:"latitude"`
+	Phone                      pgtype.Text        `json:"phone"`
+	PhoneNormalized            pgtype.Text        `json:"phone_normalized"`
 	PriceCny                   pgtype.Numeric     `json:"price_cny"`
 	PriceRange                 pgtype.Int2        `json:"price_range"`
 	SortOrder                  int32              `json:"sort_order"`
@@ -373,6 +404,8 @@ func (q *Queries) UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, er
 		arg.Status,
 		arg.Longitude,
 		arg.Latitude,
+		arg.Phone,
+		arg.PhoneNormalized,
 		arg.PriceCny,
 		arg.PriceRange,
 		arg.SortOrder,

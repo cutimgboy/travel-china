@@ -6,6 +6,7 @@
  */
 import type { GeoPoint } from "./geoPoint.ts";
 import type { MoneyCNY } from "./moneyCNY.ts";
+import type { Phone } from "./phone.ts";
 import type { PoiCategory } from "./poiCategory.ts";
 import type { PoiCategoryDetails } from "./poiCategoryDetails.ts";
 import type { PoiDetailObjectKind } from "./poiDetailObjectKind.ts";
@@ -26,6 +27,7 @@ export interface PoiDetail {
   translations: PoiTranslation[];
   location?: GeoPoint;
   referencePrice?: MoneyCNY;
+  phone?: Phone;
   openingPeriods: PoiOpeningPeriod[];
   media: PoiMedia[];
   facilityIds: string[];

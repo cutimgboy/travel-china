@@ -29,6 +29,12 @@ func normalizeAndValidateCreate(cmd CreateDraft) (CreateDraft, error) {
 			return cmd, domainError(CodeCoordinateInvalid, "location.latitude", "must be within [-90,90]")
 		}
 	}
+	phone, normalizedPhone, err := normalizePhone(cmd.Phone)
+	if err != nil {
+		return cmd, err
+	}
+	cmd.Phone = phone
+	_ = normalizedPhone
 	if cmd.PriceCNY != nil && (*cmd.PriceCNY < 0 || *cmd.PriceCNY > maxMoneyCNYFen) {
 		return cmd, domainError(CodeFieldInvalid, "priceCny", "outside numeric(12,2) range")
 	}
@@ -68,6 +74,41 @@ func normalizeAndValidateCreate(cmd CreateDraft) (CreateDraft, error) {
 		return cmd, err
 	}
 	return cmd, nil
+}
+
+func normalizePhone(value *string) (display *string, normalized *string, err error) {
+	if value == nil {
+		return nil, nil, nil
+	}
+	trimmed := strings.TrimSpace(*value)
+	if trimmed == "" || len(trimmed) > 50 {
+		return nil, nil, domainError(CodeFieldInvalid, "phone", "must be a valid international phone")
+	}
+	var digits strings.Builder
+	for index := 0; index < len(trimmed); index++ {
+		character := trimmed[index]
+		if index == 0 {
+			if character != '+' {
+				return nil, nil, domainError(CodeFieldInvalid, "phone", "must start with +")
+			}
+			continue
+		}
+		if character >= '0' && character <= '9' {
+			digits.WriteByte(character)
+			continue
+		}
+		switch character {
+		case ' ', '\t', '\n', '\r', '\v', '\f', '-', '.', '(', ')':
+			continue
+		default:
+			return nil, nil, domainError(CodeFieldInvalid, "phone", "contains unsupported characters")
+		}
+	}
+	if digits.Len() < 8 || digits.Len() > 15 || digits.String()[0] == '0' {
+		return nil, nil, domainError(CodeFieldInvalid, "phone", "must contain a valid E.164 country code and subscriber number")
+	}
+	displayCopy, normalizedCopy := trimmed, "+"+digits.String()
+	return &displayCopy, &normalizedCopy, nil
 }
 
 func validateCategoryFields(cmd CreateDraft) error {

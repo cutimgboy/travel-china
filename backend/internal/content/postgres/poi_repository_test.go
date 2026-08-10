@@ -167,6 +167,95 @@ func TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback(t *testing.T) {
 	}
 }
 
+func TestPOIRepositoryPhoneRoundTripCandidatesAndComparableFields(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "phone-round-trip"}
+	})
+	actor := poi.Actor{ID: uuid.New(), Name: "Phone test operator"}
+	phone := "+86 (755) 1234-5678"
+	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), Phone: &phone,
+		Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "Phone candidate one"}, {Locale: "zh", FieldCode: "name", Content: "Phone candidate one"}},
+	})
+	if err != nil {
+		t.Fatalf("create phone POI: %v", err)
+	}
+	if created.Phone == nil || created.PhoneNormalized == nil || *created.Phone != phone || *created.PhoneNormalized != "+8675512345678" {
+		t.Fatalf("created phone = (%v, %v)", created.Phone, created.PhoneNormalized)
+	}
+
+	second, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), Phone: &phone,
+		Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "Phone candidate two"}},
+	})
+	if err != nil {
+		t.Fatalf("shared phone must not be unique: %v", err)
+	}
+	if second.ID == created.ID {
+		t.Fatal("shared-phone fixture reused POI ID")
+	}
+
+	read, err := service.GetDraft(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("read phone POI: %v", err)
+	}
+	if read.Phone == nil || read.PhoneNormalized == nil || *read.Phone != phone || *read.PhoneNormalized != "+8675512345678" {
+		t.Fatalf("read phone = (%v, %v)", read.Phone, read.PhoneNormalized)
+	}
+	fields, err := service.CurrentComparableFields(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("read comparable fields: %v", err)
+	}
+	if fields.Phone == nil || *fields.Phone != phone {
+		t.Fatalf("comparable phone = %v, want %q", fields.Phone, phone)
+	}
+	candidates, err := service.FindCandidates(ctx, poi.CandidateQuery{CityID: testShenzhenID, NormalizedName: "name does not match", Phone: &phone, Limit: 20})
+	if err != nil {
+		t.Fatalf("find candidates by phone: %v", err)
+	}
+	if len(candidates) != 2 {
+		t.Fatalf("phone candidates = %#v, want both shared-phone POIs", candidates)
+	}
+	for _, candidate := range candidates {
+		if candidate.Phone == nil || *candidate.Phone != phone {
+			t.Fatalf("candidate phone = %#v, want %q", candidate, phone)
+		}
+	}
+
+	newPhone := "+1 212 555 0100"
+	updated, err := service.UpdateDraft(ctx, actor, created.ID, created.Version, poi.UpdateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID), Phone: &newPhone})
+	if err != nil {
+		t.Fatalf("update phone: %v", err)
+	}
+	if updated.Phone == nil || updated.PhoneNormalized == nil || *updated.PhoneNormalized != "+12125550100" {
+		t.Fatalf("updated phone = (%v, %v)", updated.Phone, updated.PhoneNormalized)
+	}
+	cleared, err := service.UpdateDraft(ctx, actor, created.ID, updated.Version, poi.UpdateDraft{CityID: testShenzhenID, Category: poi.CategoryRestaurant, CuisineID: idPointer(testCuisineID)})
+	if err != nil {
+		t.Fatalf("clear phone: %v", err)
+	}
+	if cleared.Phone != nil || cleared.PhoneNormalized != nil {
+		t.Fatalf("cleared phone = (%v, %v)", cleared.Phone, cleared.PhoneNormalized)
+	}
+	var beforeJSON, afterJSON []byte
+	if err := pool.QueryRow(ctx, `SELECT before_state, after_state FROM platform.audit_log WHERE object_id = $1 AND action = 'poi.updated' ORDER BY occurred_at DESC, id DESC LIMIT 1`, created.ID).Scan(&beforeJSON, &afterJSON); err != nil {
+		t.Fatalf("read clear-phone audit: %v", err)
+	}
+	var before, after map[string]any
+	if err := json.Unmarshal(beforeJSON, &before); err != nil {
+		t.Fatalf("decode clear-phone before audit: %v", err)
+	}
+	if err := json.Unmarshal(afterJSON, &after); err != nil {
+		t.Fatalf("decode clear-phone after audit: %v", err)
+	}
+	if before["phone"] != newPhone || after["phone"] != nil {
+		t.Fatalf("clear-phone audit = %#v -> %#v", before["phone"], after["phone"])
+	}
+}
+
 func snapshotPrice(state map[string]any) any { return state["priceCny"] }
 func snapshotString(state map[string]any, key string) string {
 	value, _ := state[key].(string)
@@ -371,7 +460,7 @@ func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 	})
 }
 
-func TestPOIRepositoryReplacesOwnedRelationsOnlyAfterLockingReferences(t *testing.T) {
+func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 

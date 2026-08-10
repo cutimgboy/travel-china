@@ -369,6 +369,7 @@ components:
           items: { $ref: './common.yaml#/components/schemas/PoiTranslation' }
         location: { $ref: './common.yaml#/components/schemas/GeoPoint' }
         referencePrice: { $ref: './common.yaml#/components/schemas/MoneyCNY' }
+        phone: { $ref: './common.yaml#/components/schemas/Phone' }
         openingPeriods:
           type: array
           items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }
@@ -382,6 +383,12 @@ components:
         cityId: { type: string, format: uuid }
         location: { $ref: './common.yaml#/components/schemas/GeoPoint' }
         referencePrice: { $ref: './common.yaml#/components/schemas/MoneyCNY' }
+        phone:
+          type: string
+          nullable: true
+          minLength: 8
+          maxLength: 50
+          pattern: '^\+[0-9][0-9 .()\-]*[0-9]$'
         openingPeriods:
           type: array
           items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }

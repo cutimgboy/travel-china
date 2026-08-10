@@ -209,9 +209,10 @@ func (s *Service) appendMutation(ctx context.Context, tx TxStore, actor Actor, b
 }
 
 func poiFromCreate(id, actorID uuid.UUID, now time.Time, cmd CreateDraft) POI {
+	_, normalizedPhone, _ := normalizePhone(cmd.Phone)
 	return POI{
 		ID: id, CityID: cmd.CityID, Category: cmd.Category, Status: StatusDraft, Version: 1,
-		Location: clonePoint(cmd.Location), PriceCNY: cloneMoney(cmd.PriceCNY), PriceRange: cloneInt16(cmd.PriceRange),
+		Location: clonePoint(cmd.Location), Phone: cloneString(cmd.Phone), PhoneNormalized: cloneString(normalizedPhone), PriceCNY: cloneMoney(cmd.PriceCNY), PriceRange: cloneInt16(cmd.PriceRange),
 		SortOrder: cmd.SortOrder, SubTypeID: cloneUUID(cmd.SubTypeID), CuisineID: cloneUUID(cmd.CuisineID),
 		ShoppingID: cloneUUID(cmd.ShoppingID), ExperienceID: cloneUUID(cmd.ExperienceID),
 		IsHalal: cloneBool(cmd.IsHalal), IsVegetarian: cloneBool(cmd.IsVegetarian),
@@ -324,6 +325,14 @@ func clonePoint(value *GeoPoint) *GeoPoint {
 }
 
 func cloneMoney(value *MoneyCNY) *MoneyCNY {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneString(value *string) *string {
 	if value == nil {
 		return nil
 	}

@@ -34,10 +34,11 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 6)
+	assertMigrationVersion(t, ctx, db, 7)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
+	assertPOIPhoneSchema(t, ctx, db)
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
@@ -55,9 +56,61 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 6)
+	assertMigrationVersion(t, ctx, db, 7)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
+}
+
+func assertPOIPhoneSchema(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	for column, wantType := range map[string]string{
+		"phone":            "text",
+		"phone_normalized": "text",
+	} {
+		var gotType string
+		if err := db.QueryRowContext(ctx, `
+			SELECT udt_name FROM information_schema.columns
+			WHERE table_schema = 'content' AND table_name = 'pois' AND column_name = $1`, column).Scan(&gotType); err != nil {
+			t.Fatalf("read pois.%s type: %v", column, err)
+		}
+		if gotType != wantType {
+			t.Errorf("pois.%s type = %s, want %s", column, gotType, wantType)
+		}
+	}
+
+	for _, test := range []struct {
+		name  string
+		query string
+	}{
+		{"reject display phone without normalized phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone) VALUES ('91000000-0000-4000-8000-000000000007', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+86 755 1234 5678')`},
+		{"reject normalized phone without display phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000008', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+8675512345678')`},
+		{"reject malformed normalized phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000009', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+86 755 1234 5678', '+012345678')`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := db.ExecContext(ctx, test.query); err == nil {
+				t.Fatal("insert succeeded, want phone constraint failure")
+			}
+		})
+	}
+
+	for _, id := range []string{"91000000-0000-4000-8000-000000000010", "91000000-0000-4000-8000-000000000011"} {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized)
+			VALUES ($1, '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+86 755 1234 5678', '+8675512345678')`, id); err != nil {
+			t.Fatalf("insert shared normalized phone %s: %v", id, err)
+		}
+	}
+
+	var unique bool
+	if err := db.QueryRowContext(ctx, `
+		SELECT i.indisunique
+		FROM pg_index i
+		WHERE i.indexrelid = 'content.pois_phone_normalized_idx'::regclass`).Scan(&unique); err != nil {
+		t.Fatalf("inspect phone normalized index: %v", err)
+	}
+	if unique {
+		t.Error("phone normalized index is unique, want non-unique")
+	}
 }
 
 func assertPOIAuditSnapshotSchema(t testing.TB, ctx context.Context, db *sql.DB) {

@@ -76,6 +76,50 @@ func TestCreateDraftAcceptsExactlyTheSixPOICategories(t *testing.T) {
 	}
 }
 
+func TestNormalizePhone(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name        string
+		input       *string
+		wantDisplay *string
+		wantNorm    *string
+		invalid     bool
+	}{
+		{name: "separators", input: stringPointer("+86 (755) 1234-5678"), wantDisplay: stringPointer("+86 (755) 1234-5678"), wantNorm: stringPointer("+8675512345678")},
+		{name: "trims outer whitespace", input: stringPointer(" +1 212 555 0100 "), wantDisplay: stringPointer("+1 212 555 0100"), wantNorm: stringPointer("+12125550100")},
+		{name: "nil", input: nil},
+		{name: "missing international prefix", input: stringPointer("0755-12345678"), invalid: true},
+		{name: "zero country code", input: stringPointer("+012345678"), invalid: true},
+		{name: "letters", input: stringPointer("+86 abc"), invalid: true},
+	} {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			display, normalized, err := normalizePhone(tt.input)
+			if tt.invalid {
+				assertDomainError(t, err, CodeFieldInvalid, "phone")
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !sameStringPointer(display, tt.wantDisplay) || !sameStringPointer(normalized, tt.wantNorm) {
+				t.Fatalf("normalizePhone(%v) = (%v, %v), want (%v, %v)", tt.input, display, normalized, tt.wantDisplay, tt.wantNorm)
+			}
+		})
+	}
+}
+
+func stringPointer(value string) *string { return &value }
+
+func sameStringPointer(left, right *string) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return *left == *right
+}
+
 func TestCreateDraftRejectsInvalidOpeningPeriods(t *testing.T) {
 	t.Parallel()
 

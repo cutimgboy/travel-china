@@ -52,6 +52,74 @@ func TestPoiOpeningPeriodsExposeCalendarValidity(t *testing.T) {
 	}
 }
 
+func TestPoiPrimaryPhoneContract(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	detail := schemaValue(t, common, "PoiDetail")
+	if detail.Properties["phone"] == nil {
+		t.Fatal("PoiDetail is missing public phone")
+	}
+	if schemaValue(t, common, "PoiSummary").Properties["phone"] != nil {
+		t.Fatal("PoiSummary must not expose phone")
+	}
+
+	admin := loadContract(t, "admin-v1.yaml")
+	if schemaValue(t, admin, "CreatePoiRequest").Properties["phone"] == nil {
+		t.Fatal("CreatePoiRequest is missing phone")
+	}
+	updatePhone := schemaValue(t, admin, "UpdatePoiRequest").Properties["phone"]
+	if updatePhone == nil || updatePhone.Value == nil || !updatePhone.Value.Nullable {
+		t.Fatal("UpdatePoiRequest.phone must be nullable")
+	}
+	for name, schemaRef := range common.Components.Schemas {
+		if schemaRef != nil && schemaRef.Value != nil && schemaRef.Value.Properties["phoneNormalized"] != nil {
+			t.Fatalf("%s exposes private phoneNormalized", name)
+		}
+	}
+	for name, schemaRef := range admin.Components.Schemas {
+		if schemaRef != nil && schemaRef.Value != nil && schemaRef.Value.Properties["phoneNormalized"] != nil {
+			t.Fatalf("%s exposes private phoneNormalized", name)
+		}
+	}
+}
+
+func TestPoiMediaUsesLocalizedMetadata(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	media := schemaValue(t, common, "PoiMedia")
+	if got, want := media.Required, []string{"mediaAssetId", "purpose", "sortOrder", "translations"}; !slices.Equal(got, want) {
+		t.Fatalf("PoiMedia required = %v, want %v", got, want)
+	}
+	if media.Properties["altText"] != nil {
+		t.Fatal("PoiMedia must not contain scalar altText")
+	}
+	for _, field := range []string{"cropFocusX", "cropFocusY"} {
+		property := media.Properties[field]
+		if property == nil || property.Value == nil || property.Value.Min == nil || property.Value.Max == nil || *property.Value.Min != 0 || *property.Value.Max != 1 {
+			t.Fatalf("PoiMedia.%s must be optional and bounded 0..1", field)
+		}
+	}
+	translations := media.Properties["translations"]
+	if translations == nil || translations.Value == nil || translations.Value.Items == nil || translations.Value.Items.Value == nil {
+		t.Fatal("PoiMedia is missing localized translations")
+	}
+	translation := schemaValue(t, common, "PoiMediaTranslation")
+	if got, want := translation.Required, []string{"locale", "altText"}; !slices.Equal(got, want) {
+		t.Fatalf("PoiMediaTranslation required = %v, want %v", got, want)
+	}
+	if translation.Properties["locale"] == nil || translation.Properties["altText"] == nil || translation.Properties["title"] == nil {
+		t.Fatal("PoiMediaTranslation must expose locale, altText and optional title")
+	}
+	if max := translation.Properties["altText"].Value.MaxLength; max == nil || *max != 500 {
+		t.Fatalf("PoiMediaTranslation.altText maxLength = %v, want 500", max)
+	}
+	if max := translation.Properties["title"].Value.MaxLength; max == nil || *max != 300 {
+		t.Fatalf("PoiMediaTranslation.title maxLength = %v, want 300", max)
+	}
+}
+
 func TestPublicContractContainsNoAdminPaths(t *testing.T) {
 	t.Parallel()
 
@@ -367,9 +435,22 @@ func representativePoiSummary() map[string]any {
 
 func representativePoiDetail() map[string]any {
 	detail := representativePoiSummary()
+	detail["phone"] = "+86 755 1234 5678"
 	detail["translations"] = []any{detail["translation"]}
 	detail["openingPeriods"] = []any{}
-	detail["media"] = []any{}
+	detail["media"] = []any{
+		map[string]any{
+			"mediaAssetId": "00000000-0000-4000-8000-000000000006",
+			"purpose":      "cover",
+			"sortOrder":    0,
+			"cropFocusX":   0.5,
+			"cropFocusY":   0.5,
+			"translations": []any{
+				map[string]any{"locale": "en", "title": "Cover", "altText": "Restaurant cover"},
+				map[string]any{"locale": "zh", "altText": "餐厅封面"},
+			},
+		},
+	}
 	detail["facilityIds"] = []any{}
 	detail["categoryDetails"] = map[string]any{
 		"category":     "restaurant",

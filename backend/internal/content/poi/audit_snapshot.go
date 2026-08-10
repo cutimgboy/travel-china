@@ -17,6 +17,7 @@ type auditSnapshot struct {
 	Status                     Status             `json:"status"`
 	Version                    int64              `json:"version"`
 	Location                   *GeoPoint          `json:"location"`
+	Phone                      *string            `json:"phone"`
 	PriceCNY                   *MoneyCNY          `json:"priceCny"`
 	PriceRange                 *int16             `json:"priceRange"`
 	RatingTenths               int16              `json:"ratingTenths"`
@@ -131,7 +132,7 @@ func auditState(value *POI) (json.RawMessage, error) {
 	if value == nil {
 		return nil, nil
 	}
-	s := auditSnapshot{SnapshotVersion: 1, ID: value.ID, CityID: value.CityID, Category: value.Category, Status: value.Status, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY, PriceRange: value.PriceRange, RatingTenths: value.RatingTenths, ReviewCount: value.ReviewCount, CashbackBasisPoints: value.CashbackBasisPoints, SortOrder: value.SortOrder, SubTypeID: value.SubTypeID, CuisineID: value.CuisineID, ShoppingID: value.ShoppingID, ExperienceID: value.ExperienceID, IsHalal: value.IsHalal, IsVegetarian: value.IsVegetarian, RecommendedDurationMinutes: value.RecommendedDurationMinutes, RepresentativeBrands: append([]string(nil), value.RepresentativeBrands...), HasDiningArea: value.HasDiningArea, HasParking: value.HasParking, DurationMinutes: value.DurationMinutes, CurrentPublicationID: value.CurrentPublicationID, CreatedByID: value.CreatedByID, UpdatedByID: value.UpdatedByID, DeletedByID: value.DeletedByID, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, DeletedAt: value.DeletedAt}
+	s := auditSnapshot{SnapshotVersion: 1, ID: value.ID, CityID: value.CityID, Category: value.Category, Status: value.Status, Version: value.Version, Location: value.Location, Phone: cloneString(value.Phone), PriceCNY: value.PriceCNY, PriceRange: value.PriceRange, RatingTenths: value.RatingTenths, ReviewCount: value.ReviewCount, CashbackBasisPoints: value.CashbackBasisPoints, SortOrder: value.SortOrder, SubTypeID: value.SubTypeID, CuisineID: value.CuisineID, ShoppingID: value.ShoppingID, ExperienceID: value.ExperienceID, IsHalal: value.IsHalal, IsVegetarian: value.IsVegetarian, RecommendedDurationMinutes: value.RecommendedDurationMinutes, RepresentativeBrands: append([]string(nil), value.RepresentativeBrands...), HasDiningArea: value.HasDiningArea, HasParking: value.HasParking, DurationMinutes: value.DurationMinutes, CurrentPublicationID: value.CurrentPublicationID, CreatedByID: value.CreatedByID, UpdatedByID: value.UpdatedByID, DeletedByID: value.DeletedByID, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, DeletedAt: value.DeletedAt}
 	for _, x := range value.Translations {
 		s.Translations = append(s.Translations, auditTranslation{x.ID, x.POIID, x.Locale, x.FieldCode, x.Content, x.SourceKind, x.TranslationStatus, x.IsManuallyEdited, x.Version, x.CreatedByID, x.UpdatedByID, x.CreatedAt, x.UpdatedAt})
 	}

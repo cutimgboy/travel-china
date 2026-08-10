@@ -48,6 +48,8 @@ type POI struct {
 	Status                     Status
 	Version                    int64
 	Location                   *GeoPoint
+	Phone                      *string
+	PhoneNormalized            *string
 	PriceCNY                   *MoneyCNY
 	PriceRange                 *int16
 	RatingTenths               int16

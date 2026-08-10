@@ -51,7 +51,7 @@ func (r *poiRepository) FindCandidates(ctx context.Context, query poi.CandidateQ
 		limit = 20
 	}
 	rows, err := r.queries.FindPOICandidates(ctx, dbgen.FindPOICandidatesParams{
-		CityID: pgUUID(query.CityID), NormalizedName: query.NormalizedName, RowLimit: limit,
+		CityID: pgUUID(query.CityID), NormalizedName: query.NormalizedName, NormalizedPhone: pgTextPointer(query.Phone), RowLimit: limit,
 	})
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (r *poiRepository) FindCandidates(ctx context.Context, query poi.CandidateQ
 	for index, row := range rows {
 		result[index] = poi.CandidateSummary{
 			ID: uuidValue(row.ID), CityID: uuidValue(row.CityID), Category: poi.Category(row.PoiCategory),
-			Version: row.Version, NormalizedName: row.NormalizedName, Address: row.Address,
+			Version: row.Version, NormalizedName: row.NormalizedName, Phone: textPointer(row.Phone), Address: row.Address,
 			Location: pointValue(row.HasLocation, row.Longitude, row.Latitude),
 		}
 	}
@@ -97,7 +97,7 @@ func (r *poiRepository) CurrentComparableFields(ctx context.Context, id uuid.UUI
 	}
 	return poi.ComparableFields{
 		ID: uuidValue(row.ID), CityID: uuidValue(row.CityID), Category: poi.Category(row.PoiCategory),
-		Version: row.Version, Location: pointValue(row.HasLocation, row.Longitude, row.Latitude), PriceCNY: price,
+		Version: row.Version, Location: pointValue(row.HasLocation, row.Longitude, row.Latitude), PriceCNY: price, Phone: textPointer(row.Phone),
 	}, nil
 }
 
@@ -438,6 +438,7 @@ func createParams(value poi.POI) (dbgen.CreatePOIParams, error) {
 	return dbgen.CreatePOIParams{
 		ID: pgUUID(value.ID), CityID: pgUUID(value.CityID), PoiCategory: string(value.Category),
 		Status: string(value.Status), Version: value.Version, Longitude: longitude, Latitude: latitude,
+		Phone: pgTextPointer(value.Phone), PhoneNormalized: pgTextPointer(value.PhoneNormalized),
 		PriceCny: price, PriceRange: pgInt2(value.PriceRange), Rating: numericScaled(int64(value.RatingTenths), 1),
 		ReviewCount: value.ReviewCount, SortOrder: value.SortOrder, SubTypeID: pgUUIDPointer(value.SubTypeID),
 		CuisineID: pgUUIDPointer(value.CuisineID), ShoppingTypeID: pgUUIDPointer(value.ShoppingID),
@@ -460,6 +461,7 @@ func updateParams(value poi.POI, expectedVersion int64) (dbgen.UpdatePOIParams, 
 	return dbgen.UpdatePOIParams{
 		CityID: pgUUID(value.CityID), PoiCategory: string(value.Category), Status: string(value.Status),
 		Longitude: longitude, Latitude: latitude, PriceCny: price, PriceRange: pgInt2(value.PriceRange),
+		Phone: pgTextPointer(value.Phone), PhoneNormalized: pgTextPointer(value.PhoneNormalized),
 		SortOrder: value.SortOrder, SubTypeID: pgUUIDPointer(value.SubTypeID), CuisineID: pgUUIDPointer(value.CuisineID),
 		ShoppingTypeID: pgUUIDPointer(value.ShoppingID), ExperienceCategoryID: pgUUIDPointer(value.ExperienceID),
 		IsHalal: pgBool(value.IsHalal), IsVegetarian: pgBool(value.IsVegetarian),
@@ -483,7 +485,7 @@ func poiFromRow(row dbgen.GetPOIRow) (poi.POI, error) {
 	return poi.POI{
 		ID: uuidValue(row.ID), CityID: uuidValue(row.CityID), Category: poi.Category(row.PoiCategory),
 		Status: poi.Status(row.Status), Version: row.Version,
-		Location: pointValue(row.HasLocation, row.Longitude, row.Latitude), PriceCNY: price,
+		Location: pointValue(row.HasLocation, row.Longitude, row.Latitude), Phone: textPointer(row.Phone), PhoneNormalized: textPointer(row.PhoneNormalized), PriceCNY: price,
 		PriceRange: int16Value(row.PriceRange), RatingTenths: int16(rating), ReviewCount: row.ReviewCount,
 		SortOrder: row.SortOrder, SubTypeID: uuidPointer(row.SubTypeID), CuisineID: uuidPointer(row.CuisineID),
 		ShoppingID: uuidPointer(row.ShoppingTypeID), ExperienceID: uuidPointer(row.ExperienceCategoryID),
@@ -631,6 +633,13 @@ func pgText(value string) pgtype.Text {
 	return pgtype.Text{String: value, Valid: true}
 }
 
+func pgTextPointer(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *value, Valid: true}
+}
+
 func pgClientIP(value string, valid bool) pgtype.Text {
 	if !valid {
 		return pgtype.Text{}
@@ -643,6 +652,14 @@ func textValue(value pgtype.Text) string {
 		return ""
 	}
 	return value.String
+}
+
+func textPointer(value pgtype.Text) *string {
+	if !value.Valid {
+		return nil
+	}
+	result := value.String
+	return &result
 }
 
 func pgPositiveInt8(value int64) pgtype.Int8 {

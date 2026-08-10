@@ -79,6 +79,7 @@ type CreatePoiRequest struct {
 	CityId          openapi_types.UUID  `json:"cityId"`
 	Location        *GeoPoint           `json:"location,omitempty"`
 	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
+	Phone           *Phone              `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
 	Translations    []PoiTranslation    `json:"translations"`
 }
@@ -138,6 +139,7 @@ type UpdatePoiRequest struct {
 	CityId          *openapi_types.UUID `json:"cityId,omitempty"`
 	Location        *GeoPoint           `json:"location,omitempty"`
 	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
+	Phone           *string             `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
 	Version         int64               `json:"version"`
 }

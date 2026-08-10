@@ -148,7 +148,7 @@ components:
     PoiMedia:
       type: object
       additionalProperties: false
-      required: [mediaAssetId, purpose, sortOrder]
+      required: [mediaAssetId, purpose, sortOrder, translations]
       properties:
         mediaAssetId:
           type: string
@@ -159,9 +159,37 @@ components:
         sortOrder:
           type: integer
           minimum: 0
+        cropFocusX:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        cropFocusY:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        translations:
+          type: array
+          items: { $ref: '#/components/schemas/PoiMediaTranslation' }
+    PoiMediaTranslation:
+      type: object
+      additionalProperties: false
+      required: [locale, altText]
+      properties:
+        locale: { $ref: '#/components/schemas/Locale' }
+        title:
+          type: string
+          maxLength: 300
         altText:
           type: string
+          minLength: 1
           maxLength: 500
+    Phone:
+      type: string
+      minLength: 8
+      maxLength: 50
+      pattern: '^\+[0-9][0-9 .()\-]*[0-9]$'
     PriceRange:
       type: integer
       minimum: 1
@@ -376,6 +404,7 @@ components:
           items: { $ref: '#/components/schemas/PoiTranslation' }
         location: { $ref: '#/components/schemas/GeoPoint' }
         referencePrice: { $ref: '#/components/schemas/MoneyCNY' }
+        phone: { $ref: '#/components/schemas/Phone' }
         openingPeriods:
           type: array
           items: { $ref: '#/components/schemas/PoiOpeningPeriod' }

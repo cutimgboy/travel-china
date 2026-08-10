@@ -1,6 +1,6 @@
 -- name: CreatePOI :exec
 INSERT INTO content.pois (
-    id, city_id, poi_category, status, version, location, price_cny,
+    id, city_id, poi_category, status, version, location, phone, phone_normalized, price_cny,
     price_range, rating, review_count, sort_order, sub_type_id, cuisine_id,
     shopping_type_id, experience_category_id, is_halal, is_vegetarian,
     recommended_duration_minutes, representative_brands, has_dining_area,
@@ -12,6 +12,7 @@ INSERT INTO content.pois (
         WHEN sqlc.narg(longitude)::double precision IS NULL OR sqlc.narg(latitude)::double precision IS NULL THEN NULL
         ELSE ST_SetSRID(ST_MakePoint(sqlc.narg(longitude)::double precision, sqlc.narg(latitude)::double precision), 4326)::geography
     END,
+    sqlc.narg(phone)::text, sqlc.narg(phone_normalized)::text,
     sqlc.narg(price_cny)::numeric(12,2), sqlc.narg(price_range)::smallint,
     sqlc.arg(rating)::numeric(2,1), sqlc.arg(review_count), sqlc.arg(sort_order),
     sqlc.narg(sub_type_id)::uuid, sqlc.narg(cuisine_id)::uuid,
@@ -31,6 +32,7 @@ SELECT
     (location IS NOT NULL)::boolean AS has_location,
     COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
     COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    phone, phone_normalized,
     price_cny, price_range, rating, review_count, sort_order,
     sub_type_id, cuisine_id, shopping_type_id, experience_category_id,
     is_halal, is_vegetarian, recommended_duration_minutes,
@@ -50,6 +52,8 @@ SET city_id = sqlc.arg(city_id),
         WHEN sqlc.narg(longitude)::double precision IS NULL OR sqlc.narg(latitude)::double precision IS NULL THEN NULL
         ELSE ST_SetSRID(ST_MakePoint(sqlc.narg(longitude)::double precision, sqlc.narg(latitude)::double precision), 4326)::geography
     END,
+    phone = sqlc.narg(phone)::text,
+    phone_normalized = sqlc.narg(phone_normalized)::text,
     price_cny = sqlc.narg(price_cny)::numeric(12,2),
     price_range = sqlc.narg(price_range)::smallint,
     sort_order = sqlc.arg(sort_order),
@@ -75,7 +79,7 @@ WHERE id = sqlc.arg(id)
 
 -- name: FindPOICandidates :many
 SELECT DISTINCT ON (p.id)
-    p.id, p.city_id, p.poi_category, p.version,
+    p.id, p.city_id, p.poi_category, p.version, p.phone,
     name.content AS normalized_name,
     COALESCE(address.content, '')::text AS address,
     (p.location IS NOT NULL)::boolean AS has_location,
@@ -88,7 +92,13 @@ LEFT JOIN content.poi_translations address
   ON address.poi_id = p.id AND address.field_code = 'address' AND address.locale = name.locale
 WHERE p.city_id = sqlc.arg(city_id)
   AND p.deleted_at IS NULL
-  AND lower(btrim(name.content)) = lower(btrim(sqlc.arg(normalized_name)))
+  AND (
+    lower(btrim(name.content)) = lower(btrim(sqlc.arg(normalized_name)))
+    OR (
+      NULLIF(sqlc.narg(normalized_phone), '') IS NOT NULL
+      AND p.phone_normalized = sqlc.narg(normalized_phone)
+    )
+  )
 ORDER BY p.id, name.locale
 LIMIT sqlc.arg(row_limit);
 
@@ -98,6 +108,7 @@ SELECT
     (location IS NOT NULL)::boolean AS has_location,
     COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
     COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
+    phone,
     price_cny
 FROM content.pois
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;

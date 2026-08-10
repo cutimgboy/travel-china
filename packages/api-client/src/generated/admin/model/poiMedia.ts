@@ -5,12 +5,22 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { PoiMediaPurpose } from "./poiMediaPurpose.ts";
+import type { PoiMediaTranslation } from "./poiMediaTranslation.ts";
 
 export interface PoiMedia {
   mediaAssetId: string;
   purpose: PoiMediaPurpose;
   /** @minimum 0 */
   sortOrder: number;
-  /** @maxLength 500 */
-  altText?: string;
+  /**
+   * @minimum 0
+   * @maximum 1
+   */
+  cropFocusX?: number;
+  /**
+   * @minimum 0
+   * @maximum 1
+   */
+  cropFocusY?: number;
+  translations: PoiMediaTranslation[];
 }

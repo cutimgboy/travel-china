@@ -264,6 +264,68 @@ func TestCreateDraftFromImportCanOnlyCreateANewDraft(t *testing.T) {
 	}
 }
 
+func TestDraftPhoneLifecycleAndAuditSnapshot(t *testing.T) {
+	t.Parallel()
+
+	phone := "+86 (755) 1234-5678"
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	created, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{CityID: testCityID, Category: CategoryRestaurant, Phone: &phone})
+	if err != nil {
+		t.Fatalf("CreateDraft() error = %v", err)
+	}
+	phone = "+1 212 555 0100"
+	if created.Phone == nil || *created.Phone != "+86 (755) 1234-5678" || created.PhoneNormalized == nil || *created.PhoneNormalized != "+8675512345678" {
+		t.Fatalf("created phone = (%v, %v)", created.Phone, created.PhoneNormalized)
+	}
+	updated, err := service.UpdateDraft(context.Background(), testActor(), created.ID, created.Version, UpdateDraft{CityID: testCityID, Category: CategoryRestaurant})
+	if err != nil {
+		t.Fatalf("UpdateDraft() error = %v", err)
+	}
+	if updated.Phone != nil || updated.PhoneNormalized != nil {
+		t.Fatalf("cleared phone = (%v, %v)", updated.Phone, updated.PhoneNormalized)
+	}
+	var before, after auditSnapshot
+	if err := json.Unmarshal(tx.audits[len(tx.audits)-1].BeforeState, &before); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(tx.audits[len(tx.audits)-1].AfterState, &after); err != nil {
+		t.Fatal(err)
+	}
+	if before.Phone == nil || *before.Phone != "+86 (755) 1234-5678" || after.Phone != nil {
+		t.Fatalf("audit phone = (%v, %v)", before.Phone, after.Phone)
+	}
+}
+
+func TestImportAndCandidatePhoneUsePublicAndNormalizedValues(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	store := &memoryStore{tx: tx}
+	service := NewService(store, func() uuid.UUID { return testPOIID }, func() time.Time { return testNow }, nil)
+	phone := "+86 (755) 1234-5678"
+	created, err := service.CreateDraftFromImport(context.Background(), testActor(), ImportDraft{CityID: testCityID, Category: CategoryRestaurant, Phone: &phone})
+	if err != nil {
+		t.Fatalf("CreateDraftFromImport() error = %v", err)
+	}
+	if created.Phone == nil || *created.Phone != phone {
+		t.Fatalf("import phone = %v, want %q", created.Phone, phone)
+	}
+	if _, err := service.FindCandidates(context.Background(), CandidateQuery{CityID: testCityID, NormalizedName: "different", Phone: &phone}); err != nil {
+		t.Fatalf("FindCandidates() error = %v", err)
+	}
+	if store.candidateQuery.Phone == nil || *store.candidateQuery.Phone != "+8675512345678" {
+		t.Fatalf("candidate phone = %v, want normalized E.164", store.candidateQuery.Phone)
+	}
+	fields, err := service.CurrentComparableFields(context.Background(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fields.Phone == nil || *fields.Phone != phone {
+		t.Fatalf("comparable phone = %v, want %q", fields.Phone, phone)
+	}
+}
+
 func newTestService(tx *memoryTx) *Service {
 	return NewService(
 		&memoryStore{tx: tx},
@@ -292,8 +354,9 @@ func assertDomainError(t *testing.T, err error, code, field string) *DomainError
 }
 
 type memoryStore struct {
-	tx       *memoryTx
-	beginErr error
+	tx             *memoryTx
+	beginErr       error
+	candidateQuery CandidateQuery
 }
 
 func (s *memoryStore) InTx(ctx context.Context, fn func(context.Context, TxStore) error) error {
@@ -303,7 +366,8 @@ func (s *memoryStore) InTx(ctx context.Context, fn func(context.Context, TxStore
 	return fn(ctx, s.tx)
 }
 
-func (s *memoryStore) FindCandidates(context.Context, CandidateQuery) ([]CandidateSummary, error) {
+func (s *memoryStore) FindCandidates(_ context.Context, query CandidateQuery) ([]CandidateSummary, error) {
+	s.candidateQuery = query
 	return nil, nil
 }
 
@@ -316,7 +380,7 @@ func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (
 	if !ok {
 		return ComparableFields{}, &DomainError{Code: CodeReferenceNotFound, Field: "id"}
 	}
-	return ComparableFields{ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY}, nil
+	return ComparableFields{ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY, Phone: value.Phone}, nil
 }
 
 type memoryTx struct {

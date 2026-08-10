@@ -501,6 +501,9 @@ type MuseumPoiDetails struct {
 // MuseumPoiDetailsCategory defines model for MuseumPoiDetails.Category.
 type MuseumPoiDetailsCategory string
 
+// Phone defines model for Phone.
+type Phone = string
+
 // PoiCategory defines model for PoiCategory.
 type PoiCategory string
 
@@ -521,6 +524,7 @@ type PoiDetail struct {
 	Media           []PoiMedia           `json:"media"`
 	ObjectKind      PoiDetailObjectKind  `json:"objectKind"`
 	OpeningPeriods  []PoiOpeningPeriod   `json:"openingPeriods"`
+	Phone           *Phone               `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY            `json:"referencePrice,omitempty"`
 	Status          PoiStatus            `json:"status"`
 	Translation     PoiTranslation       `json:"translation"`
@@ -534,14 +538,23 @@ type PoiDetailObjectKind string
 
 // PoiMedia defines model for PoiMedia.
 type PoiMedia struct {
-	AltText      *string            `json:"altText,omitempty"`
-	MediaAssetId openapi_types.UUID `json:"mediaAssetId"`
-	Purpose      PoiMediaPurpose    `json:"purpose"`
-	SortOrder    int                `json:"sortOrder"`
+	CropFocusX   *float64              `json:"cropFocusX,omitempty"`
+	CropFocusY   *float64              `json:"cropFocusY,omitempty"`
+	MediaAssetId openapi_types.UUID    `json:"mediaAssetId"`
+	Purpose      PoiMediaPurpose       `json:"purpose"`
+	SortOrder    int                   `json:"sortOrder"`
+	Translations []PoiMediaTranslation `json:"translations"`
 }
 
 // PoiMediaPurpose defines model for PoiMedia.Purpose.
 type PoiMediaPurpose string
+
+// PoiMediaTranslation defines model for PoiMediaTranslation.
+type PoiMediaTranslation struct {
+	AltText string  `json:"altText"`
+	Locale  Locale  `json:"locale"`
+	Title   *string `json:"title,omitempty"`
+}
 
 // PoiOpeningPeriod defines model for PoiOpeningPeriod.
 type PoiOpeningPeriod struct {

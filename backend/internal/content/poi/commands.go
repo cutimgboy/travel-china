@@ -10,6 +10,7 @@ type CreateDraft struct {
 	CityID                     uuid.UUID
 	Category                   Category
 	Location                   *GeoPoint
+	Phone                      *string
 	PriceCNY                   *MoneyCNY
 	PriceRange                 *int16
 	SubTypeID                  *uuid.UUID

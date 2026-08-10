@@ -15,7 +15,7 @@ type ImportTarget interface {
 type CandidateQuery struct {
 	CityID         uuid.UUID
 	NormalizedName string
-	Phone          string
+	Phone          *string
 	Address        string
 	Location       *GeoPoint
 	Limit          int32
@@ -27,7 +27,7 @@ type CandidateSummary struct {
 	Category       Category
 	Version        int64
 	NormalizedName string
-	Phone          string
+	Phone          *string
 	Address        string
 	Location       *GeoPoint
 }
@@ -39,6 +39,7 @@ type ComparableFields struct {
 	Version  int64
 	Location *GeoPoint
 	PriceCNY *MoneyCNY
+	Phone    *string
 }
 
 // ImportDraft deliberately excludes status, derived metrics, publication
@@ -47,6 +48,7 @@ type ImportDraft struct {
 	CityID         uuid.UUID
 	Category       Category
 	Location       *GeoPoint
+	Phone          *string
 	PriceCNY       *MoneyCNY
 	PriceRange     *int16
 	SubTypeID      *uuid.UUID
@@ -61,6 +63,11 @@ type ImportDraft struct {
 }
 
 func (s *Service) FindCandidates(ctx context.Context, query CandidateQuery) ([]CandidateSummary, error) {
+	_, normalized, err := normalizePhone(query.Phone)
+	if err != nil {
+		return nil, err
+	}
+	query.Phone = normalized
 	return s.store.FindCandidates(ctx, query)
 }
 
@@ -69,6 +76,7 @@ func (s *Service) CreateDraftFromImport(ctx context.Context, actor Actor, cmd Im
 		CityID:         cmd.CityID,
 		Category:       cmd.Category,
 		Location:       cmd.Location,
+		Phone:          cmd.Phone,
 		PriceCNY:       cmd.PriceCNY,
 		PriceRange:     cmd.PriceRange,
 		SubTypeID:      cmd.SubTypeID,
