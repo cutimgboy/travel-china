@@ -469,6 +469,8 @@ func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 	secondFacilityID := insertFacility(t, ctx, pool, "second")
 	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "repo-relations"} })
 	actor := poi.Actor{ID: uuid.New(), Name: "Relation test operator"}
+	coverCropX, coverCropY := 0.125, 0.875
+	galleryCropX, galleryCropY := 0.25, 0.75
 
 	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
 		CityID: testShenzhenID, Category: poi.CategoryShopping, ShoppingID: idPointer(testShoppingTypeID),
@@ -481,8 +483,8 @@ func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 			{Locale: "zh", FieldCode: "name", Content: "Original name"},
 		},
 		Media: []poi.MediaInput{
-			{MediaAssetID: testMediaID, Purpose: "cover", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", Title: "Cover", AltText: "Accessible cover"}, {Locale: "zh", AltText: "无障碍封面"}}},
-			{MediaAssetID: secondMediaID, Purpose: "gallery", SortOrder: 0, Translations: []poi.MediaTranslationInput{{Locale: "en", AltText: "Accessible gallery"}}},
+			{MediaAssetID: testMediaID, Purpose: "cover", SortOrder: 0, CropFocusX: &coverCropX, CropFocusY: &coverCropY, Translations: []poi.MediaTranslationInput{{Locale: "en", Title: "Cover title", AltText: "Cover alt text"}, {Locale: "zh", Title: "封面标题", AltText: "封面替代文本"}}},
+			{MediaAssetID: secondMediaID, Purpose: "gallery", SortOrder: 0, CropFocusX: &galleryCropX, CropFocusY: &galleryCropY, Translations: []poi.MediaTranslationInput{{Locale: "zh", Title: "画廊标题", AltText: "画廊替代文本"}}},
 		},
 		FacilityIDs: []uuid.UUID{testFacilityID, secondFacilityID},
 	})
@@ -497,8 +499,27 @@ func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 	if len(aggregate.Translations) != 2 || len(aggregate.OpeningPeriods) != 2 || len(aggregate.Media) != 2 || len(aggregate.Facilities) != 2 {
 		t.Fatalf("created aggregate relation counts = %d/%d/%d/%d, want 2/2/2/2", len(aggregate.Translations), len(aggregate.OpeningPeriods), len(aggregate.Media), len(aggregate.Facilities))
 	}
-	if len(aggregate.Media[0].Translations) != 2 || aggregate.Media[0].Translations[0].Locale != "en" || aggregate.Media[0].Translations[0].Title != "Cover" || aggregate.Media[0].Translations[0].AltText == "" {
-		t.Fatalf("media alt text round trip = %#v", aggregate.Media)
+	type mediaKey struct {
+		assetID uuid.UUID
+		purpose string
+	}
+	mediaByKey := make(map[mediaKey]poi.MediaLink, len(aggregate.Media))
+	for _, media := range aggregate.Media {
+		mediaByKey[mediaKey{assetID: media.MediaAssetID, purpose: media.Purpose}] = media
+	}
+	cover, ok := mediaByKey[mediaKey{assetID: testMediaID, purpose: "cover"}]
+	if !ok || cover.ID == uuid.Nil || cover.CropFocusX == nil || *cover.CropFocusX != coverCropX || cover.CropFocusY == nil || *cover.CropFocusY != coverCropY {
+		t.Fatalf("cover media identity/crop round trip = %#v", cover)
+	}
+	if len(cover.Translations) != 2 || cover.Translations[0].Locale != "en" || cover.Translations[0].Title != "Cover title" || cover.Translations[0].AltText != "Cover alt text" || cover.Translations[1].Locale != "zh" || cover.Translations[1].Title != "封面标题" || cover.Translations[1].AltText != "封面替代文本" {
+		t.Fatalf("cover translations round trip = %#v", cover.Translations)
+	}
+	gallery, ok := mediaByKey[mediaKey{assetID: secondMediaID, purpose: "gallery"}]
+	if !ok || gallery.ID == uuid.Nil || gallery.CropFocusX == nil || *gallery.CropFocusX != galleryCropX || gallery.CropFocusY == nil || *gallery.CropFocusY != galleryCropY {
+		t.Fatalf("gallery media identity/crop round trip = %#v", gallery)
+	}
+	if len(gallery.Translations) != 1 || gallery.Translations[0].Locale != "zh" || gallery.Translations[0].Title != "画廊标题" || gallery.Translations[0].AltText != "画廊替代文本" {
+		t.Fatalf("gallery translations round trip = %#v, want only exact zh metadata", gallery.Translations)
 	}
 	candidates, err := service.FindCandidates(ctx, poi.CandidateQuery{CityID: testShenzhenID, NormalizedName: "Original name", Limit: 20})
 	if err != nil {

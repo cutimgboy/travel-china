@@ -95,8 +95,8 @@ WHERE p.city_id = sqlc.arg(city_id)
   AND (
     lower(btrim(name.content)) = lower(btrim(sqlc.arg(normalized_name)))
     OR (
-      NULLIF(sqlc.narg(normalized_phone), '') IS NOT NULL
-      AND p.phone_normalized = sqlc.narg(normalized_phone)
+      NULLIF(sqlc.narg(normalized_phone)::text, '') IS NOT NULL
+      AND p.phone_normalized = sqlc.narg(normalized_phone)::text
     )
   )
 ORDER BY p.id, name.locale

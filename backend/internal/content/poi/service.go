@@ -46,7 +46,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft)
 	if err := validateActor(actor); err != nil {
 		return POI{}, err
 	}
-	cmd, err := normalizeAndValidateCreate(cmd)
+	cmd, normalizedPhone, err := normalizeAndValidateCreate(cmd)
 	if err != nil {
 		return POI{}, err
 	}
@@ -57,7 +57,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft)
 		}
 		now := s.now().UTC()
 		actorID := actor.ID
-		created = poiFromCreate(s.newID(), actorID, now, cmd)
+		created = poiFromCreate(s.newID(), actorID, now, cmd, cmd.Phone, normalizedPhone)
 		if err := tx.CreatePOI(ctx, created); err != nil {
 			return err
 		}
@@ -76,7 +76,7 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, id uuid.UUID, ex
 	if err := validateActor(actor); err != nil {
 		return POI{}, err
 	}
-	cmd, err := normalizeAndValidateCreate(CreateDraft(update))
+	cmd, normalizedPhone, err := normalizeAndValidateCreate(CreateDraft(update))
 	if err != nil {
 		return POI{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, id uuid.UUID, ex
 		}
 		now := s.now().UTC()
 		actorID := actor.ID
-		updated = poiFromCreate(current.ID, actorID, now, cmd)
+		updated = poiFromCreate(current.ID, actorID, now, cmd, cmd.Phone, normalizedPhone)
 		updated.Status = current.Status
 		updated.Version = current.Version + 1
 		updated.RatingTenths = current.RatingTenths
@@ -208,11 +208,10 @@ func (s *Service) appendMutation(ctx context.Context, tx TxStore, actor Actor, b
 	})
 }
 
-func poiFromCreate(id, actorID uuid.UUID, now time.Time, cmd CreateDraft) POI {
-	_, normalizedPhone, _ := normalizePhone(cmd.Phone)
+func poiFromCreate(id, actorID uuid.UUID, now time.Time, cmd CreateDraft, displayPhone, normalizedPhone *string) POI {
 	return POI{
 		ID: id, CityID: cmd.CityID, Category: cmd.Category, Status: StatusDraft, Version: 1,
-		Location: clonePoint(cmd.Location), Phone: cloneString(cmd.Phone), PhoneNormalized: cloneString(normalizedPhone), PriceCNY: cloneMoney(cmd.PriceCNY), PriceRange: cloneInt16(cmd.PriceRange),
+		Location: clonePoint(cmd.Location), Phone: cloneString(displayPhone), PhoneNormalized: cloneString(normalizedPhone), PriceCNY: cloneMoney(cmd.PriceCNY), PriceRange: cloneInt16(cmd.PriceRange),
 		SortOrder: cmd.SortOrder, SubTypeID: cloneUUID(cmd.SubTypeID), CuisineID: cloneUUID(cmd.CuisineID),
 		ShoppingID: cloneUUID(cmd.ShoppingID), ExperienceID: cloneUUID(cmd.ExperienceID),
 		IsHalal: cloneBool(cmd.IsHalal), IsVegetarian: cloneBool(cmd.IsVegetarian),

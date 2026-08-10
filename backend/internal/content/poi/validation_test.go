@@ -87,10 +87,18 @@ func TestNormalizePhone(t *testing.T) {
 		invalid     bool
 	}{
 		{name: "separators", input: stringPointer("+86 (755) 1234-5678"), wantDisplay: stringPointer("+86 (755) 1234-5678"), wantNorm: stringPointer("+8675512345678")},
-		{name: "trims outer whitespace", input: stringPointer(" +1 212 555 0100 "), wantDisplay: stringPointer("+1 212 555 0100"), wantNorm: stringPointer("+12125550100")},
+		{name: "trims outer ASCII whitespace", input: stringPointer("\t\n\r\v\f +1 212 555 0100 \t\n\r\v\f"), wantDisplay: stringPointer("+1 212 555 0100"), wantNorm: stringPointer("+12125550100")},
 		{name: "nil", input: nil},
+		{name: "empty", input: stringPointer(""), invalid: true},
+		{name: "ASCII whitespace only", input: stringPointer(" \t\n\r\v\f "), invalid: true},
+		{name: "non-breaking space outer whitespace", input: stringPointer("\u00a0+1 212 555 0100\u00a0"), invalid: true},
+		{name: "em space outer whitespace", input: stringPointer("\u2003+1 212 555 0100\u2003"), invalid: true},
+		{name: "Unicode dash", input: stringPointer("+86 755 1234‑5678"), invalid: true},
 		{name: "missing international prefix", input: stringPointer("0755-12345678"), invalid: true},
 		{name: "zero country code", input: stringPointer("+012345678"), invalid: true},
+		{name: "repeated plus", input: stringPointer("++12125550100"), invalid: true},
+		{name: "seven digits", input: stringPointer("+1234567"), invalid: true},
+		{name: "sixteen digits", input: stringPointer("+1234567890123456"), invalid: true},
 		{name: "letters", input: stringPointer("+86 abc"), invalid: true},
 	} {
 		tt := tt

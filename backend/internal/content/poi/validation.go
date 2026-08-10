@@ -14,7 +14,17 @@ import (
 
 const maxMoneyCNYFen MoneyCNY = 999_999_999_999
 
-func normalizeAndValidateCreate(cmd CreateDraft) (CreateDraft, error) {
+func normalizeAndValidateCreate(cmd CreateDraft) (CreateDraft, *string, error) {
+	displayPhone, normalizedPhone, err := normalizePhone(cmd.Phone)
+	if err != nil {
+		return cmd, nil, err
+	}
+	cmd.Phone = displayPhone
+	validated, err := validateCreate(cmd)
+	return validated, normalizedPhone, err
+}
+
+func validateCreate(cmd CreateDraft) (CreateDraft, error) {
 	if !cmd.Category.valid() {
 		return cmd, domainError(CodeCategoryInvalid, "category", string(cmd.Category))
 	}
@@ -29,12 +39,6 @@ func normalizeAndValidateCreate(cmd CreateDraft) (CreateDraft, error) {
 			return cmd, domainError(CodeCoordinateInvalid, "location.latitude", "must be within [-90,90]")
 		}
 	}
-	phone, normalizedPhone, err := normalizePhone(cmd.Phone)
-	if err != nil {
-		return cmd, err
-	}
-	cmd.Phone = phone
-	_ = normalizedPhone
 	if cmd.PriceCNY != nil && (*cmd.PriceCNY < 0 || *cmd.PriceCNY > maxMoneyCNYFen) {
 		return cmd, domainError(CodeFieldInvalid, "priceCny", "outside numeric(12,2) range")
 	}
@@ -80,7 +84,7 @@ func normalizePhone(value *string) (display *string, normalized *string, err err
 	if value == nil {
 		return nil, nil, nil
 	}
-	trimmed := strings.TrimSpace(*value)
+	trimmed := strings.Trim(*value, " \t\n\r\v\f")
 	if trimmed == "" || len(trimmed) > 50 {
 		return nil, nil, domainError(CodeFieldInvalid, "phone", "must be a valid international phone")
 	}

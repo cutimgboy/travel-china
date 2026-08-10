@@ -85,6 +85,10 @@ func assertPOIPhoneSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 		{"reject display phone without normalized phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone) VALUES ('91000000-0000-4000-8000-000000000007', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+86 755 1234 5678')`},
 		{"reject normalized phone without display phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000008', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+8675512345678')`},
 		{"reject malformed normalized phone", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000009', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+86 755 1234 5678', '+012345678')`},
+		{"reject leading display whitespace", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000012', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, ' +1 212 555 0100', '+12125550100')`},
+		{"reject trailing display whitespace", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000013', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+1 212 555 0100 ', '+12125550100')`},
+		{"reject display shorter than eight characters", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000014', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+123456', '+12345678')`},
+		{"reject display longer than fifty characters", `INSERT INTO content.pois (id, city_id, poi_category, status, version, phone, phone_normalized) VALUES ('91000000-0000-4000-8000-000000000015', '90000000-0000-4000-8000-000000000001', 'attraction', 'draft', 1, '+12125550100' || repeat('-', 39), '+12125550100')`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if _, err := db.ExecContext(ctx, test.query); err == nil {
@@ -102,14 +106,18 @@ func assertPOIPhoneSchema(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 
 	var unique bool
+	var predicate string
 	if err := db.QueryRowContext(ctx, `
-		SELECT i.indisunique
+		SELECT i.indisunique, pg_get_expr(i.indpred, i.indrelid)
 		FROM pg_index i
-		WHERE i.indexrelid = 'content.pois_phone_normalized_idx'::regclass`).Scan(&unique); err != nil {
+		WHERE i.indexrelid = 'content.pois_phone_normalized_idx'::regclass`).Scan(&unique, &predicate); err != nil {
 		t.Fatalf("inspect phone normalized index: %v", err)
 	}
 	if unique {
 		t.Error("phone normalized index is unique, want non-unique")
+	}
+	if predicate != "(phone_normalized IS NOT NULL)" {
+		t.Errorf("phone normalized index predicate = %q, want equivalent to phone_normalized IS NOT NULL", predicate)
 	}
 }
 

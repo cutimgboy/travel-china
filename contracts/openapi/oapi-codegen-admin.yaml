@@ -9,3 +9,4 @@ import-mapping:
 output-options:
   response-type-suffix: HTTPResponse
   skip-prune: true
+  nullable-type: true

@@ -131,8 +131,8 @@ WHERE p.city_id = $1
   AND (
     lower(btrim(name.content)) = lower(btrim($2))
     OR (
-      NULLIF($3, '') IS NOT NULL
-      AND p.phone_normalized = $3
+      NULLIF($3::text, '') IS NOT NULL
+      AND p.phone_normalized = $3::text
     )
   )
 ORDER BY p.id, name.locale
@@ -142,7 +142,7 @@ LIMIT $4
 type FindPOICandidatesParams struct {
 	CityID          pgtype.UUID `json:"city_id"`
 	NormalizedName  string      `json:"normalized_name"`
-	NormalizedPhone interface{} `json:"normalized_phone"`
+	NormalizedPhone pgtype.Text `json:"normalized_phone"`
 	RowLimit        int32       `json:"row_limit"`
 }
 

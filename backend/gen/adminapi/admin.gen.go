@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/oapi-codegen/nullable"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -135,13 +136,13 @@ type ResolvePoiImportRecordRequestDecision string
 
 // UpdatePoiRequest defines model for UpdatePoiRequest.
 type UpdatePoiRequest struct {
-	CategoryDetails *PoiCategoryDetails `json:"categoryDetails,omitempty"`
-	CityId          *openapi_types.UUID `json:"cityId,omitempty"`
-	Location        *GeoPoint           `json:"location,omitempty"`
-	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
-	Phone           *string             `json:"phone,omitempty"`
-	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
-	Version         int64               `json:"version"`
+	CategoryDetails *PoiCategoryDetails       `json:"categoryDetails,omitempty"`
+	CityId          *openapi_types.UUID       `json:"cityId,omitempty"`
+	Location        *GeoPoint                 `json:"location,omitempty"`
+	OpeningPeriods  *[]PoiOpeningPeriod       `json:"openingPeriods,omitempty"`
+	Phone           nullable.Nullable[string] `json:"phone,omitempty"`
+	ReferencePrice  *MoneyCNY                 `json:"referencePrice,omitempty"`
+	Version         int64                     `json:"version"`
 }
 
 // VersionedActionRequest defines model for VersionedActionRequest.
