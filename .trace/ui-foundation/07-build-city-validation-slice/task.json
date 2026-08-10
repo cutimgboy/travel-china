@@ -1,0 +1,139 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/07-build-city-validation-slice",
+  "effortId": "ui-foundation",
+  "taskId": "07-build-city-validation-slice",
+  "title": "实现城市验证切片",
+  "summary": "以本地确定性城市 fixture 在独立 Web 与 Admin Next.js 应用验证 @travel-china/ui 根入口、Server/Client 边界、默认/compact 密度以及四态。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "city", "validation-slice"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/07-build-city-validation-slice.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/product/product-requirements.md",
+      ".trace/ui-foundation/03-build-presentational-primitives/result.json",
+      ".trace/ui-foundation/04-build-form-primitives/result.json",
+      ".trace/ui-foundation/05-build-select-and-dialog/result.json",
+      ".trace/ui-foundation/06-build-data-table/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-7-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "共享基础组件尚未被独立的媒体化 Web 与紧凑 Admin 页面共同证明，且页面边界、四态和表单局部交互需要真实验证。",
+    "objective": "交付本地 fixture 驱动的 /zh-CN/cities 与 /admin/cities，分别验证 Server Component 与最小 Admin client feature seam。",
+    "userValue": "后续城市、POI、酒店和路线页面可复用经过真实页面验证的 @travel-china/ui 根入口与密度、可访问交互边界。"
+  },
+  "scope": {
+    "inScope": [
+      "Web 城市媒体卡片列表、localized Badge/链接和确定性 ready/loading/empty/error fixture 状态。",
+      "Admin 紧凑城市 DataTable、局部筛选/排序、编辑 Dialog 与 CityEditForm required-name validation/local submit callback。",
+      "从只读原型复制并 SHA-256 验证三张获批准的城市图片，以及两路由的视觉方向检查。"
+    ],
+    "outOfScope": [
+      "API、认证、权限、持久化、发布状态机、URL 业务状态、完整 PRD 城市管理和共享城市业务组件。",
+      "修改 packages/ui、已关闭 trace、SDD progress ledger、原型源代码或运行时配置。"
+    ],
+    "assumptions": [
+      "Task 03、04、05、06 的 closed results 已观察为 completed，提供八个 @travel-china/ui 根入口组件与 accepted DataTable 样式。",
+      "本静态验证切片的 query state 仅用于确定性状态覆盖，不建立 URL 业务状态。",
+      "原型三张二进制静态资源为 rewrite 规则的明确例外，只有 brief 命名的 assets 可复制。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Web 必须以无 use client 的 CityList Server Component、当地 CitySummary fixture、Button/Card/Badge 和真实 city links 提供媒体化城市列表以及四个确定性状态。",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-006"],
+      "sourceRefs": [".scratch/ui-foundation/issues/07-build-city-validation-slice.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Admin 必须由 Server layout 在唯一根 div 设置 data-density=compact，并由 CityManagementScreen client boundary 使用 DataTable、Dialog 和 CityEditForm 完成本地交互、四态和可访问焦点回归。",
+      "acceptanceIds": ["AC-003", "AC-004", "AC-006"],
+      "sourceRefs": [".scratch/ui-foundation/issues/07-build-city-validation-slice.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "两个应用只能从 @travel-china/ui 根入口消费共享组件；页面入口、资产、边界检查、类型检查与生产构建必须通过，且三张复制图片的 source/destination SHA-256 必须相同。",
+      "acceptanceIds": ["AC-005", "AC-006", "AC-007"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-09-ui-component-library-design.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "CityList ready renders one media Card per fixture with visible localized Badge and city link; loading exposes aria-busy, empty has heading/action, and error has alert/retry Button.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx", "expected": "Focused behavioral Web suite exits 0 after recorded behavioral RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Web page awaits params/searchParams, allows only zh-CN then maps supported state query values deterministically; CityList remains a Server Component and root page links to /zh-CN/cities.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/web build", "expected": "Web typecheck and production build exit 0; boundary inspection finds no client directive in apps/web/features/city."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Admin ready renders compact DataTable, filter Input, status Select, localized Badges and edit action; dialog editing validates required name, cancel returns focus, local submit calls callback, and all four states render.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx", "expected": "Focused behavioral Admin suite exits 0 after recorded behavioral RED."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Admin root layout is Server-rendered with one data-density=compact root, while only interactive feature/form files are client boundaries and root admin page links to /admin/cities.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/admin build", "expected": "Admin typecheck and production build exit 0; boundary inspection finds client directives only in interactive city feature/form files."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "All shared application imports resolve solely from @travel-china/ui root and copied image SHA-256 source/destination pairs are identical.",
+      "required": true,
+      "verification": {"method": "inspection", "command": "rg -n '@travel-china/ui/' apps/web apps/admin; shasum -a 256 prototype-and-destination-assets", "expected": "No deep imports; all three recorded hash pairs exactly match."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Focused tests, both app typechecks/builds and frontend boundary gate pass with the mapped static validation slice.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx && pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx && pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "expected": "Every mapped Task 7 gate exits 0."}
+    },
+    {
+      "id": "AC-007",
+      "statement": "Both routes are visually compared with the read-only prototype direction: Web media-led/generous and Admin compact table/form-led, sharing semantic colors without shared cinematic styling.",
+      "required": true,
+      "verification": {"method": "manual", "command": "Run both Next.js apps and inspect /zh-CN/cities and /admin/cities against /Users/zhengwei/Downloads/旅迹中国", "expected": "Trace records concise route observations without copying prototype runtime/source files."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建、校验并认领追踪契约", "description": "观察四个 closed dependency results，创建 task contract，通过 ready ticket 自动审批后仅更新 lifecycle 为 claimed/in-progress。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/07-build-city-validation-slice/task.json", ".scratch/ui-foundation/issues/07-build-city-validation-slice.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"},
+      {"id": "STEP-002", "title": "先写并观察 Web behavioral RED", "description": "以 feature-facing state union 和真实 DOM 城市卡片/四态写 Web tests，确认 feature 缺失导致行为断言失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["apps/web/features/city/city-list.test.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 Web Server Component 切片与批准资产", "description": "添加 local fixture、无 client directive 的列表与 route state mapping，复制并验证三张批准资产。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["apps/web/app/[locale]/cities/page.tsx", "apps/web/features/city/cities.fixture.ts", "apps/web/features/city/city-list.tsx", "apps/web/app/page.tsx", "apps/web/public/images/cities/beijing.jpg", "apps/web/public/images/cities/shanghai.jpg", "apps/web/public/images/cities/chongqing.jpg"], "requirementIds": ["REQ-001", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
+      {"id": "STEP-004", "title": "先写并观察 Admin behavioral RED", "description": "以最终 UI 的 DataTable/filter/select/dialog/form 行为写 Admin integration tests，确认 feature 缺失导致行为断言失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 Admin client feature 与 application form", "description": "添加 layout density scope、deterministic page states、local fixture、minimal client screen/form 与 root link，绿化交互 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["apps/admin/app/admin/layout.tsx", "apps/admin/app/admin/cities/page.tsx", "apps/admin/features/city-management/cities.fixture.ts", "apps/admin/features/city-management/city-management-screen.tsx", "apps/admin/features/city-management/city-edit-form.tsx", "apps/admin/app/page.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "运行映射门禁并检查边界与视觉方向", "description": "运行 brief 所有 gates、SHA/deep-import/client-directive checks，启动两应用并记录和只读原型方向的视觉观察。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"},
+      {"id": "STEP-007", "title": "提交实现并压缩关闭追踪", "description": "提交 implementation with exact trailer，生成 result、resolve ticket、Git validate、然后单独提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/07-build-city-validation-slice/result.json", ".scratch/ui-foundation/issues/07-build-city-validation-slice.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "in-progress"}
+    ]
+  },
+  "constraints": [
+    "Use only the existing @travel-china/ui root exports and do not modify packages/ui without approved scope revision.",
+    "No API, auth, persistence, publishing state machine, URL business state or full city management expansion.",
+    "Do not place use client in CityList or Web city route; Admin client directives are limited to interactive feature/form files.",
+    "Missing module/config/PATH/load failures are not valid TDD RED evidence; record real behavior assertion failures before implementation.",
+    "Copy only the three brief-named binary assets from the read-only prototype and verify SHA-256 equality.",
+    "Do not edit the SDD progress ledger, closed traces, prototype source/runtime, or unrelated work."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives", "ui-foundation/04-build-form-primitives", "ui-foundation/05-build-select-and-dialog", "ui-foundation/06-build-data-table"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, each of the four required dependency traces has a closed completed result observed at HEAD, and this contract follows the approved ticket and Task 7 brief without scope expansion.", "approvedAt": "2026-08-11T00:00:00Z"},
+  "execution": {"baseCommit": "a0e43a6467cad65ba73149dd5f49679ba3ffcbb3", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-11T00:00:00Z", "updatedAt": "2026-08-11T00:48:00Z", "startedAt": "2026-08-11T00:00:00Z", "closedAt": null}
+}

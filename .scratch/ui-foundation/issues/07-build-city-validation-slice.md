@@ -1,6 +1,6 @@
 # 实现城市验证切片
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 
