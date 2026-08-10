@@ -101,7 +101,28 @@ func TestPublicationHTTPVerticalSlice(t *testing.T) {
 	if page := getPublicHTTPPage(t, server); len(page.Items) != 0 {
 		t.Fatalf("offlined Public list = %#v", page.Items)
 	}
-	assertHTTPPublicationCount(t, ctx, pool, created.ID, 3)
+	firstOfflineBody := append([]byte(nil), offlined.Body.Bytes()...)
+
+	laterEdit := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.ID.String(), `{"version":5,"location":{"longitude":113.77,"latitude":22.27}}`, "req-http-after-offline-edit", true)
+	if laterEdit.Code != http.StatusOK {
+		t.Fatalf("later edit status=%d body=%s", laterEdit.Code, laterEdit.Body.String())
+	}
+	laterPublish := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois/"+created.ID.String()+"/publish", `{"version":6}`, "req-http-after-offline-publish", true)
+	if laterPublish.Code != http.StatusOK {
+		t.Fatalf("later publish status=%d body=%s", laterPublish.Code, laterPublish.Body.String())
+	}
+	laterDelete := performAdminRequest(t, server, http.MethodDelete, "/api/admin/v1/pois/"+created.ID.String()+"?version=7", "", "req-http-after-offline-delete", true)
+	if laterDelete.Code != http.StatusNoContent {
+		t.Fatalf("later delete status=%d body=%s", laterDelete.Code, laterDelete.Body.String())
+	}
+	replayedOffline := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois/"+created.ID.String()+"/offline", `{"version":4}`, "req-http-offline", true)
+	if replayedOffline.Code != http.StatusOK {
+		t.Fatalf("offline replay status=%d body=%s", replayedOffline.Code, replayedOffline.Body.String())
+	}
+	if string(replayedOffline.Body.Bytes()) != string(firstOfflineBody) {
+		t.Fatalf("offline replay body changed\nfirst:  %s\nreplay: %s", firstOfflineBody, replayedOffline.Body.Bytes())
+	}
+	assertHTTPPublicationCount(t, ctx, pool, created.ID, 4)
 }
 
 func createPublishableHTTPFixture(t *testing.T, ctx context.Context, service *poi.Service, actor poi.Actor, label string) poi.POI {

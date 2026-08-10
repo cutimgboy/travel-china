@@ -32,7 +32,11 @@ func (s *publicPOIStore) Get(ctx context.Context, id uuid.UUID) (poi.PublicPOI, 
 		}
 		return poi.PublicPOI{}, err
 	}
-	return decodePublicPOI(row.PublicationID, row.PoiID, row.PublicationNumber, row.SchemaVersion, row.Snapshot)
+	return decodePublicPOI(
+		row.PublicationID, row.PoiID, row.PublicationNumber, row.SchemaVersion,
+		row.SourcePoiVersion, row.CityID, row.PoiCategory, row.HasLocation,
+		row.Longitude, row.Latitude, row.SortOrder, row.Snapshot,
+	)
 }
 
 func (s *publicPOIStore) List(ctx context.Context, filter poi.PublicPOIFilter) (poi.PublicPOIPage, error) {
@@ -66,7 +70,11 @@ func (s *publicPOIStore) List(ctx context.Context, filter poi.PublicPOIFilter) (
 	}
 	page := poi.PublicPOIPage{}
 	for _, row := range rows {
-		value, err := decodePublicPOI(row.PublicationID, row.PoiID, row.PublicationNumber, row.SchemaVersion, row.Snapshot)
+		value, err := decodePublicPOI(
+			row.PublicationID, row.PoiID, row.PublicationNumber, row.SchemaVersion,
+			row.SourcePoiVersion, row.CityID, row.PoiCategory, row.HasLocation,
+			row.Longitude, row.Latitude, row.SortOrder, row.Snapshot,
+		)
 		if err != nil {
 			return poi.PublicPOIPage{}, err
 		}
@@ -80,17 +88,36 @@ func (s *publicPOIStore) List(ctx context.Context, filter poi.PublicPOIFilter) (
 	return page, nil
 }
 
-func decodePublicPOI(publicationID, poiID pgtype.UUID, publicationNumber int64, schemaVersion int32, raw []byte) (poi.PublicPOI, error) {
-	if !publicationID.Valid || !poiID.Valid || schemaVersion != poi.SnapshotSchemaVersion {
+func decodePublicPOI(
+	publicationID, poiID pgtype.UUID,
+	publicationNumber int64,
+	schemaVersion int32,
+	sourcePOIVersion int64,
+	cityID pgtype.UUID,
+	category string,
+	hasLocation bool,
+	longitude, latitude float64,
+	sortOrder int32,
+	raw []byte,
+) (poi.PublicPOI, error) {
+	if !publicationID.Valid || !poiID.Valid || !cityID.Valid || publicationNumber < 1 || schemaVersion != poi.SnapshotSchemaVersion {
 		return poi.PublicPOI{}, fmt.Errorf("unsupported or invalid public POI publication metadata")
+	}
+	typedCategory := poi.Category(category)
+	var location *poi.GeoPoint
+	if hasLocation {
+		location = &poi.GeoPoint{Longitude: longitude, Latitude: latitude}
 	}
 	var snapshot poi.SnapshotV1
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		return poi.PublicPOI{}, fmt.Errorf("decode public POI snapshot: %w", err)
 	}
 	id := uuidValue(poiID)
-	if snapshot.SchemaVersion != poi.SnapshotSchemaVersion || snapshot.POIID != id {
-		return poi.PublicPOI{}, fmt.Errorf("public POI snapshot schema or identity mismatch")
+	if err := poi.ValidateSnapshotV1(snapshot, poi.SnapshotV1Metadata{
+		POIID: id, SourcePOIVersion: sourcePOIVersion, CityID: uuidValue(cityID),
+		Category: typedCategory, Location: location, SortOrder: sortOrder,
+	}); err != nil {
+		return poi.PublicPOI{}, fmt.Errorf("validate public POI snapshot: %w", err)
 	}
 	return poi.PublicPOI{
 		POIID: id, PublicationID: uuidValue(publicationID),

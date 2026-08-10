@@ -406,7 +406,7 @@ func publicationFromValues(
 		CityID: uuidValue(cityID), Category: poi.Category(category),
 		Location: pointValue(hasLocation, longitude, latitude), SortOrder: sortOrder, Snapshot: snapshot,
 		PublishedByID: uuidValue(publishedByID), RequestID: requestID,
-		IdempotencyKey: idempotencyKey, PublishedAt: publishedAt.Time,
+		IdempotencyKey: idempotencyKey, PublishedAt: publishedAt.Time.UTC(),
 	}, nil
 }
 

@@ -4,6 +4,13 @@ SELECT
     pv.poi_id,
     pv.publication_number,
     pv.schema_version,
+    pv.source_poi_version,
+    pv.city_id,
+    pv.poi_category,
+    (pv.location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(pv.location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(pv.location::geometry), 0)::double precision AS latitude,
+    pv.sort_order,
     pv.snapshot
 FROM content.pois AS p
 JOIN content.poi_publication_versions AS pv
@@ -20,8 +27,14 @@ SELECT
     pv.poi_id,
     pv.publication_number,
     pv.schema_version,
-    pv.snapshot,
-    pv.sort_order
+    pv.source_poi_version,
+    pv.city_id,
+    pv.poi_category,
+    (pv.location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(pv.location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(pv.location::geometry), 0)::double precision AS latitude,
+    pv.sort_order,
+    pv.snapshot
 FROM content.pois AS p
 JOIN content.poi_publication_versions AS pv
   ON pv.id = p.current_publication_id

@@ -82,7 +82,7 @@ func TestPublicPOIStoreKeepsWorkingDataIsolatedAndExcludesEveryNonPublicState(t 
 	}
 	assertPublicationHistoryCount(t, ctx, pool, publishedDraft.ID, 2)
 
-	if err := service.Offline(ctx, actor, publishedDraft.ID, 4, "public-isolation-offline"); err != nil {
+	if _, err := service.Offline(ctx, actor, publishedDraft.ID, 4, "public-isolation-offline"); err != nil {
 		t.Fatalf("offline published POI: %v", err)
 	}
 	assertPublicPOINotFound(t, ctx, store, publishedDraft.ID)
@@ -249,6 +249,143 @@ func TestPublicPOIStoreRejectsUnsupportedSnapshotSchema(t *testing.T) {
 	}
 }
 
+func TestPublicPOIStoreRejectsCorruptSnapshotAgainstTypedPublicationMetadata(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	allowPublicationSnapshotCorruption(t, ctx, pool)
+	store := NewPublicPOIStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "Public integrity operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-public-integrity"}
+	})
+	draft := createCompletePublicationDraft(t, ctx, service, actor, "Integrity fixture")
+	publication, err := service.Publish(ctx, actor, poi.PublishCommand{
+		POIID: draft.ID, ExpectedVersion: draft.Version, IdempotencyKey: "public-integrity",
+	})
+	if err != nil {
+		t.Fatalf("publish integrity fixture: %v", err)
+	}
+	var original string
+	if err := pool.QueryRow(ctx, `SELECT snapshot::text FROM content.poi_publication_versions WHERE id=$1`, publication.ID).Scan(&original); err != nil {
+		t.Fatalf("load original snapshot: %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		mutate string
+		args   []any
+	}{
+		{
+			name:   "city identity differs from typed city",
+			mutate: `snapshot=jsonb_set(snapshot,'{cityId}',to_jsonb($2::text))`,
+			args:   []any{uuid.New().String()},
+		},
+		{
+			name:   "category differs from typed category",
+			mutate: `snapshot=jsonb_set(snapshot,'{category}',to_jsonb('attraction'::text))`,
+		},
+		{
+			name:   "coordinates differ from typed PostGIS location",
+			mutate: `snapshot=jsonb_set(snapshot,'{location,longitude}',to_jsonb(113.1::double precision))`,
+		},
+		{
+			name:   "sort order differs from typed sort order",
+			mutate: `snapshot=jsonb_set(snapshot,'{sortOrder}',to_jsonb(99::integer))`,
+		},
+		{
+			name:   "snapshot version differs from source POI version",
+			mutate: `snapshot=jsonb_set(snapshot,'{version}',to_jsonb(99::bigint))`,
+		},
+		{
+			name:   "multiple category projections",
+			mutate: `snapshot=snapshot || jsonb_build_object('attraction',jsonb_build_object('typeId',$2::uuid::text))`,
+			args:   []any{uuid.New()},
+		},
+		{
+			name:   "missing active category projection",
+			mutate: `snapshot=snapshot - 'restaurant'`,
+		},
+		{
+			name:   "active category projection has empty dictionary id",
+			mutate: `snapshot=jsonb_set(snapshot,'{restaurant,cuisineId}',to_jsonb('00000000-0000-0000-0000-000000000000'::text))`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET snapshot=$2::jsonb WHERE id=$1`, publication.ID, original); err != nil {
+				t.Fatalf("restore snapshot: %v", err)
+			}
+			args := append([]any{publication.ID}, test.args...)
+			if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET `+test.mutate+` WHERE id=$1`, args...); err != nil {
+				t.Fatalf("corrupt snapshot: %v", err)
+			}
+			if _, err := store.Get(ctx, draft.ID); err == nil {
+				t.Fatal("Get decoded corrupt public snapshot")
+			}
+		})
+	}
+}
+
+func TestPublicPOIStoreDoesNotReturnSnapshotThatDisagreesWithTypedFilters(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	allowPublicationSnapshotCorruption(t, ctx, pool)
+	store := NewPublicPOIStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "Public filter integrity operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-public-filter-integrity"}
+	})
+	draft := createCompletePublicationDraft(t, ctx, service, actor, "Filter integrity fixture")
+	publication, err := service.Publish(ctx, actor, poi.PublishCommand{
+		POIID: draft.ID, ExpectedVersion: draft.Version, IdempotencyKey: "public-filter-integrity",
+	})
+	if err != nil {
+		t.Fatalf("publish filter integrity fixture: %v", err)
+	}
+	var original string
+	if err := pool.QueryRow(ctx, `SELECT snapshot::text FROM content.poi_publication_versions WHERE id=$1`, publication.ID).Scan(&original); err != nil {
+		t.Fatalf("load original snapshot: %v", err)
+	}
+	restaurant := poi.CategoryRestaurant
+	tests := []struct {
+		name   string
+		mutate string
+		filter poi.PublicPOIFilter
+	}{
+		{
+			name: "city", mutate: `snapshot=jsonb_set(snapshot,'{cityId}',to_jsonb($2::text))`,
+			filter: poi.PublicPOIFilter{CityID: idPointer(testShenzhenID), Limit: 20},
+		},
+		{
+			name: "category", mutate: `snapshot=jsonb_set(snapshot,'{category}',to_jsonb('attraction'::text))`,
+			filter: poi.PublicPOIFilter{Category: &restaurant, Limit: 20},
+		},
+		{
+			name: "coordinates", mutate: `snapshot=jsonb_set(snapshot,'{location,longitude}',to_jsonb(113.1::double precision))`,
+			filter: poi.PublicPOIFilter{GeoRadius: &poi.PublicGeoRadius{Latitude: 22.5431, Longitude: 114.0579, RadiusMeters: 100}, Limit: 20},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET snapshot=$2::jsonb WHERE id=$1`, publication.ID, original); err != nil {
+				t.Fatalf("restore snapshot: %v", err)
+			}
+			args := []any{publication.ID}
+			if test.name == "city" {
+				args = append(args, uuid.New().String())
+			}
+			if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET `+test.mutate+` WHERE id=$1`, args...); err != nil {
+				t.Fatalf("corrupt snapshot: %v", err)
+			}
+			if _, err := store.List(ctx, test.filter); err == nil {
+				t.Fatal("List returned snapshot inconsistent with its typed filter columns")
+			}
+		})
+	}
+}
+
 func mustGetPublicPOI(t *testing.T, ctx context.Context, store poi.PublicPOIStore, id uuid.UUID) poi.PublicPOI {
 	t.Helper()
 	value, err := store.Get(ctx, id)
@@ -342,4 +479,17 @@ func assertPublicationHistoryCount(t *testing.T, ctx context.Context, pool *pgxp
 	if count != want {
 		t.Fatalf("publication history rows = %d, want %d", count, want)
 	}
+}
+
+func allowPublicationSnapshotCorruption(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	const trigger = "poi_publication_versions_append_only"
+	if _, err := pool.Exec(ctx, `ALTER TABLE content.poi_publication_versions DISABLE TRIGGER `+trigger); err != nil {
+		t.Fatalf("disable append-only trigger for corruption fixture: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `ALTER TABLE content.poi_publication_versions ENABLE TRIGGER `+trigger); err != nil {
+			t.Errorf("restore publication append-only trigger: %v", err)
+		}
+	})
 }

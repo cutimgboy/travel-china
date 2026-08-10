@@ -3,6 +3,7 @@ package publicapi
 import (
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/publicapi"
@@ -101,7 +102,7 @@ func snapshotHasLocalizedBundle(snapshot poi.SnapshotV1, locale poi.Locale) bool
 		"seo_title": false, "seo_description": false,
 	}
 	for _, translation := range snapshot.Translations {
-		if translation.Locale == locale && translation.Content != "" {
+		if translation.Locale == locale && strings.TrimSpace(translation.Content) != "" {
 			if _, exists := required[translation.FieldCode]; exists {
 				required[translation.FieldCode] = true
 			}
@@ -117,7 +118,7 @@ func snapshotHasLocalizedBundle(snapshot poi.SnapshotV1, locale poi.Locale) bool
 			continue
 		}
 		for _, translation := range media.Translations {
-			if translation.Locale == locale && translation.AltText != "" {
+			if translation.Locale == locale && strings.TrimSpace(translation.AltText) != "" {
 				return true
 			}
 		}

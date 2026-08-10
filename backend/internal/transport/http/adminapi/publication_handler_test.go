@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,12 +55,17 @@ func TestPublishPoiReturnsTheImmutableWrittenSnapshot(t *testing.T) {
 	}
 }
 
-func TestOfflinePoiReturnsAdminWorkingOfflineState(t *testing.T) {
+func TestOfflinePoiReturnsImmutableOfflineActionWithoutLoadingWorkingState(t *testing.T) {
 	actor := poi.Actor{ID: uuid.New(), Name: "publisher"}
-	working := publicationTransportPOI(t, "working offline")
-	working.Status = poi.StatusOffline
-	working.Version = 9
-	app := &publicationApplication{failingApplication: failingApplication{}, working: working}
+	working := publicationTransportPOI(t, "offline snapshot")
+	snapshot, err := poi.NewSnapshotV1(working)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := &publicationApplication{failingApplication: failingApplication{}, publication: poi.Publication{
+		ID: uuid.New(), POIID: working.ID, SourcePOIVersion: 8, SchemaVersion: poi.SnapshotSchemaVersion,
+		Status: poi.PublicationOffline, Snapshot: snapshot, PublishedAt: time.Unix(300, 0).UTC(),
+	}}
 	handler := NewHandler(app, AllowAllAdminAuthorizer{Actor: actor})
 
 	response, err := handler.OfflinePoi(context.Background(), generated.OfflinePoiRequestObject{
@@ -74,8 +80,11 @@ func TestOfflinePoiReturnsAdminWorkingOfflineState(t *testing.T) {
 		t.Fatalf("response = %T, want generated 200", response)
 	}
 	detail := generated.PoiDetail(body)
-	if detail.Status != generated.Offline || detail.Version != 9 || detail.Translation.Name != "working offline" {
+	if detail.Status != generated.Offline || detail.Version != 9 || detail.Translation.Name != "offline snapshot" {
 		t.Fatalf("detail status/version/name = %s/%d/%q", detail.Status, detail.Version, detail.Translation.Name)
+	}
+	if app.loadCalls != 0 {
+		t.Fatalf("OfflinePoi loaded mutable working state %d times", app.loadCalls)
 	}
 	if app.offlineID != working.ID || app.offlineVersion != 8 || app.offlineKey != "offline-key" || app.actor != actor {
 		t.Fatalf("offline call = actor %#v id/version/key %s/%d/%q", app.actor, app.offlineID, app.offlineVersion, app.offlineKey)
@@ -186,6 +195,17 @@ func TestPublicationHandlersValidateVersionAndIdempotencyKeyBeforeApplication(t 
 	}
 }
 
+func TestPublicationHandlerIdempotencyKeyLimitCountsUnicodeCharacters(t *testing.T) {
+	if err := publicationActionInputError(uuid.New(), 1, strings.Repeat("界", 200)); err != nil {
+		t.Fatalf("200-character Unicode key error = %v", err)
+	}
+	err := publicationActionInputError(uuid.New(), 1, strings.Repeat("界", 201))
+	var domainErr *poi.DomainError
+	if !errors.As(err, &domainErr) || domainErr.Code != poi.CodeFieldInvalid || domainErr.Field != "idempotencyKey" {
+		t.Fatalf("201-character Unicode key error = %v, want idempotencyKey field error", err)
+	}
+}
+
 type publicationApplication struct {
 	failingApplication
 	publication                poi.Publication
@@ -205,10 +225,10 @@ func (a *publicationApplication) Publish(_ context.Context, actor poi.Actor, com
 	return a.publication, a.err
 }
 
-func (a *publicationApplication) Offline(_ context.Context, actor poi.Actor, id uuid.UUID, version int64, key string) error {
+func (a *publicationApplication) Offline(_ context.Context, actor poi.Actor, id uuid.UUID, version int64, key string) (poi.Publication, error) {
 	a.offlineCalls++
 	a.actor, a.offlineID, a.offlineVersion, a.offlineKey = actor, id, version, key
-	return a.err
+	return a.publication, a.err
 }
 
 func (a *publicationApplication) LoadDraft(context.Context, uuid.UUID) (poi.POI, error) {

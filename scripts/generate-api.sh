@@ -4,6 +4,28 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_root"
 
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "API generation preflight failed: required command '$1' is unavailable" >&2
+    exit 1
+  fi
+}
+
+# Preflight every external runtime before deleting or writing generated output.
+# In particular, pnpm can be present while the node executable it delegates to
+# is absent from PATH.
+require_command node
+require_command pnpm
+require_command go
+require_command mktemp
+require_command rm
+(
+  cd backend
+  go tool oapi-codegen --version >/dev/null
+)
+pnpm --filter @travel-china/api-client exec orval --version >/dev/null
+pnpm exec prettier --version >/dev/null
+
 generated_paths=(
   backend/gen/adminapi
   backend/gen/publicapi

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,14 @@ func TestRequiredLocalesAreTheExactPublicationSet(t *testing.T) {
 	if got := RequiredLocales[:]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("RequiredLocales = %#v, want %#v", got, want)
 	}
+}
+
+func TestPublicationIdempotencyKeyLimitCountsUnicodeCharacters(t *testing.T) {
+	if err := validatePublicationActionInput(uuid.New(), 1, strings.Repeat("界", 200)); err != nil {
+		t.Fatalf("200-character Unicode key error = %v", err)
+	}
+	err := validatePublicationActionInput(uuid.New(), 1, strings.Repeat("界", 201))
+	assertDomainError(t, err, CodeFieldInvalid, "idempotencyKey")
 }
 
 func TestPublishReturnsEveryMissingFieldInStablePolicyOrder(t *testing.T) {
@@ -299,6 +308,42 @@ func TestPublishRequiresTheActiveCategoryDictionaryOrEmbassyContact(t *testing.T
 	}
 }
 
+func TestPublishAggregatesHistoricInvalidEmbassyDetailsInStableOrder(t *testing.T) {
+	t.Parallel()
+
+	tx := newPublicationMemoryTx()
+	value := completePOIForCategory(CategoryEmbassy)
+	value.Embassy.CountryCode = "usa"
+	value.Embassy.MissionType = "office"
+	value.Embassy.Phone = "755-1234"
+	value.Embassy.EmergencyPhone = "+01234567"
+	value.Embassy.Email = "not-an-email"
+	value.Embassy.Website = "ftp://example.com"
+	value.Embassy.VisaAppointmentURL = "://bad"
+	tx.pois[value.ID] = value
+	tx.media[testPublicationMediaID] = publishableReference()
+
+	_, err := newPublicationTestService(tx).Publish(context.Background(), testActor(), PublishCommand{POIID: value.ID, ExpectedVersion: 1, IdempotencyKey: "historic-invalid-embassy"})
+	var validationErr *PublicationValidationError
+	if !errors.As(err, &validationErr) {
+		t.Fatalf("Publish() error = %v, want *PublicationValidationError", err)
+	}
+	want := []PublicationFieldError{
+		{Field: "embassy.countryCode", Code: "invalid"},
+		{Field: "embassy.missionType", Code: "invalid"},
+		{Field: "embassy.phone", Code: "invalid"},
+		{Field: "embassy.emergencyPhone", Code: "invalid"},
+		{Field: "embassy.email", Code: "invalid"},
+		{Field: "embassy.website", Code: "invalid"},
+		{Field: "embassy.visaAppointmentUrl", Code: "invalid"},
+		{Field: "embassy.contact", Code: "required"},
+	}
+	if !reflect.DeepEqual(validationErr.Fields, want) {
+		t.Fatalf("embassy publication errors = %#v, want %#v", validationErr.Fields, want)
+	}
+	assertPublicationSideEffectCounts(t, tx, 0)
+}
+
 func TestSnapshotV1ContainsOnlyTheActiveCategoryProjection(t *testing.T) {
 	t.Parallel()
 
@@ -339,6 +384,55 @@ func TestSnapshotV1ContainsOnlyTheActiveCategoryProjection(t *testing.T) {
 	}
 }
 
+func TestValidateSnapshotV1RejectsMetadataAndProjectionCorruption(t *testing.T) {
+	value := completePOIForCategory(CategoryRestaurant)
+	snapshot, err := NewSnapshotV1(value)
+	if err != nil {
+		t.Fatalf("NewSnapshotV1() error = %v", err)
+	}
+	metadata := SnapshotV1Metadata{
+		POIID: value.ID, SourcePOIVersion: value.Version, CityID: value.CityID,
+		Category: value.Category, Location: value.Location, SortOrder: value.SortOrder,
+	}
+	if err := ValidateSnapshotV1(snapshot, metadata); err != nil {
+		t.Fatalf("ValidateSnapshotV1(valid) error = %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*SnapshotV1)
+	}{
+		{name: "schema", mutate: func(value *SnapshotV1) { value.SchemaVersion++ }},
+		{name: "poi identity", mutate: func(value *SnapshotV1) { value.POIID = uuid.New() }},
+		{name: "city", mutate: func(value *SnapshotV1) { value.CityID = uuid.New() }},
+		{name: "category", mutate: func(value *SnapshotV1) { value.Category = CategoryAttraction }},
+		{name: "version", mutate: func(value *SnapshotV1) { value.Version++ }},
+		{name: "longitude", mutate: func(value *SnapshotV1) { value.Location.Longitude-- }},
+		{name: "latitude", mutate: func(value *SnapshotV1) { value.Location.Latitude-- }},
+		{name: "sort order", mutate: func(value *SnapshotV1) { value.SortOrder++ }},
+		{name: "multiple projections", mutate: func(value *SnapshotV1) { value.Attraction = &SnapshotAttraction{TypeID: uuid.New()} }},
+		{name: "missing projection", mutate: func(value *SnapshotV1) { value.Restaurant = nil }},
+		{name: "missing projection dictionary id", mutate: func(value *SnapshotV1) { value.Restaurant = &SnapshotRestaurant{} }},
+		{name: "invalid projection structure", mutate: func(value *SnapshotV1) {
+			invalid := int16(9)
+			value.Restaurant.PriceRange = &invalid
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			corrupt := snapshot
+			if snapshot.Restaurant != nil {
+				restaurant := *snapshot.Restaurant
+				corrupt.Restaurant = &restaurant
+			}
+			test.mutate(&corrupt)
+			if err := ValidateSnapshotV1(corrupt, metadata); err == nil {
+				t.Fatal("ValidateSnapshotV1(corrupt) error = nil")
+			}
+		})
+	}
+}
+
 func TestPublishAndOfflineReplayTheSameActionWithoutDuplicateSideEffects(t *testing.T) {
 	t.Parallel()
 
@@ -366,11 +460,16 @@ func TestPublishAndOfflineReplayTheSameActionWithoutDuplicateSideEffects(t *test
 	}
 	assertPublicationSideEffectCounts(t, tx, 1)
 
-	if err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-replay"); err != nil {
+	firstOffline, err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-replay")
+	if err != nil {
 		t.Fatalf("first Offline() error = %v", err)
 	}
-	if err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-replay"); err != nil {
+	replayedOffline, err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-replay")
+	if err != nil {
 		t.Fatalf("replayed Offline() error = %v", err)
+	}
+	if !reflect.DeepEqual(firstOffline, replayedOffline) {
+		t.Fatalf("offline replay result differs\nfirst:  %#v\nreplay: %#v", firstOffline, replayedOffline)
 	}
 	if len(tx.publications) != 2 {
 		t.Fatalf("publications = %d, want online plus immutable offline version", len(tx.publications))
@@ -433,7 +532,8 @@ func TestOfflineReplayWinsOverLaterDeletion(t *testing.T) {
 	if _, err := service.Publish(context.Background(), testActor(), PublishCommand{POIID: value.ID, ExpectedVersion: 1, IdempotencyKey: "publish-for-offline-delete"}); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
-	if err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-before-delete"); err != nil {
+	first, err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-before-delete")
+	if err != nil {
 		t.Fatalf("first Offline() error = %v", err)
 	}
 	deleted := tx.pois[value.ID]
@@ -442,10 +542,32 @@ func TestOfflineReplayWinsOverLaterDeletion(t *testing.T) {
 	deleted.Version = 99
 	tx.pois[value.ID] = deleted
 
-	if err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-before-delete"); err != nil {
+	replayed, err := service.Offline(context.Background(), testActor(), value.ID, 2, "offline-before-delete")
+	if err != nil {
 		t.Fatalf("Offline() replay after deletion error = %v", err)
 	}
+	if !reflect.DeepEqual(first, replayed) {
+		t.Fatalf("offline replay after deletion differs\nfirst:  %#v\nreplay: %#v", first, replayed)
+	}
 	assertPublicationSideEffectCounts(t, tx, 2)
+}
+
+func TestIdempotencyBindingPrecedesTargetLookup(t *testing.T) {
+	t.Parallel()
+
+	tx := newPublicationMemoryTx()
+	value := completeRestaurantPOI()
+	tx.pois[value.ID] = value
+	tx.media[testPublicationMediaID] = publishableReference()
+	service := newPublicationTestService(tx)
+	key := "binding-before-target-lookup"
+	if _, err := service.Publish(context.Background(), testActor(), PublishCommand{POIID: value.ID, ExpectedVersion: 1, IdempotencyKey: key}); err != nil {
+		t.Fatal(err)
+	}
+
+	missing := uuid.MustParse("90000000-0000-5000-8000-000000000099")
+	_, err := service.Publish(context.Background(), testActor(), PublishCommand{POIID: missing, ExpectedVersion: 1, IdempotencyKey: key})
+	assertDomainError(t, err, CodeIdempotencyConflict, "idempotencyKey")
 }
 
 func TestPublicationIdempotencyKeyIsBoundToActionPOIAndExpectedVersion(t *testing.T) {
@@ -470,7 +592,8 @@ func TestPublicationIdempotencyKeyIsBoundToActionPOIAndExpectedVersion(t *testin
 			return err
 		}},
 		{name: "different action", run: func() error {
-			return service.Offline(context.Background(), testActor(), value.ID, 2, key)
+			_, err := service.Offline(context.Background(), testActor(), value.ID, 2, key)
+			return err
 		}},
 		{name: "different POI", run: func() error {
 			otherID := uuid.MustParse("90000000-0000-5000-8000-000000000002")

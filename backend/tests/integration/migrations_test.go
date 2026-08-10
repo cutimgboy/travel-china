@@ -107,6 +107,22 @@ func assertPOIPublicationIdempotencySchema(t testing.TB, ctx context.Context, db
 	if _, err := db.ExecContext(ctx, insert, "93400000-0000-4000-8000-000000000003", "93400000-0000-4000-8000-000000000004"); err == nil {
 		t.Fatal("same publication idempotency key succeeded for a different POI")
 	}
+
+	const insertUnicode = `
+		INSERT INTO content.poi_publication_versions (
+			id,poi_id,publication_number,source_poi_version,schema_version,publication_status,
+			city_id,poi_category,sort_order,snapshot,request_id,idempotency_key
+		) VALUES ($1,$2,1,1,1,'online',gen_random_uuid(),'restaurant',0,'{}','migration-unicode-key-test',$3)`
+	if _, err := db.ExecContext(ctx, insertUnicode,
+		"93400000-0000-4000-8000-000000000005", "93400000-0000-4000-8000-000000000006", strings.Repeat("界", 200),
+	); err != nil {
+		t.Fatalf("insert 200-character Unicode idempotency key: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, insertUnicode,
+		"93400000-0000-4000-8000-000000000007", "93400000-0000-4000-8000-000000000008", strings.Repeat("界", 201),
+	); err == nil {
+		t.Fatal("201-character Unicode idempotency key passed database constraint")
+	}
 }
 
 func assertSortOrderMigrationRejectsDirtyUpgrade(t testing.TB, ctx context.Context, db *sql.DB) {

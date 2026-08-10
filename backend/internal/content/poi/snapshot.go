@@ -2,7 +2,9 @@ package poi
 
 import (
 	"fmt"
+	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -110,6 +112,114 @@ type SnapshotEmbassy struct {
 	VisaAppointmentURL string `json:"visaAppointmentUrl,omitempty"`
 }
 
+// SnapshotV1Metadata is the typed, immutable publication metadata stored
+// outside the JSON snapshot. Public reads validate both representations before
+// allowing a historic snapshot to cross the domain boundary.
+type SnapshotV1Metadata struct {
+	POIID            uuid.UUID
+	SourcePOIVersion int64
+	CityID           uuid.UUID
+	Category         Category
+	Location         *GeoPoint
+	SortOrder        int32
+}
+
+func ValidateSnapshotV1(snapshot SnapshotV1, metadata SnapshotV1Metadata) error {
+	if snapshot.SchemaVersion != SnapshotSchemaVersion {
+		return fmt.Errorf("snapshot schema version mismatch")
+	}
+	if metadata.POIID == uuid.Nil || snapshot.POIID != metadata.POIID {
+		return fmt.Errorf("snapshot POI identity mismatch")
+	}
+	if metadata.CityID == uuid.Nil || snapshot.CityID != metadata.CityID {
+		return fmt.Errorf("snapshot city identity mismatch")
+	}
+	if !metadata.Category.valid() || snapshot.Category != metadata.Category {
+		return fmt.Errorf("snapshot category mismatch")
+	}
+	if metadata.SourcePOIVersion < 1 || snapshot.Version != metadata.SourcePOIVersion {
+		return fmt.Errorf("snapshot source version mismatch")
+	}
+	if metadata.Location == nil || !validSnapshotCoordinate(metadata.Location.Longitude, metadata.Location.Latitude) ||
+		!validSnapshotCoordinate(snapshot.Location.Longitude, snapshot.Location.Latitude) ||
+		snapshot.Location != *metadata.Location {
+		return fmt.Errorf("snapshot location mismatch")
+	}
+	if metadata.SortOrder < 0 || snapshot.SortOrder != metadata.SortOrder {
+		return fmt.Errorf("snapshot sort order mismatch")
+	}
+
+	projectionCount := 0
+	for _, present := range []bool{
+		snapshot.Attraction != nil, snapshot.Restaurant != nil, snapshot.Museum != nil,
+		snapshot.Shopping != nil, snapshot.Experience != nil, snapshot.Embassy != nil,
+	} {
+		if present {
+			projectionCount++
+		}
+	}
+	if projectionCount != 1 {
+		return fmt.Errorf("snapshot must contain exactly one category projection")
+	}
+
+	switch snapshot.Category {
+	case CategoryAttraction:
+		if snapshot.Attraction == nil || snapshot.Attraction.TypeID == uuid.Nil ||
+			(snapshot.Attraction.RecommendedDurationMinutes != nil && *snapshot.Attraction.RecommendedDurationMinutes <= 0) {
+			return fmt.Errorf("invalid attraction snapshot projection")
+		}
+	case CategoryRestaurant:
+		if snapshot.Restaurant == nil || snapshot.Restaurant.CuisineID == uuid.Nil ||
+			(snapshot.Restaurant.PriceRange != nil && (*snapshot.Restaurant.PriceRange < 1 || *snapshot.Restaurant.PriceRange > 5)) {
+			return fmt.Errorf("invalid restaurant snapshot projection")
+		}
+	case CategoryMuseum:
+		if snapshot.Museum == nil || snapshot.Museum.TypeID == uuid.Nil {
+			return fmt.Errorf("invalid museum snapshot projection")
+		}
+	case CategoryShopping:
+		if snapshot.Shopping == nil || snapshot.Shopping.ShoppingTypeID == uuid.Nil {
+			return fmt.Errorf("invalid shopping snapshot projection")
+		}
+		seenBrands := make(map[string]struct{}, len(snapshot.Shopping.RepresentativeBrands))
+		for _, brand := range snapshot.Shopping.RepresentativeBrands {
+			if strings.TrimSpace(brand) == "" || len([]rune(brand)) > 300 {
+				return fmt.Errorf("invalid shopping snapshot representative brand")
+			}
+			if _, exists := seenBrands[brand]; exists {
+				return fmt.Errorf("duplicate shopping snapshot representative brand")
+			}
+			seenBrands[brand] = struct{}{}
+		}
+	case CategoryExperience:
+		if snapshot.Experience == nil || snapshot.Experience.CategoryID == uuid.Nil ||
+			(snapshot.Experience.DurationMinutes != nil && *snapshot.Experience.DurationMinutes <= 0) {
+			return fmt.Errorf("invalid experience snapshot projection")
+		}
+	case CategoryEmbassy:
+		if snapshot.Embassy == nil {
+			return fmt.Errorf("missing embassy snapshot projection")
+		}
+		issues, validContact := validateEmbassyDetails(embassyDetails{
+			CountryCode: snapshot.Embassy.CountryCode, MissionType: snapshot.Embassy.MissionType,
+			Phone: snapshot.Embassy.Phone, EmergencyPhone: snapshot.Embassy.EmergencyPhone,
+			Website: snapshot.Embassy.Website, Email: snapshot.Embassy.Email,
+			VisaAppointmentURL: snapshot.Embassy.VisaAppointmentURL,
+		})
+		if len(issues) != 0 || !validContact || len([]rune(snapshot.Embassy.ConsularHours)) > 2000 {
+			return fmt.Errorf("invalid embassy snapshot projection")
+		}
+	default:
+		return fmt.Errorf("unsupported snapshot category")
+	}
+	return nil
+}
+
+func validSnapshotCoordinate(longitude, latitude float64) bool {
+	return !math.IsNaN(longitude) && !math.IsInf(longitude, 0) && longitude >= -180 && longitude <= 180 &&
+		!math.IsNaN(latitude) && !math.IsInf(latitude, 0) && latitude >= -90 && latitude <= 90
+}
+
 func NewSnapshotV1(value POI) (SnapshotV1, error) {
 	if value.Location == nil {
 		return SnapshotV1{}, fmt.Errorf("snapshot requires location")
@@ -119,7 +229,7 @@ func NewSnapshotV1(value POI) (SnapshotV1, error) {
 		Category: value.Category, Version: value.Version, SortOrder: value.SortOrder,
 		Location: *clonePoint(value.Location), Phone: cloneString(value.Phone), PriceCNY: cloneMoney(value.PriceCNY),
 		RatingTenths: value.RatingTenths, ReviewCount: value.ReviewCount,
-		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
+		CreatedAt: value.CreatedAt.UTC(), UpdatedAt: value.UpdatedAt.UTC(),
 	}
 	for _, translation := range value.ApplicableTranslations() {
 		if translation.TranslationStatus != "approved" {

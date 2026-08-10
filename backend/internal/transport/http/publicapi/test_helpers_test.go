@@ -103,6 +103,33 @@ func publicLocaleBundle(locale poi.Locale, name string) []poi.SnapshotTranslatio
 	}
 }
 
+func setLocalizedBundleField(t *testing.T, record *poi.PublicPOI, locale poi.Locale, field, content string) {
+	t.Helper()
+	if field == "cover_alt" {
+		for mediaIndex := range record.Snapshot.Media {
+			if record.Snapshot.Media[mediaIndex].Purpose != "cover" {
+				continue
+			}
+			for translationIndex := range record.Snapshot.Media[mediaIndex].Translations {
+				translation := &record.Snapshot.Media[mediaIndex].Translations[translationIndex]
+				if translation.Locale == locale {
+					translation.AltText = content
+					return
+				}
+			}
+		}
+		t.Fatalf("cover alt locale %s not found", locale)
+	}
+	for index := range record.Snapshot.Translations {
+		translation := &record.Snapshot.Translations[index]
+		if translation.Locale == locale && translation.FieldCode == field {
+			translation.Content = content
+			return
+		}
+	}
+	t.Fatalf("translation %s/%s not found", locale, field)
+}
+
 func assertPublicDomainError(t *testing.T, err error, code, field string) {
 	t.Helper()
 	var domainErr *poi.DomainError

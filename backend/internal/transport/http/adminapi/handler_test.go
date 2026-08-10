@@ -105,8 +105,8 @@ func (f failingApplication) SoftDelete(context.Context, poi.Actor, uuid.UUID, in
 func (f failingApplication) Publish(context.Context, poi.Actor, poi.PublishCommand) (poi.Publication, error) {
 	return poi.Publication{}, f.err
 }
-func (f failingApplication) Offline(context.Context, poi.Actor, uuid.UUID, int64, string) error {
-	return f.err
+func (f failingApplication) Offline(context.Context, poi.Actor, uuid.UUID, int64, string) (poi.Publication, error) {
+	return poi.Publication{}, f.err
 }
 func (f failingApplication) ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error) {
 	return poi.POIPage{}, f.err
@@ -149,9 +149,9 @@ func (a *idempotencyRecordingApplication) Publish(ctx context.Context, _ poi.Act
 	a.record(ctx)
 	return poi.Publication{POIID: command.POIID, SourcePOIVersion: command.ExpectedVersion, Status: poi.PublicationOnline}, nil
 }
-func (a *idempotencyRecordingApplication) Offline(ctx context.Context, _ poi.Actor, _ uuid.UUID, _ int64, _ string) error {
+func (a *idempotencyRecordingApplication) Offline(ctx context.Context, _ poi.Actor, _ uuid.UUID, _ int64, _ string) (poi.Publication, error) {
 	a.record(ctx)
-	return nil
+	return poi.Publication{}, nil
 }
 func (a *idempotencyRecordingApplication) ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error) {
 	return poi.POIPage{}, nil

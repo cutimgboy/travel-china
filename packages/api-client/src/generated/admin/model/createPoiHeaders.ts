@@ -9,7 +9,7 @@ import type { IdempotencyKeyParameter } from "./idempotencyKeyParameter.ts";
 export type CreatePoiHeaders = {
   /**
    * @minLength 1
-   * @maxLength 255
+   * @maxLength 200
    */
   "Idempotency-Key": IdempotencyKeyParameter;
 };

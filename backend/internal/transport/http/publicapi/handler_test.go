@@ -108,6 +108,27 @@ func TestPublicHandlerRecordsObservableEnglishFallbackAndReturnsActualLocale(t *
 	}
 }
 
+func TestPublicHandlerObservesFallbackWhenRequestedBundleContainsWhitespace(t *testing.T) {
+	record := publicTransportRecord()
+	setLocalizedBundleField(t, &record, "zh", "description", " \t\n ")
+	store := &fakePublicPOIStore{record: record}
+	observer := &recordingLocaleFallbackObserver{}
+	response, err := NewHandler(store, observer).GetPoi(
+		context.Background(),
+		generated.GetPoiRequestObject{PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.Zh}},
+	)
+	if err != nil {
+		t.Fatalf("GetPoi whitespace fallback: %v", err)
+	}
+	detail, ok := response.(generated.GetPoi200JSONResponse)
+	if !ok || detail.Translation.Locale != generated.En {
+		t.Fatalf("whitespace fallback response = %T %#v, want English 200", response, response)
+	}
+	if len(observer.events) != 1 || observer.events[0].POIID != record.POIID || observer.events[0].Requested != "zh" || observer.events[0].Actual != "en" {
+		t.Fatalf("whitespace fallback events = %#v", observer.events)
+	}
+}
+
 func TestPublicHandlerRequiresLatitudeLongitudeAndRadiusTogether(t *testing.T) {
 	latitude, longitude, radius := 22.5431, 114.0579, 500
 	tests := []struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -55,11 +56,16 @@ func TestPublicationRepositoryPersistsReplayAndImmutableOfflineVersion(t *testin
 		t.Fatal("incomplete online working data republished successfully")
 	}
 
-	if err := service.Offline(ctx, actor, created.ID, 3, "offline-repository-replay"); err != nil {
+	firstOffline, err := service.Offline(ctx, actor, created.ID, 3, "offline-repository-replay")
+	if err != nil {
 		t.Fatalf("first Offline: %v", err)
 	}
-	if err := service.Offline(ctx, actor, created.ID, 3, "offline-repository-replay"); err != nil {
+	replayedOffline, err := service.Offline(ctx, actor, created.ID, 3, "offline-repository-replay")
+	if err != nil {
 		t.Fatalf("replayed Offline: %v", err)
+	}
+	if !reflect.DeepEqual(firstOffline, replayedOffline) {
+		t.Fatalf("offline replay differs\nfirst:  %#v\nreplay: %#v", firstOffline, replayedOffline)
 	}
 
 	rows, err := pool.Query(ctx, `
@@ -149,6 +155,86 @@ func TestPublicationRepositorySerializesConcurrentPublish(t *testing.T) {
 		t.Fatalf("concurrent outcomes = success:%d conflict:%d", successes, conflicts)
 	}
 	assertPublicationRows(t, ctx, pool, created.ID, 1)
+}
+
+func TestPublicationRepositoryConcurrentSameKeyReplaysSameResult(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	actor := poi.Actor{ID: uuid.New(), Name: "Concurrent replay operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-concurrent-same-key"}
+	})
+	created := createCompletePublicationDraft(t, ctx, service, actor, "Concurrent same key")
+	command := poi.PublishCommand{POIID: created.ID, ExpectedVersion: 1, IdempotencyKey: "same-poi-same-concurrent-key"}
+
+	start := make(chan struct{})
+	results := make(chan struct {
+		publication poi.Publication
+		err         error
+	}, 2)
+	var ready sync.WaitGroup
+	ready.Add(2)
+	for range 2 {
+		go func() {
+			ready.Done()
+			<-start
+			publication, err := service.Publish(ctx, actor, command)
+			results <- struct {
+				publication poi.Publication
+				err         error
+			}{publication: publication, err: err}
+		}()
+	}
+	ready.Wait()
+	close(start)
+	first, second := <-results, <-results
+	if first.err != nil || second.err != nil {
+		t.Fatalf("same-key concurrent errors = %v / %v", first.err, second.err)
+	}
+	if !reflect.DeepEqual(first.publication, second.publication) {
+		t.Fatalf("same-key concurrent results differ\nfirst:  %#v\nsecond: %#v", first.publication, second.publication)
+	}
+	assertPublicationRows(t, ctx, pool, created.ID, 1)
+}
+
+func TestOfflineReplayReturnsOriginalResultAfterEditRepublishAndDelete(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	actor := poi.Actor{ID: uuid.New(), Name: "Offline replay lifecycle operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-offline-replay-lifecycle"}
+	})
+	created := createCompletePublicationDraft(t, ctx, service, actor, "Offline replay lifecycle")
+	if _, err := service.Publish(ctx, actor, poi.PublishCommand{POIID: created.ID, ExpectedVersion: 1, IdempotencyKey: "offline-lifecycle-publish-1"}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := service.Offline(ctx, actor, created.ID, 2, "offline-lifecycle-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation := created.MutationDraft()
+	mutation.Location = &poi.GeoPoint{Longitude: 113.88, Latitude: 22.31}
+	updated, err := service.UpdateDraft(ctx, actor, created.ID, 3, mutation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Publish(ctx, actor, poi.PublishCommand{POIID: created.ID, ExpectedVersion: updated.Version, IdempotencyKey: "offline-lifecycle-publish-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SoftDelete(ctx, actor, created.ID, 5); err != nil {
+		t.Fatal(err)
+	}
+
+	replayed, err := service.Offline(ctx, actor, created.ID, 2, "offline-lifecycle-key")
+	if err != nil {
+		t.Fatalf("Offline replay after later lifecycle: %v", err)
+	}
+	if !reflect.DeepEqual(first, replayed) {
+		t.Fatalf("offline lifecycle replay differs\nfirst:  %#v\nreplay: %#v", first, replayed)
+	}
+	assertPublicationRows(t, ctx, pool, created.ID, 3)
 }
 
 func TestPublicationRepositorySerializesGlobalIdempotencyAcrossPOIs(t *testing.T) {
@@ -246,6 +332,9 @@ func TestPublicationRepositoryBindsIdempotencyKeyGlobally(t *testing.T) {
 	}
 	if _, err := service.Publish(ctx, actor, poi.PublishCommand{POIID: second.ID, ExpectedVersion: 1, IdempotencyKey: key}); !hasDomainCode(err, poi.CodeIdempotencyConflict) {
 		t.Fatalf("second POI reused global key: %v", err)
+	}
+	if _, err := service.Publish(ctx, actor, poi.PublishCommand{POIID: uuid.New(), ExpectedVersion: 1, IdempotencyKey: key}); !hasDomainCode(err, poi.CodeIdempotencyConflict) {
+		t.Fatalf("missing POI reused globally bound key: %v", err)
 	}
 	assertPublicationRows(t, ctx, pool, first.ID, 1)
 	assertPublicationRows(t, ctx, pool, second.ID, 0)

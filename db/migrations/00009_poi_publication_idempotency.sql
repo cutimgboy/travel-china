@@ -2,7 +2,7 @@
 ALTER TABLE content.poi_publication_versions
     ADD COLUMN idempotency_key text,
     ADD CONSTRAINT poi_publication_versions_idempotency_key_check
-        CHECK (idempotency_key IS NULL OR length(idempotency_key) BETWEEN 1 AND 200);
+        CHECK (idempotency_key IS NULL OR char_length(idempotency_key) BETWEEN 1 AND 200);
 
 CREATE UNIQUE INDEX poi_publication_versions_idempotency_key_uidx
     ON content.poi_publication_versions (idempotency_key)

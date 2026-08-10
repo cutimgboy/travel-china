@@ -26,6 +26,20 @@ func TestContractsValidate(t *testing.T) {
 	}
 }
 
+func TestAdminIdempotencyKeyIsExactlyTwoHundredCharacters(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	parameter := admin.Components.Parameters["IdempotencyKey"]
+	if parameter == nil || parameter.Value == nil || parameter.Value.Schema == nil || parameter.Value.Schema.Value == nil {
+		t.Fatal("admin IdempotencyKey parameter schema is missing")
+	}
+	schema := parameter.Value.Schema.Value
+	if schema.MinLength != 1 || schema.MaxLength == nil || *schema.MaxLength != 200 {
+		t.Fatalf("IdempotencyKey bounds = min:%d max:%v, want 1..200 characters", schema.MinLength, schema.MaxLength)
+	}
+}
+
 func TestPoiCategoryIsTheFixedSix(t *testing.T) {
 	t.Parallel()
 

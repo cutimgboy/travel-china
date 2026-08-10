@@ -17,6 +17,13 @@ SELECT
     pv.poi_id,
     pv.publication_number,
     pv.schema_version,
+    pv.source_poi_version,
+    pv.city_id,
+    pv.poi_category,
+    (pv.location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(pv.location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(pv.location::geometry), 0)::double precision AS latitude,
+    pv.sort_order,
     pv.snapshot
 FROM content.pois AS p
 JOIN content.poi_publication_versions AS pv
@@ -33,6 +40,13 @@ type GetPublicPOIRow struct {
 	PoiID             pgtype.UUID `json:"poi_id"`
 	PublicationNumber int64       `json:"publication_number"`
 	SchemaVersion     int32       `json:"schema_version"`
+	SourcePoiVersion  int64       `json:"source_poi_version"`
+	CityID            pgtype.UUID `json:"city_id"`
+	PoiCategory       string      `json:"poi_category"`
+	HasLocation       bool        `json:"has_location"`
+	Longitude         float64     `json:"longitude"`
+	Latitude          float64     `json:"latitude"`
+	SortOrder         int32       `json:"sort_order"`
 	Snapshot          []byte      `json:"snapshot"`
 }
 
@@ -44,6 +58,13 @@ func (q *Queries) GetPublicPOI(ctx context.Context, poiID pgtype.UUID) (GetPubli
 		&i.PoiID,
 		&i.PublicationNumber,
 		&i.SchemaVersion,
+		&i.SourcePoiVersion,
+		&i.CityID,
+		&i.PoiCategory,
+		&i.HasLocation,
+		&i.Longitude,
+		&i.Latitude,
+		&i.SortOrder,
 		&i.Snapshot,
 	)
 	return i, err
@@ -55,8 +76,14 @@ SELECT
     pv.poi_id,
     pv.publication_number,
     pv.schema_version,
-    pv.snapshot,
-    pv.sort_order
+    pv.source_poi_version,
+    pv.city_id,
+    pv.poi_category,
+    (pv.location IS NOT NULL)::boolean AS has_location,
+    COALESCE(ST_X(pv.location::geometry), 0)::double precision AS longitude,
+    COALESCE(ST_Y(pv.location::geometry), 0)::double precision AS latitude,
+    pv.sort_order,
+    pv.snapshot
 FROM content.pois AS p
 JOIN content.poi_publication_versions AS pv
   ON pv.id = p.current_publication_id
@@ -121,8 +148,14 @@ type ListPublicPOIsRow struct {
 	PoiID             pgtype.UUID `json:"poi_id"`
 	PublicationNumber int64       `json:"publication_number"`
 	SchemaVersion     int32       `json:"schema_version"`
-	Snapshot          []byte      `json:"snapshot"`
+	SourcePoiVersion  int64       `json:"source_poi_version"`
+	CityID            pgtype.UUID `json:"city_id"`
+	PoiCategory       string      `json:"poi_category"`
+	HasLocation       bool        `json:"has_location"`
+	Longitude         float64     `json:"longitude"`
+	Latitude          float64     `json:"latitude"`
 	SortOrder         int32       `json:"sort_order"`
+	Snapshot          []byte      `json:"snapshot"`
 }
 
 func (q *Queries) ListPublicPOIs(ctx context.Context, arg ListPublicPOIsParams) ([]ListPublicPOIsRow, error) {
@@ -150,8 +183,14 @@ func (q *Queries) ListPublicPOIs(ctx context.Context, arg ListPublicPOIsParams) 
 			&i.PoiID,
 			&i.PublicationNumber,
 			&i.SchemaVersion,
-			&i.Snapshot,
+			&i.SourcePoiVersion,
+			&i.CityID,
+			&i.PoiCategory,
+			&i.HasLocation,
+			&i.Longitude,
+			&i.Latitude,
 			&i.SortOrder,
+			&i.Snapshot,
 		); err != nil {
 			return nil, err
 		}

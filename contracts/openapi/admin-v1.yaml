@@ -367,7 +367,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      schema: { type: string, minLength: 1, maxLength: 255 }
+      schema: { type: string, minLength: 1, maxLength: 200 }
   responses:
     ApiError:
       description: Stable machine-readable error response.

@@ -83,6 +83,26 @@ func TestPublicHandlerReturnsSanitizedGenerated500WhenHistoricSnapshotHasNoEngli
 	assertSanitizedInternalProblem(t, problem, "Nom sans anglais")
 }
 
+func TestPublicHandlerReturnsSanitizedGenerated500WhenEnglishBundleContainsWhitespace(t *testing.T) {
+	record := publicTransportRecord()
+	setLocalizedBundleField(t, &record, "zh", "cover_alt", " \t\n ")
+	setLocalizedBundleField(t, &record, "en", "cover_alt", " \t\n ")
+	observer := &recordingLocaleFallbackObserver{}
+	response, err := NewHandler(&fakePublicPOIStore{record: record}, observer).GetPoi(
+		context.Background(),
+		generated.GetPoiRequestObject{PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.Zh}},
+	)
+	if err != nil {
+		t.Fatalf("corrupt whitespace snapshot error escaped strict response: %v", err)
+	}
+	if _, ok := response.(generated.GetPoi500ApplicationProblemPlusJSONResponse); !ok {
+		t.Fatalf("corrupt whitespace snapshot response = %T, want generated 500", response)
+	}
+	if len(observer.events) != 0 {
+		t.Fatalf("failed fallback emitted observation: %#v", observer.events)
+	}
+}
+
 func visitListProblem(t *testing.T, response generated.ListPoisResponseObject, wantStatus int) generated.ErrorResponse {
 	t.Helper()
 	recorder := httptest.NewRecorder()

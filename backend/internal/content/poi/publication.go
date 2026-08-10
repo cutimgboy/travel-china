@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -67,16 +68,19 @@ func (s *Service) Publish(ctx context.Context, actor Actor, cmd PublishCommand) 
 		if !ok {
 			return fmt.Errorf("POI store does not implement publication transactions")
 		}
+		if replay, found, err := findPublicationReplay(ctx, tx, cmd.IdempotencyKey, PublicationOnline, cmd.POIID, cmd.ExpectedVersion); err != nil {
+			return err
+		} else if found {
+			result = replay
+			return nil
+		}
 		current, err := tx.LockPOIForPublication(ctx, cmd.POIID)
 		if err != nil {
 			return err
 		}
-		if replay, found, err := tx.FindPublicationByIdempotencyKey(ctx, cmd.IdempotencyKey); err != nil {
+		if replay, found, err := findPublicationReplay(ctx, tx, cmd.IdempotencyKey, PublicationOnline, cmd.POIID, cmd.ExpectedVersion); err != nil {
 			return err
 		} else if found {
-			if !publicationActionMatches(replay, PublicationOnline, cmd.POIID, cmd.ExpectedVersion) {
-				return domainError(CodeIdempotencyConflict, "idempotencyKey", cmd.IdempotencyKey)
-			}
 			result = replay
 			return nil
 		}
@@ -141,28 +145,33 @@ func (s *Service) Publish(ctx context.Context, actor Actor, cmd PublishCommand) 
 	return result, nil
 }
 
-func (s *Service) Offline(ctx context.Context, actor Actor, id uuid.UUID, expectedVersion int64, key string) error {
+func (s *Service) Offline(ctx context.Context, actor Actor, id uuid.UUID, expectedVersion int64, key string) (Publication, error) {
 	if err := validateActor(actor); err != nil {
-		return err
+		return Publication{}, err
 	}
 	if err := validatePublicationActionInput(id, expectedVersion, key); err != nil {
-		return err
+		return Publication{}, err
 	}
-	return s.store.InTx(ctx, func(ctx context.Context, base TxStore) error {
+	var result Publication
+	err := s.store.InTx(ctx, func(ctx context.Context, base TxStore) error {
 		tx, ok := base.(PublicationTxStore)
 		if !ok {
 			return fmt.Errorf("POI store does not implement publication transactions")
+		}
+		if replay, found, err := findPublicationReplay(ctx, tx, key, PublicationOffline, id, expectedVersion); err != nil {
+			return err
+		} else if found {
+			result = replay
+			return nil
 		}
 		current, err := tx.LockPOIForPublication(ctx, id)
 		if err != nil {
 			return err
 		}
-		if replay, found, err := tx.FindPublicationByIdempotencyKey(ctx, key); err != nil {
+		if replay, found, err := findPublicationReplay(ctx, tx, key, PublicationOffline, id, expectedVersion); err != nil {
 			return err
 		} else if found {
-			if !publicationActionMatches(replay, PublicationOffline, id, expectedVersion) {
-				return domainError(CodeIdempotencyConflict, "idempotencyKey", key)
-			}
+			result = replay
 			return nil
 		}
 		if current.DeletedAt != nil {
@@ -190,7 +199,7 @@ func (s *Service) Offline(ctx context.Context, actor Actor, id uuid.UUID, expect
 		if metadata.RequestID == "" {
 			metadata.RequestID = "unknown"
 		}
-		offline := Publication{
+		result = Publication{
 			ID: s.newID(), POIID: current.ID, PublicationNumber: number,
 			SourcePOIVersion: current.Version, SchemaVersion: previous.SchemaVersion,
 			Status: PublicationOffline, CityID: previous.CityID, Category: previous.Category,
@@ -198,13 +207,13 @@ func (s *Service) Offline(ctx context.Context, actor Actor, id uuid.UUID, expect
 			PublishedByID: actor.ID, RequestID: metadata.RequestID,
 			IdempotencyKey: key, PublishedAt: now,
 		}
-		if err := tx.InsertPublication(ctx, offline); err != nil {
+		if err := tx.InsertPublication(ctx, result); err != nil {
 			return err
 		}
 		after := current
 		after.Status = StatusOffline
 		after.Version++
-		after.CurrentPublicationID = &offline.ID
+		after.CurrentPublicationID = &result.ID
 		after.UpdatedAt = now
 		after.UpdatedByID = &actor.ID
 		updated, err := tx.UpdatePOI(ctx, after, current.Version)
@@ -214,8 +223,12 @@ func (s *Service) Offline(ctx context.Context, actor Actor, id uuid.UUID, expect
 		if !updated {
 			return versionConflict(current.Version)
 		}
-		return s.appendPublicationMutation(ctx, tx, actor, current, after, offline, StatusActionOfflined, "poi.offlined", "content.poi.offlined")
+		return s.appendPublicationMutation(ctx, tx, actor, current, after, result, StatusActionOfflined, "poi.offlined", "content.poi.offlined")
 	})
+	if err != nil {
+		return Publication{}, err
+	}
+	return result, nil
 }
 
 func validatePublicationActionInput(id uuid.UUID, expectedVersion int64, key string) error {
@@ -225,7 +238,7 @@ func validatePublicationActionInput(id uuid.UUID, expectedVersion int64, key str
 	if expectedVersion < 1 {
 		return domainError(CodeFieldInvalid, "version", "must be positive")
 	}
-	if strings.TrimSpace(key) == "" || len(key) > 200 {
+	if strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > 200 {
 		return domainError(CodeFieldInvalid, "idempotencyKey", "must contain 1 to 200 characters")
 	}
 	return nil
@@ -233,6 +246,17 @@ func validatePublicationActionInput(id uuid.UUID, expectedVersion int64, key str
 
 func publicationActionMatches(publication Publication, status PublicationStatus, id uuid.UUID, expectedVersion int64) bool {
 	return publication.Status == status && publication.POIID == id && publication.SourcePOIVersion == expectedVersion
+}
+
+func findPublicationReplay(ctx context.Context, tx PublicationTxStore, key string, status PublicationStatus, id uuid.UUID, expectedVersion int64) (Publication, bool, error) {
+	replay, found, err := tx.FindPublicationByIdempotencyKey(ctx, key)
+	if err != nil || !found {
+		return Publication{}, false, err
+	}
+	if !publicationActionMatches(replay, status, id, expectedVersion) {
+		return Publication{}, false, domainError(CodeIdempotencyConflict, "idempotencyKey", key)
+	}
+	return replay, true, nil
 }
 
 func validatePublicationAggregate(ctx context.Context, tx PublicationTxStore, value POI) ([]PublicationFieldError, error) {
@@ -378,8 +402,22 @@ func validatePublicationCategory(ctx context.Context, tx PublicationTxStore, val
 	case CategoryEmbassy:
 		if value.Embassy == nil {
 			*fields = append(*fields, PublicationFieldError{Field: "embassy", Code: "required"})
-		} else if strings.TrimSpace(value.Embassy.Phone) == "" && strings.TrimSpace(value.Embassy.EmergencyPhone) == "" && strings.TrimSpace(value.Embassy.Website) == "" && strings.TrimSpace(value.Embassy.Email) == "" {
-			*fields = append(*fields, PublicationFieldError{Field: "embassy.contact", Code: "required"})
+		} else {
+			issues, validContact := validateEmbassyDetails(embassyDetails{
+				CountryCode:        value.Embassy.CountryCode,
+				MissionType:        value.Embassy.MissionType,
+				Phone:              value.Embassy.Phone,
+				EmergencyPhone:     value.Embassy.EmergencyPhone,
+				Website:            value.Embassy.Website,
+				Email:              value.Embassy.Email,
+				VisaAppointmentURL: value.Embassy.VisaAppointmentURL,
+			})
+			for _, issue := range issues {
+				*fields = append(*fields, PublicationFieldError{Field: issue.field, Code: "invalid"})
+			}
+			if !validContact {
+				*fields = append(*fields, PublicationFieldError{Field: "embassy.contact", Code: "required"})
+			}
 		}
 		return nil
 	default:

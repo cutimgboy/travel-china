@@ -213,6 +213,9 @@ func TestCreateDraftValidatesEmbassyDetailsAndCategory(t *testing.T) {
 		{name: "invalid mission", input: EmbassyInput{CountryCode: "US", MissionType: "office"}, field: "embassy.missionType"},
 		{name: "invalid email", input: EmbassyInput{CountryCode: "US", MissionType: "embassy", Email: "not-an-email"}, field: "embassy.email"},
 		{name: "invalid website", input: EmbassyInput{CountryCode: "US", MissionType: "embassy", Website: "://bad"}, field: "embassy.website"},
+		{name: "invalid phone", input: EmbassyInput{CountryCode: "US", MissionType: "embassy", Phone: "755-1234"}, field: "embassy.phone"},
+		{name: "invalid emergency phone", input: EmbassyInput{CountryCode: "US", MissionType: "embassy", EmergencyPhone: "+01234567"}, field: "embassy.emergencyPhone"},
+		{name: "invalid visa appointment URL", input: EmbassyInput{CountryCode: "US", MissionType: "embassy", VisaAppointmentURL: "ftp://example.com"}, field: "embassy.visaAppointmentUrl"},
 	} {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {

@@ -3,6 +3,7 @@ package adminapi
 import (
 	"context"
 	"strings"
+	"unicode/utf8"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -17,7 +18,7 @@ type Application interface {
 	UpdateDraft(context.Context, poi.Actor, uuid.UUID, int64, poi.UpdateDraft) (poi.POI, error)
 	SoftDelete(context.Context, poi.Actor, uuid.UUID, int64) error
 	Publish(context.Context, poi.Actor, poi.PublishCommand) (poi.Publication, error)
-	Offline(context.Context, poi.Actor, uuid.UUID, int64, string) error
+	Offline(context.Context, poi.Actor, uuid.UUID, int64, string) (poi.Publication, error)
 	ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error)
 	ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error)
 	ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error)
@@ -403,17 +404,15 @@ func (h *Handler) OfflinePoi(ctx context.Context, r generated.OfflinePoiRequestO
 		return offlineProblem(ctx, err), nil
 	}
 	operationContext := withIdempotencyKey(ctx, key)
-	if err := h.app.Offline(operationContext, actor, id, r.Body.Version, key); err != nil {
-		return offlineProblem(ctx, err), nil
-	}
-	value, err := h.app.LoadDraft(operationContext, id)
+	publication, err := h.app.Offline(operationContext, actor, id, r.Body.Version, key)
 	if err != nil {
 		return offlineProblem(ctx, err), nil
 	}
-	if value.Status != poi.StatusOffline {
-		return offlineProblem(ctx, &poi.DomainError{Code: poi.CodePublicationStateConflict, Field: "status", Detail: string(value.Status)}), nil
+	detail, err := detailFromPublication(publication)
+	if err != nil {
+		return offlineProblem(ctx, err), nil
 	}
-	return generated.OfflinePoi200JSONResponse(detailFromPOI(value)), nil
+	return generated.OfflinePoi200JSONResponse(detail), nil
 }
 
 func publicationActionInputError(id uuid.UUID, version int64, key string) error {
@@ -423,7 +422,7 @@ func publicationActionInputError(id uuid.UUID, version int64, key string) error 
 	if version < 1 {
 		return &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "version"}
 	}
-	if strings.TrimSpace(key) == "" || len(key) > 200 {
+	if strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > 200 {
 		return &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "idempotencyKey"}
 	}
 	return nil

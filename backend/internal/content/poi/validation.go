@@ -320,25 +320,82 @@ func validateEmbassy(category Category, value *EmbassyInput) error {
 	if category != CategoryEmbassy {
 		return domainError(CodeFieldNotApplicable, "embassy", string(category))
 	}
-	if len(value.CountryCode) != 2 || value.CountryCode[0] < 'A' || value.CountryCode[0] > 'Z' || value.CountryCode[1] < 'A' || value.CountryCode[1] > 'Z' {
-		return domainError(CodeFieldInvalid, "embassy.countryCode", "must be ISO 3166-1 alpha-2 uppercase")
-	}
-	if value.MissionType != "embassy" && value.MissionType != "consulate" && value.MissionType != "consulate_general" {
-		return domainError(CodeFieldInvalid, "embassy.missionType", value.MissionType)
-	}
-	if value.Email != "" {
-		address, err := mail.ParseAddress(value.Email)
-		if err != nil || address.Address != value.Email {
-			return domainError(CodeFieldInvalid, "embassy.email", value.Email)
-		}
-	}
-	if value.Website != "" && !validHTTPURL(value.Website) {
-		return domainError(CodeFieldInvalid, "embassy.website", value.Website)
-	}
-	if value.VisaAppointmentURL != "" && !validHTTPURL(value.VisaAppointmentURL) {
-		return domainError(CodeFieldInvalid, "embassy.visaAppointmentUrl", value.VisaAppointmentURL)
+	issues, _ := validateEmbassyDetails(embassyDetails{
+		CountryCode:        value.CountryCode,
+		MissionType:        value.MissionType,
+		Phone:              value.Phone,
+		EmergencyPhone:     value.EmergencyPhone,
+		Website:            value.Website,
+		Email:              value.Email,
+		VisaAppointmentURL: value.VisaAppointmentURL,
+	})
+	if len(issues) != 0 {
+		return domainError(CodeFieldInvalid, issues[0].field, issues[0].detail)
 	}
 	return nil
+}
+
+type embassyDetails struct {
+	CountryCode        string
+	MissionType        string
+	Phone              string
+	EmergencyPhone     string
+	Website            string
+	Email              string
+	VisaAppointmentURL string
+}
+
+type embassyValidationIssue struct {
+	field  string
+	detail string
+}
+
+// validateEmbassyDetails is shared by draft writes and publication-time
+// revalidation so historic rows cannot bypass current public contact rules.
+// Issues are intentionally returned in contract field order.
+func validateEmbassyDetails(value embassyDetails) ([]embassyValidationIssue, bool) {
+	issues := make([]embassyValidationIssue, 0, 7)
+	if len(value.CountryCode) != 2 || value.CountryCode[0] < 'A' || value.CountryCode[0] > 'Z' || value.CountryCode[1] < 'A' || value.CountryCode[1] > 'Z' {
+		issues = append(issues, embassyValidationIssue{"embassy.countryCode", "must be ISO 3166-1 alpha-2 uppercase"})
+	}
+	if value.MissionType != "embassy" && value.MissionType != "consulate" && value.MissionType != "consulate_general" {
+		issues = append(issues, embassyValidationIssue{"embassy.missionType", value.MissionType})
+	}
+
+	phoneValid := validateEmbassyPhone(value.Phone)
+	if strings.TrimSpace(value.Phone) != "" && !phoneValid {
+		issues = append(issues, embassyValidationIssue{"embassy.phone", "must be a valid international phone"})
+	}
+	emergencyPhoneValid := validateEmbassyPhone(value.EmergencyPhone)
+	if strings.TrimSpace(value.EmergencyPhone) != "" && !emergencyPhoneValid {
+		issues = append(issues, embassyValidationIssue{"embassy.emergencyPhone", "must be a valid international phone"})
+	}
+
+	emailValid := false
+	if strings.TrimSpace(value.Email) != "" {
+		address, err := mail.ParseAddress(value.Email)
+		emailValid = err == nil && address.Address == value.Email && len([]rune(value.Email)) <= 320
+		if !emailValid {
+			issues = append(issues, embassyValidationIssue{"embassy.email", value.Email})
+		}
+	}
+	websiteValid := strings.TrimSpace(value.Website) != "" && len([]rune(value.Website)) <= 2000 && validHTTPURL(value.Website)
+	if strings.TrimSpace(value.Website) != "" && !websiteValid {
+		issues = append(issues, embassyValidationIssue{"embassy.website", value.Website})
+	}
+	if strings.TrimSpace(value.VisaAppointmentURL) != "" && (len([]rune(value.VisaAppointmentURL)) > 2000 || !validHTTPURL(value.VisaAppointmentURL)) {
+		issues = append(issues, embassyValidationIssue{"embassy.visaAppointmentUrl", value.VisaAppointmentURL})
+	}
+
+	return issues, phoneValid || emergencyPhoneValid || emailValid || websiteValid
+}
+
+func validateEmbassyPhone(value string) bool {
+	if strings.TrimSpace(value) == "" || len([]rune(value)) > 100 {
+		return false
+	}
+	_, _, err := normalizePhone(&value)
+	return err == nil
 }
 
 func validHTTPURL(value string) bool {

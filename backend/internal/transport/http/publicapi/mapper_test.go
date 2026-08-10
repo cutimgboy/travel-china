@@ -74,6 +74,36 @@ func TestPublicMapperRequiresCompleteTextAndCoverBundleForLocaleHit(t *testing.T
 	}
 }
 
+func TestPublicMapperTreatsWhitespaceAsMissingAcrossTheWholeLocalizedBundle(t *testing.T) {
+	for _, field := range []string{"name", "description", "address", "seo_title", "seo_description", "cover_alt"} {
+		t.Run(field+" falls back as a whole bundle", func(t *testing.T) {
+			record := publicTransportRecord()
+			setLocalizedBundleField(t, &record, "zh", field, " \t\n ")
+
+			detail, actual, err := detailFromPublicPOI(record, poi.Locale("zh"))
+			if err != nil {
+				t.Fatalf("detailFromPublicPOI: %v", err)
+			}
+			if actual != poi.Locale("en") || detail.Translation.Locale != generated.En || detail.Translation.Name != "English name" {
+				t.Fatalf("whitespace %s mapped locale/detail = %q/%#v, want complete English bundle", field, actual, detail)
+			}
+			if len(detail.Media) != 1 || len(detail.Media[0].Translations) != 1 || detail.Media[0].Translations[0].Locale != generated.En {
+				t.Fatalf("whitespace %s mixed media locales: %#v", field, detail.Media)
+			}
+		})
+
+		t.Run(field+" rejects whitespace English fallback", func(t *testing.T) {
+			record := publicTransportRecord()
+			setLocalizedBundleField(t, &record, "zh", field, " \t\n ")
+			setLocalizedBundleField(t, &record, "en", field, " \t\n ")
+
+			if _, _, err := detailFromPublicPOI(record, poi.Locale("zh")); err == nil {
+				t.Fatalf("whitespace English %s mapped successfully", field)
+			}
+		})
+	}
+}
+
 func TestPublicMapperReturnsOnlyPublishedPublicFields(t *testing.T) {
 	record := publicTransportRecord()
 	summary, _, err := summaryFromPublicPOI(record, poi.Locale("en"))

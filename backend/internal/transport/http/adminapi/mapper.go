@@ -271,17 +271,26 @@ func detailFromPOI(value poi.POI) generated.PoiDetail {
 	return detail
 }
 
-// detailFromPublication maps the immutable snapshot written by Publish. It
-// deliberately does not reload the mutable working aggregate, so a concurrent
-// draft edit cannot change the representation returned for this publication.
+// detailFromPublication maps the immutable action result written by Publish or
+// Offline. It deliberately does not reload the mutable working aggregate, so a
+// concurrent edit cannot change either the first response or an idempotent replay.
 func detailFromPublication(publication poi.Publication) (generated.PoiDetail, error) {
 	snapshot := publication.Snapshot
-	if publication.Status != poi.PublicationOnline || publication.SchemaVersion != poi.SnapshotSchemaVersion || snapshot.SchemaVersion != poi.SnapshotSchemaVersion || publication.POIID != snapshot.POIID {
-		return generated.PoiDetail{}, fmt.Errorf("invalid online publication snapshot metadata")
+	var status poi.Status
+	switch publication.Status {
+	case poi.PublicationOnline:
+		status = poi.StatusOnline
+	case poi.PublicationOffline:
+		status = poi.StatusOffline
+	default:
+		return generated.PoiDetail{}, fmt.Errorf("invalid publication action status %q", publication.Status)
+	}
+	if publication.SchemaVersion != poi.SnapshotSchemaVersion || snapshot.SchemaVersion != poi.SnapshotSchemaVersion || publication.POIID != snapshot.POIID {
+		return generated.PoiDetail{}, fmt.Errorf("invalid publication snapshot metadata")
 	}
 	value := poi.POI{
 		ID: snapshot.POIID, CityID: snapshot.CityID, Category: snapshot.Category,
-		Status: poi.StatusOnline, Version: publication.SourcePOIVersion + 1,
+		Status: status, Version: publication.SourcePOIVersion + 1,
 		Location: &poi.GeoPoint{Longitude: snapshot.Location.Longitude, Latitude: snapshot.Location.Latitude},
 		Phone:    snapshot.Phone, PriceCNY: snapshot.PriceCNY, RatingTenths: snapshot.RatingTenths,
 		ReviewCount: snapshot.ReviewCount, SortOrder: snapshot.SortOrder,
