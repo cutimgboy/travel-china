@@ -78,3 +78,30 @@ Functional additions and edits are the Playwright owner/config/specs/baselines, 
 - The only remaining repeated log is Node's informational `NO_COLOR`/`FORCE_COLOR` environment warning from the runner; it is not browser/application output.
 - No browser/build artifacts are tracked. Playwright report artifacts are retained only on CI failure.
 - The local fallback executed pnpm 11.16 while `packageManager` declares 11.21; frozen installs and all gates passed locally, and CI obtains the declared version through `pnpm/action-setup`.
+
+## Fix Round 1/5 — Task 27 concentrated review corrections
+
+Task 27 (`ui-foundation/27-correct-ui-quality-gate-review-gaps`) is the only planned concentrated correction round for the Task 8 review. It preserves the closed Task 8 trace/result, the exact `ui:check` string, the formatting baseline, product behavior and all three committed PNGs.
+
+### Configuration and gate RED → GREEN
+
+- RED: `node --test scripts/ui-quality-config.test.mjs` failed 3/3 real contract assertions: Playwright had no CI retry, both workflow path lists omitted `scripts/**` and gate-owning root configs, and `check:boundaries` did not invoke its mutation/config tests.
+- GREEN: the same suite passed 3/3. Playwright now uses `retries: process.env.CI ? 1 : 0` while retaining `trace: "on-first-retry"`; pull/push paths cover `scripts/**`, `.prettierignore`, `prettier.config.mjs`, `eslint.config.mjs`, and the existing root gate inputs; `check:boundaries` runs Node suites before the live scan without changing `ui:check`.
+
+### Boundary blind-spot RED → GREEN
+
+- RED: the expanded boundary suite passed its 7 prior tests but failed five independent new mutations because the checker returned exit 0 for: a deep `@travel-china/ui/button` import under `packages/testing`; `#fff` and `var(--palette-red-500)` in component CSS; `CityCard` exposed by an export list; bare `@travel-china/admin`; and a relative path resolving from Web into Admin.
+- GREEN: `node --test scripts/check-frontend-boundaries.test.mjs` passed 12/12. The checker scans all workspace consumers, includes component CSS token files, obtains exported identifiers through the TypeScript syntax tree, recognizes bare cross-app packages, and resolves relative imports against sibling-app roots. The real workspace still reports zero violations in every category.
+
+### First-image RED → GREEN
+
+- RED: the focused Web test expected the preloaded Beijing image to omit an explicit loading mode but received `loading="eager"` because both strategies were supplied.
+- GREEN: index zero now supplies only Next 16.3 `preload`; later cards explicitly remain lazy. The focused suite passed 5/5 and Playwright passed 2/2 without rewriting snapshots. This supersedes the earlier report wording that described the first image as both eager and preloaded.
+
+### Final corrective gates and commits
+
+- `pnpm check:boundaries`: 15 Node config/mutation tests passed before the zero-violation real-workspace scan.
+- Fresh `pnpm ui:check`: formatting, boundaries, lint, typecheck, 104 Vitest tests, Storybook, both Next builds and 2 Playwright tests passed.
+- Snapshot SHA-256 remained exactly `05fc769816a7b7016dbc0a51088ff7c489e1a8cc138ffeee36539c906948f8b0`, `b550c0700af359a077467362a07f51441370ec00a84256a43c63859716f0e18d`, and `c2c7c04e2d335b29693d6273eaecf3a423dbfef90140bf6fb954e47b9c45b557`.
+- `git diff --check` and post-result Task 27 `validate_trace.py --check-git` passed. Task 7's pre-existing map row now matches its resolved ticket/closed trace; Task 7/26 records were not modified.
+- Implementation commit: `409ca83e5cec2aea8a2d4c50b70b38bbc8f8de5e`; trace-close commit: `9da810bb179c659b70f9191cb63000e4af00765b`.
