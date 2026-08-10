@@ -1,6 +1,6 @@
 # 补全 POI 公开电话与媒体本地化契约
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -31,4 +31,4 @@ Blocked by: 17
 
 ## Answer
 
-实现及 gates 完成，等待独立修复复审与 controller closure。
+已交付并独立复审通过：通用 POI 单一公开主要电话支持创建、完整替换更新、显式清除、审计、候选匹配和 PostgreSQL round-trip；私有规范值为非唯一 E.164 键。Admin 更新通过生成的 Nullable 类型区分省略、null 和 value；媒体标题/替代文本显式按 locale 存储并保留 crop，不推断默认语言。六条声明验收命令、无外键、生成漂移、trace 与 git provenance 校验全部通过。

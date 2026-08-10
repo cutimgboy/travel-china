@@ -7,7 +7,7 @@
   "taskId": "18-complete-poi-phone-media-contract",
   "title": "补全 POI 公开电话与媒体本地化契约",
   "outcome": "completed",
-  "summary": "已实现并修复复审发现的单一公开主要电话、三态 Admin 更新、私有非唯一 E.164 规范值、强类型候选查询和显式 locale 媒体元数据；等待独立复审与控制器关闭 trace。",
+  "summary": "已交付并复审通过单一公开主要电话、三态 Admin 更新、私有非唯一 E.164 规范值、强类型候选查询和显式 locale 媒体元数据。",
   "contextCapsule": {
     "originalIntent": "补齐 POI 公开主要电话和本地化媒体 HTTP/持久化契约。",
     "deliveredBehavior": [
@@ -38,9 +38,7 @@
       "Task 5 的 HTTP handler 应在调用完整聚合 UpdateDraft 前将遗漏字段 merge 为当前值，并将 JSON null 电话映射为清除。",
       "发布用例应按照既有设计要求主媒体覆盖所有 13 个 locale。"
     ],
-    "unresolved": [
-      "独立 spec/quality review 和 trace/ticket 关闭由控制器完成。"
-    ]
+    "unresolved": []
   },
   "requirementResults": [
     {"requirementId":"REQ-001","status":"satisfied","summary":"电话 migration、规范化、领域写入、审计和候选查询均已交付。","evidenceRefs":["EVID-001"]},
@@ -116,16 +114,14 @@
     ]
   },
   "risks": [],
-  "followUps": [
-    {"id":"FOLLOW-001","description":"Run independent specification and code-quality review, then close the trace and resolve the ticket.","disposition":"required","sourceRef":".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md"}
-  ],
+  "followUps": [],
   "evidence": [
-    {"id":"EVID-001","type":"inspection","ref":"inspection:task-18-acceptance","summary":"Initial and review-fix RED/GREEN commands, refreshed exact-locale media evidence, final gates, generated drift verification, and exact base-to-implementation commit inventory are recorded in the Task 18 report and Git history.","redacted":false}
+    {"id":"EVID-001","type":"inspection","ref":"inspection:task-18-acceptance-and-review","summary":"初始与修复轮 RED/GREEN、精确 locale/crop 媒体证据、六条最终验收、独立复审、生成漂移和精确提交清单均已验证。","redacted":false}
   ],
   "provenance": {
     "baseCommit":"273080a28f5b4227ae224256b0f62467c927aded",
     "implementationHead":"f0a42c298b26a999ebe0eaf3662e36798dcb2963",
     "generatedBy":"Codex Task 18 implementation agent",
-    "completedAt":"2026-08-10T05:40:56Z"
+    "completedAt":"2026-08-10T05:57:49Z"
   }
 }
