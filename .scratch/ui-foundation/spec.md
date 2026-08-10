@@ -54,3 +54,7 @@ Travel China 已确认使用两个独立 Next.js 应用，但当前仓库只有�
 ## DataTable 视觉层级细化
 
 按已批准的[DataTable 视觉细化设计](../../docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md)的方案 A，仅细化 DataTable 的轻边界、左右 gutter、表格滚动区、独立分页底栏与 Story 行操作呈现。此工作不改变公共 props、受控状态、TanStack Adapter、业务列或分页协议。
+
+## UI 质量门审查修正
+
+Task 27 作为 Task 8 的唯一集中修复轮，修复已确认的可执行缺口：让 `on-first-retry` 在 CI 实际可产出 trace，完整覆盖 UI workflow 自身路径，扩展边界 checker 至所有 workspace consumer、组件 CSS、完整导出形式、裸跨应用包名和 sibling-app 相对导入，并把 mutation suite 接入既有 `check:boundaries`，同时保留 Task 8 的精确 `ui:check` 聚合字符串。该修正只保留一种 Next 16.3 首图 preload 策略，并修复 Task 7 map 状态；不改变视觉基线、产品功能或已关闭 trace/result。

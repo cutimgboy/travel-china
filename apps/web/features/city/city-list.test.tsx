@@ -83,7 +83,7 @@ describe("CityList", () => {
     expect(retry.closest("form")).toHaveAttribute("method", "get");
   });
 
-  it("preloads the deterministic first city image while leaving later cards lazy", () => {
+  it("preloads the deterministic first city without an explicit loading mode while leaving later cards lazy", () => {
     renderState({ kind: "ready", cities });
 
     const firstImage = screen.getByAltText("北京北京市城市风景");
@@ -93,8 +93,11 @@ describe("CityList", () => {
       "sizes",
       "(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw",
     );
-    expect(firstImage).toHaveAttribute("loading", "eager");
+    expect(firstImage).not.toHaveAttribute("loading");
     expect(firstImage.getAttribute("src")).toContain("/_next/image?url=");
+    expect(
+      document.head.querySelector('link[rel="preload"][as="image"]'),
+    ).toBeInTheDocument();
     expect(screen.getByAltText("上海上海市城市风景")).toHaveAttribute(
       "loading",
       "lazy",

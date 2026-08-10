@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./apps",
   testMatch: "**/tests/**/*.spec.ts",
+  retries: process.env.CI ? 1 : 0,
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
   reporter: [["html", { open: "never" }]],
   expect: {

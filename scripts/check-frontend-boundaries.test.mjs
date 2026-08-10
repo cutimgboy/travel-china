@@ -161,6 +161,95 @@ test("rejects TypeScript import-equals imports from Admin to Web", async (t) => 
   );
 });
 
+test("rejects a bare cross-application package import", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/web/app/page.tsx",
+    'import "@travel-china/admin";\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /cross-app imports \(1\):\napps\/web\/app\/page\.tsx: @travel-china\/admin/,
+  );
+});
+
+test("rejects a relative import that resolves into the sibling application", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/web/app/page.tsx",
+    'import "../../admin/app/page";\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /cross-app imports \(1\):\napps\/web\/app\/page\.tsx: \.\.\/\.\.\/admin\/app\/page/,
+  );
+});
+
+test("rejects deep UI imports from a non-application workspace consumer", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "packages/testing/leak.ts",
+    'import "@travel-china/ui/button";\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /deep UI imports \(1\):\npackages\/testing\/leak\.ts: @travel-china\/ui\/button/,
+  );
+});
+
+test("rejects hardcoded colors in component CSS", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "packages/ui/src/components/generic.css",
+    ".generic { color: #fff; background: var(--palette-red-500); }\n",
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /hardcoded UI tokens \(2\)/);
+  assert.match(result.stderr, /generic\.css: hex color/);
+  assert.match(result.stderr, /generic\.css: primitive palette variable/);
+});
+
+test("rejects domain identifiers exported through an export list", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "packages/ui/src/components/generic.tsx",
+    "const CityCard = () => null;\nexport { CityCard };\n",
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(
+    result.stderr,
+    /UI domain leaks \(1\):\npackages\/ui\/src\/components\/generic\.tsx: domain term in exported identifier CityCard/,
+  );
+});
+
 test("rejects each new UI boundary leak through one workspace mutation", async (t) => {
   const workspaceRoot = await createValidWorkspace();
   t.after(() => rm(workspaceRoot, { force: true, recursive: true }));

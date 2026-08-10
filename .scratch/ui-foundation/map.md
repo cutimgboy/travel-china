@@ -8,7 +8,7 @@
 | 04 | [实现表单原语](issues/04-build-form-primitives.md) | resolved | 02 |
 | 05 | [实现 Select 与 Dialog](issues/05-build-select-and-dialog.md) | resolved | 03, 04 |
 | 06 | [实现 DataTable](issues/06-build-data-table.md) | resolved | 03, 04 |
-| 07 | [实现城市验证切片](issues/07-build-city-validation-slice.md) | ready-for-agent | 03, 04, 05, 06 |
+| 07 | [实现城市验证切片](issues/07-build-city-validation-slice.md) | resolved | 03, 04, 05, 06 |
 | 08 | [建立 UI 质量门与视觉基线](issues/08-establish-ui-quality-gates.md) | resolved | 07 |
 | 09 | [加固前端边界检查](issues/09-harden-frontend-boundary-check.md) | ready-for-agent | 01 |
 | 10 | [修复 UI Harness 契约](issues/10-fix-ui-harness-contract.md) | resolved | 02 |
@@ -28,6 +28,7 @@
 | 24 | [证明 Dialog 精确焦点环回回归](issues/24-prove-dialog-wrap-regressions.md) | resolved | 23 |
 | 25 | [细化 DataTable 视觉层级](issues/25-refine-data-table-visual-hierarchy.md) | resolved | 06（实现状态） |
 | 26 | [修正城市验证切片行为](issues/26-correct-city-validation-slice-behavior.md) | resolved | 07 |
+| 27 | [修正 UI 质量门审查缺口](issues/27-correct-ui-quality-gate-review-gaps.md) | ready-for-agent | 08 |
 
 依赖关系：
 

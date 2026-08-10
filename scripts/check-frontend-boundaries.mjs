@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import ts from "typescript";
 
 const workspacePackages = [
   ["packages/config/package.json", "@travel-china/config"],
@@ -8,8 +9,8 @@ const workspacePackages = [
   ["apps/admin/package.json", "@travel-china/admin"],
 ];
 const appDirectories = [
-  ["apps/web", "@travel-china/admin/"],
-  ["apps/admin", "@travel-china/web/"],
+  ["apps/web", "@travel-china/admin", "apps/admin"],
+  ["apps/admin", "@travel-china/web", "apps/web"],
 ];
 const uiComponentDirectory = "packages/ui/src/components";
 const sourceExtensions = new Set([
@@ -35,8 +36,6 @@ const ignoredDirectories = new Set([
 const importSpecifierPattern =
   /\b(?:import|export)\s+(?:[^"']*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)/g;
 const componentDomainPattern = /(city|poi|hotel|route|publish)/i;
-const exportedIdentifierPattern =
-  /\bexport\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:class|const|function|interface|type)\s+([A-Za-z_$][\w$]*)/g;
 const allowedUiDependencyImports = new Map([
   ["@radix-ui/react-slot", "packages/ui/src/components/button/button.tsx"],
   ["@radix-ui/react-dialog", "packages/ui/src/components/dialog/dialog.tsx"],
@@ -94,17 +93,31 @@ function formatViolation(path, detail) {
   return `${relative(process.cwd(), path)}: ${detail}`;
 }
 
-function findCrossAppImports(directory, forbiddenImport) {
+function findCrossAppImports(directory, forbiddenImport, forbiddenDirectory) {
+  const forbiddenRoot = resolve(forbiddenDirectory);
   return collectSourceFiles(directory).flatMap((path) => {
     const imports = importSpecifiers(readFileSync(path, "utf8"));
     return imports
-      .filter((specifier) => specifier.startsWith(forbiddenImport))
+      .filter((specifier) => {
+        if (
+          specifier === forbiddenImport ||
+          specifier.startsWith(`${forbiddenImport}/`)
+        ) {
+          return true;
+        }
+        if (!specifier.startsWith(".")) return false;
+        const target = resolve(dirname(path), specifier);
+        return (
+          target === forbiddenRoot ||
+          target.startsWith(`${forbiddenRoot}${sep}`)
+        );
+      })
       .map((specifier) => formatViolation(path, specifier));
   });
 }
 
 function findDeepUiImports() {
-  return appDirectories.flatMap(([directory]) =>
+  return ["apps", "packages"].flatMap((directory) =>
     collectSourceFiles(directory).flatMap((path) => {
       const imports = importSpecifiers(readFileSync(path, "utf8"));
       return imports
@@ -142,7 +155,10 @@ function findThirdPartyImplementationLeaks() {
 
 function findHardcodedComponentTokens() {
   const hexPattern = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/i;
-  return collectSourceFiles(uiComponentDirectory).flatMap((path) => {
+  return collectFiles(uiComponentDirectory, (name) => {
+    const extension = name.slice(name.lastIndexOf("."));
+    return extension === ".css" || sourceExtensions.has(extension);
+  }).flatMap((path) => {
     const source = readFileSync(path, "utf8");
     const violations = [];
     if (hexPattern.test(source))
@@ -152,6 +168,69 @@ function findHardcodedComponentTokens() {
     }
     return violations;
   });
+}
+
+function exportedIdentifiers(path, source) {
+  const sourceFile = ts.createSourceFile(
+    path,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    path.endsWith(".tsx") || path.endsWith(".jsx")
+      ? ts.ScriptKind.TSX
+      : ts.ScriptKind.TS,
+  );
+  const identifiers = [];
+  const hasExportModifier = (node) =>
+    node.modifiers?.some(
+      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+    ) ?? false;
+  const addBindingName = (name) => {
+    if (ts.isIdentifier(name)) {
+      identifiers.push(name.text);
+      return;
+    }
+    for (const element of name.elements ?? []) {
+      if (!ts.isOmittedExpression(element)) addBindingName(element.name);
+    }
+  };
+
+  for (const statement of sourceFile.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      const clause = statement.exportClause;
+      if (clause !== undefined) {
+        if (ts.isNamedExports(clause)) {
+          identifiers.push(
+            ...clause.elements.map((element) => element.name.text),
+          );
+        } else {
+          identifiers.push(clause.name.text);
+        }
+      }
+      continue;
+    }
+    if (ts.isExportAssignment(statement)) {
+      if (ts.isIdentifier(statement.expression)) {
+        identifiers.push(statement.expression.text);
+      }
+      continue;
+    }
+    if (!hasExportModifier(statement)) continue;
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        addBindingName(declaration.name);
+      }
+    } else if ("name" in statement && statement.name !== undefined) {
+      if (
+        ts.isIdentifier(statement.name) ||
+        ts.isStringLiteral(statement.name)
+      ) {
+        identifiers.push(statement.name.text);
+      }
+    }
+  }
+
+  return identifiers;
 }
 
 function findUiDomainLeaks() {
@@ -165,7 +244,7 @@ function findUiDomainLeaks() {
     }
 
     const source = readFileSync(path, "utf8");
-    for (const [, identifier] of source.matchAll(exportedIdentifierPattern)) {
+    for (const identifier of exportedIdentifiers(path, source)) {
       if (componentDomainPattern.test(identifier)) {
         violations.push(
           formatViolation(
@@ -235,8 +314,8 @@ for (const [path] of workspacePackages.slice(1)) {
 const boundaries = [
   [
     "cross-app imports",
-    appDirectories.flatMap(([directory, forbiddenImport]) =>
-      findCrossAppImports(directory, forbiddenImport),
+    appDirectories.flatMap(([directory, forbiddenImport, forbiddenDirectory]) =>
+      findCrossAppImports(directory, forbiddenImport, forbiddenDirectory),
     ),
   ],
   ["deep UI imports", findDeepUiImports()],

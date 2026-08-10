@@ -88,8 +88,9 @@ export function CityList({ state }: CityListProps) {
                 alt={`${city.name}${city.province}城市风景`}
                 className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 height={1200}
-                loading={index === 0 ? "eager" : "lazy"}
-                preload={index === 0}
+                {...(index === 0
+                  ? { preload: true }
+                  : { loading: "lazy" as const })}
                 sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
                 src={city.imageSrc}
                 width={1600}
