@@ -60,12 +60,45 @@ func TestCreateDraftCommitsPOIStatusAuditAndOutboxTogether(t *testing.T) {
 	}
 }
 
+func TestCreateAndUpdateDraftPreserveOpeningValidity(t *testing.T) {
+	t.Parallel()
+	from := time.Date(2026, time.August, 10, 23, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	until := time.Date(2026, time.August, 11, 1, 0, 0, 0, time.UTC)
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	command := CreateDraft{CityID: testCityID, Category: CategoryRestaurant, OpeningPeriods: []OpeningPeriodInput{{Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0), ValidFrom: &from, ValidUntil: &until}}}
+	created, err := service.CreateDraft(context.Background(), testActor(), command)
+	if err != nil {
+		t.Fatalf("CreateDraft() error = %v", err)
+	}
+	if got := created.OpeningPeriods[0]; got.ValidFrom == nil || got.ValidUntil == nil || !got.ValidFrom.Equal(from) || !got.ValidUntil.Equal(until) {
+		t.Fatalf("created validity = %#v", got)
+	}
+	from = from.AddDate(1, 0, 0)
+	if created.OpeningPeriods[0].ValidFrom.Equal(from) {
+		t.Fatal("created opening validity aliases caller input")
+	}
+	updateFrom := time.Date(2026, time.August, 10, 23, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	updatedCommand := command
+	updatedCommand.OpeningPeriods = append([]OpeningPeriodInput(nil), command.OpeningPeriods...)
+	updatedCommand.OpeningPeriods[0].ValidFrom = &updateFrom
+	updated, err := service.UpdateDraft(context.Background(), testActor(), created.ID, created.Version, UpdateDraft(updatedCommand))
+	if err != nil {
+		t.Fatalf("UpdateDraft() error = %v", err)
+	}
+	if got := updated.OpeningPeriods[0]; got.ValidFrom == nil || got.ValidUntil == nil || got.ValidFrom.Year() != 2026 || got.ValidFrom.Day() != 10 || got.ValidUntil.Day() != 11 {
+		t.Fatalf("updated validity = %#v", got)
+	}
+}
+
+func timePointer(value time.Time) *time.Time { return &value }
+
 func TestCreateDraftRollsBackWhenTransactionFails(t *testing.T) {
 	t.Parallel()
 
 	wantErr := errors.New("transaction unavailable")
 	store := &memoryStore{tx: newMemoryTx(), beginErr: wantErr}
-	service := NewService(store, func() uuid.UUID { return testPOIID }, func() time.Time { return testNow }, func(context.Context) string { return "req-poi-test" })
+	service := NewService(store, func() uuid.UUID { return testPOIID }, func() time.Time { return testNow }, func(context.Context) RequestMetadata { return RequestMetadata{RequestID: "req-poi-test"} })
 	_, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{CityID: testCityID, Category: CategoryAttraction})
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("CreateDraft() error = %v, want %v", err, wantErr)
@@ -206,7 +239,7 @@ func newTestService(tx *memoryTx) *Service {
 		&memoryStore{tx: tx},
 		func() uuid.UUID { return testPOIID },
 		func() time.Time { return testNow },
-		func(context.Context) string { return "req-poi-test" },
+		func(context.Context) RequestMetadata { return RequestMetadata{RequestID: "req-poi-test"} },
 	)
 }
 

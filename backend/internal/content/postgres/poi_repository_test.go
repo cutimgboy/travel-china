@@ -25,7 +25,7 @@ func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 	defer cancel()
 
 	pool := migratedPOIPool(t, ctx)
-	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "repo-roundtrip" })
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "repo-roundtrip"} })
 	actor := poi.Actor{ID: uuid.New(), Name: "Repository test operator"}
 
 	t.Run("create read update soft delete and exact money conversion", func(t *testing.T) {
@@ -136,7 +136,9 @@ func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 	t.Run("database failure rolls back POI and all governed side effects", func(t *testing.T) {
 		rollbackActor := poi.Actor{ID: uuid.New(), Name: "Rollback test operator"}
 		rollbackPOIID := uuid.New()
-		failingService := NewPOIService(pool, func() uuid.UUID { return rollbackPOIID }, time.Now, func(context.Context) string { return strings.Repeat("x", 201) })
+		failingService := NewPOIService(pool, func() uuid.UUID { return rollbackPOIID }, time.Now, func(context.Context) poi.RequestMetadata {
+			return poi.RequestMetadata{RequestID: strings.Repeat("x", 201)}
+		})
 		_, err := failingService.CreateDraft(ctx, rollbackActor, poi.CreateDraft{CityID: testShenzhenID, Category: poi.CategoryAttraction})
 		if err == nil {
 			t.Fatal("CreateDraft with invalid persisted request ID succeeded, want transaction failure")
@@ -200,7 +202,7 @@ func TestPOIRepositoryReplacesOwnedRelationsOnlyAfterLockingReferences(t *testin
 	pool := migratedPOIPool(t, ctx)
 	secondMediaID := insertMedia(t, ctx, pool, "second")
 	secondFacilityID := insertFacility(t, ctx, pool, "second")
-	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "repo-relations" })
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "repo-relations"} })
 	actor := poi.Actor{ID: uuid.New(), Name: "Relation test operator"}
 
 	created, err := service.CreateDraft(ctx, actor, poi.CreateDraft{
@@ -287,7 +289,9 @@ func TestReferenceSoftDeletionWinsWithoutCreatingANewOrphan(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	pool := migratedPOIPool(t, ctx)
-	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "reference-lock-order" })
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "reference-lock-order"}
+	})
 	actor := poi.Actor{ID: uuid.New(), Name: "Lock test operator"}
 
 	t.Run("city", func(t *testing.T) {
@@ -381,7 +385,7 @@ func TestReferenceGuardRejectsDeletionAfterRelationshipCommit(t *testing.T) {
 	pool := migratedPOIPool(t, ctx)
 	mediaID := insertMedia(t, ctx, pool, "guarded")
 	cuisineID := insertCuisine(t, ctx, pool, "guarded_cuisine")
-	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) string { return "reverse-lock-order" })
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "reverse-lock-order"} })
 	actor := poi.Actor{ID: uuid.New(), Name: "Reverse lock operator"}
 
 	if _, err := service.CreateDraft(ctx, actor, poi.CreateDraft{

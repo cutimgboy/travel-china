@@ -14,12 +14,12 @@ import (
 const insertAuditLog = `-- name: InsertAuditLog :exec
 INSERT INTO platform.audit_log (
     id, actor_id, actor_name, action, object_kind, object_id,
-    before_state, after_state, request_id, occurred_at
+    before_state, after_state, request_id, client_ip, occurred_at
 ) VALUES (
     $1, $2::uuid, $3::text,
     $4, $5, $6,
     $7::jsonb, $8::jsonb,
-    $9, $10
+    $9, $10::text::inet, $11
 )
 `
 
@@ -33,6 +33,7 @@ type InsertAuditLogParams struct {
 	BeforeState []byte             `json:"before_state"`
 	AfterState  []byte             `json:"after_state"`
 	RequestID   string             `json:"request_id"`
+	ClientIp    pgtype.Text        `json:"client_ip"`
 	OccurredAt  pgtype.Timestamptz `json:"occurred_at"`
 }
 
@@ -47,6 +48,7 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.BeforeState,
 		arg.AfterState,
 		arg.RequestID,
+		arg.ClientIp,
 		arg.OccurredAt,
 	)
 	return err
@@ -85,12 +87,13 @@ func (q *Queries) InsertOutboxEvent(ctx context.Context, arg InsertOutboxEventPa
 const insertPOIStatusLog = `-- name: InsertPOIStatusLog :exec
 INSERT INTO content.poi_status_log (
     id, poi_id, actor_id, actor_name, action, before_version,
-    after_version, note, request_id, occurred_at
+    after_version, note, before_state, after_state, request_id, client_ip, occurred_at
 ) VALUES (
     $1, $2, $3::uuid,
     $4::text, $5,
     $6::bigint, $7::bigint,
-    $8::text, $9, $10
+    $8::text, $9::jsonb, $10::jsonb,
+    $11, $12::text::inet, $13
 )
 `
 
@@ -103,7 +106,10 @@ type InsertPOIStatusLogParams struct {
 	BeforeVersion pgtype.Int8        `json:"before_version"`
 	AfterVersion  pgtype.Int8        `json:"after_version"`
 	Note          pgtype.Text        `json:"note"`
+	BeforeState   []byte             `json:"before_state"`
+	AfterState    []byte             `json:"after_state"`
 	RequestID     string             `json:"request_id"`
+	ClientIp      pgtype.Text        `json:"client_ip"`
 	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
 }
 
@@ -117,7 +123,10 @@ func (q *Queries) InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLog
 		arg.BeforeVersion,
 		arg.AfterVersion,
 		arg.Note,
+		arg.BeforeState,
+		arg.AfterState,
 		arg.RequestID,
+		arg.ClientIp,
 		arg.OccurredAt,
 	)
 	return err

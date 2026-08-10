@@ -89,6 +89,7 @@ func TestCreateDraftRejectsInvalidOpeningPeriods(t *testing.T) {
 		{name: "equal times", input: OpeningPeriodInput{Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(9, 0)}, field: "openingPeriods.closesAt"},
 		{name: "same-day period closes earlier", input: OpeningPeriodInput{Weekday: 1, OpensAt: testTimeOfDay(20, 0), ClosesAt: testTimeOfDay(2, 0)}, field: "openingPeriods.crossesMidnight"},
 		{name: "cross-midnight period closes later", input: OpeningPeriodInput{Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0), CrossesMidnight: true}, field: "openingPeriods.crossesMidnight"},
+		{name: "valid until precedes valid from", input: OpeningPeriodInput{Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0), ValidFrom: timePointer(time.Date(2026, time.August, 10, 0, 0, 0, 0, time.UTC)), ValidUntil: timePointer(time.Date(2026, time.August, 9, 0, 0, 0, 0, time.UTC))}, field: "openingPeriods.validUntil"},
 	} {
 		tt := tt
 		t.Run(tt.name, func(t *testing.T) {

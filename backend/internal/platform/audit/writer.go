@@ -2,6 +2,8 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,7 +20,10 @@ type Entry struct {
 	ObjectID      uuid.UUID
 	BeforeVersion int64
 	AfterVersion  int64
+	BeforeState   json.RawMessage
+	AfterState    json.RawMessage
 	RequestID     string
+	ClientIP      netip.Addr
 	OccurredAt    time.Time
 }
 

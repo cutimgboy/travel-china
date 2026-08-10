@@ -545,10 +545,12 @@ type PoiMediaPurpose string
 
 // PoiOpeningPeriod defines model for PoiOpeningPeriod.
 type PoiOpeningPeriod struct {
-	ClosesAt        string `json:"closesAt"`
-	CrossesMidnight bool   `json:"crossesMidnight"`
-	OpensAt         string `json:"opensAt"`
-	Weekday         int    `json:"weekday"`
+	ClosesAt        string              `json:"closesAt"`
+	CrossesMidnight bool                `json:"crossesMidnight"`
+	OpensAt         string              `json:"opensAt"`
+	ValidFrom       *openapi_types.Date `json:"validFrom,omitempty"`
+	ValidUntil      *openapi_types.Date `json:"validUntil,omitempty"`
+	Weekday         int                 `json:"weekday"`
 }
 
 // PoiStatus defines model for PoiStatus.

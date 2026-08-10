@@ -19,8 +19,8 @@ import (
 
 // NewPOIService is the production construction surface. The concrete
 // repository and its InTx capability remain private to this adapter package.
-func NewPOIService(pool *pgxpool.Pool, newID poi.IDGenerator, now poi.Clock, requestID poi.RequestIDProvider) *poi.Service {
-	return poi.NewService(newPOIRepository(pool), newID, now, requestID)
+func NewPOIService(pool *pgxpool.Pool, newID poi.IDGenerator, now poi.Clock, metadata poi.RequestMetadataProvider) *poi.Service {
+	return poi.NewService(newPOIRepository(pool), newID, now, metadata)
 }
 
 type poiRepository struct {
@@ -68,7 +68,19 @@ func (r *poiRepository) FindCandidates(ctx context.Context, query poi.CandidateQ
 }
 
 func (r *poiRepository) GetPOI(ctx context.Context, id uuid.UUID) (poi.POI, error) {
-	return getPOIAggregate(ctx, r.queries, id)
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return poi.POI{}, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	value, err := getPOIAggregate(ctx, r.queries.WithTx(tx), id)
+	if err != nil {
+		return poi.POI{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return poi.POI{}, err
+	}
+	return value, nil
 }
 
 func (r *poiRepository) CurrentComparableFields(ctx context.Context, id uuid.UUID) (poi.ComparableFields, error) {
@@ -392,23 +404,17 @@ func (s *poiTxStore) AppendStatusLog(ctx context.Context, entry poi.StatusLog) e
 		ID: pgUUID(entry.ID), PoiID: pgUUID(entry.POIID), ActorID: pgUUIDPointer(entry.ActorID),
 		ActorName: pgText(entry.ActorName), Action: string(entry.Action),
 		BeforeVersion: pgPositiveInt8(entry.BeforeVersion), AfterVersion: pgPositiveInt8(entry.AfterVersion),
-		Note: pgText(entry.Note), RequestID: entry.RequestID, OccurredAt: pgTime(entry.OccurredAt),
+		Note: pgText(entry.Note), BeforeState: entry.BeforeState, AfterState: entry.AfterState,
+		RequestID: entry.RequestID, ClientIp: pgClientIP(entry.ClientIP.String(), entry.ClientIP.IsValid()), OccurredAt: pgTime(entry.OccurredAt),
 	})
 }
 
 func (s *poiTxStore) AppendAudit(ctx context.Context, entry poi.AuditEntry) error {
-	beforeState := []byte(nil)
-	if entry.BeforeVersion > 0 {
-		beforeState, _ = json.Marshal(map[string]any{"version": entry.BeforeVersion})
-	}
-	afterState, err := json.Marshal(map[string]any{"version": entry.AfterVersion})
-	if err != nil {
-		return err
-	}
 	return s.queries.InsertAuditLog(ctx, dbgen.InsertAuditLogParams{
 		ID: pgUUID(entry.ID), ActorID: pgUUIDPointer(entry.ActorID), ActorName: pgText(entry.ActorName),
 		Action: entry.Action, ObjectKind: entry.ObjectKind, ObjectID: pgUUID(entry.ObjectID),
-		BeforeState: beforeState, AfterState: afterState, RequestID: entry.RequestID, OccurredAt: pgTime(entry.OccurredAt),
+		BeforeState: entry.BeforeState, AfterState: entry.AfterState, RequestID: entry.RequestID,
+		ClientIp: pgClientIP(entry.ClientIP.String(), entry.ClientIP.IsValid()), OccurredAt: pgTime(entry.OccurredAt),
 	})
 }
 
@@ -623,6 +629,13 @@ func pgText(value string) pgtype.Text {
 		return pgtype.Text{}
 	}
 	return pgtype.Text{String: value, Valid: true}
+}
+
+func pgClientIP(value string, valid bool) pgtype.Text {
+	if !valid {
+		return pgtype.Text{}
+	}
+	return pgText(value)
 }
 
 func textValue(value pgtype.Text) string {

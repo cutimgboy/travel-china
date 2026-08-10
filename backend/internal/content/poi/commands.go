@@ -68,6 +68,8 @@ type OpeningPeriodInput struct {
 	OpensAt         time.Time
 	ClosesAt        time.Time
 	CrossesMidnight bool
+	ValidFrom       *time.Time
+	ValidUntil      *time.Time
 }
 
 type EmbassyInput struct {

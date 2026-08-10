@@ -3,6 +3,7 @@ package poi
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,26 +11,31 @@ import (
 
 type IDGenerator func() uuid.UUID
 type Clock func() time.Time
-type RequestIDProvider func(context.Context) string
-
-type Service struct {
-	store     Store
-	newID     IDGenerator
-	now       Clock
-	requestID RequestIDProvider
+type RequestMetadata struct {
+	RequestID string
+	ClientIP  netip.Addr
 }
 
-func NewService(store Store, newID IDGenerator, now Clock, requestID RequestIDProvider) *Service {
+type RequestMetadataProvider func(context.Context) RequestMetadata
+
+type Service struct {
+	store           Store
+	newID           IDGenerator
+	now             Clock
+	requestMetadata RequestMetadataProvider
+}
+
+func NewService(store Store, newID IDGenerator, now Clock, requestMetadata RequestMetadataProvider) *Service {
 	if newID == nil {
 		newID = uuid.New
 	}
 	if now == nil {
 		now = time.Now
 	}
-	if requestID == nil {
-		requestID = func(context.Context) string { return "unknown" }
+	if requestMetadata == nil {
+		requestMetadata = func(context.Context) RequestMetadata { return RequestMetadata{RequestID: "unknown"} }
 	}
-	return &Service{store: store, newID: newID, now: now, requestID: requestID}
+	return &Service{store: store, newID: newID, now: now, requestMetadata: requestMetadata}
 }
 
 func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
@@ -58,7 +64,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft)
 		if err := s.replaceOwnedRelations(ctx, tx, actorID, now, &created, cmd); err != nil {
 			return err
 		}
-		return s.appendMutation(ctx, tx, actor, created, StatusActionCreated, "poi.created", "content.poi.draft.created", 0)
+		return s.appendMutation(ctx, tx, actor, nil, created, StatusActionCreated, "poi.created", "content.poi.draft.created")
 	})
 	if err != nil {
 		return POI{}, err
@@ -117,7 +123,7 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, id uuid.UUID, ex
 		if err := s.replaceOwnedRelations(ctx, tx, actorID, now, &updated, cmd); err != nil {
 			return err
 		}
-		return s.appendMutation(ctx, tx, actor, updated, StatusActionUpdated, "poi.updated", "content.poi.draft.updated", current.Version)
+		return s.appendMutation(ctx, tx, actor, &current, updated, StatusActionUpdated, "poi.updated", "content.poi.draft.updated")
 	})
 	if err != nil {
 		return POI{}, err
@@ -160,33 +166,45 @@ func (s *Service) SoftDelete(ctx context.Context, actor Actor, id uuid.UUID, exp
 			}
 			return versionConflict(latest.Version)
 		}
-		return s.appendMutation(ctx, tx, actor, deleted, StatusActionDeleted, "poi.deleted", "content.poi.deleted", current.Version)
+		return s.appendMutation(ctx, tx, actor, &current, deleted, StatusActionDeleted, "poi.deleted", "content.poi.deleted")
 	})
 }
 
-func (s *Service) appendMutation(ctx context.Context, tx TxStore, actor Actor, value POI, statusAction StatusAction, auditAction, eventKind string, beforeVersion int64) error {
+func (s *Service) appendMutation(ctx context.Context, tx TxStore, actor Actor, before *POI, after POI, statusAction StatusAction, auditAction, eventKind string) error {
 	now := s.now().UTC()
 	actorID := actor.ID
-	requestID := s.requestID(ctx)
-	if requestID == "" {
-		requestID = "unknown"
+	metadata := s.requestMetadata(ctx)
+	if metadata.RequestID == "" {
+		metadata.RequestID = "unknown"
+	}
+	beforeState, err := auditState(before)
+	if err != nil {
+		return err
+	}
+	afterState, err := auditState(&after)
+	if err != nil {
+		return err
+	}
+	beforeVersion := int64(0)
+	if before != nil {
+		beforeVersion = before.Version
 	}
 	if err := tx.AppendStatusLog(ctx, StatusLog{
-		ID: s.newID(), POIID: value.ID, ActorID: &actorID, ActorName: actor.Name,
-		Action: statusAction, BeforeVersion: beforeVersion, AfterVersion: value.Version,
-		RequestID: requestID, OccurredAt: now,
+		ID: s.newID(), POIID: after.ID, ActorID: &actorID, ActorName: actor.Name,
+		Action: statusAction, BeforeVersion: beforeVersion, AfterVersion: after.Version, BeforeState: beforeState, AfterState: afterState,
+		RequestID: metadata.RequestID, ClientIP: metadata.ClientIP, OccurredAt: now,
 	}); err != nil {
 		return err
 	}
 	if err := tx.AppendAudit(ctx, AuditEntry{
 		ID: s.newID(), ActorID: &actorID, ActorName: actor.Name, Action: auditAction,
-		ObjectKind: "poi", ObjectID: value.ID, BeforeVersion: beforeVersion, AfterVersion: value.Version,
-		RequestID: requestID, OccurredAt: now,
+		ObjectKind: "poi", ObjectID: after.ID, BeforeVersion: beforeVersion, AfterVersion: after.Version, BeforeState: beforeState, AfterState: afterState,
+		RequestID: metadata.RequestID, ClientIP: metadata.ClientIP, OccurredAt: now,
 	}); err != nil {
 		return err
 	}
 	return tx.EnqueueOutbox(ctx, OutboxEvent{
-		ID: s.newID(), Kind: eventKind, AggregateID: value.ID, Version: value.Version, OccurredAt: now,
+		ID: s.newID(), Kind: eventKind, AggregateID: after.ID, Version: after.Version, OccurredAt: now,
 	})
 }
 
@@ -247,6 +265,7 @@ func (s *Service) replaceOwnedRelations(ctx context.Context, tx TxStore, actorID
 		openingPeriods[index] = OpeningPeriod{
 			ID: s.newID(), POIID: value.ID, Weekday: input.Weekday, PeriodOrder: periodOrders[input.Weekday],
 			OpensAt: input.OpensAt, ClosesAt: input.ClosesAt, CrossesMidnight: input.CrossesMidnight,
+			ValidFrom: cloneTime(input.ValidFrom), ValidUntil: cloneTime(input.ValidUntil),
 			CreatedByID: &actorID, UpdatedByID: &actorID, CreatedAt: now, UpdatedAt: now,
 		}
 		periodOrders[input.Weekday]++
@@ -345,6 +364,14 @@ func cloneUUID(value *uuid.UUID) *uuid.UUID {
 }
 
 func cloneFloat64(value *float64) *float64 {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func cloneTime(value *time.Time) *time.Time {
 	if value == nil {
 		return nil
 	}

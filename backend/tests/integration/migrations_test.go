@@ -34,8 +34,9 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 5)
+	assertMigrationVersion(t, ctx, db, 6)
 	assertDatabaseArchitecture(t, ctx, db)
+	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
@@ -54,8 +55,33 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 5)
+	assertMigrationVersion(t, ctx, db, 6)
 	assertDatabaseArchitecture(t, ctx, db)
+	assertPOIAuditSnapshotSchema(t, ctx, db)
+}
+
+func assertPOIAuditSnapshotSchema(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	for column, wantType := range map[string]string{
+		"before_state": "jsonb",
+		"after_state":  "jsonb",
+		"client_ip":    "inet",
+	} {
+		var gotType string
+		if err := db.QueryRowContext(ctx, `
+			SELECT udt_name FROM information_schema.columns
+			WHERE table_schema = 'content' AND table_name = 'poi_status_log' AND column_name = $1`, column).Scan(&gotType); err != nil {
+			t.Fatalf("read poi_status_log.%s type: %v", column, err)
+		}
+		if gotType != wantType {
+			t.Errorf("poi_status_log.%s type = %s, want %s", column, gotType, wantType)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO content.poi_status_log (id, poi_id, action, request_id, occurred_at)
+		VALUES (gen_random_uuid(), gen_random_uuid(), 'updated', 'req-empty-state', now())`); err == nil {
+		t.Error("status log without before_state or after_state succeeded, want constraint failure")
+	}
 }
 
 func applyMigrations(t testing.TB, ctx context.Context, db *sql.DB) {

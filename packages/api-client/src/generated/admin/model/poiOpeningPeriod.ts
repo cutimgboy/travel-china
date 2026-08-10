@@ -16,4 +16,6 @@ export interface PoiOpeningPeriod {
   /** @pattern ^[0-2][0-9]:[0-5][0-9]$ */
   closesAt: string;
   crossesMidnight: boolean;
+  validFrom?: string;
+  validUntil?: string;
 }

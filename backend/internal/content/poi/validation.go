@@ -234,6 +234,15 @@ func validateOpeningPeriods(values []OpeningPeriodInput) error {
 		if (!value.CrossesMidnight && closesAt < opensAt) || (value.CrossesMidnight && closesAt > opensAt) {
 			return domainError(CodeFieldInvalid, "openingPeriods.crossesMidnight", fmt.Sprintf("item %d is inconsistent with its times", index))
 		}
+		if value.ValidFrom != nil && value.ValidUntil != nil {
+			fromYear, fromMonth, fromDay := value.ValidFrom.Date()
+			untilYear, untilMonth, untilDay := value.ValidUntil.Date()
+			from := time.Date(fromYear, fromMonth, fromDay, 0, 0, 0, 0, time.UTC)
+			until := time.Date(untilYear, untilMonth, untilDay, 0, 0, 0, 0, time.UTC)
+			if until.Before(from) {
+				return domainError(CodeFieldInvalid, "openingPeriods.validUntil", fmt.Sprintf("item %d precedes validFrom", index))
+			}
+		}
 	}
 	return nil
 }

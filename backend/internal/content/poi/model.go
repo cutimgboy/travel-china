@@ -1,6 +1,8 @@
 package poi
 
 import (
+	"encoding/json"
+	"net/netip"
 	"time"
 
 	platformaudit "github.com/cutimgboy/travel-china/backend/internal/platform/audit"
@@ -115,8 +117,11 @@ type StatusLog struct {
 	Action        StatusAction
 	BeforeVersion int64
 	AfterVersion  int64
+	BeforeState   json.RawMessage
+	AfterState    json.RawMessage
 	Note          string
 	RequestID     string
+	ClientIP      netip.Addr
 	OccurredAt    time.Time
 }
 

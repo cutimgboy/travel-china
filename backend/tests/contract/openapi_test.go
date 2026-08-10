@@ -34,6 +34,24 @@ func TestPoiCategoryIsTheFixedSix(t *testing.T) {
 	assertExactEnum(t, common, "Locale", fixedLocales)
 }
 
+func TestPoiOpeningPeriodsExposeCalendarValidity(t *testing.T) {
+	t.Parallel()
+
+	period := schemaValue(t, loadContract(t, "common.yaml"), "PoiOpeningPeriod")
+	for _, field := range []string{"validFrom", "validUntil"} {
+		property := period.Properties[field]
+		if property == nil || property.Value == nil {
+			t.Fatalf("PoiOpeningPeriod is missing optional %s", field)
+		}
+		if property.Value.Type == nil || !property.Value.Type.Is("string") || property.Value.Format != "date" {
+			t.Fatalf("PoiOpeningPeriod.%s = %#v, want string date", field, property.Value)
+		}
+	}
+	if got, want := period.Required, []string{"weekday", "opensAt", "closesAt", "crossesMidnight"}; !slices.Equal(got, want) {
+		t.Fatalf("PoiOpeningPeriod required = %v, want %v", got, want)
+	}
+}
+
 func TestPublicContractContainsNoAdminPaths(t *testing.T) {
 	t.Parallel()
 
