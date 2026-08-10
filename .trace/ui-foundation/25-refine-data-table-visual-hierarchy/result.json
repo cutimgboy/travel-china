@@ -1,0 +1,112 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/25-refine-data-table-visual-hierarchy",
+  "effortId": "ui-foundation",
+  "taskId": "25-refine-data-table-visual-hierarchy",
+  "title": "细化 DataTable 视觉层级",
+  "outcome": "completed",
+  "summary": "DataTable 采用获批方案 A 的轻量 shell、精确 Default/Compact edge gutter 和独立分页底栏，同时保持既有受控行为、公共 API 与可访问性；用户已确认 Default/Compact 人工视觉和键盘验收。",
+  "contextCapsule": {
+    "originalIntent": "在不改变 DataTable 公共接口、受控状态或 TanStack 内部 Adapter 的前提下，降低视觉边界权重，建立稳定左右 gutter，并将分页从横向表格滚动区中分离。",
+    "deliveredBehavior": [
+      "表格在轻描边、微阴影和语义 surface shell 中渲染；shell 使用可生成的 rounded-[var(--radius-container)] utility。",
+      "命名的横向滚动 region 仅包含 native table，分页 nav 是同一 shell 内的独立兄弟底栏。",
+      "Default/Compact 通过私有 --data-table-edge-padding 分别为 24px/20px gutter；首末单元格、选择列、状态行和 footer 均覆盖。",
+      "Story 行操作保持调用方列 renderer，显示短 Open 文案，并以 aria-label 保留完整行名。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "使用私有 --data-table-edge-padding presentation variable 统一 ordinary、selection、status 和 footer 的边缘留白。",
+        "reason": "可在不增加 props 或全局 token 的前提下，将 Default/Compact 的精确 gutter 保持一致。",
+        "alternativesConsidered": ["为每个单元格扩大固定横向 padding", "新增全局组件专用 token"]
+      },
+      {
+        "decision": "将 pagination nav 移至 scroll region 外但保留为相同 shell 的子项。",
+        "reason": "长列仅滚动表格，footer 保持容器宽度与独立边界，同时不改变分页状态或回调。",
+        "alternativesConsidered": ["保留 nav 在横向滚动区内", "新增独立 DataTable footer API"]
+      },
+      {
+        "decision": "以 rounded-[var(--radius-container)] 替换无效的 rounded-container utility。",
+        "reason": "radius container 变量不在 Tailwind theme utility 映射中，而 arbitrary-value utility 会生成实际 border-radius CSS。",
+        "alternativesConsidered": ["扩展 Tailwind theme", "保留无效 rounded-container class"]
+      }
+    ],
+    "invariants": [
+      "DataTable 的公共 exports、props、受控 sorting/selection/pagination 状态形状、TanStack Adapter 和分页协议保持不变。",
+      "native table 语义、localized labels、四种数据状态、stable row id、axe 覆盖和根入口无 use client 边界必须保持。",
+      "分页按钮保留可见本地化标签、边界 disabled guards 和零基页码回调；仅 presentation variant 为 ghost。",
+      "调用方继续拥有业务列和行操作 renderer，DataTable 不内建业务 action。"
+    ],
+    "futureChangeGuidance": [
+      "更改 shell radius 时使用能由当前 Tailwind v4 配置生成的 arbitrary-value semantic variable utility，且保留 shell class regression assertion。",
+      "若引入新的 footer control，保持它在 scroll region 外并避免增加 DataTable 业务语义或状态所有权。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "轻量 shell、低强调表头/行分隔线及有效语义圆角已实现并通过结构测试与用户人工验收。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-009"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Default/Compact edge gutter 变量及 ordinary、selection、status/footer 覆盖已由聚焦测试和用户人工验收确认。", "evidenceRefs": ["EVID-002", "EVID-009"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "命名 scroll region 与 pagination sibling 结构保留既有分页行为，并通过完整 DataTable 行为套件。", "evidenceRefs": ["EVID-001", "EVID-009"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Stories 保留多语言、长文本、Default/Compact，并以短可见 Open 与完整 aria-label 展示调用方行操作责任。", "evidenceRefs": ["EVID-006", "EVID-009"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "完整 DataTable 结构/行为/axe 套件通过。", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "聚焦 region/footer 与 edge gutter 断言 2/2 通过。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "完整 DataTable suite 验证 region/footer 结构与受控分页回归。", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "静态 Storybook 构建通过。", "evidenceRefs": ["EVID-006"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "用户明确确认请求的 Default/Compact 视觉与键盘验收；未补充或推断额外观察。", "evidenceRefs": ["EVID-009"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "全部规定自动门禁、trace Git 校验和 whitespace 检查通过；四个实现提交均有精确 Task-ID trailer。", "evidenceRefs": ["EVID-003", "EVID-004", "EVID-005", "EVID-006", "EVID-007", "EVID-008", "EVID-010"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".scratch/ui-foundation/issues/25-refine-data-table-visual-hierarchy.md", "changeType": "added", "purpose": "记录视觉细化 ticket、范围和人工验收。", "symbols": ["Status", "Answer"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": ".scratch/ui-foundation/map.md", "changeType": "modified", "purpose": "将 Task 25 加入独立工作项地图。", "symbols": ["25 细化 DataTable 视觉层级"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": ".scratch/ui-foundation/spec.md", "changeType": "modified", "purpose": "限定获批 DataTable 视觉细化的 visual-only scope。", "symbols": ["DataTable 视觉层级细化"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": ".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-report.md", "changeType": "added", "purpose": "保留 RED/GREEN、自动化门禁、修复轮次和用户确认记录。", "symbols": ["Task 1 report", "Fix Round 1", "Fix Round 2", "Closure"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "packages/ui/src/components/data-table/data-table.stories.tsx", "changeType": "modified", "purpose": "以调用方拥有的短可见 row action 与完整 accessible name 更新 Stories。", "symbols": ["ControlledDataTable", "RowActions"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/components/data-table/data-table.styles.ts", "changeType": "modified", "purpose": "定义 shell、region、gutter、footer、低强调分隔线与有效语义圆角。", "symbols": ["dataTableStyles.shell", "dataTableStyles.pagination", "dataTableStyles.selectionCell"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.test.tsx", "changeType": "modified", "purpose": "增加真实 DOM region/footer、gutter 和 shell-radius class 回归断言。", "symbols": ["separates the quiet table scroller from the padded pagination footer", "preserves edge gutters for ordinary, state and selection cells"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.tsx", "changeType": "modified", "purpose": "将 region/table 与 pagination footer 拆为 shell siblings，并降低分页按钮视觉强调。", "symbols": ["DataTable"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "5a2b26d4cbc3532129b14d5ab5b52ab1e33fcd23", "subject": "fix(ui): refine data table visual hierarchy", "role": "implementation"},
+      {"sha": "47c8970bbb02f7c7ff8cd31f290ad8bbf9648b24", "subject": "chore(trace): record data table manual acceptance blocker", "role": "implementation"},
+      {"sha": "ce74075faac1419c47e178481f74dbb2fd0a9f67", "subject": "chore(trace): correct data table step lifecycle", "role": "implementation"},
+      {"sha": "ef69764938fe23f62098592dcb0c16259856001d", "subject": "fix(ui): restore data table shell radius", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused DataTable suite", "command": "pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx", "status": "passed", "exitCode": 0, "actual": "Executed with the bundled Node v26 PATH prefix; 1 test file and 19 tests passed.", "acceptanceIds": ["AC-001", "AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Focused structure and gutter contract", "command": "pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx --testNamePattern \"separates|edge gutter\"", "status": "passed", "exitCode": 0, "actual": "Executed with the bundled Node v26 PATH prefix; 2 matching tests passed and 17 unrelated tests skipped.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Storybook static build", "command": "NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Executed with the bundled Node v26 PATH prefix; Storybook v10.5.7 static build completed successfully.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-006"]},
+      {"id": "CHECK-004", "name": "All automated quality gates", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && python3 /Users/zhengwei/code/travel-china/.agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/25-refine-data-table-visual-hierarchy --repo-root . && git diff --check", "status": "passed", "exitCode": 0, "actual": "Each declared gate was re-run individually with the bundled Node v26 PATH prefix where needed: full UI suite 92/92, typecheck, lint, Storybook, boundaries, non-Git trace validation, and whitespace check all exited 0.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-003", "EVID-004", "EVID-005", "EVID-006", "EVID-007", "EVID-008"]},
+      {"id": "CHECK-005", "name": "User manual acceptance", "command": "User-confirmed Storybook inspection of Components/DataTable/Controlled Sorting Selection And Pagination and Components/DataTable/Compact", "status": "passed", "exitCode": 0, "actual": "User explicitly confirmed the requested Default/Compact visual and keyboard acceptance.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-009"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "The prior review's minor JSX indentation observation is deferred; address it only in a separately requested formatting change so this visual correction remains scoped.", "disposition": "recommended", "sourceRef": ".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-review.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Focused suite passed 19/19.", "redacted": false},
+    {"id": "EVID-002", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Matching structure/gutter tests passed 2/2.", "redacted": false},
+    {"id": "EVID-003", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Full UI suite passed 92/92 across 13 files.", "redacted": false},
+    {"id": "EVID-004", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "TypeScript check exited 0.", "redacted": false},
+    {"id": "EVID-005", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "ESLint exited 0.", "redacted": false},
+    {"id": "EVID-006", "type": "log", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Storybook static build completed successfully.", "redacted": false},
+    {"id": "EVID-007", "type": "test-output", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Boundary checker reported 3 valid workspace packages and no cross-app imports.", "redacted": false},
+    {"id": "EVID-008", "type": "log", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Whitespace validation exited 0.", "redacted": false},
+    {"id": "EVID-009", "type": "document", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "User explicitly confirmed the requested Default/Compact visual and keyboard acceptance.", "redacted": false},
+    {"id": "EVID-010", "type": "log", "ref": ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/evidence/closure-verification.md", "summary": "Trace schema and Git provenance validated before closure commit.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "2deb53120a07f6bf52c58f5a75a9d4f3e7b66878",
+    "implementationHead": "ef69764938fe23f62098592dcb0c16259856001d",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T16:08:42Z"
+  }
+}

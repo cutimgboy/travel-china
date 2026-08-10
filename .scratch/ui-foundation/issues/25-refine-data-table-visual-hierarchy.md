@@ -1,6 +1,6 @@
 # 细化 DataTable 视觉层级
 
-Status: claimed
+Status: resolved
 
 Type: improvement
 
@@ -21,3 +21,7 @@ Blocked by: 06（实现状态）
 ## 验收
 
 - 结构、样式、Story、自动化门禁和 Default/Compact 人工视觉与键盘检查满足已批准设计。
+
+## Answer
+
+用户已明确确认请求的 Default/Compact 视觉与键盘验收；重新运行的全部自动化门禁也已通过。DataTable 视觉层级细化完成。

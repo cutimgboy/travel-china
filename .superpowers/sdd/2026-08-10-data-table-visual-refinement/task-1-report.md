@@ -50,3 +50,8 @@ All commands used `PATH="/Users/zhengwei/.nvm/versions/node/v26.5.1/bin:$PATH"` 
 - GREEN (exit 0): replaced only the DataTable shell's ineffective `rounded-container` utility with `rounded-[var(--radius-container)]`; the focused DataTable suite then passed 19/19.
 - Gates (all exit 0): full UI tests (13 files, 92 tests), typecheck, lint, static Storybook build, non-Git-aware trace validation, and `git diff --check`.
 - Lifecycle is intentionally unchanged: trace stays `in-progress`, ticket stays `claimed`, and STEP-006 stays `blocked` pending user manual acceptance.
+
+## Closure
+
+- Manual acceptance: the user explicitly confirmed the requested Default/Compact visual and keyboard acceptance. No additional manual observation is inferred or added here.
+- Fresh automated evidence: focused DataTable suite 19/19, focused structural/gutter assertions 2/2, full UI suite 92/92, typecheck, lint, static Storybook build, boundary check, non-Git trace validation, and `git diff --check` all exited 0.
