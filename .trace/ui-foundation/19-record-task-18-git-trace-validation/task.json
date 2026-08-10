@@ -8,7 +8,7 @@
   "title": "记录 Task 18 Git 追踪验证",
   "summary": "在 Task 18 implementation provenance 已存在后，执行并持久记录其精确的 --check-git trace validation。",
   "taskType": "tooling",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["trace", "validation", "provenance", "correction"],
   "source": {
@@ -73,8 +73,8 @@
     "steps": [
       {"id": "STEP-001", "title": "创建并验证 corrective trace", "description": "新增 Task 19 ticket/map/contract，验证 automatic approval 前提并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md", ".trace/ui-foundation/19-record-task-18-git-trace-validation/task.json"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
       {"id": "STEP-002", "title": "执行并记录 Task 18 provenance gate", "description": "在 Task 18 implementation commit 已存在后，运行精确 --check-git command 并写入 compact evidence。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/19-record-task-18-git-trace-validation/evidence/task-18-check-git.md"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
-      {"id": "STEP-003", "title": "提交 validation evidence", "description": "以 matching Task-ID trailer 提交 Task 19 human work items, contract and executed evidence。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/19-record-task-18-git-trace-validation"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "in-progress"},
-      {"id": "STEP-004", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 19 ticket/map，Git validate 后单独提交 close record。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/19-record-task-18-git-trace-validation/result.json", ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "pending"}
+      {"id": "STEP-003", "title": "提交 validation evidence", "description": "以 matching Task-ID trailer 提交 Task 19 human work items, contract and executed evidence。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/19-record-task-18-git-trace-validation"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-004", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 19 ticket/map，Git validate 后单独提交 close record。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/19-record-task-18-git-trace-validation/result.json", ".scratch/ui-foundation/issues/19-record-task-18-git-trace-validation.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -86,5 +86,5 @@
   "dependencies": {"tasks": ["ui-foundation/18-align-form-control-focus-colors"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket starts ready-for-agent and exactly implements the reviewer-directed independent provenance-recording correction without changing Task 18's closed history.", "approvedAt": "2026-08-10T03:00:00Z"},
   "execution": {"baseCommit": "173e8c8da72ecb26ae1c710d9f464a80d2f066c5", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T03:00:00Z", "updatedAt": "2026-08-10T03:06:31Z", "startedAt": "2026-08-10T03:05:53Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T03:00:00Z", "updatedAt": "2026-08-10T03:07:54Z", "startedAt": "2026-08-10T03:05:53Z", "closedAt": "2026-08-10T03:07:54Z"}
 }

@@ -1,6 +1,6 @@
 # 记录 Task 18 Git 追踪验证
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -22,3 +22,7 @@ Blocked by: 18
 
 - 精确的 Task 18 `--check-git` 命令在 implementation provenance 后退出 0，输出被 Task 19 evidence 和 result validation 引用。
 - Task 19 独立关闭，且 Task 18 closed history 保持不变。
+
+## Answer
+
+Task 18 post-provenance `--check-git` command exited 0 with `OK ui-foundation/18-align-form-control-focus-colors`; exact command and output are stored in Task 19 evidence. Task 18 and Task 5 traces were not changed.
