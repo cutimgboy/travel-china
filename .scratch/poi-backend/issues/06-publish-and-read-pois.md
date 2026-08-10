@@ -1,6 +1,6 @@
 # 实现发布与 Public POI 读取
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

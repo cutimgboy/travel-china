@@ -1,0 +1,159 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/06-publish-and-read-pois",
+  "effortId": "poi-backend",
+  "taskId": "06-publish-and-read-pois",
+  "title": "实现发布与 Public POI 读取",
+  "summary": "在单事务中校验 POI 聚合、追加不可变发布或下线版本并原子切换公开指针，开放生成的 Admin action 与 Public 快照读取接口。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["api", "backend", "database", "poi", "publication"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/06-publish-and-read-pois.md",
+    "references": [
+      "docs/architecture/system-architecture.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-6-brief.md",
+      ".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json",
+      ".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/result.json",
+      ".trace/poi-backend/18-complete-poi-phone-media-contract/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "POI 工作数据尚不能形成原子、不可变且可重试的公开版本，Public API 也没有隔离草稿的真实读取实现。",
+    "objective": "实现完整发布政策、事务性发布与下线、持久化幂等、审计和 Outbox，并让生成的 Public strict Interface 只读取当前不可变快照。",
+    "userValue": "运营人员能可靠发布或下线内容，游客只看到经过完整校验且语言、筛选和地理语义稳定的 POI 快照。"
+  },
+  "scope": {
+    "inScope": [
+      "13 语种、城市、类型字典、WGS84、媒体权利和主媒体替代文本的完整发布政策",
+      "强类型 SnapshotV1、不可变 online/offline 发布序列、当前指针、状态、乐观版本、审计和 Outbox",
+      "发布与下线 Idempotency-Key 的持久化重放、payload 冲突和并发安全",
+      "生成的 Admin publish/offline strict action",
+      "生成的 Public POI 列表和详情，覆盖契约声明的 locale、城市、主类型、菜系、设施、视野和半径过滤以及类型化游标",
+      "历史损坏快照的可观测英语回退和完整生成错误响应",
+      "无外键 migration、sqlc 生成和 PostgreSQL/HTTP 集成验证"
+    ],
+    "outOfScope": [
+      "独立搜索引擎、CDN、Sitemap 或 Next.js 页面",
+      "Outbox 消费器和外围传播完成状态",
+      "发布回滚 UI 或任意历史版本的 Public 访问",
+      "手工修改 oapi-codegen、sqlc 或 TypeScript 生成物"
+    ],
+    "assumptions": [
+      "Task 04、11、12、17、18 已关闭，ticket 为 ready-for-agent",
+      "内容下线按稳定架构要求追加 publication_status=offline 的不可变版本",
+      "Public 已声明的所有筛选参数均属于获批设计中的公开查询语义",
+      "现有 schema 缺少 action 幂等记录，因此本任务可用无外键兼容 migration 补齐平台级持久化事实"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "发布政策必须聚合并稳定排序返回城市/类型引用、WGS84、公开媒体权利、13 语种内容与主媒体 alt、类型专属字典和扩展的全部字段错误；失败不得改变现有在线快照。",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".scratch/poi-backend/issues/06-publish-and-read-pois.md", "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Publish 和 Offline 必须在单事务中锁定 POI，校验 expectedVersion 与持久化 Idempotency-Key，追加连续编号且不可变的 SnapshotV1/schema_version=1 版本，原子切换指针和状态并写 status log、audit、Outbox。",
+      "acceptanceIds": ["AC-002", "AC-003", "AC-004"],
+      "sourceRefs": ["docs/architecture/system-architecture.md", "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "相同幂等键和相同请求必须重放原结果；相同键但不同 action、POI 或 expectedVersion 必须冲突；Offline 重试不得追加重复版本、审计或传播事件。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": ["docs/architecture/system-architecture.md", ".scratch/poi-backend/issues/06-publish-and-read-pois.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "Public 列表和详情必须只从在线、未删除 POI 的 current publication online 快照读取，并完整实现契约的本地化、字典、设施、视野、半径和类型化分页过滤。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md", "contracts/openapi/public-v1.yaml"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "正常发布完整度不使用回退；仅历史损坏快照可回退英语，并记录可观测事件。Admin/Public unexpected errors 必须通过生成 strict response 表达为清洗后的 500。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": [".scratch/poi-backend/issues/06-publish-and-read-pois.md", "docs/architecture/project-bootstrap.md", "contracts/openapi/public-v1.yaml"]
+    },
+    {
+      "id": "REQ-006",
+      "statement": "所有新增引用保持无外键协议，OpenAPI/sqlc/TypeScript 生成物只能通过生成命令更新并保持无漂移。",
+      "acceptanceIds": ["AC-003", "AC-006"],
+      "sourceRefs": ["docs/adr/0001-no-database-foreign-keys.md", ".scratch/poi-backend/spec.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "领域测试覆盖完整 13 locale、引用/坐标/媒体/alt/类型规则、强类型 SnapshotV1 和稳定聚合字段错误。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/content/poi -run 'TestPublish|TestOffline|TestSnapshot'", "expected": "Publication policy and snapshot tests pass under race detection."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "PostgreSQL 集成证明同对象并发发布仅一个成功，同 key 同请求重放，同 key 不同请求冲突，Offline 重试只有一个新版本和传播事件。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/content/postgres -run 'TestPublish|TestOffline|TestPublicationIdempotency'", "expected": "Concurrency, idempotency and transaction integration tests pass."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "新增 migration 可在临时 PostGIS 上演练，幂等记录和引用均有索引/约束但不含外键或级联。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test ./tests/integration -run TestMigrations\ncd ..\nmake check-no-foreign-keys", "expected": "Migration exercise and no-foreign-key scan pass."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Admin publish/offline 与 Public list/detail 的 migrated PostgreSQL HTTP 链路证明快照隔离、原子重发布、下线隐藏、软删除隐藏和历史版本保留。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/transport/http/adminapi ./internal/transport/http/publicapi", "expected": "Strict Admin/Public HTTP vertical integration passes."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Public 完整实现所有已声明筛选和 typed cursor，目标 locale 正常命中；历史损坏英语回退可观测，草稿、采集、软删除和旧版本不泄露。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/transport/http/publicapi -run 'TestList|TestGet|TestFallback|TestIsolation'", "expected": "Public mapping, filtering, isolation and fallback tests pass."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "OpenAPI 声明并生成 Public 500 响应，Go/sqlc/TypeScript 生成物无漂移，完整后端和 diff 质量门通过。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make backend-check\nmake api-check\nmake sqlc-compile\ngit diff --check", "expected": "All quality gates exit 0 with no generated drift."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并验证 trace", "description": "创建获批执行契约、验证依赖并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois/task.json", ".scratch/poi-backend/issues/06-publish-and-read-pois.md", ".scratch/poi-backend/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "写发布政策 RED", "description": "先写完整政策、快照结构、下线版本和幂等语义的失败测试并观察预期失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi/publication_test.go"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "pending"},
+      {"id": "STEP-003", "title": "实现发布领域与事务", "description": "实现 SnapshotV1、Service action 和 PostgreSQL 单事务发布/下线/幂等存储。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/content/postgres", "backend/internal/content/queries", "db/migrations"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"},
+      {"id": "STEP-004", "title": "写 Public 隔离与筛选 RED", "description": "先写快照隔离、完整筛选、游标、locale 回退和错误路径的失败测试。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/publicapi", "backend/internal/content/postgres"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "pending"},
+      {"id": "STEP-005", "title": "实现 Public 查询与 Handler", "description": "实现 current online publication 查询、本地化映射、全参数筛选与 typed cursor。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_public_read.sql", "backend/internal/content/postgres", "backend/internal/transport/http/publicapi"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "pending"},
+      {"id": "STEP-006", "title": "完成 HTTP 契约与装配", "description": "先补契约测试，再修改 OpenAPI、重新生成并挂载 Admin/Public strict Routers。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["contracts/openapi", "backend/gen", "packages/api-client/src/generated", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/bootstrap/api.go"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-004", "AC-005", "AC-006"], "status": "pending"},
+      {"id": "STEP-007", "title": "验证并提交实现", "description": "运行任务质量门并提交全部实现、生成物与测试，所有提交携带 Task-ID。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend", "contracts/openapi", "packages/api-client/src/generated", "db/migrations", ".trace/poi-backend/06-publish-and-read-pois/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"},
+      {"id": "STEP-008", "title": "记录证据并移交复审", "description": "记录实际命令与 provenance，保持 trace implemented、ticket claimed 等待独立复审。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-6-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "所有运行时代码必须先观察到对应失败测试后才修改",
+    "SnapshotV1 是 schema_version=1 的强类型不可变事实，Public 不读取工作聚合",
+    "正常发布必须覆盖全部 13 locale，英语回退不算发布完整",
+    "Offline 追加不可变 offline publication version，不复用或更新历史 row",
+    "同一 Idempotency-Key 的 action payload 绑定必须持久化且并发安全",
+    "Public 契约已声明参数不得静默忽略",
+    "全部业务 schema 禁止 FOREIGN KEY、REFERENCES 和级联删除",
+    "生成目录只能通过 make api-generate 或 make sqlc-generate 更新",
+    "每个实现提交必须包含 Task-ID: poi-backend/06-publish-and-read-pois"
+  ],
+  "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent; map dependencies 04, 11, 12, 17 and 18 are closed, and this contract implements the approved publication/Public plan without adding an external delivery system.", "approvedAt": "2026-08-10T14:05:20Z"},
+  "execution": {"baseCommit": "36c2a31c02907901ee7011682040f66b6b26bdf7", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T14:05:20Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
+}

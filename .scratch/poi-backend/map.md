@@ -7,7 +7,7 @@
 | 03 | [建立 POI 数据库 Schema](issues/03-create-poi-database-schema.md) | resolved | 01 |
 | 04 | [实现 POI 领域与持久化](issues/04-implement-poi-domain-and-persistence.md) | resolved | 14 |
 | 05 | [开放 Admin POI HTTP Interface](issues/05-expose-admin-poi-http.md) | resolved | 04, 11, 12, 17, 18 |
-| 06 | [实现发布与 Public POI 读取](issues/06-publish-and-read-pois.md) | ready-for-agent | 04, 11, 12, 17, 18 |
+| 06 | [实现发布与 Public POI 读取](issues/06-publish-and-read-pois.md) | claimed | 04, 11, 12, 17, 18 |
 | 07 | [解析和规范化 POI 采集工作簿](issues/07-parse-poi-import-workbook.md) | ready-for-agent | 01 |
 | 08 | [实现采集复核与应用](issues/08-review-and-apply-poi-imports.md) | ready-for-agent | 03, 04, 07, 17, 18 |
 | 09 | [接通 Worker 与样例端到端验收](issues/09-run-worker-and-sample-acceptance.md) | ready-for-agent | 05, 06, 08 |
