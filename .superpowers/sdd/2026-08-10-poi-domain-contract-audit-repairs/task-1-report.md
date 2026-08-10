@@ -12,6 +12,7 @@ Status: DONE
 - Fix round 1 complete snapshot: `a44fb0197d80baf7f9c4e5e9d75aec1f0ae57baf`
 - Fix round 2 canonical date/time and SQL inet assertion: `77246ab70c10b273cc3e3432d2dfd89244b8c35a`
 - Trace evidence updates committed: `81861e116cc0924da5d76924835dbee72a957b2d`, `7723a32686f017843bc4e2d86a49a586ff44e9c2`, `4803c3fa7807d1559979587ca4519b22376003bc`, and `943fec63ce01ce0b0b5c0e5e8b03f6f6bbdfa9ce`.
+- Fix round 3 full aggregate canonicalization test committed as `dfd6aeff492ba6e2487b35e829fb6e09e437d0c3`.
 
 ## RED / GREEN evidence
 
