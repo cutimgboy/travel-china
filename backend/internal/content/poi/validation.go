@@ -201,7 +201,7 @@ func validateTranslations(category Category, values []TranslationInput) error {
 		if !validTranslationField(value.FieldCode) {
 			return domainError(CodeFieldInvalid, "translations.fieldCode", fmt.Sprintf("item %d", index))
 		}
-		if !TranslationFieldAppliesToCategory(category, value.FieldCode) {
+		if !translationFieldAppliesToCategory(category, value.FieldCode) {
 			return domainError(CodeFieldNotApplicable, "translations.fieldCode", fmt.Sprintf("item %d field %s does not apply to %s", index, value.FieldCode, category))
 		}
 		if strings.TrimSpace(value.Content) == "" {
@@ -216,9 +216,7 @@ func validateTranslations(category Category, values []TranslationInput) error {
 	return nil
 }
 
-// TranslationFieldAppliesToCategory reports whether a localized field belongs
-// to the fixed POI category that is being written or rendered.
-func TranslationFieldAppliesToCategory(category Category, fieldCode string) bool {
+func translationFieldAppliesToCategory(category Category, fieldCode string) bool {
 	switch fieldCode {
 	case "best_time_to_visit", "tips":
 		return category == CategoryAttraction

@@ -68,6 +68,7 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, aut
 	})
 	generatedRouter := adminapi.HandlerWithOptions(strictHandler, adminapi.ChiServerOptions{
 		ErrorHandlerFunc: writeInvalidRequest,
+		Middlewares:      []adminapi.MiddlewareFunc{middleware.CaptureRoutePatternBefore},
 	})
 	validatedRouter, err := newRequestValidator(doc, generatedRouter)
 	if err != nil {

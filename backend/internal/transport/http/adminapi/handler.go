@@ -90,7 +90,7 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 		}
 		return updateProblem(ctx, err), nil
 	}
-	cmd := draftFromPOI(current)
+	cmd := current.MutationDraft()
 	body := request.Body
 	if body.CityId != nil {
 		cmd.CityID = uuid.UUID(*body.CityId)
@@ -178,7 +178,7 @@ func (h *Handler) ReplacePoiTranslations(ctx context.Context, r generated.Replac
 	if err != nil {
 		return replaceTranslationsProblem(ctx, err), nil
 	}
-	cmd := draftFromPOI(current)
+	cmd := current.MutationDraft()
 	cmd.Translations = values
 	value, err := h.app.UpdateDraft(operationContext, actor, id, r.Body.Version, cmd)
 	if err != nil {
@@ -209,7 +209,7 @@ func (h *Handler) replaceMedia(ctx context.Context, r generated.ReplacePoiMediaR
 		}
 		return replaceMediaProblem(ctx, err), nil
 	}
-	cmd := draftFromPOI(current)
+	cmd := current.MutationDraft()
 	cmd.Media = mediaFromAPI(r.Body.Media)
 	value, err := h.app.UpdateDraft(operationContext, actor, id, r.Body.Version, cmd)
 	if err != nil {
@@ -237,7 +237,7 @@ func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplaceP
 		}
 		return replaceFacilitiesProblem(ctx, err), nil
 	}
-	cmd := draftFromPOI(current)
+	cmd := current.MutationDraft()
 	cmd.FacilityIDs = make([]uuid.UUID, len(r.Body.FacilityIds))
 	for i, v := range r.Body.FacilityIds {
 		cmd.FacilityIDs[i] = uuid.UUID(v)
@@ -378,33 +378,6 @@ func (h *Handler) ResolvePoiImportRecord(ctx context.Context, r generated.Resolv
 	return nil, ErrNotImplemented
 }
 
-func draftFromPOI(v poi.POI) poi.UpdateDraft {
-	return poi.UpdateDraft{CityID: v.CityID, Category: v.Category, Location: v.Location, Phone: v.Phone, PriceCNY: v.PriceCNY, PriceRange: v.PriceRange, SubTypeID: v.SubTypeID, CuisineID: v.CuisineID, ShoppingID: v.ShoppingID, ExperienceID: v.ExperienceID, IsHalal: v.IsHalal, IsVegetarian: v.IsVegetarian, SortOrder: v.SortOrder, RecommendedDurationMinutes: v.RecommendedDurationMinutes, RepresentativeBrands: append([]string(nil), v.RepresentativeBrands...), HasDiningArea: v.HasDiningArea, HasParking: v.HasParking, DurationMinutes: v.DurationMinutes, Translations: translationInputs(v.Translations), OpeningPeriods: openingInputs(v.OpeningPeriods), Media: mediaInputs(v.Media), FacilityIDs: facilityIDs(v.Facilities), Embassy: embassyInput(v.Embassy)}
-}
-func translationInputs(v []poi.Translation) []poi.TranslationInput {
-	r := make([]poi.TranslationInput, len(v))
-	for i, x := range v {
-		r[i] = poi.TranslationInput{Locale: x.Locale, FieldCode: x.FieldCode, Content: x.Content, SourceKind: x.SourceKind, TranslationStatus: x.TranslationStatus, IsManuallyEdited: x.IsManuallyEdited}
-	}
-	return r
-}
-func openingInputs(v []poi.OpeningPeriod) []poi.OpeningPeriodInput {
-	r := make([]poi.OpeningPeriodInput, len(v))
-	for i, x := range v {
-		r[i] = poi.OpeningPeriodInput{Weekday: x.Weekday, OpensAt: x.OpensAt, ClosesAt: x.ClosesAt, CrossesMidnight: x.CrossesMidnight, ValidFrom: x.ValidFrom, ValidUntil: x.ValidUntil}
-	}
-	return r
-}
-func mediaInputs(v []poi.MediaLink) []poi.MediaInput {
-	r := make([]poi.MediaInput, len(v))
-	for i, x := range v {
-		r[i] = poi.MediaInput{MediaAssetID: x.MediaAssetID, Purpose: x.Purpose, SortOrder: x.SortOrder, CropFocusX: x.CropFocusX, CropFocusY: x.CropFocusY}
-		for _, t := range x.Translations {
-			r[i].Translations = append(r[i].Translations, poi.MediaTranslationInput{Locale: t.Locale, Title: t.Title, AltText: t.AltText})
-		}
-	}
-	return r
-}
 func mediaFromAPI(v []generated.PoiMedia) []poi.MediaInput {
 	r := make([]poi.MediaInput, len(v))
 	for i, x := range v {
@@ -418,10 +391,4 @@ func mediaFromAPI(v []generated.PoiMedia) []poi.MediaInput {
 		}
 	}
 	return r
-}
-func embassyInput(v *poi.Embassy) *poi.EmbassyInput {
-	if v == nil {
-		return nil
-	}
-	return &poi.EmbassyInput{CountryCode: v.CountryCode, MissionType: v.MissionType, Phone: v.Phone, EmergencyPhone: v.EmergencyPhone, Website: v.Website, Email: v.Email, ConsularHours: v.ConsularHours, VisaService: v.VisaService, VisaAppointmentURL: v.VisaAppointmentURL}
 }

@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -15,7 +17,7 @@ func AccessLogAndMetrics(logger *slog.Logger, meter metric.Meter, next http.Hand
 		started := time.Now()
 		response := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(response, r)
-		route := response.route
+		route := response.RoutePattern()
 		if route == "" {
 			route = "unmatched"
 		}
@@ -27,17 +29,55 @@ func AccessLogAndMetrics(logger *slog.Logger, meter metric.Meter, next http.Hand
 
 func CaptureRoutePattern(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = withRoutePatternWriter(r, w)
 		next.ServeHTTP(w, r)
-		if routeWriter, ok := w.(interface{ SetRoutePattern(string) }); ok {
-			routeWriter.SetRoutePattern(chi.RouteContext(r.Context()).RoutePattern())
-		}
+		setRoutePattern(w, r, chi.RouteContext(r.Context()).RoutePattern())
 	})
+}
+
+// CaptureRoutePatternBefore is an operation middleware for generated routers.
+// Parameter binding has completed and Chi has resolved the exact operation by
+// this point, so the route can be captured before a strict handler blocks.
+func CaptureRoutePatternBefore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setRoutePattern(w, r, chi.RouteContext(r.Context()).RoutePattern())
+		next.ServeHTTP(w, r)
+	})
+}
+
+type routePatternSetter interface {
+	SetRoutePattern(string)
+}
+
+type routePatternWriterContextKey struct{}
+
+func withRoutePatternWriter(request *http.Request, writer http.ResponseWriter) *http.Request {
+	routeWriter, ok := writer.(routePatternSetter)
+	if !ok {
+		routeWriter, ok = request.Context().Value(routePatternWriterContextKey{}).(routePatternSetter)
+	}
+	if !ok {
+		return request
+	}
+	ctx := context.WithValue(request.Context(), routePatternWriterContextKey{}, routeWriter)
+	return request.WithContext(ctx)
+}
+
+func setRoutePattern(writer http.ResponseWriter, request *http.Request, route string) {
+	if routeWriter, ok := writer.(routePatternSetter); ok {
+		routeWriter.SetRoutePattern(route)
+		return
+	}
+	if routeWriter, ok := request.Context().Value(routePatternWriterContextKey{}).(routePatternSetter); ok {
+		routeWriter.SetRoutePattern(route)
+	}
 }
 
 type statusWriter struct {
 	http.ResponseWriter
 	status  int
 	started bool
+	routeMu sync.RWMutex
 	route   string
 }
 
@@ -56,9 +96,17 @@ func (w *statusWriter) Write(body []byte) (int, error) {
 }
 func (w *statusWriter) Started() bool { return w.started }
 func (w *statusWriter) SetRoutePattern(route string) {
+	w.routeMu.Lock()
+	defer w.routeMu.Unlock()
 	// Nested routers report from the inside out. Preserve the first non-empty
 	// pattern so a coarse outer wildcard cannot overwrite the exact operation.
 	if w.route == "" && route != "" {
 		w.route = route
 	}
+}
+
+func (w *statusWriter) RoutePattern() string {
+	w.routeMu.RLock()
+	defer w.routeMu.RUnlock()
+	return w.route
 }

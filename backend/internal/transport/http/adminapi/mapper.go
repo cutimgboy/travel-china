@@ -262,7 +262,7 @@ func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails
 }
 
 func detailFromPOI(value poi.POI) generated.PoiDetail {
-	translations := translationsToAPI(value.Category, value.Translations)
+	translations := translationsToAPI(value.ApplicableTranslations())
 	detail := generated.PoiDetail{Id: value.ID, CityId: value.CityID, Category: generated.PoiCategory(value.Category), Status: generated.PoiStatus(value.Status), Version: value.Version, SortOrder: value.SortOrder, ObjectKind: generated.PoiDetailObjectKindPoi, Translations: translations, OpeningPeriods: openingToAPI(value.OpeningPeriods), Media: mediaToAPI(value.Media), FacilityIds: facilityIDs(value.Facilities), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, Location: pointToAPI(value.Location), ReferencePrice: moneyToAPI(value.PriceCNY), Phone: value.Phone}
 	if len(translations) > 0 {
 		detail.Translation = translations[0]
@@ -270,12 +270,9 @@ func detailFromPOI(value poi.POI) generated.PoiDetail {
 	_ = detailsToAPI(&detail, value)
 	return detail
 }
-func translationsToAPI(category poi.Category, values []poi.Translation) []generated.PoiTranslation {
+func translationsToAPI(values []poi.Translation) []generated.PoiTranslation {
 	by := map[string]*generated.PoiTranslation{}
 	for _, v := range values {
-		if !poi.TranslationFieldAppliesToCategory(category, v.FieldCode) {
-			continue
-		}
 		x := by[v.Locale]
 		if x == nil {
 			x = &generated.PoiTranslation{Locale: generated.Locale(v.Locale)}

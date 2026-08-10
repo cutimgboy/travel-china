@@ -117,6 +117,24 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 		t.Fatalf("second create=%d %s", second.Code, second.Body.String())
 	}
 	secondDetail := decodeDetail(t, second)
+	injectLegacyTranslation(t, ctx, pool, secondDetail.Id, "free_policy", "legacy museum copy")
+	ordinaryUpdate := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+secondDetail.Id.String(), `{"version":1,"sortOrder":4}`, "req-clean-dirty-update", true)
+	if ordinaryUpdate.Code != http.StatusOK {
+		t.Fatalf("ordinary update with legacy dirty translation=%d %s", ordinaryUpdate.Code, ordinaryUpdate.Body.String())
+	}
+	updatedSecond := decodeDetail(t, ordinaryUpdate)
+	assertTranslationFieldAbsent(t, updatedSecond, "free_policy")
+	assertLegacyTranslationCleaned(t, ctx, pool, secondDetail.Id, "req-clean-dirty-update", "free_policy")
+
+	injectLegacyTranslation(t, ctx, pool, secondDetail.Id, "free_policy", "legacy museum copy again")
+	replaceFacilities := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+secondDetail.Id.String()+"/facilities", `{"version":2,"facilityIds":["`+adminFacilityID+`"]}`, "req-clean-dirty-facilities", true)
+	if replaceFacilities.Code != http.StatusOK {
+		t.Fatalf("facility replacement with legacy dirty translation=%d %s", replaceFacilities.Code, replaceFacilities.Body.String())
+	}
+	facilitySecond := decodeDetail(t, replaceFacilities)
+	assertTranslationFieldAbsent(t, facilitySecond, "free_policy")
+	assertLegacyTranslationCleaned(t, ctx, pool, secondDetail.Id, "req-clean-dirty-facilities", "free_policy")
+
 	unfilteredResponse := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois?limit=100", "", "req-list-all", false)
 	unfiltered := decodeJSON[generated.PoiSummaryPage](t, unfilteredResponse)
 	if unfilteredResponse.Code != http.StatusOK || len(unfiltered.Items) != 2 {
@@ -290,6 +308,82 @@ func assertAttractionTranslation(t *testing.T, detail generated.PoiDetail, bestT
 		return
 	}
 	t.Fatal("English attraction translation not found")
+}
+
+func injectLegacyTranslation(t *testing.T, ctx context.Context, pool *pgxpool.Pool, poiID uuid.UUID, fieldCode, content string) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO content.poi_translations (
+			id, poi_id, locale, field_code, content, source_kind,
+			translation_status, is_manually_edited, version, created_at, updated_at
+		) VALUES (
+			gen_random_uuid(), $1, 'en', $2, $3, 'import',
+			'draft', false, 1, now(), now()
+		)`, poiID, fieldCode, content); err != nil {
+		t.Fatalf("inject legacy translation %s: %v", fieldCode, err)
+	}
+}
+
+func assertTranslationFieldAbsent(t *testing.T, detail generated.PoiDetail, fieldCode string) {
+	t.Helper()
+	for _, translation := range detail.Translations {
+		var present bool
+		switch fieldCode {
+		case "free_policy":
+			present = translation.FreePolicy != nil
+		case "collection_highlights":
+			present = translation.CollectionHighlights != nil
+		case "best_time_to_visit":
+			present = translation.BestTimeToVisit != nil
+		case "tips":
+			present = translation.Tips != nil
+		default:
+			t.Fatalf("unsupported test field %q", fieldCode)
+		}
+		if present {
+			t.Fatalf("response leaked legacy field %q in %#v", fieldCode, translation)
+		}
+	}
+}
+
+func assertLegacyTranslationCleaned(t *testing.T, ctx context.Context, pool *pgxpool.Pool, poiID uuid.UUID, requestID, fieldCode string) {
+	t.Helper()
+	var remaining int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM content.poi_translations
+		WHERE poi_id = $1 AND field_code = $2`, poiID, fieldCode).Scan(&remaining); err != nil {
+		t.Fatalf("count legacy translation after %s: %v", requestID, err)
+	}
+	if remaining != 0 {
+		t.Fatalf("legacy translation count after %s = %d, want 0", requestID, remaining)
+	}
+	var beforeState, afterState []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT before_state, after_state FROM content.poi_status_log
+		WHERE poi_id = $1 AND request_id = $2`, poiID, requestID).Scan(&beforeState, &afterState); err != nil {
+		t.Fatalf("read cleanup audit %s: %v", requestID, err)
+	}
+	if !snapshotHasTranslationField(t, beforeState, fieldCode) || snapshotHasTranslationField(t, afterState, fieldCode) {
+		t.Fatalf("cleanup audit %s before=%s after=%s, want %q only before", requestID, beforeState, afterState, fieldCode)
+	}
+}
+
+func snapshotHasTranslationField(t *testing.T, state []byte, fieldCode string) bool {
+	t.Helper()
+	var snapshot struct {
+		Translations []struct {
+			FieldCode string `json:"fieldCode"`
+		} `json:"translations"`
+	}
+	if err := json.Unmarshal(state, &snapshot); err != nil {
+		t.Fatalf("decode audit snapshot %s: %v", state, err)
+	}
+	for _, translation := range snapshot.Translations {
+		if translation.FieldCode == fieldCode {
+			return true
+		}
+	}
+	return false
 }
 
 func assertHTTPProblem(t *testing.T, response *httptest.ResponseRecorder, status int, code, requestID string) {

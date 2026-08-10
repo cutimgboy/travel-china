@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestRunHTTPServersStopsPeerAndClosesPoolOnListenerFailure(t *testing.T) {
@@ -177,6 +178,71 @@ func TestBusinessRouterPreservesGeneratedAdminOperationForErrorsLogsAndMetrics(t
 	}
 }
 
+func TestBusinessRouterRecordsExactGeneratedRouteBeforeTimeout(t *testing.T) {
+	document, err := generatedadmin.GetSwagger()
+	if err != nil {
+		t.Fatalf("GetSwagger: %v", err)
+	}
+	handler := newBlockingListAdminPOIHandler()
+	t.Cleanup(func() {
+		handler.releaseHandler()
+		select {
+		case <-handler.finished:
+		case <-time.After(time.Second):
+			t.Error("blocking admin handler did not finish")
+		}
+	})
+	admin, err := transportopenapi.NewAdminRouter(
+		document,
+		handler,
+		transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }),
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("NewAdminRouter: %v", err)
+	}
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	server := middleware.Chain(
+		logger,
+		trace.NewNoopTracerProvider(),
+		provider.Meter("test"),
+		nil,
+		20*time.Millisecond,
+	)(newBusinessRouter(admin))
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
+
+	if response.Code != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d, want 504: %s", response.Code, response.Body.String())
+	}
+	select {
+	case <-handler.started:
+	default:
+		t.Fatal("strict admin handler did not start before timeout")
+	}
+	const wantRoute = "/api/admin/v1/pois"
+	var entry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
+		t.Fatalf("decode access log %q: %v", logs.String(), err)
+	}
+	if entry["route"] != wantRoute {
+		t.Fatalf("access log route = %q, want %q; log=%s", entry["route"], wantRoute, logs.String())
+	}
+
+	var metrics metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &metrics); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	if got := metricRoute(t, metrics, "http.server.requests"); got != wantRoute {
+		t.Fatalf("metric route = %q, want %q", got, wantRoute)
+	}
+}
+
 type recordingErrorReporter struct {
 	operation string
 }
@@ -191,6 +257,34 @@ type failingListAdminPOIHandler struct {
 
 func (failingListAdminPOIHandler) ListAdminPois(context.Context, generatedadmin.ListAdminPoisRequestObject) (generatedadmin.ListAdminPoisResponseObject, error) {
 	return nil, errors.New("database unavailable")
+}
+
+type blockingListAdminPOIHandler struct {
+	generatedadmin.StrictServerInterface
+	started     chan struct{}
+	release     chan struct{}
+	finished    chan struct{}
+	startedOnce sync.Once
+	releaseOnce sync.Once
+}
+
+func newBlockingListAdminPOIHandler() *blockingListAdminPOIHandler {
+	return &blockingListAdminPOIHandler{
+		started:  make(chan struct{}),
+		release:  make(chan struct{}),
+		finished: make(chan struct{}),
+	}
+}
+
+func (h *blockingListAdminPOIHandler) ListAdminPois(context.Context, generatedadmin.ListAdminPoisRequestObject) (generatedadmin.ListAdminPoisResponseObject, error) {
+	h.startedOnce.Do(func() { close(h.started) })
+	defer close(h.finished)
+	<-h.release
+	return generatedadmin.ListAdminPois200JSONResponse{}, nil
+}
+
+func (h *blockingListAdminPOIHandler) releaseHandler() {
+	h.releaseOnce.Do(func() { close(h.release) })
 }
 
 func metricRoute(t *testing.T, metrics metricdata.ResourceMetrics, name string) string {

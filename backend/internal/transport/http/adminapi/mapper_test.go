@@ -130,7 +130,7 @@ func TestTranslationMapperRoundTripsLocalizedCategoryCopy(t *testing.T) {
 			for index, value := range mapped {
 				stored[index] = poi.Translation{Locale: value.Locale, FieldCode: value.FieldCode, Content: value.Content}
 			}
-			output := translationsToAPI(testCase.category, stored)
+			output := translationsToAPI(poi.POI{Category: testCase.category, Translations: stored}.ApplicableTranslations())
 			if len(output) != 1 {
 				t.Fatalf("localized translation count = %d, want 1", len(output))
 			}
