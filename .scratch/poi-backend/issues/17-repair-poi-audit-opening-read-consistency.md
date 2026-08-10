@@ -32,4 +32,4 @@ Blocked by: 16
 
 ## Answer
 
-实现提交待补齐 focused PostgreSQL proof tests 和 trace-close validation。
+Focused POI unit and PostgreSQL snapshot/audit/rollback tests are complete; ticket remains claimed pending independent review and controller trace-close.
