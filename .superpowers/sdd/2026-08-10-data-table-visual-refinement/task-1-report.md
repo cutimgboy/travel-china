@@ -38,3 +38,8 @@ All commands used `PATH="/Users/zhengwei/.nvm/versions/node/v26.5.1/bin:$PATH"` 
 - Storybook compilation confirms the two requested stories are buildable, but no visual or keyboard acceptance is claimed from automation or source inspection.
 - User confirmation is still required in `Components/DataTable/Controlled Sorting Selection And Pagination` and `Components/DataTable/Compact`: quiet shell, 24px/20px gutters, footer outside horizontal overflow, short action clearance, multilingual long-content handling, and Tab/Shift+Tab/Space/Enter focus order, accessible names, activation, and single-layer focus.
 - Until that confirmation arrives, do not generate `result.json`, resolve ticket 25, change the map lifecycle, close the trace, or create a closure commit.
+
+## Fix Round 1
+
+- Corrected the stale lifecycle record: `STEP-002` is now `completed`, which restores the completed predecessor chain for STEPs 003–005. The overall trace remains `in-progress`, ticket 25 remains `claimed`, and `STEP-006` remains `blocked` solely on user manual acceptance.
+- Verification: non-Git-aware trace validation and `git diff --check` both exited 0 after this trace-only correction.
