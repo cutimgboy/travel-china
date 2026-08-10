@@ -9,17 +9,21 @@ import { expectNoA11yViolations } from "../../test/a11y";
 import { Dialog } from "./dialog";
 
 describe("Dialog", () => {
-  it("opens from its trigger, keeps focus in the dialog, closes on Escape and returns focus", async () => {
+  it("wraps focus exactly in both directions, closes on Escape and returns focus", async () => {
     const user = userEvent.setup();
     render(
-      <Dialog
-        closeLabel="关闭"
-        description="修改基础信息"
-        title="编辑内容"
-        trigger={<Button>打开编辑</Button>}
-      >
-        <Input aria-label="名称" />
-      </Dialog>,
+      <>
+        <Dialog
+          closeLabel="关闭"
+          description="修改基础信息"
+          title="编辑内容"
+          trigger={<Button>打开编辑</Button>}
+        >
+          <Input aria-label="名称" />
+          <Button>保存草稿</Button>
+        </Dialog>
+        <Button>页面外操作</Button>
+      </>,
     );
 
     const trigger = screen.getByRole("button", { name: "打开编辑" });
@@ -27,12 +31,21 @@ describe("Dialog", () => {
     expect(trigger).toHaveFocus();
     await user.keyboard("{Enter}");
 
-    const dialog = screen.getByRole("dialog", { name: "编辑内容" });
+    const dialog = screen.getByRole("dialog");
     expect(dialog).toBeVisible();
-    expect(dialog).toContainElement(document.activeElement as HTMLElement | null);
+    const close = screen.getByRole("button", { name: "关闭" });
+    const name = screen.getByRole("textbox", { name: "名称" });
+    const saveDraft = screen.getByRole("button", { name: "保存草稿" });
+    expect(close).toHaveFocus();
 
     await user.tab();
-    expect(dialog).toContainElement(document.activeElement as HTMLElement | null);
+    expect(name).toHaveFocus();
+    await user.tab();
+    expect(saveDraft).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(saveDraft).toHaveFocus();
     await user.keyboard("{Escape}");
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -1,0 +1,26 @@
+# Correct Select/Dialog acceptance gaps
+
+Status: claimed
+
+Type: bugfix
+
+Blocked by: 05, 22
+
+## Goal
+
+Correct the three Important findings from the independent Select/Dialog review without modifying the closed Task 5 trace.
+
+## Scope
+
+- Give keyboard-highlighted Select options a visible existing semantic background distinct from the normal listbox surface.
+- Add exact Dialog last-to-first and first-to-last focus-wrap regression coverage, including a temporary reverted mutation to prove RED.
+- Record a complete, user-observed Select local-browser keyboard sequence in a new Task 23 trace before closure.
+
+## Out of scope
+
+- Public API changes, focus-outline Option A geometry or colors, Radix privacy, native form behavior, reduced motion, density and localization changes.
+- The two deferred Minor review findings, Task 6+, and any modification to closed traces.
+
+## Comments
+
+- 2026-08-10: Reviewer-authorized corrective scope from `task-5-corrective-acceptance-brief.md`.

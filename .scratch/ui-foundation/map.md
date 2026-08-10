@@ -24,6 +24,7 @@
 | 20 | [渲染连续的表单控件焦点轮廓](issues/20-render-single-form-control-focus-outline.md) | resolved | 18, 19 |
 | 21 | [细化表单控件焦点轮廓](issues/21-refine-form-control-focus-outline.md) | resolved | 20 |
 | 22 | [修复焦点轮廓测试与干净质量门](issues/22-fix-focus-outline-tests-and-clean-gates.md) | resolved | 21 |
+| 23 | [修复 Select/Dialog 验收缺口](issues/23-correct-select-dialog-acceptance-gaps.md) | claimed | 05, 22 |
 
 依赖关系：
 

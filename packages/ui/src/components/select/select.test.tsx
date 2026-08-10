@@ -89,6 +89,30 @@ describe("Select", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("gives the keyboard-highlighted option a semantic cue distinct from the listbox surface", async () => {
+    const user = userEvent.setup();
+    render(
+      <Select aria-label="Keyboard status" options={options} placeholder="Choose status" />,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Keyboard status" });
+    await user.tab();
+    await user.keyboard("[ArrowDown]");
+
+    const listbox = screen.getByRole("listbox");
+    const highlightedOption = screen.getByRole("option", { name: "低" });
+
+    expect(listbox).toHaveClass("bg-surface");
+    expect(highlightedOption).toHaveAttribute("data-highlighted", "");
+    expect(highlightedOption).toHaveClass(
+      "data-[highlighted]:bg-[var(--color-surface-subtle)]",
+      "data-[highlighted]:text-text",
+      "data-[disabled]:pointer-events-none",
+      "data-[disabled]:opacity-50",
+    );
+    expect(highlightedOption).not.toHaveClass("data-[highlighted]:bg-surface");
+  });
+
   it("honors a default value and skips disabled items during keyboard navigation", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
