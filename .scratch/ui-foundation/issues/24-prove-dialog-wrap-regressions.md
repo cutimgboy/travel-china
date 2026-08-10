@@ -1,6 +1,6 @@
 # Prove Dialog wrap regressions
 
-Status: claimed
+Status: resolved
 
 Type: test
 
@@ -24,3 +24,8 @@ Obtain targeted, temporary mutation RED evidence proving that the existing exact
 ## Comments
 
 - 2026-08-10: Reviewer-authorized evidence-only corrective scope from `task-5-wrap-mutation-evidence-brief.md`.
+
+## Answer
+
+- Task 24 recorded forward-only RED at the unchanged last-to-first assertion and backward-only RED at the unchanged first-to-last assertion, each receiving trigger focus after all earlier assertions passed.
+- Both temporary mutations were restored; Dialog source and test byte-match `418bc7e69dc9962e419759b2975e9e5fcf8bb8b8`, and only Task 24 ticket/map/trace records persist.

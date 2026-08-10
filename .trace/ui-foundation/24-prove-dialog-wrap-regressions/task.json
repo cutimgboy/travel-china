@@ -8,7 +8,7 @@
   "title": "证明 Dialog 精确焦点环回回归",
   "summary": "在不保留任何组件或测试差异的前提下，以两个 targeted temporary mutations 证明 Task 23 的 Dialog exact forward/backward wrap assertions 分别能捕获对应边界回归。",
   "taskType": "test",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "accessibility", "keyboard", "regression", "evidence"],
   "source": {
@@ -57,8 +57,8 @@
     {"id": "STEP-001", "title": "创建并认领 Task 24 evidence trace", "description": "创建 ready ticket/map/contract，验证 approval 后认领，且不改变 Dialog oracle。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
     {"id": "STEP-002", "title": "记录 forward-only targeted RED", "description": "临时只在最后 control 的 forward Tab 边界拦截并把焦点移至 trigger，确认 unchanged oracle 在 exact last-to-first assertion 失败后恢复。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.tsx", "packages/ui/src/components/dialog/dialog.test.tsx", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
     {"id": "STEP-003", "title": "记录 backward-only targeted RED", "description": "临时只在 first control 的 Shift+Tab 边界拦截并把焦点移至 trigger，确认 forward 已通过且 unchanged oracle 在 exact first-to-last assertion 失败后恢复。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.tsx", "packages/ui/src/components/dialog/dialog.test.tsx", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
-    {"id": "STEP-004", "title": "恢复、验证并提交 evidence", "description": "证明两个 Dialog 文件 byte-match base，运行 restored/full/static/boundary gates，更新 report 和 commit trace-only evidence with Task-ID。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions", ".scratch/ui-foundation", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "in-progress"},
-    {"id": "STEP-005", "title": "生成 result 并关闭 Task 24", "description": "生成 result，resolve ticket/map，close lifecycle，post-provenance Git validate 并单独 close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions/result.json", ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004"], "status": "pending"}
+    {"id": "STEP-004", "title": "恢复、验证并提交 evidence", "description": "证明两个 Dialog 文件 byte-match base，运行 restored/full/static/boundary gates，更新 report 和 commit trace-only evidence with Task-ID。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions", ".scratch/ui-foundation", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-005", "title": "生成 result 并关闭 Task 24", "description": "生成 result，resolve ticket/map，close lifecycle，post-provenance Git validate 并单独 close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions/result.json", ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004"], "status": "completed"}
   ]},
   "constraints": [
     "dialog.tsx and dialog.test.tsx must end byte-for-byte identical to base 418bc7e69dc9962e419759b2975e9e5fcf8bb8b8.",
@@ -70,5 +70,5 @@
   "dependencies": {"tasks": ["ui-foundation/23-correct-select-dialog-acceptance-gaps"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The newly created Task 24 ticket is ready-for-agent and the reviewer-authorized brief limits work to temporary mutation evidence plus trace records without behavioral scope expansion.", "approvedAt": "2026-08-10T12:03:00Z"},
   "execution": {"baseCommit": "418bc7e69dc9962e419759b2975e9e5fcf8bb8b8", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T12:03:00Z", "updatedAt": "2026-08-10T12:16:07Z", "startedAt": "2026-08-10T12:11:12Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T12:03:00Z", "updatedAt": "2026-08-10T12:17:28Z", "startedAt": "2026-08-10T12:11:12Z", "closedAt": "2026-08-10T12:17:28Z"}
 }
