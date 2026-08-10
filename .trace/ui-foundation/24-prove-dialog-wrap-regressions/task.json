@@ -1,0 +1,74 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/24-prove-dialog-wrap-regressions",
+  "effortId": "ui-foundation",
+  "taskId": "24-prove-dialog-wrap-regressions",
+  "title": "证明 Dialog 精确焦点环回回归",
+  "summary": "在不保留任何组件或测试差异的前提下，以两个 targeted temporary mutations 证明 Task 23 的 Dialog exact forward/backward wrap assertions 分别能捕获对应边界回归。",
+  "taskType": "test",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "accessibility", "keyboard", "regression", "evidence"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md",
+    "references": [
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-wrap-mutation-evidence-brief.md",
+      ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 23 的 bare-Content mutation 在初始焦点处就失败，因而没有证明新的 last-to-first 和 first-to-last exact wrap assertions 各自能拦截 loop regression。",
+    "objective": "保持现有 Dialog test oracle 不变，分别通过只破坏一个边界的临时 production interception，记录两个精确 assertion RED 并在恢复后证明 byte-for-byte clean GREEN。",
+    "userValue": "Dialog 的双向焦点环不只看似被测试覆盖；每个边界断言都有针对性突变证据，未来重构可依赖该回归保护。"
+  },
+  "scope": {
+    "inScope": [
+      "Forward-only temporary mutation: keep initial and interior focus correct, but send final-control Tab focus to trigger instead of close control.",
+      "Backward-only temporary mutation: keep initial/interior and forward wrap correct, but send first-control Shift+Tab focus to trigger instead of save control.",
+      "Task 24 ticket/map/trace/evidence/result and ignored corrective report append."
+    ],
+    "outOfScope": [
+      "Any persistent production/test/style/config/dependency/public API change or change to expected assertions/fixture.",
+      "Task 05, Task 23 or any other closed trace; Storybook/browser/manual reruns; deferred Minor findings and Task 6+."
+    ],
+    "assumptions": [
+      "The Task 23 exact Dialog test is the unchanged oracle and contains stable `关闭`, `名称`, `保存草稿` and external trigger targets.",
+      "A temporary generic boundary interception in Dialog may be used only during RED runs and will be fully restored before any commit.",
+      "After restoration, both Dialog source and test must byte-match the Task 24 base commit."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "A forward-only temporary Dialog production mutation must preserve initial and interior focus while causing the unchanged test to fail exactly at final-to-first Tab wrap.", "acceptanceIds": ["AC-001"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-wrap-mutation-evidence-brief.md"]},
+    {"id": "REQ-002", "statement": "A backward-only temporary Dialog production mutation must preserve initial/interior focus and forward wrap while causing the unchanged test to fail exactly at first-to-final Shift+Tab wrap.", "acceptanceIds": ["AC-002"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-wrap-mutation-evidence-brief.md"]},
+    {"id": "REQ-003", "statement": "Dialog source and test must be byte-for-byte identical to Task 24 base after restoration, and mapped automated/trace validation must pass with trace-only persistent changes.", "acceptanceIds": ["AC-003", "AC-004"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-wrap-mutation-evidence-brief.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "The unchanged focused Dialog test records a forward-only RED at its exact last-to-first assertion after initial and interior focus assertions pass; the expected close control and received trigger are recorded.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "expected": "The temporary forward-only mutation fails exactly at the last-to-first assertion, then is restored."}},
+    {"id": "AC-002", "statement": "The unchanged focused Dialog test records a backward-only RED at its exact first-to-last assertion after initial/interior and forward-wrap assertions pass; expected save and received trigger are recorded.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "expected": "The temporary backward-only mutation fails exactly at the first-to-last assertion, then is restored."}},
+    {"id": "AC-003", "statement": "After restoration, dialog.tsx and dialog.test.tsx byte-match the Task 24 base, focused Dialog and full UI suites pass, and no component/test diff persists.", "required": true, "verification": {"method": "automated", "command": "git diff --exit-code 418bc7e69dc9962e419759b2975e9e5fcf8bb8b8 -- packages/ui/src/components/dialog/dialog.tsx packages/ui/src/components/dialog/dialog.test.tsx && pnpm --filter @travel-china/ui test -- dialog.test.tsx && pnpm --filter @travel-china/ui test", "expected": "The exact base comparison and both restored suites exit 0."}},
+    {"id": "AC-004", "statement": "UI typecheck, lint, boundaries, whitespace and post-provenance Git-aware Task 24 trace validation pass with only trace/ticket/map persistent changes.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm check:boundaries && git diff --check", "expected": "Every mapped gate exits 0; Git-aware trace validation passes before separate close commit."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并认领 Task 24 evidence trace", "description": "创建 ready ticket/map/contract，验证 approval 后认领，且不改变 Dialog oracle。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-002", "title": "记录 forward-only targeted RED", "description": "临时只在最后 control 的 forward Tab 边界拦截并把焦点移至 trigger，确认 unchanged oracle 在 exact last-to-first assertion 失败后恢复。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.tsx", "packages/ui/src/components/dialog/dialog.test.tsx", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "记录 backward-only targeted RED", "description": "临时只在 first control 的 Shift+Tab 边界拦截并把焦点移至 trigger，确认 forward 已通过且 unchanged oracle 在 exact first-to-last assertion 失败后恢复。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.tsx", "packages/ui/src/components/dialog/dialog.test.tsx", ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "恢复、验证并提交 evidence", "description": "证明两个 Dialog 文件 byte-match base，运行 restored/full/static/boundary gates，更新 report 和 commit trace-only evidence with Task-ID。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions", ".scratch/ui-foundation", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "in-progress"},
+    {"id": "STEP-005", "title": "生成 result 并关闭 Task 24", "description": "生成 result，resolve ticket/map，close lifecycle，post-provenance Git validate 并单独 close commit。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/24-prove-dialog-wrap-regressions/result.json", ".scratch/ui-foundation/issues/24-prove-dialog-wrap-regressions.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004"], "status": "pending"}
+  ]},
+  "constraints": [
+    "dialog.tsx and dialog.test.tsx must end byte-for-byte identical to base 418bc7e69dc9962e419759b2975e9e5fcf8bb8b8.",
+    "Do not change test expectations, fixture, accessible names, focusable count or initial-focus behavior to create RED evidence.",
+    "Each temporary mutation must preserve all earlier assertions and cause the named boundary assertion to fail with trigger focus.",
+    "Persistent changes are only Task 24 ticket/map/trace/evidence/result and ignored report append; no closed traces or runtime files may be committed.",
+    "No Storybook/browser/manual rerun is required because Task 24 changes no runtime behavior."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/23-correct-select-dialog-acceptance-gaps"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The newly created Task 24 ticket is ready-for-agent and the reviewer-authorized brief limits work to temporary mutation evidence plus trace records without behavioral scope expansion.", "approvedAt": "2026-08-10T12:03:00Z"},
+  "execution": {"baseCommit": "418bc7e69dc9962e419759b2975e9e5fcf8bb8b8", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T12:03:00Z", "updatedAt": "2026-08-10T12:16:07Z", "startedAt": "2026-08-10T12:11:12Z", "closedAt": null}
+}

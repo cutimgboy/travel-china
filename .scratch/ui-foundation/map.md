@@ -25,6 +25,7 @@
 | 21 | [细化表单控件焦点轮廓](issues/21-refine-form-control-focus-outline.md) | resolved | 20 |
 | 22 | [修复焦点轮廓测试与干净质量门](issues/22-fix-focus-outline-tests-and-clean-gates.md) | resolved | 21 |
 | 23 | [修复 Select/Dialog 验收缺口](issues/23-correct-select-dialog-acceptance-gaps.md) | resolved | 05, 22 |
+| 24 | [证明 Dialog 精确焦点环回回归](issues/24-prove-dialog-wrap-regressions.md) | claimed | 23 |
 
 依赖关系：
 
