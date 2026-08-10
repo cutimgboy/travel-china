@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Task 5 已实现并完成第三轮独立复审修复，等待复审确认。生成的 Admin strict interface 真实委托 POI Service，开放草稿创建、读取、更新、软删除、翻译/媒体/设施替换、筛选分页、五类字典和状态日志读取；生产装配继续使用默认拒绝 authorizer，不存在 `X-Admin-ID` 等 header 后门。
+Task 5 已实现并完成三轮独立复审及控制器最终验收。生成的 Admin strict interface 真实委托 POI Service，开放草稿创建、读取、更新、软删除、翻译/媒体/设施替换、筛选分页、五类字典和状态日志读取；生产装配继续使用默认拒绝 authorizer，不存在 `X-Admin-ID` 等 header 后门。
 
 实现范围为 `dac812ba584811a8e8dda6bad205b9aa79d7a975..a5a0f00613db60767830aff48c1dd050714c1409`，其中十个提交均带 `Task-ID: poi-backend/05-expose-admin-poi-http`。
 
@@ -38,4 +38,4 @@ Colima/Testcontainers socket 仅作为命令环境提供，未写入仓库配置
 
 ## Review handoff
 
-Ticket 保持 `claimed`，trace 为 `implemented`，最终复审步骤保持 `in-progress`。第三轮要求的历史脏翻译 mutation 兼容/清理和 timeout exact-route 并发安全均已修复；前两轮修复继续通过全量 race 门禁。列表仍逐个加载完整聚合，存在可接受的次要 N+1 性能优化空间，但当前 correctness、快照一致性和页序均有测试保护；可在独立性能切片中批量化。复审通过后由控制器关闭 ticket/trace。
+Ticket 已 `resolved`，trace 已 `closed`，最终复审步骤为 `completed`。第三轮要求的历史脏翻译 mutation 兼容/清理和 timeout exact-route 并发安全均已修复；前两轮修复继续通过全量 race 门禁。列表仍逐个加载完整聚合，存在可接受的次要 N+1 性能优化空间，但当前 correctness、快照一致性和页序均有测试保护；可在独立性能切片中批量化。

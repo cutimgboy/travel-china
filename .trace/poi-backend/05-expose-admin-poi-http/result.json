@@ -7,7 +7,7 @@
   "taskId": "05-expose-admin-poi-http",
   "title": "开放 Admin POI HTTP Interface",
   "outcome": "completed",
-  "summary": "已完成 Admin POI HTTP 第三轮复审修复：历史脏翻译可在成功 mutation 中兼容清理，超时请求在并发安全边界内保留 exact route；真实 PostgreSQL 与全后端 race 门禁通过，等待复审确认和控制器关闭 trace。",
+  "summary": "Admin POI HTTP 已交付并通过三轮独立复审与控制器最终验收：历史脏翻译可在成功 mutation 中兼容清理，超时请求在并发安全边界内保留 exact route；真实 PostgreSQL、全后端 race、生成漂移、无外键和 trace Git provenance 门禁全部通过。",
   "contextCapsule": {
     "originalIntent": "用生成的 Admin strict handler Interface 安全开放 POI 草稿 CRUD、翻译、关系、状态日志和字典读取。",
     "deliveredBehavior": [
@@ -210,11 +210,10 @@
     {"id":"RISK-001","description":"Admin POI list hydrates each page item as a complete aggregate and can issue N+1 relation queries on large pages.","severity":"low","mitigation":"Current pages are bounded to 100 and execute in one REPEATABLE READ snapshot; optimize with batch aggregate loading in a dedicated performance slice without changing typed keyset order."}
   ],
   "followUps": [
-    {"id":"FOLLOW-001","description":"Run independent specification and code-quality re-review, then close the trace and resolve the ticket.","disposition":"required","sourceRef":".scratch/poi-backend/issues/05-expose-admin-poi-http.md"},
     {"id":"FOLLOW-002","description":"Batch-load Admin list aggregates if measured page latency makes the bounded N+1 hydration material.","disposition":"recommended","sourceRef":".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"}
   ],
   "evidence": [
-    {"id":"EVID-001","type":"inspection","ref":"inspection:task-5-acceptance","summary":"RED/GREEN regressions, five declared acceptance commands, full backend race/build, generated drift, API Client, no-FK and diff outputs are recorded in the Task 5 report and current session.","redacted":false},
+    {"id":"EVID-001","type":"inspection","ref":"inspection:task-5-acceptance","summary":"三轮 RED/GREEN 修复、独立规范与质量复审、控制器 fresh race/PostgreSQL 验收、五条声明验收、全后端 race/build、生成漂移、API Client、no-FK、diff 和 trace Git 输出均已验证。","redacted":false},
     {"id":"EVID-002","type":"git-commit","ref":"git:d5324d3811c13080e9a14992f16491d81d6074b4","summary":"Initial completed implementation and regression commit for the Admin POI HTTP vertical slice.","redacted":false},
     {"id":"EVID-003","type":"git-commit","ref":"git:cbdc2aefb8508b40980acebb1aed1729b388e093","summary":"First independent-review repair commit covering contract drift, typed pagination, embedded bootstrap, error reporting and Admin read audit.","redacted":false},
     {"id":"EVID-004","type":"git-commit","ref":"git:e2d6b4d6fabdf2f4f86725b291486c9f644c4b0b","summary":"Second independent-review repair commit covering nested route telemetry, category-specific localized fields, nonnegative sort order, shared 500 contract and real PostgreSQL evidence.","redacted":false},
@@ -224,6 +223,6 @@
     "baseCommit":"dac812ba584811a8e8dda6bad205b9aa79d7a975",
     "implementationHead":"a5a0f00613db60767830aff48c1dd050714c1409",
     "generatedBy":"Codex Task 5 implementation agent",
-    "completedAt":"2026-08-10T13:21:08Z"
+    "completedAt":"2026-08-10T13:52:34Z"
   }
 }

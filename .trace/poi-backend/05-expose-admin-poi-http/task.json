@@ -8,7 +8,7 @@
   "title": "开放 Admin POI HTTP Interface",
   "summary": "以生成的 strict Admin Interface 暴露 POI 草稿写入、关系替换和查询，保持生产默认拒绝的身份边界。",
   "taskType": "feature",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["api", "backend", "http", "poi"],
   "source": {
@@ -115,7 +115,7 @@
       {"id": "STEP-004", "title": "实现 Handler GREEN", "description": "实现 auth、mapper、errors、strict handler 和必要的深模块 query seam。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi", "backend/internal/content/poi", "backend/internal/content/postgres"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-005", "title": "接入 bootstrap 与 HTTP 集成", "description": "挂载 strict Router，使用迁移 Postgres 验证完整 Admin 链路。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap/api.go", "backend/internal/transport/http/adminapi/integration_test.go", "backend/tests/integration"], "requirementIds": ["REQ-002", "REQ-004"], "acceptanceIds": ["AC-002", "AC-004"], "status": "completed"},
       {"id": "STEP-006", "title": "提交实现", "description": "运行实现前验证并提交含 Task-ID 的可审查实现。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["backend", ".scratch/poi-backend/issues/05-expose-admin-poi-http.md", ".trace/poi-backend/05-expose-admin-poi-http/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
-      {"id": "STEP-007", "title": "验收、记录 open result 并移交复审", "description": "运行全部任务质量门，记录结果与 provenance；保持 ticket/trace 等待独立复审和控制器关闭。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/05-expose-admin-poi-http", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"}
+      {"id": "STEP-007", "title": "验收、记录 open result 并移交复审", "description": "运行全部任务质量门，记录结果与 provenance；保持 ticket/trace 等待独立复审和控制器关闭。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/05-expose-admin-poi-http", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -129,5 +129,5 @@
   "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 05 is ready-for-agent; its map dependencies 04, 11, 12, 17 and 18 are closed, and this contract stays within the approved Task 5 plan and repair design.", "approvedAt": "2026-08-10T06:05:14Z"},
   "execution": {"baseCommit": "dac812ba584811a8e8dda6bad205b9aa79d7a975", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T06:05:14Z", "updatedAt": "2026-08-10T09:12:53Z", "startedAt": "2026-08-10T06:05:14Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T06:05:14Z", "updatedAt": "2026-08-10T13:52:34Z", "startedAt": "2026-08-10T06:05:14Z", "closedAt": "2026-08-10T13:52:34Z"}
 }
