@@ -1,6 +1,6 @@
 # 统一表单控件焦点颜色
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -29,3 +29,7 @@ Mapped boundary command: `pnpm check:boundaries`.
 ## Comments
 
 - 2026-08-10：用户明确批准此独立 corrective scope；Task 5 的 Dialog keyboard acceptance 仍保持 blocked，未由本 ticket 声称完成。
+
+## Answer
+
+Input 与 Select 现在在正常焦点时统一使用 focus blue，在 invalid 焦点时统一使用 danger；真实组件回归、Storybook computed-style 检查和映射质量门均已记录。Task 5 的独立 Dialog keyboard blocker 未被修改或解除。

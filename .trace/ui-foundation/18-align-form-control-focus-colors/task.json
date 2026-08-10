@@ -8,7 +8,7 @@
   "title": "统一表单控件焦点颜色",
   "summary": "修正 Input 与 Select 的正常和无效焦点 border/ring 语义颜色，使每种状态只呈现其对应的统一颜色。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
   "source": {
@@ -102,8 +102,8 @@
       {"id": "STEP-002", "title": "观察 Input/Select focus-color RED", "description": "先添加真实组件 class regressions，再运行 focused test 观察当前 action-primary border 和 blue invalid ring assertion failures。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-003", "title": "修正静态 focus classes", "description": "仅替换 Input/Select 的正常及 invalid focus border/ring static semantic classes，并观察 focused GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-004", "title": "运行门禁并检查 Storybook", "description": "执行所有 mapped quality gates，使用 local Storybook browser 记录两项 computed-style state evidence，并保持 server 可用。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
-      {"id": "STEP-005", "title": "提交 implementation", "description": "以 exact Task-ID trailer 提交 tests, styles, human work items, task contract and report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md", ".trace/ui-foundation/18-align-form-control-focus-colors/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"},
-      {"id": "STEP-006", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve ticket/map，完成 lifecycle，Git validate 后单独提交 close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/18-align-form-control-focus-colors/result.json", ".scratch/ui-foundation/issues/18-align-form-control-focus-colors.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "pending"}
+      {"id": "STEP-005", "title": "提交 implementation", "description": "以 exact Task-ID trailer 提交 tests, styles, human work items, task contract and report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md", ".trace/ui-foundation/18-align-form-control-focus-colors/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-006", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve ticket/map，完成 lifecycle，Git validate 后单独提交 close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/18-align-form-control-focus-colors/result.json", ".scratch/ui-foundation/issues/18-align-form-control-focus-colors.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -116,5 +116,5 @@
   "dependencies": {"tasks": ["ui-foundation/04-build-form-primitives", "ui-foundation/05-build-select-and-dialog"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The new source ticket starts ready-for-agent and exactly implements the user-approved Task 5 feedback brief without expanding its stated scope.", "approvedAt": "2026-08-10T00:00:00+08:00"},
   "execution": {"baseCommit": "bbd1716c0208eea77183f7910a092980abc8975f", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T00:00:00+08:00", "updatedAt": "2026-08-10T02:56:13Z", "startedAt": "2026-08-10T02:48:11Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T00:00:00+08:00", "updatedAt": "2026-08-10T02:58:05Z", "startedAt": "2026-08-10T02:48:11Z", "closedAt": "2026-08-10T02:58:05Z"}
 }
