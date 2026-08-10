@@ -24,7 +24,7 @@ describe("Select", () => {
     }>();
   });
 
-  it("uses a continuous focus-blue outline for normal state (catches a normal trigger focus ring offset)", () => {
+  it("uses a continuous 1px focus-blue ring for normal state", () => {
     render(
       <Select aria-label="Normal status" options={options} placeholder="Choose status" />,
     );
@@ -32,13 +32,18 @@ describe("Select", () => {
     const trigger = screen.getByRole("combobox", { name: "Normal status" });
     expect(trigger).toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
+      "focus-visible:ring-1",
       "focus-visible:ring-[var(--color-focus-ring)]",
     );
     expect(trigger).not.toHaveClass(
       "focus-visible:border-action-primary",
       "focus-visible:border-danger",
       "focus-visible:ring-[var(--color-danger)]",
+      "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
+    );
+    expect(trigger.className).not.toMatch(
+      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(trigger.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
@@ -170,7 +175,7 @@ describe("Select", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("uses a continuous danger outline when Field marks the trigger invalid (catches an invalid trigger focus ring offset)", () => {
+  it("uses a continuous 1px danger ring when Field marks the trigger invalid", () => {
     render(
       <Field invalid label="Status">
         <Select options={options} placeholder="Choose status" />
@@ -181,12 +186,17 @@ describe("Select", () => {
     expect(trigger).toHaveClass(
       "border-danger",
       "focus-visible:border-danger",
+      "focus-visible:ring-1",
       "focus-visible:ring-[var(--color-danger)]",
     );
     expect(trigger).not.toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
       "focus-visible:ring-[var(--color-focus-ring)]",
+      "focus-visible:ring-2",
       "focus-visible:ring-offset-2",
+    );
+    expect(trigger.className).not.toMatch(
+      /focus-visible:ring-(?:[2-9]\d*|\[(?!var\(--color-(?:focus-ring|danger)\)\])[^\]]+\])/,
     );
     expect(trigger.className).not.toMatch(
       /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,

@@ -1,0 +1,123 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/21-refine-form-control-focus-outline",
+  "effortId": "ui-foundation",
+  "taskId": "21-refine-form-control-focus-outline",
+  "title": "Refine form-control focus outline",
+  "summary": "Reduce Input and Select's semantic focus ring from 2px to 1px while retaining the 1px semantic border and no focus offset.",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/21-refine-form-control-focus-outline.md",
+    "references": [
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-brief.md",
+      ".trace/ui-foundation/20-render-single-form-control-focus-outline/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "Input and Select currently render a 1px semantic focus border adjacent to a 2px semantic ring, producing a 3px visual outline rather than the approved 2px outline.",
+    "objective": "Retain semantic focus colors and the 1px border while reducing the adjacent outer ring to 1px with no offset layer.",
+    "userValue": "Focused form controls present a compact, continuous 2px blue or danger outline without a background gap."
+  },
+  "scope": {
+    "inScope": [
+      "Real rendered Input and Select focus-style regressions for normal and invalid states.",
+      "Changing focus-visible:ring-2 to focus-visible:ring-1 in the two specified base style strings.",
+      "Local Storybook computed-style inspection, mapped quality gates, and Task 21 trace lifecycle."
+    ],
+    "outOfScope": [
+      "Public APIs, opacity, tokens, variants, colors, border widths, density, other components, dependencies, and configuration changes.",
+      "Changes to the immutable Task 05, 18, 19, or 20 traces and Task 05 Dialog keyboard acceptance."
+    ],
+    "assumptions": [
+      "Task 20 is closed and supplies the approved no-offset baseline.",
+      "The existing focus-visible:ring-2 utilities are the sole source of the extra focus-outline pixel."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Normal and invalid rendered Inputs must retain their approved semantic focus border/ring color branches, use focus-visible:ring-1, reject wider nonzero rings, and contain no nonzero focus ring offset utility.",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Normal and Field-invalid rendered Select triggers must retain their approved semantic focus border/ring color branches, use focus-visible:ring-1, reject wider nonzero rings, and contain no nonzero focus ring offset utility.",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "The correction must remain limited to the two requested style modules, provide browser computed-style evidence, pass mapped gates, and close independently.",
+      "acceptanceIds": ["AC-004", "AC-005", "AC-006"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Real Input regressions prove normal and invalid rendered Inputs use their semantic focus branches with a 1px focus ring, no wider nonzero ring, and no nonzero focus offset.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "The new ring-width assertions first fail against the current styles, then pass after the minimal correction."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Real Select regressions prove normal and Field-invalid rendered triggers use their semantic focus branches with a 1px focus ring, no wider nonzero ring, and no nonzero focus offset.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "The new ring-width assertions first fail against the current styles, then pass after the minimal correction."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Normal focus uses --color-focus-ring for border and ring; invalid focus uses danger for border and --color-danger for ring without opacity or a mixed blue/danger branch.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "Rendered-component class assertions preserve the semantic focus-color branches."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Storybook computed styles show a normal focused Input with a 1px rgb(29, 78, 216) border and blue 0 0 0 1px ring, plus an invalid focused Input with a 1px red border and red 0 0 0 1px ring, without a white/background offset layer.",
+      "required": true,
+      "verification": {"method": "manual", "command": "pnpm --filter @travel-china/ui storybook", "expected": "Computed-style evidence records both requested states and leaves the Storybook handoff page visible."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Focused/full UI tests, typecheck, lint, Storybook build, boundaries and whitespace check pass with no new warnings.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "expected": "All commands exit 0."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Post-provenance Git-aware Task 21 trace validation passes before the separate close commit.",
+      "required": true,
+      "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/21-refine-form-control-focus-outline --repo-root . --check-git", "expected": "The validator exits 0 with OK ui-foundation/21-refine-form-control-focus-outline after result provenance exists."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "Create and claim Task 21 trace", "description": "Create the new ticket, map entry, and contract; validate the approved scope and claim it before behavior changes.", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/21-refine-form-control-focus-outline.md", ".trace/ui-foundation/21-refine-form-control-focus-outline/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "Observe 2px-ring RED", "description": "Extend real rendered Input and Select regressions to require a 1px ring and observe their expected failures before production changes.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "Reduce focus ring width", "description": "Change only focus-visible:ring-2 to focus-visible:ring-1 in the Input and Select base style strings, then observe GREEN.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "Run gates and inspect Storybook", "description": "Run all mapped gates and inspect the requested normal and invalid Input computed styles in local Storybook, leaving its handoff page visible.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-005", "title": "Commit implementation", "description": "Commit the minimal style correction, regressions, ticket/map, contract, evidence, and report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/21-refine-form-control-focus-outline/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"},
+      {"id": "STEP-006", "title": "Generate result and close trace", "description": "Generate result.json, resolve the ticket/map, run post-provenance --check-git, and separately commit the close record.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/21-refine-form-control-focus-outline/result.json", ".scratch/ui-foundation/issues/21-refine-form-control-focus-outline.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005", "AC-006"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Modify only packages/ui/src/components/input/input.styles.ts and packages/ui/src/components/select/select.styles.ts in production code.",
+    "Replace focus-visible:ring-2 with focus-visible:ring-1 without adding opacity, tokens, variants, or any ring offset utility.",
+    "Preserve static semantic Tailwind classes, public APIs, colors, border widths, density, ARIA, keyboard behavior, and Radix encapsulation.",
+    "Tests must exercise real rendered components and record expected ring-width assertion RED failures before the style correction.",
+    "Do not modify closed Task 05, 18, 19, or 20 traces.",
+    "Leave the Storybook handoff page visible after browser acceptance."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/20-render-single-form-control-focus-outline"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The newly created ticket is ready-for-agent in its source specification and this contract exactly matches the user's explicitly approved Option A follow-up brief.", "approvedAt": "2026-08-10T05:34:10Z"},
+  "execution": {"baseCommit": "4cabc8868ad8afafdd98173b049745eea6e60ff2", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T05:34:10Z", "updatedAt": "2026-08-10T05:38:32Z", "startedAt": "2026-08-10T05:34:10Z", "closedAt": null}
+}
