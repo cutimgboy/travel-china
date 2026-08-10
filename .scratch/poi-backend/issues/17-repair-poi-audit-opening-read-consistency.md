@@ -1,6 +1,6 @@
 # 修复 POI 审计、营业日期与读取一致性
 
-Status: ready-for-agent
+Status: claimed
 
 Type: bug
 

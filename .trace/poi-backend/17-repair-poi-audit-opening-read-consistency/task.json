@@ -1,0 +1,119 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/17-repair-poi-audit-opening-read-consistency",
+  "effortId": "poi-backend",
+  "taskId": "17-repair-poi-audit-opening-read-consistency",
+  "title": "修复 POI 审计、营业日期与读取一致性",
+  "summary": "以测试驱动方式补齐审计快照、可信请求元数据、营业有效日期和一致的 PostgreSQL 聚合读取。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["audit", "backend", "database", "poi"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md",
+      "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+      ".trace/poi-backend/16-plan-poi-domain-contract-audit-repairs/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "POI 写入缺少完整可还原审计状态和可信 IP，营业有效日期没有贯穿输入契约，外部聚合读取可能跨提交拼接。",
+    "objective": "交付前后审计快照、有效日期、请求元数据和 repeatable-read 聚合读取，并以迁移、契约、领域和 PostgreSQL 测试证明。",
+    "userValue": "运营变更可追溯，营业安排准确，读取数据不会混合不同版本。"
+  },
+  "scope": {
+    "inScope": [
+      "poi_status_log 审计快照和可信客户端 IP migration",
+      "营业有效日期的 OpenAPI、领域校验和 PostgreSQL 映射",
+      "确定性私有 POI 审计快照和请求元数据边界",
+      "外部 POI 聚合的只读 REPEATABLE READ 读取"
+    ],
+    "outOfScope": [
+      "电话字段和媒体 HTTP 契约",
+      "handler、发布和导入流程",
+      "修改已关闭 Task 2、3、4、15、16 trace",
+      "Task 18"
+    ],
+    "assumptions": [
+      "Task 16 已关闭且本 ticket 为 ready-for-agent",
+      "生成目录只由既有生成器更新",
+      "数据库继续严格无外键"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "状态日志和全局审计必须在同一事务保存版本化、确定性的前后快照和可信客户端 IP。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md", "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "营业时段有效起止日期必须进入 OpenAPI、领域输入、校验、复制和 PostgreSQL 映射。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md", "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "外部 Store.GetPOI 必须从一个只读 REPEATABLE READ 事务返回完整聚合，TxStore 不嵌套事务。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": [".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md", "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Migration 升至 6，状态日志保存 jsonb 前后状态和 inet IP，且空状态被约束拒绝。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestMigrations -count=1", "expected": "migration test passes at Goose version 6 including down/up cycle."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "OpenAPI 的 PoiOpeningPeriod 暴露可选 date 格式 validFrom 和 validUntil，生成输出无漂移。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make api-check && pnpm --filter @travel-china/api-client typecheck", "expected": "contract generation and client typecheck pass."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "领域和 PostgreSQL 写入保存有效日期、确定性审计快照和可信 IP，并在审计失败时整体回滚。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/content/poi ./internal/content/postgres", "expected": "POI domain and PostgreSQL race suites pass."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "确定性并发测试证明 GetPOI 不会返回跨版本拼接聚合。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/content/postgres -run TestGetPOIUsesOneDatabaseSnapshot -count=1", "expected": "test passes with an entirely version-1 aggregate."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Task 17 全部质量门、无外键检查和 diff 检查通过。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make check-no-foreign-keys && make db-test && make backend-check && git diff --check", "expected": "all commands exit 0."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并认领 trace", "description": "创建已批准的执行契约并认领人类 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/task.json", ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-002", "title": "修复 migration 与契约", "description": "先写 RED migration/contract 测试，再添加 migration、OpenAPI 字段并生成。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["db/migrations/00006_poi_audit_snapshots.sql", "backend/tests/integration/migrations_test.go", "contracts/openapi/common.yaml", "backend/tests/contract/openapi_test.go", "backend/gen", "packages/api-client/src/generated"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "in-progress"},
+      {"id": "STEP-003", "title": "修复领域审计与有效日期", "description": "按 RED/GREEN 实现输入日期校验、私有快照、请求元数据和事务内日志。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/platform/audit/writer.go"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-003"], "status": "pending"},
+      {"id": "STEP-004", "title": "修复 PostgreSQL 映射和读取一致性", "description": "按 RED/GREEN 更新 SQL/sqlc 映射、回滚证明和 repeatable-read 读取。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_audit.sql", "backend/internal/content/postgres", "backend/internal/content/postgres/dbgen"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "pending"},
+      {"id": "STEP-005", "title": "验收并关闭 trace", "description": "运行所有 acceptance gates，提交实现，生成 result，验证 trace 并单独关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency", ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "所有运行时代码在先观察到失败测试后才修改",
+    "生成目录只能通过 make api-generate 或 make sqlc-generate 更新",
+    "不得添加数据库外键或启动 Task 18",
+    "每个实现提交都带 Task-ID: poi-backend/17-repair-poi-audit-opening-read-consistency"
+  ],
+  "dependencies": {"tasks": ["poi-backend/16-plan-poi-domain-contract-audit-repairs"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Task 17 ticket 状态为 ready-for-agent，Task 16 已关闭，本文契约逐项遵循已批准设计和 ticket 范围。", "approvedAt": "2026-08-10T03:41:19Z"},
+  "execution": {"baseCommit": "2084397f323a393cf5db0e4830654b9f17091487", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-10T03:41:19Z", "updatedAt": "2026-08-10T03:41:19Z", "startedAt": "2026-08-10T03:41:19Z", "closedAt": null}
+}
