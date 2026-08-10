@@ -3,6 +3,7 @@ package poi
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -91,6 +92,13 @@ func TestAuditStateCanonicalizesEveryOwnedCollectionAndRetainsFullState(t *testi
 	}
 	if decoded.OpeningPeriods[0].OpensAt != "09:00:00" || decoded.OpeningPeriods[0].ClosesAt != "17:00:00" || decoded.OpeningPeriods[0].ValidFrom == nil || *decoded.OpeningPeriods[0].ValidFrom != "2026-08-10" || decoded.OpeningPeriods[1].ValidFrom != nil {
 		t.Fatalf("opening canonicalization: %#v", decoded.OpeningPeriods)
+	}
+	var expected auditSnapshot
+	if err := json.Unmarshal(b, &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(decoded, expected) {
+		t.Fatalf("full canonical DTO mismatch\nwant=%#v\ngot=%#v", expected, decoded)
 	}
 }
 
