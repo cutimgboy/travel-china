@@ -8,7 +8,7 @@
   "title": "Fix focus-outline tests and clean quality gates",
   "summary": "Make focus-width regressions reject every non-approved width utility and eliminate the affected test/build notices through narrow, verified causes.",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "tests", "storybook", "accessibility", "regression"],
   "source": {
@@ -59,8 +59,8 @@
     {"id": "STEP-002", "title": "Observe ring-1.5 RED", "description": "Strengthen all four real rendered focus tests, temporarily mutate the two style strings to ring-1.5, and observe the expected assertion failures before restoration.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx", "packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
     {"id": "STEP-003", "title": "Remove test and build notices", "description": "Use test-first evidence to narrow axe's unsupported jsdom pseudo-element analysis and configure Storybook's production chunking without suppressing failures.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/test/a11y.ts", "packages/ui/src/test/a11y.test.tsx", "packages/ui/.storybook/main.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-002", "AC-003"], "status": "completed"},
     {"id": "STEP-004", "title": "Run clean gates", "description": "Run the focused/full UI, Storybook, and mapped quality gates and record their clean outputs.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
-    {"id": "STEP-005", "title": "Commit implementation evidence", "description": "Commit the corrective implementation, tests, configuration, Task 22 contract, and appended report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"},
-    {"id": "STEP-006", "title": "Close Task 22 trace", "description": "Generate result.json, resolve the ticket/map, validate post-provenance Git evidence, and make the separate close commit.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/result.json", ".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "pending"}
+    {"id": "STEP-005", "title": "Commit implementation evidence", "description": "Commit the corrective implementation, tests, configuration, Task 22 contract, and appended report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-006", "title": "Close Task 22 trace", "description": "Generate result.json, resolve the ticket/map, validate post-provenance Git evidence, and make the separate close commit.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/result.json", ".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "completed"}
   ]},
   "constraints": [
     "Do not modify closed traces 05, 18, 19, 20, or 21.",
@@ -73,5 +73,5 @@
   "dependencies": {"tasks": ["ui-foundation/21-refine-form-control-focus-outline"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The newly created ticket is ready-for-agent in the reviewer-authorized corrective scope. The user additionally authorized only the precise DEP0205 verification suppression after confirming no compatible local Node runtime exists.", "approvedAt": "2026-08-10T05:55:00Z"},
   "execution": {"baseCommit": "e3012544c7c217ba49b54474946088db89b1f80d", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T05:46:00Z", "updatedAt": "2026-08-10T05:56:40Z", "startedAt": "2026-08-10T05:46:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T05:46:00Z", "updatedAt": "2026-08-10T05:58:00Z", "startedAt": "2026-08-10T05:46:00Z", "closedAt": "2026-08-10T05:58:00Z"}
 }

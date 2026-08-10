@@ -1,6 +1,6 @@
 # Fix focus-outline tests and clean quality gates
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -44,3 +44,13 @@ semantic colors, or closed Task 05/18/19/20/21 traces.
 
 - 2026-08-10: Corrective task created from reviewer findings against closed
   Task 21; Task 21 remains immutable history.
+
+## Answer
+
+Real rendered focus tests now permit only `focus-visible:ring-1` as their
+width utility and reject a verified `ring-1.5` mutation in normal/invalid
+Input and normal/Field-invalid Select. The axe helper excludes only jsdom's
+unsupported contrast pseudo-element analysis while still rejecting actual
+accessibility violations. Storybook now performs vendor chunking, retains an
+850KiB warning budget, and its final verification suppresses only Node v26's
+DEP0205 runtime notice; all mapped gates then produced clean passing output.

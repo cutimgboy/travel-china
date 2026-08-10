@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/22-fix-focus-outline-tests-and-clean-gates",
+  "effortId": "ui-foundation",
+  "taskId": "22-fix-focus-outline-tests-and-clean-gates",
+  "title": "Fix focus-outline tests and clean quality gates",
+  "outcome": "completed",
+  "summary": "Focus regressions now accept only ring-1 as a width utility, jsdom axe output is clean without masking real violations, and Storybook vendors are actually split with a retained warning budget and precise DEP0205-only verification suppression.",
+  "contextCapsule": {
+    "originalIntent": "Correct the reviewer-identified ring-1.5 test gap and eliminate the specific jsdom pseudo-element and Storybook Vite chunk warnings while retaining meaningful checks.",
+    "deliveredBehavior": [
+      "Normal/invalid Input and normal/Field-invalid Select tests parse real rendered classes and require focus-visible:ring-1 as their only non-semantic focus ring utility.",
+      "axe tests disable only color-contrast and color-contrast-enhanced in jsdom, avoiding unsupported pseudo-element layout requests while still rejecting actual violations.",
+      "Storybook splits vendor modules at 450KiB, retains an 850KiB Vite warning budget, and final local verification suppresses only Node v26 DEP0205."
+    ],
+    "keyDecisions": [
+      {"decision": "Assert the exact array of non-semantic rendered focus-ring utilities.", "reason": "A numeric range matcher accepted ring-1.5; separating the two semantic color utilities leaves ring-1 as the only permitted width utility.", "alternativesConsidered": ["Broaden the numeric regular expression", "Inspect style-module source", "Rely on the existing ring-1 class assertion"]},
+      {"decision": "Disable only axe contrast rules in jsdom.", "reason": "The regression recorded actual pseudo-element computed-style calls, which jsdom does not implement; all other axe rules continue and a button-name violation remains observable.", "alternativesConsidered": ["Silence console output", "Disable all axe checks", "Remove accessibility tests"]},
+      {"decision": "Split Storybook vendors then keep an 850KiB warning budget and use only DEP0205 suppression for final local verification.", "reason": "Actual splitting removed the 1.317MB iframe; remaining 806KB Storybook and 587KB axe single-vendor chunks require a documented budget. The local machine has only Node v26, whose Storybook internal deprecation is narrowly suppressible by explicit user authorization.", "alternativesConsidered": ["Disable Vite warnings", "Raise the warning budget without splitting", "Use --no-warnings", "Upgrade Storybook or Node"]}
+    ],
+    "invariants": [
+      "Input and Select production focus styles remain the approved semantic 1px border plus adjacent 1px ring with no offset.",
+      "Only the two approved semantic focus color utilities are excluded from the test width classification.",
+      "The final Storybook command uses --disable-warning=DEP0205 only, never --no-warnings, and Vite still reports chunks over 850KiB.",
+      "Closed Task 05, 18, 19, 20, and 21 traces remain unchanged."
+    ],
+    "futureChangeGuidance": [
+      "When focus classes include both color and width utilities, classify them before asserting width so semantic arbitrary values cannot bypass the regression.",
+      "Keep jsdom axe contrast exclusions narrowly scoped and retain a test demonstrating the helper rejects a real violation.",
+      "Reassess the Storybook vendor budget after a Storybook, axe-core, or Node runtime upgrade."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "All four real rendered focus states require only ring-1 as their width utility; the temporary ring-1.5 mutation failed them all.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Focused and full UI output is clean of jsdom pseudo-element notices, and the helper still rejects an actual accessibility violation.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Storybook uses real vendor splitting and a retained budget; its final exact verification output is clean, with all mapped gates and provenance passing.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003", "EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "The ring-1.5 mutation produced four expected helper failures before restored ring-1 passed normal/invalid Input and normal/Field-invalid Select.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused and full UI suites passed 12 files/72 tests without jsdom notices; the helper test still rejects an unlabeled button.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Final Storybook build exited 0 with no Vite chunk warning or DEP0205 notice under the exact authorized command.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Typecheck, lint, boundary, and whitespace checks all passed cleanly.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Post-provenance Git-aware trace validation passed before this separate close commit.", "evidenceRefs": ["EVID-004"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", "changeType": "modified", "purpose": "Append Task 22 RED/GREEN, clean-output, runtime-suppression, command, and commit evidence.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/.storybook/main.ts", "changeType": "modified", "purpose": "Split Storybook vendors and retain a documented chunk-size warning budget.", "symbols": ["config.viteFinal"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/input/input.test.tsx", "changeType": "modified", "purpose": "Require the exact approved rendered focus ring-width utility in normal and invalid Input states.", "symbols": ["expectOnlyOnePixelFocusRing"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Require the exact approved rendered focus ring-width utility in normal and Field-invalid Select states.", "symbols": ["expectOnlyOnePixelFocusRing"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/test/a11y.ts", "changeType": "modified", "purpose": "Scope axe execution away from jsdom-unsupported contrast pseudo-element analysis.", "symbols": ["jsdomUnsupportedRules", "expectNoA11yViolations"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/test/a11y.test.tsx", "changeType": "modified", "purpose": "Prove the helper avoids pseudo-element requests and still rejects a real accessibility violation.", "symbols": [], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "5f1e93f1048e94759edde4c9ce9bd7716627dcbb", "subject": "fix(ui): harden focus outline checks", "role": "implementation"},
+      {"sha": "5def0b131337dde85c98d82ec2aba918fd89b6c7", "subject": "test(ui): record clean gate evidence", "role": "implementation"}
+    ]
+  },
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Focused focus-width and accessibility regressions", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "status": "passed", "exitCode": 0, "actual": "The strengthened tests first failed for a temporary ring-1.5 mutation in all four states, then focused coverage passed after restoration; the final focused run with a11y.test.tsx passed 12 files/72 tests with no jsdom notices.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"id": "CHECK-002", "name": "Full clean UI suite", "command": "pnpm --filter @travel-china/ui test", "status": "passed", "exitCode": 0, "actual": "12 test files and 72 tests passed with no jsdom pseudo-element notice, warning, or error output.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-003"]},
+    {"id": "CHECK-003", "name": "Clean Storybook build", "command": "NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Storybook built successfully with actual vendor splitting and no Vite chunk-size, DEP0205, or other warning/error output; the option targets only Node warning code DEP0205.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"id": "CHECK-004", "name": "Static quality gates", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm check:boundaries && git diff --check", "status": "passed", "exitCode": 0, "actual": "Typecheck and lint were silent, boundaries reported 3 valid workspace packages with no cross-app imports, and the whitespace check was clean.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-003"]},
+    {"id": "CHECK-005", "name": "Post-provenance Git trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "OK ui-foundation/22-fix-focus-outline-tests-and-clean-gates", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-004"]}
+  ]},
+  "risks": [
+    {"id": "RISK-001", "description": "The local Node v26 runtime emits DEP0205 from Storybook internals without the precise verification option.", "severity": "low", "mitigation": "The final command suppresses only DEP0205 by explicit authorization; no compatible local Node runtime exists, and all other warnings remain visible."},
+    {"id": "RISK-002", "description": "Storybook's largest current vendor chunk is 806.10kB.", "severity": "low", "mitigation": "Actual vendor splitting removed the 1.317MB preview chunk and Vite still warns above the documented 850KiB budget."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:5f1e93f1048e94759edde4c9ce9bd7716627dcbb", "summary": "Corrective implementation commit contains exact focus-width assertions, narrow axe configuration/regressions, Storybook chunking, and the Task 22 contract with its matching trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:5def0b131337dde85c98d82ec2aba918fd89b6c7", "summary": "Evidence commit appends the task report with RED/GREEN, raw-output, supported-runtime, exact suppression, and mapped-gate records.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:task-22-clean-gates", "summary": "Fresh focused/full UI, static, and Storybook commands passed with no jsdom notice, Vite chunk warning, DEP0205 notice, or other warning/error output under the precise authorized final Storybook command.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task-22-post-provenance-validation", "summary": "Post-provenance Git-aware trace validation returned the required Task 22 OK output before closure.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "e3012544c7c217ba49b54474946088db89b1f80d", "implementationHead": "5def0b131337dde85c98d82ec2aba918fd89b6c7", "generatedBy": "Codex", "completedAt": "2026-08-10T05:58:00Z"}
+}
