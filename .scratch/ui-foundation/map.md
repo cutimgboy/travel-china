@@ -19,6 +19,7 @@
 | 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |
 | 16 | [解析 ticket 顶部 Status 元数据](issues/16-parse-ticket-metadata-status.md) | resolved | 15 |
 | 17 | [修复表单原语视觉状态](issues/17-fix-form-primitive-visual-states.md) | resolved | 04 |
+| 18 | [统一表单控件焦点颜色](issues/18-align-form-control-focus-colors.md) | claimed | 04, 05（实现状态） |
 
 依赖关系：
 

@@ -1,0 +1,120 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/18-align-form-control-focus-colors",
+  "effortId": "ui-foundation",
+  "taskId": "18-align-form-control-focus-colors",
+  "title": "统一表单控件焦点颜色",
+  "summary": "修正 Input 与 Select 的正常和无效焦点 border/ring 语义颜色，使每种状态只呈现其对应的统一颜色。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/18-align-form-control-focus-colors.md",
+    "references": [
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-brief.md",
+      ".trace/ui-foundation/04-build-form-primitives/result.json",
+      ".trace/ui-foundation/05-build-select-and-dialog/task.json",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"
+    ]
+  },
+  "intent": {
+    "problem": "Normal Input and Select focus combines a red action border with a blue focus ring, while invalid focus retains a blue ring beside its danger border.",
+    "objective": "Use the existing focus-ring semantic token for normal focus border/ring and the existing danger semantic token for invalid focus border/ring.",
+    "userValue": "Form controls communicate one coherent focus state without visually conflicting red and blue outlines."
+  },
+  "scope": {
+    "inScope": [
+      "Static focus class corrections in Input and Select style modules.",
+      "Real Input and Select component regression assertions for normal and invalid class states.",
+      "Local Storybook computed-style evidence and the specified UI/trace quality gates.",
+      "Task 18 ticket, trace lifecycle and corrective report."
+    ],
+    "outOfScope": [
+      "Button or other component styles.",
+      "Dialog behavior, Radix patch, dependencies, global tokens, inline styles or runtime class construction.",
+      "The blocked Task 5 trace and its manual Dialog keyboard acceptance."
+    ],
+    "assumptions": [
+      "Task 4 is closed and Task 5 implementation is present at the base commit; Task 5 remains blocked only on its separate manual keyboard acceptance.",
+      "Existing --color-focus-ring and --color-danger semantic aliases are the approved source for this correction."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Normal Input and Select focus must use focus-visible:border-[var(--color-focus-ring)] with the existing focus-ring outer ring and no action-primary or danger focus classes.",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Invalid Input and Select must retain border-danger and use focus-visible:border-danger plus focus-visible:ring-[var(--color-danger)] without blue focus-ring classes.",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "The correction must preserve component APIs and unrelated behavior, provide browser evidence, pass all mapped gates and close in an independent trace.",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Real Input and Select component regressions prove their normal focused classes use the focus-ring border and ring, not action-primary or danger focus classes.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "Focused tests record behavioral RED before the style correction and pass after it."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Real Input and Select component regressions prove invalid states retain danger border and use danger focus border/ring without the blue focus-ring class.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "Focused tests record behavioral RED before the style correction and pass after it."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Tailwind class merging leaves exactly the intended focus-border and focus-ring class for normal and invalid states.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "Class assertions demonstrate only one intended border/ring branch per state."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "A local Storybook browser shows focused normal Dialog Input resolving to focus blue without brand red, and focused invalid Input or Select resolving to danger without blue.",
+      "required": true,
+      "verification": {"method": "manual", "command": "pnpm --filter @travel-china/ui storybook", "expected": "Compact computed-style evidence records the two requested color-state checks without claiming Dialog keyboard acceptance."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "All mapped tests, static checks, Storybook build, boundary check, trace Git validation and whitespace check pass without scope expansion.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "expected": "Every command exits 0; only documented existing jsdom pseudo-element messages and Storybook chunk warning remain."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证 corrective trace", "description": "新增 Task 18 ticket/map/trace，验证 automatic approval 前提并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/18-align-form-control-focus-colors.md", ".trace/ui-foundation/18-align-form-control-focus-colors/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-002", "title": "观察 Input/Select focus-color RED", "description": "先添加真实组件 class regressions，再运行 focused test 观察当前 action-primary border 和 blue invalid ring assertion failures。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "修正静态 focus classes", "description": "仅替换 Input/Select 的正常及 invalid focus border/ring static semantic classes，并观察 focused GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "运行门禁并检查 Storybook", "description": "执行所有 mapped quality gates，使用 local Storybook browser 记录两项 computed-style state evidence，并保持 server 可用。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-005", "title": "提交 implementation", "description": "以 exact Task-ID trailer 提交 tests, styles, human work items, task contract and report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md", ".trace/ui-foundation/18-align-form-control-focus-colors/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"},
+      {"id": "STEP-006", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve ticket/map，完成 lifecycle，Git validate 后单独提交 close record。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/18-align-form-control-focus-colors/result.json", ".scratch/ui-foundation/issues/18-align-form-control-focus-colors.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "Use only existing --color-focus-ring and --color-danger semantic aliases in static classes.",
+    "Do not change Button, Dialog behavior, Radix patch, dependencies, global tokens, component APIs, invalid derivation, density, ARIA or keyboard behavior.",
+    "Tests must exercise real Input and Select component output and record expected assertion RED failures before production style changes.",
+    "Do not modify the blocked Task 5 trace or claim its Dialog keyboard acceptance.",
+    "Keep Storybook available after browser verification."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/04-build-form-primitives", "ui-foundation/05-build-select-and-dialog"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The new source ticket starts ready-for-agent and exactly implements the user-approved Task 5 feedback brief without expanding its stated scope.", "approvedAt": "2026-08-10T00:00:00+08:00"},
+  "execution": {"baseCommit": "bbd1716c0208eea77183f7910a092980abc8975f", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T00:00:00+08:00", "updatedAt": "2026-08-10T02:56:13Z", "startedAt": "2026-08-10T02:48:11Z", "closedAt": null}
+}

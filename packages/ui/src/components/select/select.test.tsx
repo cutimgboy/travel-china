@@ -24,6 +24,23 @@ describe("Select", () => {
     }>();
   });
 
+  it("uses a focus-blue border and ring for normal state (catches action-primary normal focus border)", () => {
+    render(
+      <Select aria-label="Normal status" options={options} placeholder="Choose status" />,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Normal status" });
+    expect(trigger).toHaveClass(
+      "focus-visible:border-[var(--color-focus-ring)]",
+      "focus-visible:ring-[var(--color-focus-ring)]",
+    );
+    expect(trigger).not.toHaveClass(
+      "focus-visible:border-action-primary",
+      "focus-visible:border-danger",
+      "focus-visible:ring-[var(--color-danger)]",
+    );
+  });
+
   it("shows a placeholder and selects the first enabled option with ArrowDown and Enter", async () => {
     const user = userEvent.setup();
     const onValueChange = vi.fn();
@@ -147,6 +164,25 @@ describe("Select", () => {
     );
     expect(container.querySelector('select[name="status"]')).toBeRequired();
     await expectNoA11yViolations(container);
+  });
+
+  it("uses a danger border and ring when Field marks the trigger invalid (catches blue invalid focus ring)", () => {
+    render(
+      <Field invalid label="Status">
+        <Select options={options} placeholder="Choose status" />
+      </Field>,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Status" });
+    expect(trigger).toHaveClass(
+      "border-danger",
+      "focus-visible:border-danger",
+      "focus-visible:ring-[var(--color-danger)]",
+    );
+    expect(trigger).not.toHaveClass(
+      "focus-visible:border-[var(--color-focus-ring)]",
+      "focus-visible:ring-[var(--color-focus-ring)]",
+    );
   });
 
   it("closes on Escape and returns focus to the trigger", async () => {

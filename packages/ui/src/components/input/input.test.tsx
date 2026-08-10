@@ -51,6 +51,21 @@ describe("Input", () => {
     },
   );
 
+  it("uses a focus-blue border and ring for normal state (catches action-primary normal focus border)", () => {
+    render(<Input aria-label="Normal destination" />);
+
+    const input = screen.getByRole("textbox", { name: "Normal destination" });
+    expect(input).toHaveClass(
+      "focus-visible:border-[var(--color-focus-ring)]",
+      "focus-visible:ring-[var(--color-focus-ring)]",
+    );
+    expect(input).not.toHaveClass(
+      "focus-visible:border-action-primary",
+      "focus-visible:border-danger",
+      "focus-visible:ring-[var(--color-danger)]",
+    );
+  });
+
   it("preserves caller descriptions, disabled behavior and the forwarded ref", async () => {
     const ref = createRef<HTMLInputElement>();
 
@@ -138,5 +153,20 @@ describe("Input", () => {
     const input = screen.getByRole("textbox", { name: "Destination" });
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveClass("border-danger", "focus-visible:border-danger");
+  });
+
+  it("uses a danger border and ring for invalid focus (catches blue invalid focus ring)", () => {
+    render(<Input aria-label="Invalid destination" invalid />);
+
+    const input = screen.getByRole("textbox", { name: "Invalid destination" });
+    expect(input).toHaveClass(
+      "border-danger",
+      "focus-visible:border-danger",
+      "focus-visible:ring-[var(--color-danger)]",
+    );
+    expect(input).not.toHaveClass(
+      "focus-visible:border-[var(--color-focus-ring)]",
+      "focus-visible:ring-[var(--color-focus-ring)]",
+    );
   });
 });

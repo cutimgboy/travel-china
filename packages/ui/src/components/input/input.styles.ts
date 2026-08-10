@@ -3,7 +3,7 @@ import { mergeClasses } from "../../internal/merge-classes";
 import type { InputSize } from "./input";
 
 const baseStyles =
-  "block w-full rounded-control border border-border bg-surface text-text outline-none transition-colors placeholder:text-[var(--color-text-muted)] focus-visible:border-action-primary focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "block w-full rounded-control border border-border bg-surface text-text outline-none transition-colors placeholder:text-[var(--color-text-muted)] focus-visible:border-[var(--color-focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 const sizeStyles: Record<InputSize, string> = {
   sm: "h-[var(--control-height-sm)] px-[var(--control-padding-x-sm)] text-sm",
@@ -52,6 +52,7 @@ export function inputStyles({
     sizeStyles[inputSize],
     hasPrefix && prefixPaddingStyles[inputSize],
     hasSuffix && suffixPaddingStyles[inputSize],
-    invalid && "border-danger focus-visible:border-danger",
+    invalid &&
+      "border-danger focus-visible:border-danger focus-visible:ring-[var(--color-danger)]",
   );
 }
