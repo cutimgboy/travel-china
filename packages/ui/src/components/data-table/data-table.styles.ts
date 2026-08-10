@@ -22,7 +22,7 @@ export const dataTableStyles = {
   selectionCell:
     "w-[calc(var(--data-table-edge-padding)+var(--space-6))] ps-[var(--data-table-edge-padding)] pe-[var(--space-3)] text-center",
   shell:
-    "w-full overflow-hidden rounded-container bg-surface shadow-[var(--shadow-raised)] ring-1 ring-inset ring-border/20 [--data-table-edge-padding:var(--space-6)] [[data-density=compact]_&]:[--data-table-edge-padding:var(--space-5)]",
+    "w-full overflow-hidden rounded-[var(--radius-container)] bg-surface shadow-[var(--shadow-raised)] ring-1 ring-inset ring-border/20 [--data-table-edge-padding:var(--space-6)] [[data-density=compact]_&]:[--data-table-edge-padding:var(--space-5)]",
   sortButton: "h-auto max-w-full px-0 py-0 font-medium",
   statusCell:
     "h-[var(--table-row-height)] px-[var(--data-table-edge-padding)] text-center text-sm text-[var(--color-text-secondary)]",

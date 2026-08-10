@@ -371,6 +371,7 @@ describe("DataTable", () => {
     expect(shell).toContainElement(navigation);
     expect(region).toHaveClass("overflow-x-auto");
     expect(shell).toHaveClass(
+      "rounded-[var(--radius-container)]",
       "[--data-table-edge-padding:var(--space-6)]",
       "[[data-density=compact]_&]:[--data-table-edge-padding:var(--space-5)]",
       "shadow-[var(--shadow-raised)]",

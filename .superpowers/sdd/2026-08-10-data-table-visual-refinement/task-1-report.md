@@ -43,3 +43,10 @@ All commands used `PATH="/Users/zhengwei/.nvm/versions/node/v26.5.1/bin:$PATH"` 
 
 - Corrected the stale lifecycle record: `STEP-002` is now `completed`, which restores the completed predecessor chain for STEPs 003–005. The overall trace remains `in-progress`, ticket 25 remains `claimed`, and `STEP-006` remains `blocked` solely on user manual acceptance.
 - Verification: non-Git-aware trace validation and `git diff --check` both exited 0 after this trace-only correction.
+
+## Fix Round 2
+
+- RED (exit 1): after adding a real shell-class assertion for `rounded-[var(--radius-container)]`, `pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx --testNamePattern "separates"` failed because production still emitted `rounded-container`. The failure isolates the ineffective Tailwind utility rather than configuration or Node setup.
+- GREEN (exit 0): replaced only the DataTable shell's ineffective `rounded-container` utility with `rounded-[var(--radius-container)]`; the focused DataTable suite then passed 19/19.
+- Gates (all exit 0): full UI tests (13 files, 92 tests), typecheck, lint, static Storybook build, non-Git-aware trace validation, and `git diff --check`.
+- Lifecycle is intentionally unchanged: trace stays `in-progress`, ticket stays `claimed`, and STEP-006 stays `blocked` pending user manual acceptance.
