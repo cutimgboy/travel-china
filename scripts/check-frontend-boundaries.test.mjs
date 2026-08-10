@@ -34,6 +34,37 @@ async function createValidWorkspace() {
     );
   }
 
+  await writeWorkspaceFile(
+    root,
+    "apps/web/app/styles.ts",
+    'import "@travel-china/ui/styles.css";\n',
+  );
+  await writeWorkspaceFile(
+    root,
+    "packages/ui/src/components/button/button.tsx",
+    'import { Slot } from "@radix-ui/react-slot";\nexport const Button = Slot;\n',
+  );
+  await writeWorkspaceFile(
+    root,
+    "packages/ui/src/components/dialog/dialog.tsx",
+    'import * as Dialog from "@radix-ui/react-dialog";\nexport { Dialog };\n',
+  );
+  await writeWorkspaceFile(
+    root,
+    "packages/ui/src/components/select/select.tsx",
+    'import * as Select from "@radix-ui/react-select";\nexport { Select };\n',
+  );
+  await writeWorkspaceFile(
+    root,
+    "packages/ui/src/components/data-table/data-table.tsx",
+    'import { createColumnHelper } from "@tanstack/react-table";\nexport { createColumnHelper };\n',
+  );
+  await writeWorkspaceFile(
+    root,
+    "packages/ui/src/components/generic.tsx",
+    "export const Generic = ({ label }: { label: string }) => label;\n",
+  );
+
   return root;
 }
 
@@ -53,7 +84,9 @@ test("accepts a valid independent web and admin workspace", async (t) => {
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /3 valid workspace packages/);
-  assert.match(result.stdout, /no cross-app imports/);
+  assert.match(result.stdout, /cross-app imports: 0/);
+  assert.match(result.stdout, /deep UI imports: 0/);
+  assert.match(result.stdout, /third-party implementation leaks: 0/);
 });
 
 test("rejects Admin imports from the Web application", async (t) => {
@@ -70,7 +103,7 @@ test("rejects Admin imports from the Web application", async (t) => {
   assert.notEqual(result.status, 0);
   assert.match(
     result.stderr,
-    /Cross-app import in apps\/admin\/app\/page\.tsx/,
+    /cross-app imports \(1\):\napps\/admin\/app\/page\.tsx: @travel-china\/web\/app\/page/,
   );
 });
 
@@ -86,7 +119,10 @@ test("rejects Web imports from the Admin application", async (t) => {
   const result = runBoundaryCheck(workspaceRoot);
 
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Cross-app import in apps\/web\/app\/page\.tsx/);
+  assert.match(
+    result.stderr,
+    /cross-app imports \(1\):\napps\/web\/app\/page\.tsx: @travel-china\/admin\/app\/page/,
+  );
 });
 
 test("rejects CommonJS requires from Admin to Web", async (t) => {
@@ -103,7 +139,7 @@ test("rejects CommonJS requires from Admin to Web", async (t) => {
   assert.notEqual(result.status, 0);
   assert.match(
     result.stderr,
-    /Cross-app import in apps\/admin\/lib\/page\.cts/,
+    /cross-app imports \(1\):\napps\/admin\/lib\/page\.cts: @travel-china\/web\/app\/page/,
   );
 });
 
@@ -119,5 +155,52 @@ test("rejects TypeScript import-equals imports from Admin to Web", async (t) => 
   const result = runBoundaryCheck(workspaceRoot);
 
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Cross-app import in apps\/admin\/lib\/page\.ts/);
+  assert.match(
+    result.stderr,
+    /cross-app imports \(1\):\napps\/admin\/lib\/page\.ts: @travel-china\/web\/app\/page/,
+  );
+});
+
+test("rejects each new UI boundary leak through one workspace mutation", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/web/app/leaks.ts",
+    'import "@radix-ui/react-dialog";\nimport "@tanstack/react-table";\nimport "@travel-china/ui/button";\n',
+  );
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/web/vite.config.ts",
+    "export default {};\n",
+  );
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "packages/ui/src/components/city-card.tsx",
+    'import "@travel-china/web";\nexport function publishCityCard() { return "#C41E3A var(--palette-red-500)"; }\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /deep UI imports \(1\)/);
+  assert.match(result.stderr, /third-party implementation leaks \(2\)/);
+  assert.match(result.stderr, /hardcoded UI tokens \(2\)/);
+  assert.match(result.stderr, /UI domain leaks \(2\)/);
+  assert.match(result.stderr, /UI application imports \(1\)/);
+  assert.match(result.stderr, /Vite artifacts \(1\)/);
+});
+
+test("does not treat checker fixture strings as application imports", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "scripts/check-frontend-boundaries.test.mjs",
+    "const fixture = 'import \"@radix-ui/react-dialog\";';\nvoid fixture;\n",
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.equal(result.status, 0);
 });

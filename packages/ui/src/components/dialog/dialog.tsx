@@ -55,7 +55,11 @@ export function Dialog({
               </RadixDialog.Description>
             )}
           </div>
-          <RadixDialog.Close aria-label={closeLabel} className={dialogStyles.close} type="button">
+          <RadixDialog.Close
+            aria-label={closeLabel}
+            className={dialogStyles.close}
+            type="button"
+          >
             <span aria-hidden="true">×</span>
           </RadixDialog.Close>
           {children}

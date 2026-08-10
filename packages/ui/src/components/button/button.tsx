@@ -13,11 +13,7 @@ import { mergeClasses } from "../../internal/merge-classes";
 import { buttonStyles } from "./button.styles";
 
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "outline"
-  | "ghost"
-  | "destructive";
+  "primary" | "secondary" | "outline" | "ghost" | "destructive";
 
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 

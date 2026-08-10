@@ -39,7 +39,12 @@ export function CityEditForm({
         onSubmit({ ...draft, name });
       }}
     >
-      <Field error={nameError} invalid={nameError !== undefined} label="城市名称" required>
+      <Field
+        error={nameError}
+        invalid={nameError !== undefined}
+        label="城市名称"
+        required
+      >
         <Input
           autoComplete="off"
           invalid={nameError !== undefined}
@@ -56,7 +61,10 @@ export function CityEditForm({
           autoComplete="off"
           name="city-province"
           onChange={(event) =>
-            setDraft((current) => ({ ...current, province: event.target.value }))
+            setDraft((current) => ({
+              ...current,
+              province: event.target.value,
+            }))
           }
           value={draft.province}
         />

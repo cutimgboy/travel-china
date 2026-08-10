@@ -250,151 +250,150 @@ export function DataTable<T>({
         : emptyContent;
 
   return (
-    <div
-      className={dataTableStyles.shell}
-    >
+    <div className={dataTableStyles.shell}>
       <div
         aria-label={tableLabel}
         className={dataTableStyles.region}
         role="region"
       >
         <table aria-label={tableLabel} className={dataTableStyles.table}>
-        <thead className={dataTableStyles.head}>
-          {table.getHeaderGroups().map((headerGroup) => (
-            <tr key={headerGroup.id}>
-              {headerGroup.headers.map((header) => {
-                if (header.isPlaceholder) return <th key={header.id} />;
+          <thead className={dataTableStyles.head}>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map((header) => {
+                  if (header.isPlaceholder) return <th key={header.id} />;
 
-                if (header.column.id === selectionColumnId) {
-                  const allRowsSelected = table.getIsAllPageRowsSelected();
+                  if (header.column.id === selectionColumnId) {
+                    const allRowsSelected = table.getIsAllPageRowsSelected();
+                    return (
+                      <th
+                        className={mergeClasses(
+                          dataTableStyles.header,
+                          dataTableStyles.selectionCell,
+                        )}
+                        key={header.id}
+                        scope="col"
+                      >
+                        <SelectionCheckbox
+                          ariaLabel={labels.selectAllRows}
+                          checked={allRowsSelected}
+                          indeterminate={
+                            table.getIsSomePageRowsSelected() &&
+                            !allRowsSelected
+                          }
+                          onChange={table.getToggleAllPageRowsSelectedHandler()}
+                        />
+                      </th>
+                    );
+                  }
+
+                  const column = columnById.get(header.column.id)!;
+                  const sortable = column.sortable && sortingEnabled;
+                  const sorted = sortable ? header.column.getIsSorted() : false;
+                  const sortName =
+                    column.sortable && sortingEnabled
+                      ? sorted === "asc"
+                        ? labels.sortDescending(column.sortLabel)
+                        : labels.sortAscending(column.sortLabel)
+                      : undefined;
+
                   return (
                     <th
+                      aria-sort={
+                        sortable
+                          ? sorted === "asc"
+                            ? "ascending"
+                            : sorted === "desc"
+                              ? "descending"
+                              : "none"
+                          : undefined
+                      }
                       className={mergeClasses(
                         dataTableStyles.header,
-                        dataTableStyles.selectionCell,
+                        dataTableStyles.align[column.align ?? "start"],
                       )}
                       key={header.id}
                       scope="col"
                     >
-                      <SelectionCheckbox
-                        ariaLabel={labels.selectAllRows}
-                        checked={allRowsSelected}
-                        indeterminate={
-                          table.getIsSomePageRowsSelected() && !allRowsSelected
-                        }
-                        onChange={table.getToggleAllPageRowsSelectedHandler()}
-                      />
+                      {sortable ? (
+                        <Button
+                          aria-label={sortName}
+                          className={dataTableStyles.sortButton}
+                          onClick={() => header.column.toggleSorting()}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          {column.header}
+                        </Button>
+                      ) : (
+                        column.header
+                      )}
                     </th>
                   );
-                }
-
-                const column = columnById.get(header.column.id)!;
-                const sortable = column.sortable && sortingEnabled;
-                const sorted = sortable ? header.column.getIsSorted() : false;
-                const sortName =
-                  column.sortable && sortingEnabled
-                    ? sorted === "asc"
-                      ? labels.sortDescending(column.sortLabel)
-                      : labels.sortAscending(column.sortLabel)
-                    : undefined;
-
-                return (
-                  <th
-                    aria-sort={
-                      sortable
-                        ? sorted === "asc"
-                          ? "ascending"
-                          : sorted === "desc"
-                            ? "descending"
-                            : "none"
-                        : undefined
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody className={dataTableStyles.body}>
+            {state === "data" ? (
+              table.getRowModel().rows.map((row) => (
+                <tr
+                  className={dataTableStyles.row}
+                  data-row-id={row.id}
+                  key={row.id}
+                >
+                  {row.getAllCells().map((cell) => {
+                    if (
+                      cell.column.id === selectionColumnId &&
+                      selection !== undefined
+                    ) {
+                      const rowLabel = selection.getRowLabel(row.original as T);
+                      return (
+                        <td
+                          className={mergeClasses(
+                            dataTableStyles.cell,
+                            dataTableStyles.selectionCell,
+                          )}
+                          key={cell.id}
+                        >
+                          <SelectionCheckbox
+                            ariaLabel={labels.selectRow(rowLabel)}
+                            checked={row.getIsSelected()}
+                            onChange={row.getToggleSelectedHandler()}
+                          />
+                        </td>
+                      );
                     }
-                    className={mergeClasses(
-                      dataTableStyles.header,
-                      dataTableStyles.align[column.align ?? "start"],
-                    )}
-                    key={header.id}
-                    scope="col"
-                  >
-                    {sortable ? (
-                      <Button
-                        aria-label={sortName}
-                        className={dataTableStyles.sortButton}
-                        onClick={() => header.column.toggleSorting()}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        {column.header}
-                      </Button>
-                    ) : (
-                      column.header
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          ))}
-        </thead>
-        <tbody className={dataTableStyles.body}>
-          {state === "data" ? (
-            table.getRowModel().rows.map((row) => (
-              <tr
-                className={dataTableStyles.row}
-                data-row-id={row.id}
-                key={row.id}
-              >
-                {row.getAllCells().map((cell) => {
-                  if (
-                    cell.column.id === selectionColumnId &&
-                    selection !== undefined
-                  ) {
-                    const rowLabel = selection.getRowLabel(row.original as T);
+
+                    const column = columnById.get(cell.column.id)!;
                     return (
                       <td
                         className={mergeClasses(
                           dataTableStyles.cell,
-                          dataTableStyles.selectionCell,
+                          dataTableStyles.align[column.align ?? "start"],
                         )}
                         key={cell.id}
                       >
-                        <SelectionCheckbox
-                          ariaLabel={labels.selectRow(rowLabel)}
-                          checked={row.getIsSelected()}
-                          onChange={row.getToggleSelectedHandler()}
-                        />
+                        <span className={dataTableStyles.cellContent}>
+                          <table.FlexRender cell={cell} />
+                        </span>
                       </td>
                     );
-                  }
-
-                  const column = columnById.get(cell.column.id)!;
-                  return (
-                    <td
-                      className={mergeClasses(
-                        dataTableStyles.cell,
-                        dataTableStyles.align[column.align ?? "start"],
-                      )}
-                      key={cell.id}
-                    >
-                      <span className={dataTableStyles.cellContent}>
-                        <table.FlexRender cell={cell} />
-                      </span>
-                    </td>
-                  );
-                })}
+                  })}
+                </tr>
+              ))
+            ) : (
+              <tr className={dataTableStyles.row}>
+                <td
+                  className={dataTableStyles.statusCell}
+                  colSpan={table.getAllLeafColumns().length}
+                >
+                  {statusContent}
+                </td>
               </tr>
-            ))
-          ) : (
-            <tr className={dataTableStyles.row}>
-              <td
-                className={dataTableStyles.statusCell}
-                colSpan={table.getAllLeafColumns().length}
-              >
-                {statusContent}
-              </td>
-            </tr>
-          )}
-        </tbody>
+            )}
+          </tbody>
         </table>
       </div>
       {pagination === undefined ? null : (

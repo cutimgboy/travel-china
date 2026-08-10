@@ -5,13 +5,11 @@ export const dataTableStyles = {
     start: "text-start",
   },
   body: "divide-y divide-border/15",
-  cell:
-    "max-w-0 px-[var(--control-padding-x-md)] py-0 align-middle text-sm text-text first:ps-[var(--data-table-edge-padding)] last:pe-[var(--data-table-edge-padding)]",
+  cell: "max-w-0 px-[var(--control-padding-x-md)] py-0 align-middle text-sm text-text first:ps-[var(--data-table-edge-padding)] last:pe-[var(--data-table-edge-padding)]",
   cellContent: "block overflow-hidden text-ellipsis whitespace-nowrap",
   checkbox:
     "size-4 rounded-control border-border accent-[var(--color-action-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2",
-  head:
-    "border-b border-border/20 bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]",
+  head: "border-b border-border/20 bg-[var(--color-surface-subtle)] text-[var(--color-text-secondary)]",
   header:
     "h-[var(--table-row-height)] px-[var(--control-padding-x-md)] align-middle text-sm font-medium first:ps-[var(--data-table-edge-padding)] last:pe-[var(--data-table-edge-padding)]",
   pageLabel: "min-w-28 text-center text-sm text-[var(--color-text-secondary)]",

@@ -1,0 +1,82 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/08-establish-ui-quality-gates",
+  "effortId": "ui-foundation",
+  "taskId": "08-establish-ui-quality-gates",
+  "title": "建立可重复的 UI 质量门与视觉基线",
+  "summary": "为 Web/Admin 城市验证切片建立固定 Chromium 视觉基线、可重复本地/CI UI 聚合门禁、持久消费者指南和可执行前端边界检查。",
+  "taskType": "test",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["frontend", "ui", "visual-regression", "tooling", "ci"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/08-establish-ui-quality-gates.md",
+    "references": [
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      ".trace/ui-foundation/07-build-city-validation-slice/result.json",
+      ".trace/ui-foundation/26-correct-city-validation-slice-behavior/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "The shared UI package and city slice lack one reproducible local/CI gate that detects visual regressions and enforces their public-boundary rules.",
+    "objective": "Add deterministic Playwright Chromium screenshots, an aggregate UI check, CI wiring, durable consumer guidance, and behavioral static boundary checks without a hosted visual service or deployment work.",
+    "userValue": "Maintainers can change UI confidently because local and Linux CI run the same complete quality gate and present reviewable failures."
+  },
+  "scope": {
+    "inScope": [
+      "A private Playwright workspace, deterministic Chromium configuration, exactly three committed city screenshot baselines, and failure artifacts.",
+      "Boundary-check behavior for UI imports, owned third-party dependencies, tokens, domain leaks, app imports, and Vite artifacts.",
+      "The exact ui:check/Makefile/CI contract and durable packages/ui consumer and keyboard guidance."
+    ],
+    "outOfScope": [
+      "Hosted visual testing, deployment, npm publication, API/auth/persistence work, product-copy changes, and UI component redesign.",
+      "Changing the immutable Task 7/26 traces or silently correcting their deferred Minor findings."
+    ],
+    "assumptions": [
+      "Task 7 and Task 26 completed results are closed immutable dependencies.",
+      "The accepted Web heading is the current accessible name 从一座城市开始认识中国; it is only a readiness selector and does not change product copy.",
+      "Playwright baseline generation happens only after a runnable harness has produced a real missing-baseline screenshot assertion failure."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Playwright must run the two local Next development servers and compare exactly three portable deterministic Chromium desktop screenshots using zh-CN, Asia/Shanghai, reduced motion, failure artifacts, and maxDiffPixelRatio at or below 0.015.", "acceptanceIds": ["AC-001", "AC-002"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md"]},
+    {"id": "REQ-002", "statement": "The frontend boundary check must exercise and reject the required forbidden import, token, domain, application and Vite-artifact classes while accepting the current workspace and reporting each count.", "acceptanceIds": ["AC-003"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md"]},
+    {"id": "REQ-003", "statement": "The exact aggregate ui:check command, Make target, frozen-install GitHub Actions workflow, and failure-only Playwright report must provide the repeatable local and CI gate.", "acceptanceIds": ["AC-004", "AC-005"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md"]},
+    {"id": "REQ-004", "statement": "packages/ui must document durable import, density, localization, Server/Client, Storybook, component-addition, and Select/Dialog/DataTable keyboard responsibilities without duplicating the approved design.", "acceptanceIds": ["AC-006"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "A Playwright CLI run first reaches a real missing-baseline screenshot assertion failure, then update and normal runs create and pass exactly web-cities-default.png, admin-cities-compact.png, and admin-city-dialog.png.", "required": true, "verification": {"method": "automated", "command": "pnpm test:visual:update && pnpm test:visual", "expected": "Three and only three named PNG baselines exist and the normal visual suite exits 0 without rewriting them."}},
+    {"id": "AC-002", "statement": "The committed visual configuration uses Chromium desktop zh-CN/Asia-Shanghai/reduced-motion settings, two reusable local dev servers on 3000/3001, portable snapshot paths, a 0.015-or-lower diff ratio, trace on first retry, and screenshot-on-failure artifacts.", "required": true, "verification": {"method": "inspection", "command": "pnpm test:visual", "expected": "The exercised visual suite uses the deterministic configuration and passes with committed baselines."}},
+    {"id": "AC-003", "statement": "The boundary checker reports checked counts and has real mutation evidence for every required forbidden boundary while the current workspace passes.", "required": true, "verification": {"method": "automated", "command": "pnpm check:boundaries", "expected": "Current workspace exits 0 and controlled boundary mutations exit non-zero for each rule."}},
+    {"id": "AC-004", "statement": "ui:check exactly aggregates formatting, boundaries, lint, typecheck, tests, Storybook, builds and visual tests; make ui-check delegates to it.", "required": true, "verification": {"method": "automated", "command": "pnpm ui:check && make ui-check", "expected": "Both complete aggregate gates exit 0."}},
+    {"id": "AC-005", "statement": "The UI CI workflow triggers only on the specified frontend/root config paths, uses the packageManager-selected pnpm with frozen installation and Chromium OS dependencies, runs ui:check, and uploads Playwright report only on failure.", "required": true, "verification": {"method": "inspection", "command": "git diff --check", "expected": "Workflow is valid YAML with the required job contract and no whitespace errors."}},
+    {"id": "AC-006", "statement": "The UI README records durable consumer and keyboard guidance and links to the approved design instead of duplicating its tokens or acceptance criteria.", "required": true, "verification": {"method": "inspection", "command": "git diff --check", "expected": "README covers the owned usage responsibilities and local Storybook commands."}},
+    {"id": "AC-007", "statement": "A fresh frozen install and full ui:check pass, the three baselines are visually inspected for error overlays, and trace/Git validation and diff check pass before closure.", "required": true, "verification": {"method": "automated", "command": "pnpm install --frozen-lockfile && pnpm ui:check && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/08-establish-ui-quality-gates --repo-root . --check-git", "expected": "All commands exit 0 with only Task 8 files before implementation commit and a valid closed trace after it."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建、批准并认领 trace", "description": "验证 Task 7/26 closed results、创建 schema-valid contract、自动批准 ready ticket 并 claim。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/08-establish-ui-quality-gates/task.json", ".scratch/ui-foundation/issues/08-establish-ui-quality-gates.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"},
+    {"id": "STEP-002", "title": "建立可运行的视觉测试 harness", "description": "添加 private testing owner、Playwright config and exact scripts, then write the three real route assertions and observe a missing-baseline screenshot failure.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/testing/package.json", "playwright.config.ts", "package.json", "apps/web/tests/city-visual.spec.ts", "apps/admin/tests/city-visual.spec.ts", "pnpm-lock.yaml"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-003", "title": "生成与检查视觉基线", "description": "Install Chromium, generate exactly three baselines after behavioral RED, inspect images for error overlays, and rerun the unchanged snapshots green.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["apps/web/tests/city-visual.spec.ts-snapshots", "apps/admin/tests/city-visual.spec.ts-snapshots"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "加强可执行前端边界", "description": "Add behavior-oriented static boundary checks and controlled mutation evidence for each required rule.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts/check-frontend-boundaries.mjs"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+    {"id": "STEP-005", "title": "添加聚合门、CI 与消费指南", "description": "Wire exact aggregate command/Make/CI and durable UI package guidance.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["package.json", "turbo.json", "Makefile", ".github/workflows/ui.yml", "packages/ui/README.md"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-004", "AC-005", "AC-006"], "status": "completed"},
+    {"id": "STEP-006", "title": "运行 fresh 完整验证", "description": "Run frozen install, complete ui:check, Make target, diff/static checks and inspect all three baselines.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-8-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"},
+    {"id": "STEP-007", "title": "提交实现并关闭 trace", "description": "Commit implementation with exact trailer, create result from fresh evidence, resolve Task 8 ticket/map, Git validate and separately commit trace close.", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/08-establish-ui-quality-gates/result.json", ".scratch/ui-foundation/issues/08-establish-ui-quality-gates.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "in-progress"}
+  ]},
+  "constraints": [
+    "Use the exact three snapshot names and current accessible Web heading without changing product copy.",
+    "Do not count package/config/load failures as TDD RED; capture a real screenshot assertion failure before baseline generation.",
+    "Do not edit the SDD progress ledger.",
+    "Keep browser and build outputs ignored; use canonical config rather than manually moving/restoring tracked generated files.",
+    "No hosted visual service, deployment, npm publication, or in-app browser substitute for the required Playwright CLI."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/07-build-city-validation-slice", "ui-foundation/26-correct-city-validation-slice-behavior"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The Task 8 ticket is ready-for-agent; Task 7 and its Task 26 correction have observed closed completed traces; this contract implements the approved brief without expanding scope.", "approvedAt": "2026-08-10T17:18:06Z"},
+  "execution": {"baseCommit": "6f52636b02e43b81737d769e643772dc7a57d548", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T17:18:06Z", "updatedAt": "2026-08-10T17:48:37Z", "startedAt": "2026-08-10T17:18:06Z", "closedAt": null}
+}

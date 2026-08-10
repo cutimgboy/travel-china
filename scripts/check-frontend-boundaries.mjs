@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 const workspacePackages = [
   ["packages/config/package.json", "@travel-china/config"],
@@ -11,6 +11,7 @@ const appDirectories = [
   ["apps/web", "@travel-china/admin/"],
   ["apps/admin", "@travel-china/web/"],
 ];
+const uiComponentDirectory = "packages/ui/src/components";
 const sourceExtensions = new Set([
   ".cjs",
   ".cts",
@@ -22,31 +23,53 @@ const sourceExtensions = new Set([
   ".tsx",
 ]);
 const ignoredDirectories = new Set([
+  ".git",
   ".next",
+  ".turbo",
   "coverage",
   "node_modules",
+  "playwright-report",
   "storybook-static",
+  "test-results",
 ]);
 const importSpecifierPattern =
   /\b(?:import|export)\s+(?:[^"']*?\s+from\s*)?["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)/g;
+const componentDomainPattern = /(city|poi|hotel|route|publish)/i;
+const exportedIdentifierPattern =
+  /\bexport\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:class|const|function|interface|type)\s+([A-Za-z_$][\w$]*)/g;
+const allowedUiDependencyImports = new Map([
+  ["@radix-ui/react-slot", "packages/ui/src/components/button/button.tsx"],
+  ["@radix-ui/react-dialog", "packages/ui/src/components/dialog/dialog.tsx"],
+  ["@radix-ui/react-select", "packages/ui/src/components/select/select.tsx"],
+  [
+    "@tanstack/react-table",
+    "packages/ui/src/components/data-table/data-table.tsx",
+  ],
+]);
+const viteArtifactNames = new Set([
+  "app.jsx",
+  "app.tsx",
+  "index.html",
+  "main.jsx",
+  "main.tsx",
+  "vite-env.d.ts",
+]);
 
 function requiredFile(path) {
   assert.ok(existsSync(path), `Missing required path: ${path}`);
   return readFileSync(path, "utf8");
 }
 
-function collectSourceFiles(directory) {
+function collectFiles(directory, predicate) {
   const files = [];
 
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
       if (!ignoredDirectories.has(entry.name)) {
-        files.push(...collectSourceFiles(path));
+        files.push(...collectFiles(path, predicate));
       }
-    } else if (
-      sourceExtensions.has(entry.name.slice(entry.name.lastIndexOf(".")))
-    ) {
+    } else if (predicate(entry.name)) {
       files.push(path);
     }
   }
@@ -54,19 +77,140 @@ function collectSourceFiles(directory) {
   return files;
 }
 
-function assertNoCrossAppImports(directory, forbiddenImport) {
-  for (const path of collectSourceFiles(directory)) {
+function collectSourceFiles(directory) {
+  return collectFiles(directory, (name) =>
+    sourceExtensions.has(name.slice(name.lastIndexOf("."))),
+  );
+}
+
+function importSpecifiers(source) {
+  return [...source.matchAll(importSpecifierPattern)].map(
+    ([, staticSpecifier, dynamicSpecifier, requireSpecifier]) =>
+      staticSpecifier ?? dynamicSpecifier ?? requireSpecifier,
+  );
+}
+
+function formatViolation(path, detail) {
+  return `${relative(process.cwd(), path)}: ${detail}`;
+}
+
+function findCrossAppImports(directory, forbiddenImport) {
+  return collectSourceFiles(directory).flatMap((path) => {
+    const imports = importSpecifiers(readFileSync(path, "utf8"));
+    return imports
+      .filter((specifier) => specifier.startsWith(forbiddenImport))
+      .map((specifier) => formatViolation(path, specifier));
+  });
+}
+
+function findDeepUiImports() {
+  return appDirectories.flatMap(([directory]) =>
+    collectSourceFiles(directory).flatMap((path) => {
+      const imports = importSpecifiers(readFileSync(path, "utf8"));
+      return imports
+        .filter(
+          (specifier) =>
+            specifier.startsWith("@travel-china/ui/") &&
+            specifier !== "@travel-china/ui/styles.css",
+        )
+        .map((specifier) => formatViolation(path, specifier));
+    }),
+  );
+}
+
+function findThirdPartyImplementationLeaks() {
+  return ["apps", "packages"].flatMap((directory) =>
+    collectSourceFiles(directory).flatMap((path) => {
+      const imports = importSpecifiers(readFileSync(path, "utf8"));
+      return imports.flatMap((specifier) => {
+        if (
+          !specifier.startsWith("@radix-ui/") &&
+          !specifier.startsWith("@tanstack/")
+        ) {
+          return [];
+        }
+
+        const expectedOwner = allowedUiDependencyImports.get(specifier);
+        const normalizedPath = relative(process.cwd(), path);
+        return expectedOwner === normalizedPath
+          ? []
+          : [formatViolation(path, specifier)];
+      });
+    }),
+  );
+}
+
+function findHardcodedComponentTokens() {
+  const hexPattern = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/i;
+  return collectSourceFiles(uiComponentDirectory).flatMap((path) => {
     const source = readFileSync(path, "utf8");
-    const imports = [...source.matchAll(importSpecifierPattern)];
-    assert.ok(
-      !imports.some(([, staticSpecifier, dynamicSpecifier, requireSpecifier]) =>
-        (staticSpecifier ?? dynamicSpecifier ?? requireSpecifier).startsWith(
-          forbiddenImport,
-        ),
-      ),
-      `Cross-app import in ${relative(process.cwd(), path)}: ${forbiddenImport}`,
+    const violations = [];
+    if (hexPattern.test(source))
+      violations.push(formatViolation(path, "hex color"));
+    if (source.includes("var(--palette-")) {
+      violations.push(formatViolation(path, "primitive palette variable"));
+    }
+    return violations;
+  });
+}
+
+function findUiDomainLeaks() {
+  return collectSourceFiles(uiComponentDirectory).flatMap((path) => {
+    const violations = [];
+    const fileStem = basename(path, path.slice(path.lastIndexOf(".")));
+    if (componentDomainPattern.test(fileStem)) {
+      violations.push(
+        formatViolation(path, "domain term in component filename"),
+      );
+    }
+
+    const source = readFileSync(path, "utf8");
+    for (const [, identifier] of source.matchAll(exportedIdentifierPattern)) {
+      if (componentDomainPattern.test(identifier)) {
+        violations.push(
+          formatViolation(
+            path,
+            `domain term in exported identifier ${identifier}`,
+          ),
+        );
+      }
+    }
+    return violations;
+  });
+}
+
+function findUiApplicationImports() {
+  return collectSourceFiles("packages/ui").flatMap((path) => {
+    const imports = importSpecifiers(readFileSync(path, "utf8"));
+    return imports
+      .filter(
+        (specifier) =>
+          specifier.startsWith("@travel-china/web") ||
+          specifier.startsWith("@travel-china/admin") ||
+          specifier.includes("/apps/"),
+      )
+      .map((specifier) => formatViolation(path, specifier));
+  });
+}
+
+function findViteArtifacts() {
+  const isViteArtifact = (name) => {
+    const lowerName = name.toLowerCase();
+    return (
+      lowerName.startsWith("vite.config.") || viteArtifactNames.has(lowerName)
     );
-  }
+  };
+  const rootArtifacts = readdirSync(".", { withFileTypes: true })
+    .filter((entry) => entry.isFile() && isViteArtifact(entry.name))
+    .map((entry) => formatViolation(entry.name, entry.name));
+
+  return rootArtifacts.concat(
+    ["apps", "packages"].flatMap((directory) =>
+      collectFiles(directory, (name) => {
+        return isViteArtifact(name);
+      }).map((path) => formatViolation(path, basename(path))),
+    ),
+  );
 }
 
 for (const [path, expectedName] of workspacePackages) {
@@ -88,8 +232,30 @@ for (const [path] of workspacePackages.slice(1)) {
   );
 }
 
-for (const [directory, forbiddenImport] of appDirectories) {
-  assertNoCrossAppImports(directory, forbiddenImport);
-}
+const boundaries = [
+  [
+    "cross-app imports",
+    appDirectories.flatMap(([directory, forbiddenImport]) =>
+      findCrossAppImports(directory, forbiddenImport),
+    ),
+  ],
+  ["deep UI imports", findDeepUiImports()],
+  ["third-party implementation leaks", findThirdPartyImplementationLeaks()],
+  ["hardcoded UI tokens", findHardcodedComponentTokens()],
+  ["UI domain leaks", findUiDomainLeaks()],
+  ["UI application imports", findUiApplicationImports()],
+  ["Vite artifacts", findViteArtifacts()],
+];
 
-console.log("3 valid workspace packages; no cross-app imports.");
+const boundaryFailures = boundaries.flatMap(([label, violations]) =>
+  violations.length === 0
+    ? []
+    : [`${label} (${violations.length}):\n${violations.join("\n")}`],
+);
+assert.equal(boundaryFailures.length, 0, boundaryFailures.join("\n"));
+
+console.log(
+  `${workspacePackages.length} valid workspace packages; ${boundaries
+    .map(([label, violations]) => `${label}: ${violations.length}`)
+    .join("; ")}.`,
+);

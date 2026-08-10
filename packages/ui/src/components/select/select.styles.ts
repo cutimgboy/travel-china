@@ -18,8 +18,7 @@ export const selectStyles = {
   viewport: "p-1",
   groupLabel:
     "px-[var(--control-padding-x-sm)] py-1 text-xs font-medium text-[var(--color-text-secondary)]",
-  item:
-    "relative flex min-h-[var(--control-height-sm)] cursor-default select-none items-center rounded-control py-1 pe-[calc(var(--control-padding-x-sm)*2+1rem)] ps-[calc(var(--control-padding-x-sm)*2+1rem)] text-sm outline-none data-[highlighted]:bg-[var(--color-surface-subtle)] data-[highlighted]:text-text data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+  item: "relative flex min-h-[var(--control-height-sm)] cursor-default select-none items-center rounded-control py-1 pe-[calc(var(--control-padding-x-sm)*2+1rem)] ps-[calc(var(--control-padding-x-sm)*2+1rem)] text-sm outline-none data-[highlighted]:bg-[var(--color-surface-subtle)] data-[highlighted]:text-text data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
   indicator:
     "absolute start-[var(--control-padding-x-sm)] inline-flex size-4 items-center justify-center text-action-primary",
 } as const;

@@ -53,7 +53,9 @@ interface SelectItemsProps {
 
 function SelectItems({ groups, options }: SelectItemsProps) {
   if (options !== undefined) {
-    return options.map((option) => <SelectItem key={option.value} option={option} />);
+    return options.map((option) => (
+      <SelectItem key={option.value} option={option} />
+    ));
   }
 
   return groups?.map((group, groupIndex) => (
@@ -77,7 +79,10 @@ function SelectItem({ option }: { option: SelectOption }) {
       value={option.value}
       {...(option.disabled ? { disabled: true } : {})}
     >
-      <RadixSelect.ItemIndicator aria-hidden="true" className={selectStyles.indicator}>
+      <RadixSelect.ItemIndicator
+        aria-hidden="true"
+        className={selectStyles.indicator}
+      >
         ✓
       </RadixSelect.ItemIndicator>
       <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
@@ -124,13 +129,20 @@ export function Select({
         className={mergeClasses(selectStyles.trigger({ invalid }), className)}
         id={id}
       >
-        <RadixSelect.Value className={selectStyles.value} placeholder={placeholder} />
+        <RadixSelect.Value
+          className={selectStyles.value}
+          placeholder={placeholder}
+        />
         <RadixSelect.Icon aria-hidden="true" className={selectStyles.icon}>
           ▾
         </RadixSelect.Icon>
       </RadixSelect.Trigger>
       <RadixSelect.Portal>
-        <RadixSelect.Content className={selectStyles.content} position="popper" sideOffset={4}>
+        <RadixSelect.Content
+          className={selectStyles.content}
+          position="popper"
+          sideOffset={4}
+        >
           <RadixSelect.Viewport className={selectStyles.viewport}>
             <SelectItems groups={groups} options={options} />
           </RadixSelect.Viewport>

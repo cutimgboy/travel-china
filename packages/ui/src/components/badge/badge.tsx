@@ -4,12 +4,7 @@ import { mergeClasses } from "../../internal/merge-classes";
 import { badgeStyles } from "./badge.styles";
 
 export type BadgeVariant =
-  | "neutral"
-  | "info"
-  | "success"
-  | "warning"
-  | "danger"
-  | "brand";
+  "neutral" | "info" | "success" | "warning" | "danger" | "brand";
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;

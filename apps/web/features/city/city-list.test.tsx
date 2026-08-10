@@ -59,22 +59,18 @@ describe("CityList", () => {
   it("exposes loading with aria-busy", () => {
     renderState({ kind: "loading" });
 
-    expect(screen.getByRole("status")).toHaveAttribute(
-      "aria-busy",
-      "true",
-    );
+    expect(screen.getByRole("status")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByText("城市加载中")).toBeVisible();
   });
 
   it("offers a clear heading and action when no cities are available", () => {
     renderState({ kind: "empty" });
 
-    expect(
-      screen.getByRole("heading", { name: "暂未找到城市" }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "查看旅行灵感" }),
-    ).toHaveAttribute("href", "/");
+    expect(screen.getByRole("heading", { name: "暂未找到城市" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "查看旅行灵感" })).toHaveAttribute(
+      "href",
+      "/",
+    );
   });
 
   it("announces an error and provides a server-safe GET retry action", () => {
@@ -87,17 +83,21 @@ describe("CityList", () => {
     expect(retry.closest("form")).toHaveAttribute("method", "get");
   });
 
-  it("uses a sized responsive lazy Next image for each ready city", () => {
+  it("preloads the deterministic first city image while leaving later cards lazy", () => {
     renderState({ kind: "ready", cities });
 
-    const image = screen.getByAltText("北京北京市城市风景");
-    expect(image).toHaveAttribute("width", "1600");
-    expect(image).toHaveAttribute("height", "1200");
-    expect(image).toHaveAttribute(
+    const firstImage = screen.getByAltText("北京北京市城市风景");
+    expect(firstImage).toHaveAttribute("width", "1600");
+    expect(firstImage).toHaveAttribute("height", "1200");
+    expect(firstImage).toHaveAttribute(
       "sizes",
       "(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw",
     );
-    expect(image).toHaveAttribute("loading", "lazy");
-    expect(image.getAttribute("src")).toContain("/_next/image?url=");
+    expect(firstImage).toHaveAttribute("loading", "eager");
+    expect(firstImage.getAttribute("src")).toContain("/_next/image?url=");
+    expect(screen.getByAltText("上海上海市城市风景")).toHaveAttribute(
+      "loading",
+      "lazy",
+    );
   });
 });

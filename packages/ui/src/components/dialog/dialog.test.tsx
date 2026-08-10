@@ -55,7 +55,11 @@ describe("Dialog", () => {
   it("uses a localized close name and allows an omitted description", async () => {
     const user = userEvent.setup();
     render(
-      <Dialog closeLabel="Close editor" title="Edit generic item" trigger={<Button>Open</Button>}>
+      <Dialog
+        closeLabel="Close editor"
+        title="Edit generic item"
+        trigger={<Button>Open</Button>}
+      >
         <p>Body</p>
       </Dialog>,
     );
@@ -100,7 +104,9 @@ describe("Dialog", () => {
     rerender(<ControlledDialog />);
     await user.click(screen.getByRole("button", { name: "Open controlled" }));
     expect(onOpenChange).toHaveBeenCalledWith(true);
-    expect(screen.getByRole("dialog", { name: "Controlled dialog" })).toBeVisible();
+    expect(
+      screen.getByRole("dialog", { name: "Controlled dialog" }),
+    ).toBeVisible();
   });
 
   it("keeps native nested form submission in the dialog", async () => {
@@ -110,7 +116,11 @@ describe("Dialog", () => {
     });
 
     render(
-      <Dialog closeLabel="关闭" title="编辑资料" trigger={<Button>打开</Button>}>
+      <Dialog
+        closeLabel="关闭"
+        title="编辑资料"
+        trigger={<Button>打开</Button>}
+      >
         <form onSubmit={onSubmit}>
           <Input aria-label="名称" name="name" required />
           <Button type="submit">保存</Button>
@@ -129,14 +139,21 @@ describe("Dialog", () => {
   it("closes by overlay pointer dismissal and constrains long content", async () => {
     const user = userEvent.setup();
     render(
-      <Dialog closeLabel="Close" title="Long content" trigger={<Button>Open long</Button>}>
+      <Dialog
+        closeLabel="Close"
+        title="Long content"
+        trigger={<Button>Open long</Button>}
+      >
         <p>{"Long generic content. ".repeat(80)}</p>
       </Dialog>,
     );
 
     await user.click(screen.getByRole("button", { name: "Open long" }));
     const dialog = screen.getByRole("dialog", { name: "Long content" });
-    expect(dialog).toHaveClass("max-h-[calc(100dvh-var(--space-8))]", "overflow-y-auto");
+    expect(dialog).toHaveClass(
+      "max-h-[calc(100dvh-var(--space-8))]",
+      "overflow-y-auto",
+    );
 
     await user.click(document.querySelector("[data-dialog-overlay]")!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

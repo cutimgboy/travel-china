@@ -18,9 +18,24 @@ type WorkItem = {
 };
 
 const rows: readonly WorkItem[] = [
-  { assignee: "Ada", id: "task-ada", name: "Prepare accessibility notes", status: "Open" },
-  { assignee: "Борис", id: "task-boris", name: "Проверить длинный локализованный заголовок", status: "In review" },
-  { assignee: "陈", id: "task-chen", name: "整理通用组件验收清单", status: "Done" },
+  {
+    assignee: "Ada",
+    id: "task-ada",
+    name: "Prepare accessibility notes",
+    status: "Open",
+  },
+  {
+    assignee: "Борис",
+    id: "task-boris",
+    name: "Проверить длинный локализованный заголовок",
+    status: "In review",
+  },
+  {
+    assignee: "陈",
+    id: "task-chen",
+    name: "整理通用组件验收清单",
+    status: "Done",
+  },
 ];
 
 const labels: DataTableLabels = {
@@ -74,7 +89,10 @@ function ControlledDataTable({
   const [pageIndex, setPageIndex] = useState(0);
 
   return (
-    <div {...(compact ? { "data-density": "compact" } : {})} className="grid gap-[var(--density-gap)]">
+    <div
+      {...(compact ? { "data-density": "compact" } : {})}
+      className="grid gap-[var(--density-gap)]"
+    >
       <DataTable
         columns={[
           ...columns,
@@ -107,7 +125,10 @@ function ControlledDataTable({
         tableLabel="Generic work items"
       />
       <output className="text-sm text-[var(--color-text-secondary)]">
-        Sorting: {sorting.map((item) => `${item.id}:${item.direction}`).join(", ") || "none"}; selected: {Object.keys(selection).length}; page: {pageIndex + 1}
+        Sorting:{" "}
+        {sorting.map((item) => `${item.id}:${item.direction}`).join(", ") ||
+          "none"}
+        ; selected: {Object.keys(selection).length}; page: {pageIndex + 1}
       </output>
     </div>
   );

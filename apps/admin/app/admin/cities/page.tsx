@@ -1,4 +1,7 @@
-import { CityManagementScreen, type CityManagementState } from "../../../features/city-management/city-management-screen";
+import {
+  CityManagementScreen,
+  type CityManagementState,
+} from "../../../features/city-management/city-management-screen";
 import { managedCities } from "../../../features/city-management/cities.fixture";
 
 interface AdminCitiesPageProps {

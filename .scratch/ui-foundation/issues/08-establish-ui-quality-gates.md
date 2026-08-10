@@ -1,6 +1,6 @@
 # 建立 UI 质量门与视觉基线
 
-Status: ready-for-agent
+Status: claimed
 
 Type: test
 

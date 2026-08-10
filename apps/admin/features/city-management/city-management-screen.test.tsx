@@ -55,7 +55,9 @@ describe("CityManagementScreen", () => {
     expect(screen.getByText("北京")).toBeVisible();
     expect(screen.queryByText("上海")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "按城市名称升序排序" }));
+    await user.click(
+      screen.getByRole("button", { name: "按城市名称升序排序" }),
+    );
     expect(lastSort).toEqual([{ id: "name", direction: "asc" }]);
   });
 

@@ -123,10 +123,13 @@ export function CityManagementScreen({
     [openEditor],
   );
 
-  const readyCities = state.kind === "ready" ? (localCities ?? state.cities) : [];
+  const readyCities =
+    state.kind === "ready" ? (localCities ?? state.cities) : [];
   const visibleCities = compareCities(
     readyCities.filter((city) => {
-      const matchesText = `${city.name}${city.province}`.includes(filterText.trim());
+      const matchesText = `${city.name}${city.province}`.includes(
+        filterText.trim(),
+      );
       const matchesStatus = status === "all" || city.status === status;
       return matchesText && matchesStatus;
     }),
@@ -167,8 +170,11 @@ export function CityManagementScreen({
   return (
     <section aria-labelledby="city-management-heading" className="space-y-6">
       <div>
-        <p className="text-sm font-medium text-action-primary">内容管理</p>
-        <h1 className="mt-2 text-3xl font-semibold text-text-primary" id="city-management-heading">
+        <p className="text-action-primary text-sm font-medium">内容管理</p>
+        <h1
+          className="text-text-primary mt-2 text-3xl font-semibold"
+          id="city-management-heading"
+        >
           城市管理
         </h1>
       </div>
@@ -212,7 +218,7 @@ export function CityManagementScreen({
         tableLabel="城市列表"
       />
       {localOnlyNotice === undefined ? null : (
-        <p className="text-sm text-text-secondary" role="status">
+        <p className="text-text-secondary text-sm" role="status">
           {localOnlyNotice}
         </p>
       )}

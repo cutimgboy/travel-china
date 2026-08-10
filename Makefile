@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev
+.PHONY: frontend-build frontend-check frontend-dev ui-check
 
 frontend-build:
 	pnpm build
@@ -12,3 +12,6 @@ frontend-check:
 
 frontend-dev:
 	pnpm dev
+
+ui-check:
+	pnpm ui:check

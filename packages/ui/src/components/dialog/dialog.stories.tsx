@@ -77,8 +77,9 @@ export const LongContent: Story = {
       <div className="grid gap-3 text-sm text-[var(--color-text-secondary)]">
         {Array.from({ length: 20 }, (_, index) => (
           <p key={index}>
-            Continue reviewing this long English content section before sharing it
-            with international travelers. 第 {index + 1} 段说明包含较长的多语言文本。
+            Continue reviewing this long English content section before sharing
+            it with international travelers. 第 {index + 1}{" "}
+            段说明包含较长的多语言文本。
           </p>
         ))}
       </div>
@@ -116,7 +117,10 @@ export const Compact: Story = {
       title="紧凑密度对话框"
       trigger={<Button>打开</Button>}
     >
-      <p>Dialog behavior and focus management stay unchanged under compact density.</p>
+      <p>
+        Dialog behavior and focus management stay unchanged under compact
+        density.
+      </p>
     </Dialog>
   ),
 };

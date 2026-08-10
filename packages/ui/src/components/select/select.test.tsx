@@ -32,18 +32,27 @@ const options = [
 
 describe("Select", () => {
   it("supports the exactly-one options/groups public data interface", () => {
-    expectTypeOf<SelectProps>().toMatchTypeOf<{
-      options: readonly { label: React.ReactNode; value: string }[];
-      groups?: never;
-    } | {
-      groups: readonly { options: readonly { label: React.ReactNode; value: string }[] }[];
-      options?: never;
-    }>();
+    expectTypeOf<SelectProps>().toMatchTypeOf<
+      | {
+          options: readonly { label: React.ReactNode; value: string }[];
+          groups?: never;
+        }
+      | {
+          groups: readonly {
+            options: readonly { label: React.ReactNode; value: string }[];
+          }[];
+          options?: never;
+        }
+    >();
   });
 
   it("uses a continuous 1px focus-blue ring for normal state", () => {
     render(
-      <Select aria-label="Normal status" options={options} placeholder="Choose status" />,
+      <Select
+        aria-label="Normal status"
+        options={options}
+        placeholder="Choose status"
+      />,
     );
 
     const trigger = screen.getByRole("combobox", { name: "Normal status" });
@@ -92,7 +101,11 @@ describe("Select", () => {
   it("gives the keyboard-highlighted option a semantic cue distinct from the listbox surface", async () => {
     const user = userEvent.setup();
     render(
-      <Select aria-label="Keyboard status" options={options} placeholder="Choose status" />,
+      <Select
+        aria-label="Keyboard status"
+        options={options}
+        placeholder="Choose status"
+      />,
     );
 
     const trigger = screen.getByRole("combobox", { name: "Keyboard status" });
@@ -193,7 +206,12 @@ describe("Select", () => {
     const { container } = render(
       <form>
         <p id="external-help">Use the public status.</p>
-        <Field description="Shown to travelers" invalid label="公开状态" required>
+        <Field
+          description="Shown to travelers"
+          invalid
+          label="公开状态"
+          required
+        >
           <Select
             aria-describedby="external-help"
             name="status"

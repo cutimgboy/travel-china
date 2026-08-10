@@ -108,9 +108,7 @@ describe("Button", () => {
 
     expect(ref.current).toBe(screen.getByRole("button", { name: "保存" }));
     expect(ref.current).toHaveClass("px-1");
-    expect(ref.current).not.toHaveClass(
-      "px-[var(--control-padding-x-md)]",
-    );
+    expect(ref.current).not.toHaveClass("px-[var(--control-padding-x-md)]");
   });
 
   it("preserves link semantics when slotted", () => {
