@@ -51,7 +51,7 @@ describe("Input", () => {
     },
   );
 
-  it("uses a focus-blue border and ring for normal state (catches action-primary normal focus border)", () => {
+  it("uses a continuous focus-blue outline for normal state (catches a normal focus ring offset)", () => {
     render(<Input aria-label="Normal destination" />);
 
     const input = screen.getByRole("textbox", { name: "Normal destination" });
@@ -63,6 +63,10 @@ describe("Input", () => {
       "focus-visible:border-action-primary",
       "focus-visible:border-danger",
       "focus-visible:ring-[var(--color-danger)]",
+      "focus-visible:ring-offset-2",
+    );
+    expect(input.className).not.toMatch(
+      /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
     );
   });
 
@@ -155,7 +159,7 @@ describe("Input", () => {
     expect(input).toHaveClass("border-danger", "focus-visible:border-danger");
   });
 
-  it("uses a danger border and ring for invalid focus (catches blue invalid focus ring)", () => {
+  it("uses a continuous danger outline for invalid focus (catches an invalid focus ring offset)", () => {
     render(<Input aria-label="Invalid destination" invalid />);
 
     const input = screen.getByRole("textbox", { name: "Invalid destination" });
@@ -167,6 +171,10 @@ describe("Input", () => {
     expect(input).not.toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
       "focus-visible:ring-[var(--color-focus-ring)]",
+      "focus-visible:ring-offset-2",
+    );
+    expect(input.className).not.toMatch(
+      /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
     );
   });
 });

@@ -1,7 +1,7 @@
 import { mergeClasses } from "../../internal/merge-classes";
 
 const triggerBaseStyles =
-  "flex w-full items-center justify-between gap-2 rounded-control border border-border bg-surface px-[var(--control-padding-x-md)] text-start text-sm text-text outline-none transition-colors data-[placeholder]:text-[var(--color-text-muted)] focus-visible:border-[var(--color-focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "flex w-full items-center justify-between gap-2 rounded-control border border-border bg-surface px-[var(--control-padding-x-md)] text-start text-sm text-text outline-none transition-colors data-[placeholder]:text-[var(--color-text-muted)] focus-visible:border-[var(--color-focus-ring)] focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] disabled:cursor-not-allowed disabled:opacity-50";
 
 export const selectStyles = {
   trigger: ({ invalid }: { invalid: boolean }) =>

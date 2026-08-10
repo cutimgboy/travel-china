@@ -24,7 +24,7 @@ describe("Select", () => {
     }>();
   });
 
-  it("uses a focus-blue border and ring for normal state (catches action-primary normal focus border)", () => {
+  it("uses a continuous focus-blue outline for normal state (catches a normal trigger focus ring offset)", () => {
     render(
       <Select aria-label="Normal status" options={options} placeholder="Choose status" />,
     );
@@ -38,6 +38,10 @@ describe("Select", () => {
       "focus-visible:border-action-primary",
       "focus-visible:border-danger",
       "focus-visible:ring-[var(--color-danger)]",
+      "focus-visible:ring-offset-2",
+    );
+    expect(trigger.className).not.toMatch(
+      /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
     );
   });
 
@@ -166,7 +170,7 @@ describe("Select", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("uses a danger border and ring when Field marks the trigger invalid (catches blue invalid focus ring)", () => {
+  it("uses a continuous danger outline when Field marks the trigger invalid (catches an invalid trigger focus ring offset)", () => {
     render(
       <Field invalid label="Status">
         <Select options={options} placeholder="Choose status" />
@@ -182,6 +186,10 @@ describe("Select", () => {
     expect(trigger).not.toHaveClass(
       "focus-visible:border-[var(--color-focus-ring)]",
       "focus-visible:ring-[var(--color-focus-ring)]",
+      "focus-visible:ring-offset-2",
+    );
+    expect(trigger.className).not.toMatch(
+      /focus-visible:ring-offset-(?:[1-9]\d*|\[[^\]]+\])/,
     );
   });
 
