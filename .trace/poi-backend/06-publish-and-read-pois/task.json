@@ -8,7 +8,7 @@
   "title": "实现发布与 Public POI 读取",
   "summary": "在单事务中校验 POI 聚合、追加不可变发布或下线版本并原子切换公开指针，开放生成的 Admin action 与 Public 快照读取接口。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["api", "backend", "database", "poi", "publication"],
   "source": {
@@ -138,7 +138,7 @@
       {"id": "STEP-005", "title": "实现 Public 查询与 Handler", "description": "实现 current online publication 查询、本地化映射、全参数筛选与 typed cursor。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_public_read.sql", "backend/internal/content/postgres", "backend/internal/transport/http/publicapi"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
       {"id": "STEP-006", "title": "完成 HTTP 契约与装配", "description": "先补契约测试，再修改 OpenAPI、重新生成并挂载 Admin/Public strict Routers。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["contracts/openapi", "backend/gen", "packages/api-client/src/generated", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/bootstrap/api.go"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-004", "AC-005", "AC-006"], "status": "completed"},
       {"id": "STEP-007", "title": "验证并提交实现", "description": "运行任务质量门并提交全部实现、生成物与测试，所有提交携带 Task-ID。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["backend", "contracts/openapi", "packages/api-client/src/generated", "db/migrations", ".trace/poi-backend/06-publish-and-read-pois/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
-      {"id": "STEP-008", "title": "记录证据并移交复审", "description": "记录实际命令与 provenance，保持 trace implemented、ticket claimed 等待独立复审。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-6-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+      {"id": "STEP-008", "title": "记录证据并移交复审", "description": "记录实际命令与 provenance，保持 trace implemented、ticket claimed 等待独立复审。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/poi-backend/06-publish-and-read-pois", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-6-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -155,5 +155,5 @@
   "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent; map dependencies 04, 11, 12, 17 and 18 are closed, and this contract implements the approved publication/Public plan without adding an external delivery system.", "approvedAt": "2026-08-10T14:05:20Z"},
   "execution": {"baseCommit": "36c2a31c02907901ee7011682040f66b6b26bdf7", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T17:22:16Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T17:31:31Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": "2026-08-10T17:31:31Z"}
 }
