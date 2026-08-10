@@ -4,7 +4,7 @@
 
 - Trace: `ui-foundation/25-refine-data-table-visual-hierarchy`
 - Base: `2deb53120a07f6bf52c58f5a75a9d4f3e7b66878`
-- Implementation commit: `fix(ui): refine data table visual hierarchy` with `Task-ID: ui-foundation/25-refine-data-table-visual-hierarchy`.
+- Implementation commit: `5a2b26d4cbc3532129b14d5ab5b52ab1e33fcd23` (`fix(ui): refine data table visual hierarchy`) with `Task-ID: ui-foundation/25-refine-data-table-visual-hierarchy`.
 - Status: automated implementation complete; trace remains `in-progress` and ticket remains `claimed` pending user-only Default/Compact visual and keyboard acceptance.
 
 ## RED / GREEN
