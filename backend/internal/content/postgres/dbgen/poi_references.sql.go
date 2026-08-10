@@ -126,6 +126,65 @@ func (q *Queries) FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UU
 	return dictionary_kind, err
 }
 
+const listPOIDictionaries = `-- name: ListPOIDictionaries :many
+SELECT id, kind, code, name, active
+FROM (
+    SELECT t.id, 'type'::text AS kind, t.code, COALESCE(dt.name, t.code)::text AS name, (t.status = 'active') AS active
+    FROM content.poi_types t LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=t.id AND dt.dictionary_kind='type' AND dt.locale=$1
+    UNION ALL
+    SELECT c.id, 'cuisine', c.code, COALESCE(dt.name, c.code)::text, (c.status = 'active') FROM content.poi_cuisines c LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=c.id AND dt.dictionary_kind='cuisine' AND dt.locale=$1
+    UNION ALL
+    SELECT s.id, 'shopping_type', s.code, COALESCE(dt.name, s.code)::text, (s.status = 'active') FROM content.poi_shopping_types s LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=s.id AND dt.dictionary_kind='shopping_type' AND dt.locale=$1
+    UNION ALL
+    SELECT e.id, 'experience_category', e.code, COALESCE(dt.name, e.code)::text, (e.status = 'active') FROM content.poi_experience_categories e LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=e.id AND dt.dictionary_kind='experience_category' AND dt.locale=$1
+    UNION ALL
+    SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active') FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=$1
+) dictionary
+WHERE ($2::uuid IS NULL OR id > $2::uuid)
+ORDER BY id
+LIMIT $3
+`
+
+type ListPOIDictionariesParams struct {
+	Locale   string      `json:"locale"`
+	AfterID  pgtype.UUID `json:"after_id"`
+	RowLimit int32       `json:"row_limit"`
+}
+
+type ListPOIDictionariesRow struct {
+	ID     pgtype.UUID `json:"id"`
+	Kind   string      `json:"kind"`
+	Code   string      `json:"code"`
+	Name   string      `json:"name"`
+	Active bool        `json:"active"`
+}
+
+func (q *Queries) ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error) {
+	rows, err := q.db.Query(ctx, listPOIDictionaries, arg.Locale, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPOIDictionariesRow{}
+	for rows.Next() {
+		var i ListPOIDictionariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Code,
+			&i.Name,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCity = `-- name: LockCity :one
 SELECT id, (deleted_at IS NOT NULL)::boolean AS deleted
 FROM content.cities

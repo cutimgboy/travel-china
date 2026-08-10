@@ -382,6 +382,19 @@ func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (
 	}
 	return ComparableFields{ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY, Phone: value.Phone}, nil
 }
+func (s *memoryStore) ListDrafts(context.Context, AdminListFilter) (POIPage, error) {
+	values := make([]POI, 0, len(s.tx.pois))
+	for _, v := range s.tx.pois {
+		values = append(values, v)
+	}
+	return POIPage{Items: values}, nil
+}
+func (s *memoryStore) ListDictionaries(context.Context, string, int, string) (DictionaryPage, error) {
+	return DictionaryPage{}, nil
+}
+func (s *memoryStore) ListStatusLog(context.Context, uuid.UUID, int, string) (StatusLogPage, error) {
+	return StatusLogPage{Items: s.tx.statusLogs}, nil
+}
 
 type memoryTx struct {
 	city           ReferenceState

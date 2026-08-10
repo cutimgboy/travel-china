@@ -330,6 +330,52 @@ func (q *Queries) GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 	return i, err
 }
 
+const listAdminPOIIDs = `-- name: ListAdminPOIIDs :many
+SELECT id
+FROM content.pois
+WHERE deleted_at IS NULL
+  AND ($1::uuid IS NULL OR city_id = $1::uuid)
+  AND ($2::text IS NULL OR poi_category = $2::text)
+  AND ($3::text IS NULL OR status = $3::text)
+  AND ($4::uuid IS NULL OR id > $4::uuid)
+ORDER BY id
+LIMIT $5
+`
+
+type ListAdminPOIIDsParams struct {
+	CityID      pgtype.UUID `json:"city_id"`
+	PoiCategory pgtype.Text `json:"poi_category"`
+	Status      pgtype.Text `json:"status"`
+	AfterID     pgtype.UUID `json:"after_id"`
+	RowLimit    int32       `json:"row_limit"`
+}
+
+func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAdminPOIIDs,
+		arg.CityID,
+		arg.PoiCategory,
+		arg.Status,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updatePOI = `-- name: UpdatePOI :execrows
 UPDATE content.pois
 SET city_id = $1,

@@ -42,6 +42,17 @@ SELECT
 FROM content.pois
 WHERE id = sqlc.arg(id);
 
+-- name: ListAdminPOIIDs :many
+SELECT id
+FROM content.pois
+WHERE deleted_at IS NULL
+  AND (sqlc.narg(city_id)::uuid IS NULL OR city_id = sqlc.narg(city_id)::uuid)
+  AND (sqlc.narg(poi_category)::text IS NULL OR poi_category = sqlc.narg(poi_category)::text)
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
 -- name: UpdatePOI :execrows
 UPDATE content.pois
 SET city_id = sqlc.arg(city_id),

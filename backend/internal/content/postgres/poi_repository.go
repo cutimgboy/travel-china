@@ -2,11 +2,14 @@ package postgres
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
+	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -81,6 +84,178 @@ func (r *poiRepository) GetPOI(ctx context.Context, id uuid.UUID) (poi.POI, erro
 		return poi.POI{}, err
 	}
 	return value, nil
+}
+
+func cursorID(value string) (uuid.UUID, error) {
+	if value == "" {
+		return uuid.Nil, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Parse(string(raw))
+}
+func encodeCursor(id uuid.UUID) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(id.String()))
+}
+func statusCursor(value string) (time.Time, uuid.UUID, error) {
+	if value == "" {
+		return time.Time{}, uuid.Nil, nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil {
+		return time.Time{}, uuid.Nil, err
+	}
+	parts := strings.Split(string(raw), "|")
+	if len(parts) != 2 {
+		return time.Time{}, uuid.Nil, fmt.Errorf("invalid status cursor")
+	}
+	at, err := time.Parse(time.RFC3339Nano, parts[0])
+	if err != nil {
+		return time.Time{}, uuid.Nil, err
+	}
+	id, err := uuid.Parse(parts[1])
+	return at, id, err
+}
+func encodeStatusCursor(at time.Time, id uuid.UUID) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "|" + id.String()))
+}
+
+func (r *poiRepository) ListDrafts(ctx context.Context, filter poi.AdminListFilter) (poi.POIPage, error) {
+	limit := filter.Limit
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	cursor, err := cursorID(filter.Cursor)
+	if err != nil {
+		return poi.POIPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	}
+	params := dbgen.ListAdminPOIIDsParams{CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)), Status: pgTextPointer(statusString(filter.Status)), AfterID: pgUUIDPointer(pointerUUID(cursor)), RowLimit: int32(limit + 1)}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return poi.POIPage{}, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := r.queries.WithTx(tx)
+	rows, err := queries.ListAdminPOIIDs(ctx, params)
+	if err != nil {
+		return poi.POIPage{}, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = uuidValue(row)
+	}
+	page := poi.POIPage{}
+	if len(ids) > limit {
+		page.NextCursor = encodeCursor(ids[limit-1])
+		ids = ids[:limit]
+	}
+	for _, id := range ids {
+		value, err := getPOIAggregate(ctx, queries, id)
+		if err != nil {
+			return poi.POIPage{}, err
+		}
+		page.Items = append(page.Items, value)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return poi.POIPage{}, err
+	}
+	return page, nil
+}
+
+func (r *poiRepository) ListDictionaries(ctx context.Context, locale string, limit int, cursor string) (poi.DictionaryPage, error) {
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	cursorIDValue, err := cursorID(cursor)
+	if err != nil {
+		return poi.DictionaryPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	}
+	rows, err := r.queries.ListPOIDictionaries(ctx, dbgen.ListPOIDictionariesParams{Locale: locale, AfterID: pgUUIDPointer(pointerUUID(cursorIDValue)), RowLimit: int32(limit + 1)})
+	if err != nil {
+		return poi.DictionaryPage{}, err
+	}
+	items := make([]poi.DictionaryEntry, len(rows))
+	for i, row := range rows {
+		items[i] = poi.DictionaryEntry{ID: uuidValue(row.ID), Kind: poi.DictionaryKind(row.Kind), Code: row.Code, Name: row.Name, Active: row.Active}
+	}
+	page := poi.DictionaryPage{}
+	if len(items) > limit {
+		page.NextCursor = encodeCursor(items[limit-1].ID)
+		items = items[:limit]
+	}
+	page.Items = items
+	return page, nil
+}
+
+func (r *poiRepository) ListStatusLog(ctx context.Context, id uuid.UUID, limit int, cursor string) (poi.StatusLogPage, error) {
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	if _, err := r.GetPOI(ctx, id); err != nil {
+		return poi.StatusLogPage{}, err
+	}
+	afterAt, after, err := statusCursor(cursor)
+	if err != nil {
+		return poi.StatusLogPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	}
+	rows, err := r.queries.ListPOIStatusLogs(ctx, dbgen.ListPOIStatusLogsParams{PoiID: pgUUID(id), AfterOccurredAt: pgTimePointer(pointerTime(afterAt)), AfterID: pgUUIDPointer(pointerUUID(after)), RowLimit: int32(limit + 1)})
+	if err != nil {
+		return poi.StatusLogPage{}, err
+	}
+	page := poi.StatusLogPage{}
+	if len(rows) > limit {
+		page.NextCursor = encodeStatusCursor(rows[limit-1].OccurredAt.Time, uuidValue(rows[limit-1].ID))
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		entry := poi.StatusLog{ID: uuidValue(row.ID), POIID: uuidValue(row.PoiID), ActorID: uuidPointer(row.ActorID), ActorName: textValue(row.ActorName), Action: poi.StatusAction(row.Action), BeforeVersion: int8Value(row.BeforeVersion), AfterVersion: int8Value(row.AfterVersion), BeforeState: row.BeforeState, AfterState: row.AfterState, Note: textValue(row.Note), RequestID: row.RequestID, OccurredAt: row.OccurredAt.Time}
+		if clientIP, ok := row.ClientIp.(string); ok && clientIP != "" {
+			entry.ClientIP, _ = netip.ParseAddr(clientIP)
+		}
+		page.Items = append(page.Items, entry)
+	}
+	return page, nil
+}
+
+func pointerUUID(value uuid.UUID) *uuid.UUID {
+	if value == uuid.Nil {
+		return nil
+	}
+	return &value
+}
+func pointerTime(value time.Time) *time.Time {
+	if value.IsZero() {
+		return nil
+	}
+	return &value
+}
+func categoryString(v *poi.Category) *string {
+	if v == nil {
+		return nil
+	}
+	s := string(*v)
+	return &s
+}
+func statusString(v *poi.Status) *string {
+	if v == nil {
+		return nil
+	}
+	s := string(*v)
+	return &s
+}
+func int8Value(v pgtype.Int8) int64 {
+	if !v.Valid {
+		return 0
+	}
+	return v.Int64
+}
+func optionalTextValue(v pgtype.Text) string {
+	if !v.Valid {
+		return ""
+	}
+	return v.String
 }
 
 func (r *poiRepository) CurrentComparableFields(ctx context.Context, id uuid.UUID) (poi.ComparableFields, error) {

@@ -5,9 +5,16 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
+	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -40,6 +47,13 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 	business.Use(middleware.CaptureRoutePattern)
 	business.NotFound(middleware.NotFound)
 	business.MethodNotAllowed(middleware.MethodNotAllowed)
+	if admin, loadErr := buildAdminRouter(pool); loadErr != nil {
+		pool.Close()
+		return nil, loadErr
+	} else {
+		business.Mount("/", admin)
+		logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
+	}
 	internal := newInternalRouter(pool.Ping)
 	internal.Handle("/metrics", promhttp.Handler())
 	chain := middleware.Chain(logger, otel.GetTracerProvider(), otel.GetMeterProvider().Meter("travel-china/http"), cfg.TrustedProxyCIDRs, cfg.RequestTimeout)
@@ -49,6 +63,31 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		DB:              pool,
 		shutdownTimeout: cfg.ShutdownTimeout,
 	}, nil
+}
+
+func buildAdminRouter(pool *pgxpool.Pool) (http.Handler, error) {
+	loader := openapi3.NewLoader()
+	var document *openapi3.T
+	var err error
+	for _, candidate := range []string{"../contracts/openapi/admin-v1.yaml", "contracts/openapi/admin-v1.yaml"} {
+		if _, statErr := os.Stat(candidate); statErr == nil {
+			document, err = loader.LoadFromFile(filepath.Clean(candidate))
+			break
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if document == nil {
+		return nil, errors.New("admin OpenAPI contract not found")
+	}
+	service := postgres.NewPOIService(pool, nil, nil, func(request context.Context) poi.RequestMetadata {
+		requestID, _ := middleware.RequestIDFromContext(request)
+		clientIP, _ := middleware.ClientIPFromContext(request)
+		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
+	})
+	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{})
+	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }))
 }
 
 func (a *API) Run(ctx context.Context) error {

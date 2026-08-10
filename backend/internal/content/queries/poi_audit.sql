@@ -10,6 +10,16 @@ INSERT INTO content.poi_status_log (
     sqlc.arg(request_id), sqlc.narg(client_ip)::text::inet, sqlc.arg(occurred_at)
 );
 
+-- name: ListPOIStatusLogs :many
+SELECT id, poi_id, actor_id, actor_name, action, before_version, after_version,
+       before_state, after_state, note, request_id, COALESCE(host(client_ip), ''::text) AS client_ip, occurred_at
+FROM content.poi_status_log
+WHERE poi_id = sqlc.arg(poi_id)
+  AND (sqlc.narg(after_occurred_at)::timestamptz IS NULL
+       OR (occurred_at, id) < (sqlc.narg(after_occurred_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY occurred_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
 -- name: InsertAuditLog :exec
 INSERT INTO platform.audit_log (
     id, actor_id, actor_name, action, object_kind, object_id,

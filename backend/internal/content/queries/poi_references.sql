@@ -54,6 +54,24 @@ WHERE EXISTS (SELECT 1 FROM content.poi_types WHERE poi_types.id = sqlc.arg(dict
    OR EXISTS (SELECT 1 FROM content.poi_experience_categories WHERE poi_experience_categories.id = sqlc.arg(dictionary_id))
    OR EXISTS (SELECT 1 FROM content.poi_facilities WHERE poi_facilities.id = sqlc.arg(dictionary_id));
 
+-- name: ListPOIDictionaries :many
+SELECT id, kind, code, name, active
+FROM (
+    SELECT t.id, 'type'::text AS kind, t.code, COALESCE(dt.name, t.code)::text AS name, (t.status = 'active') AS active
+    FROM content.poi_types t LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=t.id AND dt.dictionary_kind='type' AND dt.locale=sqlc.arg(locale)
+    UNION ALL
+    SELECT c.id, 'cuisine', c.code, COALESCE(dt.name, c.code)::text, (c.status = 'active') FROM content.poi_cuisines c LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=c.id AND dt.dictionary_kind='cuisine' AND dt.locale=sqlc.arg(locale)
+    UNION ALL
+    SELECT s.id, 'shopping_type', s.code, COALESCE(dt.name, s.code)::text, (s.status = 'active') FROM content.poi_shopping_types s LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=s.id AND dt.dictionary_kind='shopping_type' AND dt.locale=sqlc.arg(locale)
+    UNION ALL
+    SELECT e.id, 'experience_category', e.code, COALESCE(dt.name, e.code)::text, (e.status = 'active') FROM content.poi_experience_categories e LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=e.id AND dt.dictionary_kind='experience_category' AND dt.locale=sqlc.arg(locale)
+    UNION ALL
+    SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active') FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=sqlc.arg(locale)
+) dictionary
+WHERE (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
+ORDER BY id
+LIMIT sqlc.arg(row_limit);
+
 -- name: LockCityForDelete :one
 SELECT id
 FROM content.cities

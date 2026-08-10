@@ -40,10 +40,13 @@ type Querier interface {
 	InsertPOIOpeningPeriod(ctx context.Context, arg InsertPOIOpeningPeriodParams) error
 	InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLogParams) error
 	InsertPOITranslation(ctx context.Context, arg InsertPOITranslationParams) error
+	ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]pgtype.UUID, error)
+	ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error)
 	ListPOIFacilities(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiFacilityLink, error)
 	ListPOIMedia(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMedium, error)
 	ListPOIMediaTranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMediaTranslation, error)
 	ListPOIOpeningPeriods(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiOpeningPeriod, error)
+	ListPOIStatusLogs(ctx context.Context, arg ListPOIStatusLogsParams) ([]ListPOIStatusLogsRow, error)
 	ListPOITranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiTranslation, error)
 	LockCity(ctx context.Context, id pgtype.UUID) (LockCityRow, error)
 	LockCityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)

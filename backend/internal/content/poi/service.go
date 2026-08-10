@@ -42,6 +42,16 @@ func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
 	return s.store.GetPOI(ctx, id)
 }
 
+func (s *Service) ListDrafts(ctx context.Context, filter AdminListFilter) (POIPage, error) {
+	return s.store.ListDrafts(ctx, filter)
+}
+func (s *Service) ListDictionaries(ctx context.Context, locale string, limit int, cursor string) (DictionaryPage, error) {
+	return s.store.ListDictionaries(ctx, locale, limit, cursor)
+}
+func (s *Service) ListStatusLog(ctx context.Context, id uuid.UUID, limit int, cursor string) (StatusLogPage, error) {
+	return s.store.ListStatusLog(ctx, id, limit, cursor)
+}
+
 func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft) (POI, error) {
 	if err := validateActor(actor); err != nil {
 		return POI{}, err

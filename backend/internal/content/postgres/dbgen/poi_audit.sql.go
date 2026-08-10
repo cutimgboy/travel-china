@@ -131,3 +131,76 @@ func (q *Queries) InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLog
 	)
 	return err
 }
+
+const listPOIStatusLogs = `-- name: ListPOIStatusLogs :many
+SELECT id, poi_id, actor_id, actor_name, action, before_version, after_version,
+       before_state, after_state, note, request_id, COALESCE(host(client_ip), ''::text) AS client_ip, occurred_at
+FROM content.poi_status_log
+WHERE poi_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (occurred_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY occurred_at DESC, id DESC
+LIMIT $4
+`
+
+type ListPOIStatusLogsParams struct {
+	PoiID           pgtype.UUID        `json:"poi_id"`
+	AfterOccurredAt pgtype.Timestamptz `json:"after_occurred_at"`
+	AfterID         pgtype.UUID        `json:"after_id"`
+	RowLimit        int32              `json:"row_limit"`
+}
+
+type ListPOIStatusLogsRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	PoiID         pgtype.UUID        `json:"poi_id"`
+	ActorID       pgtype.UUID        `json:"actor_id"`
+	ActorName     pgtype.Text        `json:"actor_name"`
+	Action        string             `json:"action"`
+	BeforeVersion pgtype.Int8        `json:"before_version"`
+	AfterVersion  pgtype.Int8        `json:"after_version"`
+	BeforeState   []byte             `json:"before_state"`
+	AfterState    []byte             `json:"after_state"`
+	Note          pgtype.Text        `json:"note"`
+	RequestID     string             `json:"request_id"`
+	ClientIp      interface{}        `json:"client_ip"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+}
+
+func (q *Queries) ListPOIStatusLogs(ctx context.Context, arg ListPOIStatusLogsParams) ([]ListPOIStatusLogsRow, error) {
+	rows, err := q.db.Query(ctx, listPOIStatusLogs,
+		arg.PoiID,
+		arg.AfterOccurredAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPOIStatusLogsRow{}
+	for rows.Next() {
+		var i ListPOIStatusLogsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PoiID,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Action,
+			&i.BeforeVersion,
+			&i.AfterVersion,
+			&i.BeforeState,
+			&i.AfterState,
+			&i.Note,
+			&i.RequestID,
+			&i.ClientIp,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

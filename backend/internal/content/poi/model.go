@@ -103,6 +103,35 @@ type DictionaryRef struct {
 	Active   bool
 }
 
+// AdminListFilter and the page types deliberately belong to the POI module so
+// transport does not acquire SQL or database row knowledge.
+type AdminListFilter struct {
+	CityID   *uuid.UUID
+	Category *Category
+	Status   *Status
+	Limit    int
+	Cursor   string
+}
+
+type POIPage struct {
+	Items      []POI
+	NextCursor string
+}
+type DictionaryEntry struct {
+	ID         uuid.UUID
+	Kind       DictionaryKind
+	Code, Name string
+	Active     bool
+}
+type DictionaryPage struct {
+	Items      []DictionaryEntry
+	NextCursor string
+}
+type StatusLogPage struct {
+	Items      []StatusLog
+	NextCursor string
+}
+
 type StatusAction string
 
 const (
