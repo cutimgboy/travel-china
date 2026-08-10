@@ -52,7 +52,30 @@ const columns: readonly DataTableColumn<FileRow>[] = [
   },
 ];
 
-function renderTable(overrides: Partial<ComponentProps<typeof DataTable<FileRow>>> = {}) {
+type SortableColumn = Extract<DataTableColumn<FileRow>, { sortable: true }>;
+
+const typedSortableColumn: SortableColumn = {
+  accessor: (row) => row.name,
+  header: "名称",
+  id: "name",
+  sortable: true,
+  sortLabel: "名称",
+};
+
+// @ts-expect-error sortable columns must provide a localized plain-text sort label
+const missingSortableLabel: SortableColumn = {
+  accessor: (row) => row.name,
+  header: "名称",
+  id: "name",
+  sortable: true,
+};
+
+void typedSortableColumn;
+void missingSortableLabel;
+
+function renderTable(
+  overrides: Partial<ComponentProps<typeof DataTable<FileRow>>> = {},
+) {
   return render(
     <DataTable
       columns={columns}
@@ -71,19 +94,19 @@ describe("DataTable", () => {
       renderTable({
         columns: [
           {
-            accessor: (row) => row.name,
+            accessor: (row: FileRow) => row.name,
             header: "名称",
             id: "name",
             sortable: true,
           },
-        ],
+        ] as unknown as readonly DataTableColumn<FileRow>[],
       }),
     ).toThrow("DataTable sortable columns require sortLabel");
   });
 
   it("renders semantic accessible headers, stable row ids and keyboard-reachable action cells", async () => {
     const user = userEvent.setup();
-    renderTable();
+    renderTable({ sorting: { onChange: vi.fn(), value: [] } });
 
     const table = screen.getByRole("table", { name: "文件清单" });
     expect(table).toBeVisible();
@@ -95,15 +118,49 @@ describe("DataTable", () => {
       "aria-sort",
       "none",
     );
+    expect(
+      screen.getByRole("columnheader", { name: "负责人" }),
+    ).not.toHaveAttribute("aria-sort");
     expect(screen.getByText("Ada 的长文件名").closest("tr")).toHaveAttribute(
       "data-row-id",
       "file-ada",
     );
 
     await user.tab();
-    expect(screen.getByRole("button", { name: "按名称升序排序" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "按名称升序排序" }),
+    ).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "打开 Ada 的长文件名" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "打开 Ada 的长文件名" }),
+    ).toHaveFocus();
+  });
+
+  it("does not expose sort controls or aria-sort when controlled sorting is absent", () => {
+    renderTable();
+
+    expect(
+      screen.queryByRole("button", { name: "按名称升序排序" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "名称" }),
+    ).not.toHaveAttribute("aria-sort");
+  });
+
+  it("formats sort labels only for sortable columns", () => {
+    const strictLabels: DataTableLabels = {
+      ...labels,
+      sortAscending: (column) => column.toLocaleUpperCase(),
+      sortDescending: (column) => column.toLocaleLowerCase(),
+    };
+
+    expect(() =>
+      renderTable({
+        labels: strictLabels,
+        sorting: { onChange: vi.fn(), value: [] },
+      }),
+    ).not.toThrow();
+    expect(screen.getByRole("button", { name: "名称" })).toBeVisible();
   });
 
   it("emits project-owned controlled sorting and reflects the supplied sort state", async () => {
@@ -117,7 +174,9 @@ describe("DataTable", () => {
     });
 
     await user.tab();
-    expect(screen.getByRole("button", { name: "按名称升序排序" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "按名称升序排序" }),
+    ).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(onSortingChange).toHaveBeenCalledWith([
       { direction: "asc", id: "name" },
@@ -125,7 +184,9 @@ describe("DataTable", () => {
     unmount();
 
     function ControlledSortingTable() {
-      const [sorting, setSorting] = useState<readonly { direction: "asc" | "desc"; id: string }[]>([]);
+      const [sorting, setSorting] = useState<
+        readonly { direction: "asc" | "desc"; id: string }[]
+      >([]);
       return (
         <DataTable
           columns={columns}
@@ -144,26 +205,36 @@ describe("DataTable", () => {
       "aria-sort",
       "ascending",
     );
-    expect(screen.getByRole("button", { name: "按名称降序排序" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "按名称降序排序" }),
+    ).toBeVisible();
   });
 
   it("uses controlled localized selection without exposing row objects", async () => {
     const user = userEvent.setup();
     const onSelectionChange = vi.fn();
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
     renderTable({
       selection: {
         getRowLabel: (row) => row.name,
         onChange: onSelectionChange,
         value: {},
       },
+      sorting: { onChange: vi.fn(), value: [] },
     });
 
     await user.tab();
     expect(screen.getByRole("checkbox", { name: "选择所有行" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "按名称升序排序" })).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "按名称升序排序" }),
+    ).toHaveFocus();
     await user.tab();
-    const adaCheckbox = screen.getByRole("checkbox", { name: "选择行 Ada 的长文件名" });
+    const adaCheckbox = screen.getByRole("checkbox", {
+      name: "选择行 Ada 的长文件名",
+    });
     expect(adaCheckbox).toHaveFocus();
     await user.keyboard(" ");
     expect(onSelectionChange).toHaveBeenCalledWith({ "file-ada": true });
@@ -173,6 +244,54 @@ describe("DataTable", () => {
       "file-ada": true,
       "file-bao": true,
     });
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("exposes empty, partial and complete controlled selection states", () => {
+    const selection = {
+      getRowLabel: (row: FileRow) => row.name,
+      onChange: vi.fn(),
+      value: {},
+    };
+    const { rerender } = renderTable({ data: [], selection });
+    const selectAll = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "选择所有行",
+    });
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(false);
+    expect(selectAll).toHaveAttribute("aria-checked", "false");
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={rows}
+        getRowId={(row) => row.id}
+        labels={labels}
+        selection={{ ...selection, value: { "file-ada": true } }}
+        tableLabel="文件清单"
+      />,
+    );
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(true);
+    expect(selectAll).toHaveAttribute("aria-checked", "mixed");
+
+    rerender(
+      <DataTable
+        columns={columns}
+        data={rows}
+        getRowId={(row) => row.id}
+        labels={labels}
+        selection={{
+          ...selection,
+          value: { "file-ada": true, "file-bao": true },
+        }}
+        tableLabel="文件清单"
+      />,
+    );
+    expect(selectAll.checked).toBe(true);
+    expect(selectAll.indeterminate).toBe(false);
+    expect(selectAll).toHaveAttribute("aria-checked", "true");
   });
 
   it("uses zero-based controlled pagination and disables boundary controls", async () => {
@@ -199,11 +318,35 @@ describe("DataTable", () => {
         data={rows}
         getRowId={(row) => row.id}
         labels={labels}
-        pagination={{ onChange: onPaginationChange, pageCount: 3, pageIndex: 2 }}
+        pagination={{
+          onChange: onPaginationChange,
+          pageCount: 3,
+          pageIndex: 2,
+        }}
         tableLabel="文件清单"
       />,
     );
     expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+  });
+
+  it("labels an empty pagination set as page zero and never emits an out-of-range change", async () => {
+    const user = userEvent.setup();
+    const onPaginationChange = vi.fn();
+    const page = vi.fn(() => "没有可用页面");
+    renderTable({
+      labels: { ...labels, page },
+      pagination: { onChange: onPaginationChange, pageCount: 0, pageIndex: 0 },
+    });
+
+    expect(page).toHaveBeenLastCalledWith(0, 0);
+    expect(screen.getByText("没有可用页面")).toBeVisible();
+    const previous = screen.getByRole("button", { name: "上一页" });
+    const next = screen.getByRole("button", { name: "下一页" });
+    expect(previous).toBeDisabled();
+    expect(next).toBeDisabled();
+    await user.click(previous);
+    await user.click(next);
+    expect(onPaginationChange).not.toHaveBeenCalled();
   });
 
   it("renders loading before every other state without stale rows", () => {
@@ -219,6 +362,12 @@ describe("DataTable", () => {
     expect(screen.queryByText("加载失败")).not.toBeInTheDocument();
   });
 
+  it("hides stale rows while loading even without loading content", () => {
+    renderTable({ loading: true });
+
+    expect(screen.queryByText("Ada 的长文件名")).not.toBeInTheDocument();
+  });
+
   it("renders an error state without stale rows", () => {
     renderTable({ errorContent: "加载失败" });
 
@@ -231,6 +380,31 @@ describe("DataTable", () => {
 
     expect(screen.getByText("没有文件")).toBeVisible();
     expect(screen.queryByText("Ada 的长文件名")).not.toBeInTheDocument();
+  });
+
+  it("rejects public column ids reserved for internal selection", () => {
+    expect(() =>
+      renderTable({
+        columns: [
+          {
+            accessor: (row) => row.name,
+            header: "名称",
+            id: "__selection",
+          },
+        ],
+      }),
+    ).toThrow('DataTable column id "__selection" is reserved.');
+  });
+
+  it("rejects duplicate public column ids instead of assigning cells ambiguously", () => {
+    expect(() =>
+      renderTable({
+        columns: [
+          { accessor: (row) => row.name, header: "名称", id: "name" },
+          { accessor: (row) => row.owner, header: "负责人", id: "name" },
+        ],
+      }),
+    ).toThrow("DataTable columns require unique ids.");
   });
 
   it("has no axe violations with sorting, selection and pagination", async () => {

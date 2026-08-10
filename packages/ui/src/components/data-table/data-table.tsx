@@ -13,7 +13,7 @@ import {
   type SortingState,
   type Updater,
 } from "@tanstack/react-table";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ChangeEventHandler } from "react";
 
 import { Button } from "../button";
 import { mergeClasses } from "../../internal/merge-classes";
@@ -33,6 +33,40 @@ const dataTableFeatures = tableFeatures({
 
 type DataTableFeatures = typeof dataTableFeatures;
 type AdapterRow = Record<string, unknown>;
+const selectionColumnId = "__selection";
+
+interface SelectionCheckboxProps {
+  ariaLabel: string;
+  checked: boolean;
+  indeterminate?: boolean;
+  onChange: ChangeEventHandler<HTMLInputElement>;
+}
+
+function SelectionCheckbox({
+  ariaLabel,
+  checked,
+  indeterminate = false,
+  onChange,
+}: SelectionCheckboxProps) {
+  const checkboxRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (checkboxRef.current !== null)
+      checkboxRef.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+
+  return (
+    <input
+      aria-checked={indeterminate ? "mixed" : checked}
+      aria-label={ariaLabel}
+      checked={checked}
+      className={dataTableStyles.checkbox}
+      onChange={onChange}
+      ref={checkboxRef}
+      type="checkbox"
+    />
+  );
+}
 
 function toTanStackSorting(sorting: readonly DataTableSort[]): SortingState {
   return sorting.map(({ direction, id }) => ({
@@ -48,7 +82,9 @@ function fromTanStackSorting(sorting: SortingState): readonly DataTableSort[] {
   }));
 }
 
-function toTanStackSelection(selection: DataTableSelection): Record<string, true> {
+function toTanStackSelection(
+  selection: DataTableSelection,
+): Record<string, true> {
   return Object.fromEntries(
     Object.entries(selection).flatMap(([id, selected]) =>
       selected ? [[id, true] as const] : [],
@@ -56,7 +92,9 @@ function toTanStackSelection(selection: DataTableSelection): Record<string, true
   );
 }
 
-function fromTanStackSelection(selection: Record<string, true>): DataTableSelection {
+function fromTanStackSelection(
+  selection: Record<string, true>,
+): DataTableSelection {
   return Object.fromEntries(Object.keys(selection).map((id) => [id, true]));
 }
 
@@ -65,31 +103,46 @@ function renderValue(value: unknown) {
   return value == null ? null : String(value);
 }
 
-function createColumns<T>({
-  columns,
-  selection,
-}: {
-  columns: readonly DataTableColumn<T>[];
-  selection: DataTableProps<T>["selection"] | undefined;
-}): ColumnDef<
-  DataTableFeatures,
-  AdapterRow,
-  unknown
->[] {
+function validateColumns<T>(columns: readonly DataTableColumn<T>[]) {
+  const ids = new Set<string>();
+
   for (const column of columns) {
+    if (column.id === selectionColumnId) {
+      throw new Error('DataTable column id "__selection" is reserved.');
+    }
+    if (ids.has(column.id)) {
+      throw new Error("DataTable columns require unique ids.");
+    }
     if (column.sortable && column.sortLabel === undefined) {
       throw new Error("DataTable sortable columns require sortLabel.");
     }
+
+    ids.add(column.id);
   }
+}
+
+function createColumns<T>({
+  columns,
+  selection,
+  sortingEnabled,
+}: {
+  columns: readonly DataTableColumn<T>[];
+  selection: DataTableProps<T>["selection"] | undefined;
+  sortingEnabled: boolean;
+}): ColumnDef<DataTableFeatures, AdapterRow, unknown>[] {
+  validateColumns(columns);
 
   const dataColumns = columns.map((column) => ({
     accessorFn: (row: AdapterRow) => column.accessor?.(row as T),
-    cell: (context: { getValue: () => unknown; row: { original: AdapterRow } }) =>
+    cell: (context: {
+      getValue: () => unknown;
+      row: { original: AdapterRow };
+    }) =>
       column.cell?.({
         row: context.row.original as T,
         value: context.getValue(),
       }) ?? renderValue(context.getValue()),
-    enableSorting: column.sortable === true,
+    enableSorting: column.sortable === true && sortingEnabled,
     header: "",
     id: column.id,
   }));
@@ -101,7 +154,7 @@ function createColumns<T>({
       cell: "",
       enableSorting: false,
       header: "",
-      id: "__selection",
+      id: selectionColumnId,
     },
     ...dataColumns,
   ];
@@ -121,9 +174,10 @@ export function DataTable<T>({
   sorting,
   tableLabel,
 }: DataTableProps<T>) {
+  const sortingEnabled = sorting !== undefined;
   const tableColumns = useMemo(
-    () => createColumns({ columns, selection }),
-    [columns, selection],
+    () => createColumns({ columns, selection, sortingEnabled }),
+    [columns, selection, sortingEnabled],
   );
   const table = useTable({
     autoResetPageIndex: false,
@@ -181,16 +235,26 @@ export function DataTable<T>({
     },
   });
   const columnById = new Map(columns.map((column) => [column.id, column]));
-  const statusContent = loading
-    ? loadingContent
+  const state = loading
+    ? "loading"
     : errorContent !== undefined
-      ? errorContent
+      ? "error"
       : data.length === 0
-        ? emptyContent
-        : undefined;
+        ? "empty"
+        : "data";
+  const statusContent =
+    state === "loading"
+      ? loadingContent
+      : state === "error"
+        ? errorContent
+        : emptyContent;
 
   return (
-    <div aria-label={tableLabel} className={dataTableStyles.region} role="region">
+    <div
+      aria-label={tableLabel}
+      className={dataTableStyles.region}
+      role="region"
+    >
       <table aria-label={tableLabel} className={dataTableStyles.table}>
         <thead className={dataTableStyles.head}>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -198,35 +262,49 @@ export function DataTable<T>({
               {headerGroup.headers.map((header) => {
                 if (header.isPlaceholder) return <th key={header.id} />;
 
-                if (header.column.id === "__selection") {
+                if (header.column.id === selectionColumnId) {
+                  const allRowsSelected = table.getIsAllRowsSelected();
                   return (
                     <th
-                      className={mergeClasses(dataTableStyles.header, dataTableStyles.selectionCell)}
+                      className={mergeClasses(
+                        dataTableStyles.header,
+                        dataTableStyles.selectionCell,
+                      )}
                       key={header.id}
                       scope="col"
                     >
-                      <input
-                        aria-label={labels.selectAllRows}
-                        checked={table.getIsAllRowsSelected()}
-                        className={dataTableStyles.checkbox}
-                        onClick={table.getToggleAllRowsSelectedHandler()}
-                        type="checkbox"
+                      <SelectionCheckbox
+                        ariaLabel={labels.selectAllRows}
+                        checked={allRowsSelected}
+                        indeterminate={
+                          table.getIsSomeRowsSelected() && !allRowsSelected
+                        }
+                        onChange={table.getToggleAllRowsSelectedHandler()}
                       />
                     </th>
                   );
                 }
 
                 const column = columnById.get(header.column.id)!;
-                const sorted = header.column.getIsSorted();
+                const sortable = column.sortable && sortingEnabled;
+                const sorted = sortable ? header.column.getIsSorted() : false;
                 const sortName =
-                  sorted === "asc"
-                    ? labels.sortDescending(column.sortLabel!)
-                    : labels.sortAscending(column.sortLabel!);
+                  column.sortable && sortingEnabled
+                    ? sorted === "asc"
+                      ? labels.sortDescending(column.sortLabel)
+                      : labels.sortAscending(column.sortLabel)
+                    : undefined;
 
                 return (
                   <th
                     aria-sort={
-                      sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"
+                      sortable
+                        ? sorted === "asc"
+                          ? "ascending"
+                          : sorted === "desc"
+                            ? "descending"
+                            : "none"
+                        : undefined
                     }
                     className={mergeClasses(
                       dataTableStyles.header,
@@ -235,7 +313,7 @@ export function DataTable<T>({
                     key={header.id}
                     scope="col"
                   >
-                    {column.sortable ? (
+                    {sortable ? (
                       <Button
                         aria-label={sortName}
                         className={dataTableStyles.sortButton}
@@ -256,23 +334,31 @@ export function DataTable<T>({
           ))}
         </thead>
         <tbody className={dataTableStyles.body}>
-          {statusContent === undefined ? (
+          {state === "data" ? (
             table.getRowModel().rows.map((row) => (
-              <tr className={dataTableStyles.row} data-row-id={row.id} key={row.id}>
+              <tr
+                className={dataTableStyles.row}
+                data-row-id={row.id}
+                key={row.id}
+              >
                 {row.getAllCells().map((cell) => {
-                  if (cell.column.id === "__selection") {
-                    const rowLabel = selection!.getRowLabel(row.original as T);
+                  if (
+                    cell.column.id === selectionColumnId &&
+                    selection !== undefined
+                  ) {
+                    const rowLabel = selection.getRowLabel(row.original as T);
                     return (
                       <td
-                        className={mergeClasses(dataTableStyles.cell, dataTableStyles.selectionCell)}
+                        className={mergeClasses(
+                          dataTableStyles.cell,
+                          dataTableStyles.selectionCell,
+                        )}
                         key={cell.id}
                       >
-                        <input
-                          aria-label={labels.selectRow(rowLabel)}
+                        <SelectionCheckbox
+                          ariaLabel={labels.selectRow(rowLabel)}
                           checked={row.getIsSelected()}
-                          className={dataTableStyles.checkbox}
-                          onClick={row.getToggleSelectedHandler()}
-                          type="checkbox"
+                          onChange={row.getToggleSelectedHandler()}
                         />
                       </td>
                     );
@@ -297,7 +383,10 @@ export function DataTable<T>({
             ))
           ) : (
             <tr className={dataTableStyles.row}>
-              <td className={dataTableStyles.statusCell} colSpan={table.getAllLeafColumns().length}>
+              <td
+                className={dataTableStyles.statusCell}
+                colSpan={table.getAllLeafColumns().length}
+              >
                 {statusContent}
               </td>
             </tr>
@@ -307,8 +396,11 @@ export function DataTable<T>({
       {pagination === undefined ? null : (
         <nav aria-label={tableLabel} className={dataTableStyles.pagination}>
           <Button
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => table.previousPage()}
+            disabled={pagination.pageCount === 0 || !table.getCanPreviousPage()}
+            onClick={() => {
+              if (pagination.pageCount > 0 && table.getCanPreviousPage())
+                table.previousPage();
+            }}
             size="sm"
             type="button"
             variant="outline"
@@ -316,11 +408,17 @@ export function DataTable<T>({
             {labels.previousPage}
           </Button>
           <output className={dataTableStyles.pageLabel}>
-            {labels.page(pagination.pageIndex + 1, pagination.pageCount)}
+            {labels.page(
+              pagination.pageCount === 0 ? 0 : pagination.pageIndex + 1,
+              pagination.pageCount,
+            )}
           </output>
           <Button
-            disabled={!table.getCanNextPage()}
-            onClick={() => table.nextPage()}
+            disabled={pagination.pageCount === 0 || !table.getCanNextPage()}
+            onClick={() => {
+              if (pagination.pageCount > 0 && table.getCanNextPage())
+                table.nextPage();
+            }}
             size="sm"
             type="button"
             variant="outline"

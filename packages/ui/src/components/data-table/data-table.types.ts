@@ -15,15 +15,26 @@ export interface DataTableColumnContext<T> {
   value: unknown;
 }
 
-export interface DataTableColumn<T> {
+interface DataTableColumnBase<T> {
   accessor?: (row: T) => unknown;
   align?: DataTableAlign;
   cell?: (context: DataTableColumnContext<T>) => ReactNode;
   header: ReactNode;
   id: string;
-  sortLabel?: string;
-  sortable?: boolean;
 }
+
+export interface DataTableSortableColumn<T> extends DataTableColumnBase<T> {
+  sortLabel: string;
+  sortable: true;
+}
+
+export interface DataTableStaticColumn<T> extends DataTableColumnBase<T> {
+  sortLabel?: never;
+  sortable?: false;
+}
+
+export type DataTableColumn<T> =
+  DataTableSortableColumn<T> | DataTableStaticColumn<T>;
 
 export interface DataTableLabels {
   nextPage: string;
