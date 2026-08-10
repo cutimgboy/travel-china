@@ -2,6 +2,7 @@ package poi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"testing"
@@ -59,6 +60,7 @@ func TestCreateDraftCommitsPOIStatusAuditAndOutboxTogether(t *testing.T) {
 	if tx.statusLogs[0].RequestID != "req-poi-test" || tx.audits[0].RequestID != "req-poi-test" {
 		t.Fatalf("request IDs = (%q, %q), want req-poi-test", tx.statusLogs[0].RequestID, tx.audits[0].RequestID)
 	}
+	assertMutationSnapshots(t, tx.statusLogs[0], tx.audits[0], 0, 1, StatusDraft, false)
 }
 
 func TestCreateAndUpdateDraftPreserveOpeningValidity(t *testing.T) {
@@ -175,6 +177,7 @@ func TestUpdateDraftIncrementsVersionAndEmitsAtomicSideEffects(t *testing.T) {
 	if len(tx.outbox) != 1 || tx.outbox[0].Kind != "content.poi.draft.updated" {
 		t.Fatalf("outbox = %#v, want one content.poi.draft.updated", tx.outbox)
 	}
+	assertMutationSnapshots(t, tx.statusLogs[0], tx.audits[0], 1, 2, StatusDraft, false)
 }
 
 func TestSoftDeleteUsesOptimisticVersionAndKeepsAnAuditTrail(t *testing.T) {
@@ -198,6 +201,32 @@ func TestSoftDeleteUsesOptimisticVersionAndKeepsAnAuditTrail(t *testing.T) {
 	}
 	if len(tx.outbox) != 1 || tx.outbox[0].Kind != "content.poi.deleted" {
 		t.Fatalf("outbox = %#v, want content.poi.deleted", tx.outbox)
+	}
+	assertMutationSnapshots(t, tx.statusLogs[0], tx.audits[0], 1, 2, StatusOffline, true)
+}
+
+func assertMutationSnapshots(t *testing.T, status StatusLog, audit AuditEntry, beforeVersion, afterVersion int64, afterStatus Status, deleted bool) {
+	t.Helper()
+	wantIP := netip.MustParseAddr("203.0.113.9")
+	if status.ClientIP != wantIP || audit.ClientIP != wantIP || string(status.BeforeState) != string(audit.BeforeState) || string(status.AfterState) != string(audit.AfterState) {
+		t.Fatalf("mutation log metadata/snapshots differ")
+	}
+	if beforeVersion == 0 {
+		if status.BeforeState != nil || audit.BeforeState != nil {
+			t.Fatal("create before snapshots must be nil")
+		}
+	} else {
+		var before auditSnapshot
+		if err := json.Unmarshal(status.BeforeState, &before); err != nil || before.Version != beforeVersion {
+			t.Fatalf("before snapshot = %#v, %v", before, err)
+		}
+	}
+	var after auditSnapshot
+	if err := json.Unmarshal(status.AfterState, &after); err != nil || after.Version != afterVersion || after.Status != afterStatus {
+		t.Fatalf("after snapshot = %#v, %v", after, err)
+	}
+	if deleted != (after.DeletedAt != nil && after.DeletedByID != nil) {
+		t.Fatalf("deleted governance = %#v", after)
 	}
 }
 

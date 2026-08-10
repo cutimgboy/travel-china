@@ -11,8 +11,7 @@ Status: DONE
 - PostgreSQL proof tests: `c27431338b9e262fe651d09c377e0adafd9f7789`
 - Fix round 1 complete snapshot: `a44fb0197d80baf7f9c4e5e9d75aec1f0ae57baf`
 - Fix round 2 canonical date/time and SQL inet assertion: `77246ab70c10b273cc3e3432d2dfd89244b8c35a`
-- Trace evidence update: `81861e116cc0924da5d76924835dbee72a957b2d`; current report update pending commit.
-- Open-trace evidence reconciliation: `7723a32686f017843bc4e2d86a49a586ff44e9c2`, `4803c3fa7807d1559979587ca4519b22376003bc`; current validation-check correction pending commit.
+- Trace evidence updates committed: `81861e116cc0924da5d76924835dbee72a957b2d`, `7723a32686f017843bc4e2d86a49a586ff44e9c2`, `4803c3fa7807d1559979587ca4519b22376003bc`, and `943fec63ce01ce0b0b5c0e5e8b03f6f6bbdfa9ce`.
 
 ## RED / GREEN evidence
 
