@@ -21,3 +21,14 @@ export {
   type SelectProps,
 } from "./components/select";
 export { Dialog, type DialogProps } from "./components/dialog";
+export {
+  DataTable,
+  type DataTableAlign,
+  type DataTableColumn,
+  type DataTableColumnContext,
+  type DataTableLabels,
+  type DataTableProps,
+  type DataTableSelection,
+  type DataTableSort,
+  type DataTableSortDirection,
+} from "./components/data-table";

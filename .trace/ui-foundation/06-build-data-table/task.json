@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/06-build-data-table",
+  "effortId": "ui-foundation",
+  "taskId": "06-build-data-table",
+  "title": "实现 DataTable",
+  "summary": "以测试优先方式为 @travel-china/ui 实现第三方无关的泛型 DataTable，内部使用 TanStack Table Adapter 提供受控排序、选择、分页、四态、语义表格、无障碍与 Stories。",
+  "taskType": "feature",
+  "status": "implemented",
+  "priority": "high",
+  "labels": ["frontend", "ui", "data-table", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/06-build-data-table.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/03-build-presentational-primitives/result.json",
+      ".trace/ui-foundation/04-build-form-primitives/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-6-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "Web 与 Admin 缺少一个不泄漏表格库类型、可在调用方管理远程数据状态的共享数据表模块。",
+    "objective": "实现受控泛型 DataTable、项目自有类型、TanStack 内部 Adapter、语义 table DOM、四态、分页、密度样式、自动化行为/axe 测试和 Stories。",
+    "userValue": "调用方可从同一 UI 根入口渲染本地化、键盘可达的业务列表，同时保留数据获取、URL 和权限等业务边界。"
+  },
+  "scope": {
+    "inScope": [
+      "第三方无关的 DataTableColumn、sort、selection、pagination、labels 与 props 类型。",
+      "受控排序、选择、分页、stable row id、原生 table 语义、loading/empty/error/normal 四态和水平溢出 region。",
+      "semantic/density styles、真实 DOM/axe 测试、default/compact 与多语言 DataTable Stories，以及人工键盘检查。"
+    ],
+    "outOfScope": [
+      "数据获取、URL 状态、服务端分页协议、业务列、城市/POI/酒店/路线/发布知识、权限或业务删除动作。",
+      "Task 7+ 城市验证切片、全局 token、依赖或工具链变更，以及修改任何已关闭 trace。"
+    ],
+    "assumptions": [
+      "Task 3 与 Task 4 已 closed/completed，Button、semantic/density styles 和 UI test/Storybook Harness 可复用。",
+      "最小 typed non-behavioral scaffold may be added only after a missing-module test load failure, solely to reach an observable DataTable behavior assertion failure before implementation."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "DataTable 根入口只暴露项目自有泛型列、排序、选择、分页、label 与 props 类型；不得导出或接收 TanStack 类型，且 sortable 列必须提供 plain-text sortLabel。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/06-build-data-table.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-6-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "DataTable 必须经内部 TanStack Adapter 在 native table DOM 中实现 stable row id、受控排序/选择/分页、row action cells、localized accessible names 与 loading/empty/error/normal 四态。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".scratch/ui-foundation/issues/06-build-data-table.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-6-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "DataTable 必须使用既有 semantic/density tokens，提供完整 Stories 与真实键盘/axe 验证；根入口不得 use client，交互声明仅位于 data-table.tsx。",
+      "acceptanceIds": ["AC-002", "AC-004", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-09-ui-component-library-design.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-6-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Focused real DOM tests cover accessible table headers, stable row id, exact controlled sort callback, controlled selection, controlled pagination, row actions and axe; loading, empty and error each suppress stale data rows.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx", "expected": "Focused DataTable behavior and axe suite exits 0 after a recorded behavioral RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Public type surface is entirely project-owned, root exports no TanStack types, semantic/density styles use approved aliases and DataTable's interactive client directive is isolated to data-table.tsx.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "expected": "TypeScript typecheck and ESLint exit 0."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "The table uses the required native table semantics, manual sorting/pagination behavior, zero-based controlled pagination callbacks, localized controls and an accessible overflow region while preserving compact row-height behavior.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx", "expected": "Focused DataTable suite demonstrates semantic and controlled state behavior with no axe violations."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Component-local Stories provide controlled sorting, selection and pagination plus normal, Loading, Empty, Error, long-cell, row-action, Chinese/English/Russian and default/compact scenarios without Travel China business fixtures.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui build-storybook", "expected": "Storybook static build exits 0."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Manual Storybook keyboard check verifies visible focus, logical Tab/Shift+Tab order and localized accessible names for sort, selection, actions and pagination in default and compact density.",
+      "required": true,
+      "verification": {"method": "manual", "command": "Storybook local keyboard check using Tab, Shift+Tab, Space and Enter only", "expected": "Recorded manual result confirms all required controls remain keyboard operable, or records a concrete browser blocker without falsely completing the trace."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "Focused/full UI tests, typecheck, lint, Storybook, boundaries and trace Git validation pass; all implementation commits have the exact Task-ID trailer and the closing commit is separate.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "expected": "All commands exit 0 and trace --check-git succeeds after closure."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建、校验并认领追踪契约", "description": "确认 Tasks 3/4 closed result，创建并验证 task contract，自动批准 ready ticket 后仅更新 Task 6 lifecycle 为 claimed/in-progress。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/ui-foundation/06-build-data-table/task.json", ".scratch/ui-foundation/issues/06-build-data-table.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "先写并观察 DataTable behavioral RED", "description": "用 public columns 和 local generic rows 编写真实 DOM/controlled-state/axe tests，记录 DataTable 缺失或行为断言 RED。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.test.tsx", "packages/ui/src/components/data-table/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 DataTable Adapter 与 semantic styles", "description": "以最小实现完成项目类型、内部 TanStack conversion、native table/controlled interactions、states、overflow/density styles 和 exports，并绿化 tests。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.tsx", "packages/ui/src/components/data-table/data-table.types.ts", "packages/ui/src/components/data-table/data-table.styles.ts", "packages/ui/src/components/data-table/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "补充受控 Stories 和人工键盘检查", "description": "添加所有 required generic fixture Stories，启动 Storybook 并真实执行默认/compact keyboard sequence；如 browser unavailable，记录 concrete blocker 并保持 non-terminal trace。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.stories.tsx", ".superpowers/sdd/2026-08-09-ui-component-library/task-6-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-005", "title": "运行门禁、记录报告并提交实现", "description": "运行 brief 的全部 automated gates，记录 RED/GREEN、command outputs、risk 和 manual result，提交 implementation with exact Task-ID trailer。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-6-report.md", ".trace/ui-foundation/06-build-data-table/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-006", "title": "压缩并关闭追踪", "description": "只在所有 acceptance satisfied 时生成 result、resolve ticket、关闭 lifecycle、执行 --check-git 并单独提交 trace close。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/06-build-data-table/result.json", ".scratch/ui-foundation/issues/06-build-data-table.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "blocked"}
+    ]
+  },
+  "constraints": [
+    "Use only existing semantic/density Tailwind aliases; do not use hex, palette bypasses or new global tokens.",
+    "Do not export or accept TanStack ColumnDef, SortingState, RowSelectionState or PaginationState; root index.ts must not declare use client.",
+    "DataTable must declare use client only in data-table.tsx, use manual sorting/pagination and never assume it owns the entire server dataset.",
+    "Missing module/config/load failures are not valid TDD RED evidence; any minimal typed scaffold may only make a real behavior assertion observable.",
+    "Do not implement Task 7+, change progress ledger/map, modify closed traces, or claim manual keyboard verification without actual browser execution."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives", "ui-foundation/04-build-form-primitives"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, dependency traces 03 and 04 are closed with completed results, and this contract exactly follows the approved ticket, design and Task 6 brief without scope expansion.", "approvedAt": "2026-08-10T12:26:47Z"},
+  "execution": {"baseCommit": "686bc39b3137fcbeacf5a90ca5c1a19901d68696", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T12:26:47Z", "updatedAt": "2026-08-10T12:46:00Z", "startedAt": "2026-08-10T12:27:00Z", "closedAt": null}
+}

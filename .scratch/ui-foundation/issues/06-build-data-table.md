@@ -1,6 +1,6 @@
 # 实现 DataTable
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 
