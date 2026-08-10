@@ -8,7 +8,7 @@
   "title": "实现城市验证切片",
   "summary": "以本地确定性城市 fixture 在独立 Web 与 Admin Next.js 应用验证 @travel-china/ui 根入口、Server/Client 边界、默认/compact 密度以及四态。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "city", "validation-slice"],
   "source": {
@@ -121,7 +121,7 @@
       {"id": "STEP-004", "title": "先写并观察 Admin behavioral RED", "description": "以最终 UI 的 DataTable/filter/select/dialog/form 行为写 Admin integration tests，确认 feature 缺失导致行为断言失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
       {"id": "STEP-005", "title": "实现 Admin client feature 与 application form", "description": "添加 layout density scope、deterministic page states、local fixture、minimal client screen/form 与 root link，绿化交互 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["apps/admin/app/admin/layout.tsx", "apps/admin/app/admin/cities/page.tsx", "apps/admin/features/city-management/cities.fixture.ts", "apps/admin/features/city-management/city-management-screen.tsx", "apps/admin/features/city-management/city-edit-form.tsx", "apps/admin/app/page.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
       {"id": "STEP-006", "title": "运行映射门禁并检查边界与视觉方向", "description": "运行 brief 所有 gates、SHA/deep-import/client-directive checks，启动两应用并记录和只读原型方向的视觉观察。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"},
-      {"id": "STEP-007", "title": "提交实现并压缩关闭追踪", "description": "提交 implementation with exact trailer，生成 result、resolve ticket、Git validate、然后单独提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/07-build-city-validation-slice/result.json", ".scratch/ui-foundation/issues/07-build-city-validation-slice.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "in-progress"}
+      {"id": "STEP-007", "title": "提交实现并压缩关闭追踪", "description": "提交 implementation with exact trailer，生成 result、resolve ticket、Git validate、然后单独提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/07-build-city-validation-slice/result.json", ".scratch/ui-foundation/issues/07-build-city-validation-slice.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -135,5 +135,5 @@
   "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives", "ui-foundation/04-build-form-primitives", "ui-foundation/05-build-select-and-dialog", "ui-foundation/06-build-data-table"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, each of the four required dependency traces has a closed completed result observed at HEAD, and this contract follows the approved ticket and Task 7 brief without scope expansion.", "approvedAt": "2026-08-11T00:00:00Z"},
   "execution": {"baseCommit": "a0e43a6467cad65ba73149dd5f49679ba3ffcbb3", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-11T00:00:00Z", "updatedAt": "2026-08-11T00:48:00Z", "startedAt": "2026-08-11T00:00:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T00:00:00Z", "updatedAt": "2026-08-11T00:52:00Z", "startedAt": "2026-08-11T00:00:00Z", "closedAt": "2026-08-11T00:52:00Z"}
 }
