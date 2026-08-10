@@ -9,6 +9,7 @@ Status: DONE
 - Evidence record: `00c45ed7080acdb371212473b5ea733286d56097`
 - Open-trace state: `6c743620a866e1f9b073bfbe9f971056283155bb`
 - PostgreSQL proof tests: `c27431338b9e262fe651d09c377e0adafd9f7789`
+- Fix round 1 complete snapshot: `a44fb0197d80baf7f9c4e5e9d75aec1f0ae57baf`
 
 ## RED / GREEN evidence
 
@@ -21,6 +22,7 @@ Status: DONE
 - Adapter GREEN: `cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test -race ./internal/content/poi ./internal/content/postgres` passed.
 - Snapshot proof RED: parent `cbc857c^` implemented `GetPOI` as `getPOIAggregate(ctx, r.queries, id)`, so each aggregate query ran independently and the new root-query barrier would permit a committed version-two relation read after a version-one root read. The current test is GREEN under `REPEATABLE READ`: `go test ./internal/content/postgres -run TestGetPOIUsesOneDatabaseSnapshot -count=1` passed with the tracer barrier, no sleeps.
 - PostgreSQL audit/date GREEN: `go test ./internal/content/postgres -run TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback -count=1` passed. It decodes both logs, validates price/date/dictionary/media/IP, and proves rollback using a BEFORE INSERT audit trigger.
+- Fix round 1 RED/GREEN: the former map snapshot omitted governance and mutable POI fields. The replacement private DTO has explicit tags and covers core, derived, category-specific, governance, relation, media crop, facility and embassy state; `go test ./internal/content/poi` and the focused PostgreSQL audit/snapshot command passed.
 
 ## Final acceptance commands and results
 
