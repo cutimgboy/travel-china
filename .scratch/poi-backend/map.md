@@ -18,7 +18,7 @@
 | 14 | [修复 POI Schema 审查问题](issues/14-repair-poi-schema-review.md) | resolved | 03 |
 | 15 | [确定 POI 领域、契约与审计修复设计](issues/15-design-poi-domain-contract-audit-repair.md) | resolved | 04 |
 | 16 | [编写 POI 领域、契约与审计修复实施计划](issues/16-plan-poi-domain-contract-audit-repairs.md) | resolved | 15 |
-| 17 | [修复 POI 审计、营业日期与读取一致性](issues/17-repair-poi-audit-opening-read-consistency.md) | ready-for-agent | 16 |
+| 17 | [修复 POI 审计、营业日期与读取一致性](issues/17-repair-poi-audit-opening-read-consistency.md) | resolved | 16 |
 | 18 | [补全 POI 公开电话与媒体本地化契约](issues/18-complete-poi-phone-media-contract.md) | ready-for-agent | 17 |
 
 依赖关系：

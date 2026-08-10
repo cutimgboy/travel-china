@@ -1,6 +1,6 @@
 # 修复 POI 审计、营业日期与读取一致性
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -32,4 +32,4 @@ Blocked by: 16
 
 ## Answer
 
-Focused POI unit and PostgreSQL snapshot/audit/rollback tests are complete; ticket remains claimed pending independent review and controller trace-close.
+已交付并独立复审通过：POI 状态日志和全局审计在同一事务保存完整、确定性的前后快照与可信客户端 IP；营业有效日期贯穿契约、领域和 PostgreSQL；对外聚合读取使用只读 `REPEATABLE READ`。五条声明验收命令、无外键检查、trace validation 与 git provenance validation 全部通过。
