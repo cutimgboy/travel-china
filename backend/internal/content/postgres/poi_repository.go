@@ -2,14 +2,12 @@ package postgres
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"net/netip"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -46,6 +44,10 @@ func (r *poiRepository) InTx(ctx context.Context, fn func(context.Context, poi.T
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *poiRepository) AppendAudit(ctx context.Context, entry poi.AuditEntry) error {
+	return appendAudit(ctx, r.queries, entry)
 }
 
 func (r *poiRepository) FindCandidates(ctx context.Context, query poi.CandidateQuery) ([]poi.CandidateSummary, error) {
@@ -86,52 +88,18 @@ func (r *poiRepository) GetPOI(ctx context.Context, id uuid.UUID) (poi.POI, erro
 	return value, nil
 }
 
-func cursorID(value string) (uuid.UUID, error) {
-	if value == "" {
-		return uuid.Nil, nil
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(value)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return uuid.Parse(string(raw))
-}
-func encodeCursor(id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(id.String()))
-}
-func statusCursor(value string) (time.Time, uuid.UUID, error) {
-	if value == "" {
-		return time.Time{}, uuid.Nil, nil
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(value)
-	if err != nil {
-		return time.Time{}, uuid.Nil, err
-	}
-	parts := strings.Split(string(raw), "|")
-	if len(parts) != 2 {
-		return time.Time{}, uuid.Nil, fmt.Errorf("invalid status cursor")
-	}
-	at, err := time.Parse(time.RFC3339Nano, parts[0])
-	if err != nil {
-		return time.Time{}, uuid.Nil, err
-	}
-	id, err := uuid.Parse(parts[1])
-	return at, id, err
-}
-func encodeStatusCursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "|" + id.String()))
-}
-
 func (r *poiRepository) ListDrafts(ctx context.Context, filter poi.AdminListFilter) (poi.POIPage, error) {
 	limit := filter.Limit
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
-	cursor, err := cursorID(filter.Cursor)
-	if err != nil {
-		return poi.POIPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	var afterSortOrder *int32
+	var afterID *uuid.UUID
+	if filter.After != nil {
+		afterSortOrder = &filter.After.SortOrder
+		afterID = &filter.After.ID
 	}
-	params := dbgen.ListAdminPOIIDsParams{CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)), Status: pgTextPointer(statusString(filter.Status)), AfterID: pgUUIDPointer(pointerUUID(cursor)), RowLimit: int32(limit + 1)}
+	params := dbgen.ListAdminPOIIDsParams{CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)), Status: pgTextPointer(statusString(filter.Status)), AfterSortOrder: pgInt4Pointer(afterSortOrder), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1)}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return poi.POIPage{}, err
@@ -142,17 +110,13 @@ func (r *poiRepository) ListDrafts(ctx context.Context, filter poi.AdminListFilt
 	if err != nil {
 		return poi.POIPage{}, err
 	}
-	ids := make([]uuid.UUID, len(rows))
-	for i, row := range rows {
-		ids[i] = uuidValue(row)
-	}
 	page := poi.POIPage{}
-	if len(ids) > limit {
-		page.NextCursor = encodeCursor(ids[limit-1])
-		ids = ids[:limit]
+	if len(rows) > limit {
+		page.Next = &poi.AdminPOICursor{SortOrder: rows[limit-1].SortOrder, ID: uuidValue(rows[limit-1].ID)}
+		rows = rows[:limit]
 	}
-	for _, id := range ids {
-		value, err := getPOIAggregate(ctx, queries, id)
+	for _, row := range rows {
+		value, err := getPOIAggregate(ctx, queries, uuidValue(row.ID))
 		if err != nil {
 			return poi.POIPage{}, err
 		}
@@ -164,15 +128,18 @@ func (r *poiRepository) ListDrafts(ctx context.Context, filter poi.AdminListFilt
 	return page, nil
 }
 
-func (r *poiRepository) ListDictionaries(ctx context.Context, locale string, limit int, cursor string) (poi.DictionaryPage, error) {
+func (r *poiRepository) ListDictionaries(ctx context.Context, locale string, limit int, after *poi.DictionaryCursor) (poi.DictionaryPage, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
-	cursorIDValue, err := cursorID(cursor)
-	if err != nil {
-		return poi.DictionaryPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	var afterKind *string
+	var afterID *uuid.UUID
+	if after != nil {
+		kind := string(after.Kind)
+		afterKind = &kind
+		afterID = &after.ID
 	}
-	rows, err := r.queries.ListPOIDictionaries(ctx, dbgen.ListPOIDictionariesParams{Locale: locale, AfterID: pgUUIDPointer(pointerUUID(cursorIDValue)), RowLimit: int32(limit + 1)})
+	rows, err := r.queries.ListPOIDictionaries(ctx, dbgen.ListPOIDictionariesParams{Locale: locale, AfterKind: pgTextPointer(afterKind), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1)})
 	if err != nil {
 		return poi.DictionaryPage{}, err
 	}
@@ -182,31 +149,33 @@ func (r *poiRepository) ListDictionaries(ctx context.Context, locale string, lim
 	}
 	page := poi.DictionaryPage{}
 	if len(items) > limit {
-		page.NextCursor = encodeCursor(items[limit-1].ID)
+		page.Next = &poi.DictionaryCursor{Kind: items[limit-1].Kind, ID: items[limit-1].ID}
 		items = items[:limit]
 	}
 	page.Items = items
 	return page, nil
 }
 
-func (r *poiRepository) ListStatusLog(ctx context.Context, id uuid.UUID, limit int, cursor string) (poi.StatusLogPage, error) {
+func (r *poiRepository) ListStatusLog(ctx context.Context, id uuid.UUID, limit int, after *poi.StatusLogCursor) (poi.StatusLogPage, error) {
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
 	if _, err := r.GetPOI(ctx, id); err != nil {
 		return poi.StatusLogPage{}, err
 	}
-	afterAt, after, err := statusCursor(cursor)
-	if err != nil {
-		return poi.StatusLogPage{}, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "cursor"}
+	var afterAt *time.Time
+	var afterID *uuid.UUID
+	if after != nil {
+		afterAt = &after.OccurredAt
+		afterID = &after.ID
 	}
-	rows, err := r.queries.ListPOIStatusLogs(ctx, dbgen.ListPOIStatusLogsParams{PoiID: pgUUID(id), AfterOccurredAt: pgTimePointer(pointerTime(afterAt)), AfterID: pgUUIDPointer(pointerUUID(after)), RowLimit: int32(limit + 1)})
+	rows, err := r.queries.ListPOIStatusLogs(ctx, dbgen.ListPOIStatusLogsParams{PoiID: pgUUID(id), AfterOccurredAt: pgTimePointer(afterAt), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1)})
 	if err != nil {
 		return poi.StatusLogPage{}, err
 	}
 	page := poi.StatusLogPage{}
 	if len(rows) > limit {
-		page.NextCursor = encodeStatusCursor(rows[limit-1].OccurredAt.Time, uuidValue(rows[limit-1].ID))
+		page.Next = &poi.StatusLogCursor{OccurredAt: rows[limit-1].OccurredAt.Time, ID: uuidValue(rows[limit-1].ID)}
 		rows = rows[:limit]
 	}
 	for _, row := range rows {
@@ -219,18 +188,6 @@ func (r *poiRepository) ListStatusLog(ctx context.Context, id uuid.UUID, limit i
 	return page, nil
 }
 
-func pointerUUID(value uuid.UUID) *uuid.UUID {
-	if value == uuid.Nil {
-		return nil
-	}
-	return &value
-}
-func pointerTime(value time.Time) *time.Time {
-	if value.IsZero() {
-		return nil
-	}
-	return &value
-}
 func categoryString(v *poi.Category) *string {
 	if v == nil {
 		return nil
@@ -585,7 +542,11 @@ func (s *poiTxStore) AppendStatusLog(ctx context.Context, entry poi.StatusLog) e
 }
 
 func (s *poiTxStore) AppendAudit(ctx context.Context, entry poi.AuditEntry) error {
-	return s.queries.InsertAuditLog(ctx, dbgen.InsertAuditLogParams{
+	return appendAudit(ctx, s.queries, entry)
+}
+
+func appendAudit(ctx context.Context, queries *dbgen.Queries, entry poi.AuditEntry) error {
+	return queries.InsertAuditLog(ctx, dbgen.InsertAuditLogParams{
 		ID: pgUUID(entry.ID), ActorID: pgUUIDPointer(entry.ActorID), ActorName: pgText(entry.ActorName),
 		Action: entry.Action, ObjectKind: entry.ObjectKind, ObjectID: pgUUID(entry.ObjectID),
 		BeforeState: entry.BeforeState, AfterState: entry.AfterState, RequestID: entry.RequestID,
@@ -813,6 +774,13 @@ func pgTextPointer(value *string) pgtype.Text {
 		return pgtype.Text{}
 	}
 	return pgtype.Text{String: *value, Valid: true}
+}
+
+func pgInt4Pointer(value *int32) pgtype.Int4 {
+	if value == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *value, Valid: true}
 }
 
 func pgClientIP(value string, valid bool) pgtype.Text {

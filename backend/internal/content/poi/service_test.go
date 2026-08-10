@@ -63,6 +63,84 @@ func TestCreateDraftCommitsPOIStatusAuditAndOutboxTogether(t *testing.T) {
 	assertMutationSnapshots(t, tx.statusLogs[0], tx.audits[0], 0, 1, StatusDraft, false)
 }
 
+func TestAdminReadsAppendActorAndRequestMetadataAudit(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryRestaurant, Status: StatusDraft, Version: 1}
+	store := &memoryStore{tx: tx}
+	service := NewService(
+		store,
+		func() uuid.UUID { return testTypeID },
+		func() time.Time { return testNow },
+		func(context.Context) RequestMetadata {
+			return RequestMetadata{RequestID: "req-admin-read", ClientIP: netip.MustParseAddr("203.0.113.19")}
+		},
+	)
+	actor := testActor()
+
+	if _, err := service.GetDraft(context.Background(), actor, testPOIID); err != nil {
+		t.Fatalf("GetDraft() error = %v", err)
+	}
+	if _, err := service.ListDrafts(context.Background(), actor, AdminListFilter{Limit: 25}); err != nil {
+		t.Fatalf("ListDrafts() error = %v", err)
+	}
+	if _, err := service.ListDrafts(context.Background(), actor, AdminListFilter{CityID: &testCityID, Limit: 25}); err != nil {
+		t.Fatalf("ListDrafts(filtered) error = %v", err)
+	}
+	if _, err := service.ListDictionaries(context.Background(), actor, "zh-CN", 25, nil); err != nil {
+		t.Fatalf("ListDictionaries() error = %v", err)
+	}
+	if _, err := service.ListStatusLog(context.Background(), actor, testPOIID, 25, nil); err != nil {
+		t.Fatalf("ListStatusLog() error = %v", err)
+	}
+
+	wantActions := []string{"poi.read", "poi.listed", "poi.searched", "poi.dictionaries.viewed", "poi.status_log.viewed"}
+	if len(store.readAudits) != len(wantActions) {
+		t.Fatalf("read audits = %d, want %d", len(store.readAudits), len(wantActions))
+	}
+	for index, entry := range store.readAudits {
+		if entry.Action != wantActions[index] || entry.ActorID == nil || *entry.ActorID != actor.ID || entry.ActorName != actor.Name {
+			t.Fatalf("read audit[%d] actor/action = %#v", index, entry)
+		}
+		if entry.RequestID != "req-admin-read" || entry.ClientIP != netip.MustParseAddr("203.0.113.19") || !entry.OccurredAt.Equal(testNow) {
+			t.Fatalf("read audit[%d] metadata = %#v", index, entry)
+		}
+		if len(entry.AfterState) == 0 {
+			t.Fatalf("read audit[%d] has empty safe filter state", index)
+		}
+	}
+	if store.readAudits[0].ObjectKind != "poi" || store.readAudits[0].ObjectID != testPOIID {
+		t.Fatalf("detail audit target = %#v", store.readAudits[0])
+	}
+	for _, entry := range store.readAudits[1:4] {
+		if entry.ObjectID != uuid.Nil {
+			t.Fatalf("collection audit object ID = %s, want nil UUID", entry.ObjectID)
+		}
+	}
+	if store.readAudits[4].ObjectID != testPOIID {
+		t.Fatalf("status-log audit object ID = %s, want %s", store.readAudits[4].ObjectID, testPOIID)
+	}
+	if string(store.readAudits[1].AfterState) == "" || string(store.readAudits[1].AfterState) == "null" {
+		t.Fatalf("list audit safe filters = %s", store.readAudits[1].AfterState)
+	}
+}
+
+func TestAdminReadFailsClosedWhenAuditAppendFails(t *testing.T) {
+	t.Parallel()
+
+	wantErr := errors.New("audit store unavailable")
+	tx := newMemoryTx()
+	tx.pois[testPOIID] = POI{ID: testPOIID, CityID: testCityID, Category: CategoryRestaurant, Status: StatusDraft, Version: 1}
+	store := &memoryStore{tx: tx, readAuditErr: wantErr}
+	service := NewService(store, nil, nil, nil)
+
+	_, err := service.GetDraft(context.Background(), testActor(), testPOIID)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("GetDraft() error = %v, want %v", err, wantErr)
+	}
+}
+
 func TestCreateAndUpdateDraftPreserveOpeningValidity(t *testing.T) {
 	t.Parallel()
 	from := time.Date(2026, time.August, 10, 23, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
@@ -357,6 +435,8 @@ type memoryStore struct {
 	tx             *memoryTx
 	beginErr       error
 	candidateQuery CandidateQuery
+	readAuditErr   error
+	readAudits     []AuditEntry
 }
 
 func (s *memoryStore) InTx(ctx context.Context, fn func(context.Context, TxStore) error) error {
@@ -375,6 +455,14 @@ func (s *memoryStore) GetPOI(ctx context.Context, id uuid.UUID) (POI, error) {
 	return s.tx.GetPOI(ctx, id)
 }
 
+func (s *memoryStore) AppendAudit(_ context.Context, entry AuditEntry) error {
+	if s.readAuditErr != nil {
+		return s.readAuditErr
+	}
+	s.readAudits = append(s.readAudits, entry)
+	return nil
+}
+
 func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (ComparableFields, error) {
 	value, ok := s.tx.pois[id]
 	if !ok {
@@ -389,10 +477,10 @@ func (s *memoryStore) ListDrafts(context.Context, AdminListFilter) (POIPage, err
 	}
 	return POIPage{Items: values}, nil
 }
-func (s *memoryStore) ListDictionaries(context.Context, string, int, string) (DictionaryPage, error) {
+func (s *memoryStore) ListDictionaries(context.Context, string, int, *DictionaryCursor) (DictionaryPage, error) {
 	return DictionaryPage{}, nil
 }
-func (s *memoryStore) ListStatusLog(context.Context, uuid.UUID, int, string) (StatusLogPage, error) {
+func (s *memoryStore) ListStatusLog(context.Context, uuid.UUID, int, *StatusLogCursor) (StatusLogPage, error) {
 	return StatusLogPage{Items: s.tx.statusLogs}, nil
 }
 

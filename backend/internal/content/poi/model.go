@@ -110,12 +110,17 @@ type AdminListFilter struct {
 	Category *Category
 	Status   *Status
 	Limit    int
-	Cursor   string
+	After    *AdminPOICursor
+}
+
+type AdminPOICursor struct {
+	SortOrder int32
+	ID        uuid.UUID
 }
 
 type POIPage struct {
-	Items      []POI
-	NextCursor string
+	Items []POI
+	Next  *AdminPOICursor
 }
 type DictionaryEntry struct {
 	ID         uuid.UUID
@@ -124,12 +129,20 @@ type DictionaryEntry struct {
 	Active     bool
 }
 type DictionaryPage struct {
-	Items      []DictionaryEntry
-	NextCursor string
+	Items []DictionaryEntry
+	Next  *DictionaryCursor
+}
+type DictionaryCursor struct {
+	Kind DictionaryKind
+	ID   uuid.UUID
 }
 type StatusLogPage struct {
-	Items      []StatusLog
-	NextCursor string
+	Items []StatusLog
+	Next  *StatusLogCursor
+}
+type StatusLogCursor struct {
+	OccurredAt time.Time
+	ID         uuid.UUID
 }
 
 type StatusAction string

@@ -1,9 +1,11 @@
 package openapi_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -27,7 +29,7 @@ func TestAdminRouterDefaultsToDenyWithoutHeaderBypass(t *testing.T) {
 
 	handler.ServeHTTP(recorder, request)
 
-	assertProblem(t, recorder, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
+	assertProblem(t, recorder, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 }
 
 func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
@@ -38,7 +40,7 @@ func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
-	assertProblem(t, recorder, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
+	assertProblem(t, recorder, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 }
 
 func TestAdminRouterAllowsDeclaredRequestBodyToReachStrictHandler(t *testing.T) {
@@ -69,9 +71,61 @@ func TestAdminRouterRejectsBodyForOperationWithoutRequestBody(t *testing.T) {
 
 	handler.ServeHTTP(recorder, request)
 
-	assertProblem(t, recorder, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 	if strict.listCalled {
 		t.Fatal("bodyless list operation reached strict handler with an unexpected request body")
+	}
+}
+
+func TestAdminRouterRejectsChunkedBodyWithUnknownLength(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", strings.NewReader(`{}`))
+	request.ContentLength = -1
+	request.TransferEncoding = []string{"chunked"}
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
+	if strict.listCalled {
+		t.Fatal("chunked body reached a bodyless strict operation")
+	}
+}
+
+func TestAdminRouterReportsUnexpectedErrorsWithRequestAndOperation(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	handler, err := transportopenapi.NewAdminRouter(
+		loadContract(t, "admin-v1.yaml"),
+		failingAdminStrictHandler{},
+		transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }),
+		transportopenapi.NewSlogErrorReporter(logger),
+	)
+	if err != nil {
+		t.Fatalf("NewAdminRouter: %v", err)
+	}
+	handler = middleware.RequestID(handler)
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	request.Header.Set("X-Request-ID", "req-unexpected")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assertProblem(t, recorder, http.StatusInternalServerError, "INTERNAL_ERROR", "errors.internalError")
+	if strings.Contains(recorder.Body.String(), "storage password leaked") {
+		t.Fatalf("internal response leaked error: %s", recorder.Body.String())
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
+		t.Fatalf("decode structured error log %q: %v", logs.String(), err)
+	}
+	if entry["request_id"] != "req-unexpected" || entry["operation"] != "GET /api/admin/v1/pois" || !strings.Contains(entry["error"].(string), "storage password leaked") {
+		t.Fatalf("structured error log = %#v", entry)
 	}
 }
 
@@ -89,7 +143,7 @@ func TestAdminRouterValidatesRequestsBeforeGeneratedHandler(t *testing.T) {
 	if !called {
 		t.Fatal("injected AdminAuthorizer was not called")
 	}
-	assertProblem(t, recorder, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 }
 
 func TestPublicStrictHandlerErrorsUseSharedErrorWriter(t *testing.T) {
@@ -103,7 +157,7 @@ func TestPublicStrictHandlerErrorsUseSharedErrorWriter(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/pois?locale=en", nil))
 
-	assertProblem(t, recorder, http.StatusInternalServerError, "internal_error", "errors.internalError")
+	assertProblem(t, recorder, http.StatusInternalServerError, "INTERNAL_ERROR", "errors.internalError")
 }
 
 func TestPublicRouterPreservesMethodNotAllowedFromValidator(t *testing.T) {
@@ -117,7 +171,7 @@ func TestPublicRouterPreservesMethodNotAllowedFromValidator(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pois?locale=en", nil))
 
-	assertProblem(t, recorder, http.StatusMethodNotAllowed, "method_not_allowed", "errors.methodNotAllowed")
+	assertProblem(t, recorder, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "errors.methodNotAllowed")
 }
 
 func mustAdminRouter(t *testing.T, authorizer transportopenapi.AdminAuthorizer) http.Handler {
@@ -127,7 +181,7 @@ func mustAdminRouter(t *testing.T, authorizer transportopenapi.AdminAuthorizer) 
 
 func mustAdminRouterWithStrict(t *testing.T, strict adminapi.StrictServerInterface, authorizer transportopenapi.AdminAuthorizer) http.Handler {
 	t.Helper()
-	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), strict, authorizer)
+	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), strict, authorizer, nil)
 	if err != nil {
 		t.Fatalf("NewAdminRouter: %v", err)
 	}
@@ -191,6 +245,12 @@ func assertProblem(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus
 }
 
 type failingPublicHandler struct{}
+
+type failingAdminStrictHandler struct{ adminapi.StrictServerInterface }
+
+func (failingAdminStrictHandler) ListAdminPois(context.Context, adminapi.ListAdminPoisRequestObject) (adminapi.ListAdminPoisResponseObject, error) {
+	return nil, errors.New("storage password leaked")
+}
 
 func (failingPublicHandler) ListPois(context.Context, publicapi.ListPoisRequestObject) (publicapi.ListPoisResponseObject, error) {
 	return nil, errors.New("storage unavailable")

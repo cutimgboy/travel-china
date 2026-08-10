@@ -19,6 +19,8 @@ export interface PoiSummary {
   status: PoiStatus;
   /** @minimum 1 */
   version: number;
+  /** @minimum 0 */
+  sortOrder: number;
   translation: PoiTranslation;
   location?: GeoPoint;
   referencePrice?: MoneyCNY;

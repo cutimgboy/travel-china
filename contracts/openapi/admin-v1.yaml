@@ -28,6 +28,7 @@ paths:
           content:
             application/json:
               schema: { $ref: './common.yaml#/components/schemas/PoiSummaryPage' }
+        '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
     post:
       operationId: createPoi
@@ -171,6 +172,7 @@ paths:
           content:
             application/json:
               schema: { $ref: './common.yaml#/components/schemas/PoiStatusLogPage' }
+        '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/poi-dictionaries:
@@ -189,6 +191,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PoiDictionaryPage' }
+        '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
@@ -363,6 +366,7 @@ components:
       properties:
         cityId: { type: string, format: uuid }
         category: { $ref: './common.yaml#/components/schemas/PoiCategory' }
+        sortOrder: { type: integer, format: int32, minimum: 0, default: 0 }
         translations:
           type: array
           minItems: 1
@@ -380,6 +384,7 @@ components:
       required: [version]
       properties:
         version: { type: integer, format: int64, minimum: 1 }
+        sortOrder: { type: integer, format: int32, minimum: 0 }
         cityId: { type: string, format: uuid }
         location: { $ref: './common.yaml#/components/schemas/GeoPoint' }
         referencePrice: { $ref: './common.yaml#/components/schemas/MoneyCNY' }

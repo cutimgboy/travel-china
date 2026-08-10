@@ -4,6 +4,7 @@ package openapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	adminapi "github.com/cutimgboy/travel-china/backend/gen/adminapi"
@@ -13,6 +14,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	legacyrouter "github.com/getkin/kin-openapi/routers/legacy"
+	"github.com/go-chi/chi/v5"
 )
 
 var ErrUnauthorized = errors.New("admin authorization required")
@@ -31,12 +33,38 @@ func (f AdminAuthorizerFunc) AuthorizeAdmin(ctx context.Context, request *http.R
 	return f(ctx, request)
 }
 
+// ErrorReporter receives unexpected application failures before the transport
+// returns a sanitized problem response.
+type ErrorReporter interface {
+	ReportUnexpected(context.Context, string, error)
+}
+
+type slogErrorReporter struct{ logger *slog.Logger }
+
+func NewSlogErrorReporter(logger *slog.Logger) ErrorReporter {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return slogErrorReporter{logger: logger}
+}
+
+func (reporter slogErrorReporter) ReportUnexpected(ctx context.Context, operation string, err error) {
+	requestID, _ := middleware.RequestIDFromContext(ctx)
+	reporter.logger.ErrorContext(ctx, "unexpected admin API error", "request_id", requestID, "operation", operation, "error", err)
+}
+
 // NewAdminRouter mounts the generated Admin strict router behind a default-deny
 // authorization seam and kin-openapi request validation.
-func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, authorizer AdminAuthorizer) (http.Handler, error) {
+func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, authorizer AdminAuthorizer, reporter ErrorReporter) (http.Handler, error) {
+	responseError := func(writer http.ResponseWriter, request *http.Request, err error) {
+		if reporter != nil {
+			reporter.ReportUnexpected(request.Context(), requestOperation(request), err)
+		}
+		writeInternalError(writer, request, err)
+	}
 	strictHandler := adminapi.NewStrictHandlerWithOptions(handler, nil, adminapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  writeInvalidRequest,
-		ResponseErrorHandlerFunc: writeInternalError,
+		ResponseErrorHandlerFunc: responseError,
 	})
 	generatedRouter := adminapi.HandlerWithOptions(strictHandler, adminapi.ChiServerOptions{
 		ErrorHandlerFunc: writeInvalidRequest,
@@ -46,6 +74,14 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, aut
 		return nil, err
 	}
 	return requireAdmin(authorizer, validatedRouter), nil
+}
+
+func requestOperation(request *http.Request) string {
+	path := chi.RouteContext(request.Context()).RoutePattern()
+	if path == "" {
+		path = request.URL.Path
+	}
+	return request.Method + " " + path
 }
 
 // NewPublicRouter mounts the generated Public strict router behind kin-openapi
@@ -67,7 +103,7 @@ func requireAdmin(authorizer AdminAuthorizer, next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if err := authorizer.AuthorizeAdmin(request.Context(), request); err != nil {
-			middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
+			middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 			return
 		}
 		next.ServeHTTP(writer, request)
@@ -103,8 +139,9 @@ func newRequestValidator(doc *openapi3.T, next http.Handler) (http.Handler, erro
 func rejectUnexpectedRequestBody(router routers.Router, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		route, _, err := router.FindRoute(request)
-		if err == nil && route.Operation != nil && route.Operation.RequestBody == nil && request.ContentLength > 0 {
-			middleware.ErrorWriter(writer, request, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+		hasBodyFraming := request.ContentLength != 0 || len(request.TransferEncoding) > 0
+		if err == nil && route.Operation != nil && route.Operation.RequestBody == nil && hasBodyFraming {
+			middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 			return
 		}
 		next.ServeHTTP(writer, request)
@@ -125,13 +162,13 @@ func writeValidationError(ctx context.Context, writer http.ResponseWriter, statu
 		middleware.NotFound(writer, request)
 		return
 	}
-	middleware.ErrorWriter(writer, request, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+	middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 }
 
 func writeInvalidRequest(writer http.ResponseWriter, request *http.Request, _ error) {
-	middleware.ErrorWriter(writer, request, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+	middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 }
 
 func writeInternalError(writer http.ResponseWriter, request *http.Request, _ error) {
-	middleware.ErrorWriter(writer, request, http.StatusInternalServerError, "internal_error", "errors.internalError")
+	middleware.ErrorWriter(writer, request, http.StatusInternalServerError, "INTERNAL_ERROR", "errors.internalError")
 }

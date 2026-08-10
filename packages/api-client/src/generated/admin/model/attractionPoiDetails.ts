@@ -10,10 +10,6 @@ export interface AttractionPoiDetails {
   category: AttractionPoiDetailsCategory;
   /** Controlled attraction subtype dictionary ID. */
   typeId?: string;
-  /** @maxLength 500 */
-  bestTimeToVisit?: string;
   /** @minimum 1 */
   recommendedDurationMinutes?: number;
-  /** @maxLength 2000 */
-  tips?: string;
 }

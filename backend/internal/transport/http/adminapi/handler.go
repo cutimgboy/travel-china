@@ -11,12 +11,13 @@ import (
 // Application is the narrow POI write boundary used by this transport.
 type Application interface {
 	CreateDraft(context.Context, poi.Actor, poi.CreateDraft) (poi.POI, error)
-	GetDraft(context.Context, uuid.UUID) (poi.POI, error)
+	GetDraft(context.Context, poi.Actor, uuid.UUID) (poi.POI, error)
+	LoadDraft(context.Context, uuid.UUID) (poi.POI, error)
 	UpdateDraft(context.Context, poi.Actor, uuid.UUID, int64, poi.UpdateDraft) (poi.POI, error)
 	SoftDelete(context.Context, poi.Actor, uuid.UUID, int64) error
-	ListDrafts(context.Context, poi.AdminListFilter) (poi.POIPage, error)
-	ListDictionaries(context.Context, string, int, string) (poi.DictionaryPage, error)
-	ListStatusLog(context.Context, uuid.UUID, int, string) (poi.StatusLogPage, error)
+	ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error)
+	ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error)
+	ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error)
 }
 type Handler struct {
 	app        Application
@@ -59,10 +60,11 @@ func (h *Handler) CreatePoi(ctx context.Context, request generated.CreatePoiRequ
 	return generated.CreatePoi201JSONResponse(detailFromPOI(value)), nil
 }
 func (h *Handler) GetAdminPoi(ctx context.Context, request generated.GetAdminPoiRequestObject) (generated.GetAdminPoiResponseObject, error) {
-	if _, err := h.actor(ctx, ActionRead); err != nil {
+	actor, err := h.actor(ctx, ActionRead)
+	if err != nil {
 		return getProblem(ctx, err), nil
 	}
-	value, err := h.app.GetDraft(ctx, uuid.UUID(request.PoiId))
+	value, err := h.app.GetDraft(ctx, actor, uuid.UUID(request.PoiId))
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -81,7 +83,7 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 	}
 	id := uuid.UUID(request.PoiId)
 	operationContext := withIdempotencyKey(ctx, string(request.Params.IdempotencyKey))
-	current, err := h.app.GetDraft(operationContext, id)
+	current, err := h.app.LoadDraft(operationContext, id)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -92,6 +94,9 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 	body := request.Body
 	if body.CityId != nil {
 		cmd.CityID = uuid.UUID(*body.CityId)
+	}
+	if body.SortOrder != nil {
+		cmd.SortOrder = *body.SortOrder
 	}
 	if body.Location != nil {
 		cmd.Location = pointFromAPI(body.Location)
@@ -162,7 +167,7 @@ func (h *Handler) ReplacePoiTranslations(ctx context.Context, r generated.Replac
 	}
 	id := uuid.UUID(r.PoiId)
 	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
-	current, err := h.app.GetDraft(operationContext, id)
+	current, err := h.app.LoadDraft(operationContext, id)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -197,7 +202,7 @@ func (h *Handler) replaceMedia(ctx context.Context, r generated.ReplacePoiMediaR
 	}
 	id := uuid.UUID(r.PoiId)
 	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
-	current, err := h.app.GetDraft(operationContext, id)
+	current, err := h.app.LoadDraft(operationContext, id)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -225,7 +230,7 @@ func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplaceP
 	}
 	id := uuid.UUID(r.PoiId)
 	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
-	current, err := h.app.GetDraft(operationContext, id)
+	current, err := h.app.LoadDraft(operationContext, id)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -262,10 +267,15 @@ func cursor(value *string) string {
 	return *value
 }
 func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRequestObject) (generated.ListAdminPoisResponseObject, error) {
-	if _, err := h.actor(ctx, ActionRead); err != nil {
-		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(problemBody(ctx, err))}, nil
+	actor, err := h.actor(ctx, ActionRead)
+	if err != nil {
+		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
 	}
-	filter := poi.AdminListFilter{Limit: limit(r.Params.Limit), Cursor: cursor(r.Params.Cursor)}
+	after, err := decodeAdminPOICursor(cursor(r.Params.Cursor))
+	if err != nil {
+		return listAdminProblem(ctx, err), nil
+	}
+	filter := poi.AdminListFilter{Limit: limit(r.Params.Limit), After: after}
 	if r.Params.CityId != nil {
 		id := uuid.UUID(*r.Params.CityId)
 		filter.CityID = &id
@@ -278,16 +288,19 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 		x := poi.Status(*r.Params.Status)
 		filter.Status = &x
 	}
-	page, err := h.app.ListDrafts(ctx, filter)
+	page, err := h.app.ListDrafts(ctx, actor, filter)
 	if err != nil {
-		return nil, err
+		if unexpected(err) {
+			return nil, err
+		}
+		return listAdminProblem(ctx, err), nil
 	}
 	items := make([]generated.PoiSummary, len(page.Items))
 	for i, v := range page.Items {
 		detail := detailFromPOI(v)
-		items[i] = generated.PoiSummary{Id: detail.Id, CityId: detail.CityId, Category: detail.Category, Status: detail.Status, Version: detail.Version, ObjectKind: generated.PoiSummaryObjectKindPoi, Translation: detail.Translation, Location: detail.Location, ReferencePrice: detail.ReferencePrice, CreatedAt: detail.CreatedAt, UpdatedAt: detail.UpdatedAt}
+		items[i] = generated.PoiSummary{Id: detail.Id, CityId: detail.CityId, Category: detail.Category, Status: detail.Status, Version: detail.Version, SortOrder: detail.SortOrder, ObjectKind: generated.PoiSummaryObjectKindPoi, Translation: detail.Translation, Location: detail.Location, ReferencePrice: detail.ReferencePrice, CreatedAt: detail.CreatedAt, UpdatedAt: detail.UpdatedAt}
 	}
-	next := page.NextCursor
+	next := encodeAdminPOICursor(page.Next)
 	response := generated.PoiSummaryPage{Limit: filter.Limit, Items: items}
 	if next != "" {
 		response.NextCursor = &next
@@ -295,28 +308,41 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 	return generated.ListAdminPois200JSONResponse(response), nil
 }
 func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDictionariesRequestObject) (generated.ListPoiDictionariesResponseObject, error) {
-	if _, err := h.actor(ctx, ActionRead); err != nil {
-		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(problemBody(ctx, err))}, nil
-	}
-	page, err := h.app.ListDictionaries(ctx, string(r.Params.Locale), limit(r.Params.Limit), cursor(r.Params.Cursor))
+	actor, err := h.actor(ctx, ActionRead)
 	if err != nil {
-		return nil, err
+		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+	}
+	after, err := decodeDictionaryCursor(cursor(r.Params.Cursor))
+	if err != nil {
+		return listDictionariesProblem(ctx, err), nil
+	}
+	page, err := h.app.ListDictionaries(ctx, actor, string(r.Params.Locale), limit(r.Params.Limit), after)
+	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
+		return listDictionariesProblem(ctx, err), nil
 	}
 	items := make([]generated.PoiDictionaryEntry, len(page.Items))
 	for i, v := range page.Items {
 		items[i] = generated.PoiDictionaryEntry{Id: v.ID, Kind: generated.PoiDictionaryEntryKind(v.Kind), Code: v.Code, Name: v.Name, Active: v.Active}
 	}
 	response := generated.PoiDictionaryPage{Limit: limit(r.Params.Limit), Items: items}
-	if page.NextCursor != "" {
-		response.NextCursor = &page.NextCursor
+	if next := encodeDictionaryCursor(page.Next); next != "" {
+		response.NextCursor = &next
 	}
 	return generated.ListPoiDictionaries200JSONResponse(response), nil
 }
 func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatusLogRequestObject) (generated.ListPoiStatusLogResponseObject, error) {
-	if _, err := h.actor(ctx, ActionRead); err != nil {
-		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(problemBody(ctx, err))}, nil
+	actor, err := h.actor(ctx, ActionRead)
+	if err != nil {
+		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
 	}
-	page, err := h.app.ListStatusLog(ctx, uuid.UUID(r.PoiId), limit(r.Params.Limit), cursor(r.Params.Cursor))
+	after, err := decodeStatusLogCursor(cursor(r.Params.Cursor))
+	if err != nil {
+		return statusLogProblem(ctx, err), nil
+	}
+	page, err := h.app.ListStatusLog(ctx, actor, uuid.UUID(r.PoiId), limit(r.Params.Limit), after)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -328,8 +354,8 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 		items[i] = generated.PoiStatusLogEntry{Id: v.ID, PoiId: v.POIID, Action: string(v.Action), RequestId: v.RequestID, OccurredAt: v.OccurredAt}
 	}
 	response := generated.PoiStatusLogPage{Limit: limit(r.Params.Limit), Items: items}
-	if page.NextCursor != "" {
-		response.NextCursor = &page.NextCursor
+	if next := encodeStatusLogCursor(page.Next); next != "" {
+		response.NextCursor = &next
 	}
 	return generated.ListPoiStatusLog200JSONResponse(response), nil
 }

@@ -43,14 +43,15 @@ FROM content.pois
 WHERE id = sqlc.arg(id);
 
 -- name: ListAdminPOIIDs :many
-SELECT id
+SELECT id, sort_order
 FROM content.pois
 WHERE deleted_at IS NULL
   AND (sqlc.narg(city_id)::uuid IS NULL OR city_id = sqlc.narg(city_id)::uuid)
   AND (sqlc.narg(poi_category)::text IS NULL OR poi_category = sqlc.narg(poi_category)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
-ORDER BY id
+  AND (sqlc.narg(after_sort_order)::integer IS NULL
+       OR (sort_order, id) > (sqlc.narg(after_sort_order)::integer, sqlc.narg(after_id)::uuid))
+ORDER BY sort_order, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: UpdatePOI :execrows

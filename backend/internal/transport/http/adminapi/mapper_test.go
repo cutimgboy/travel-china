@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -30,6 +31,101 @@ func TestMoneyFromAPIPreservesNegativeFractionSign(t *testing.T) {
 	}
 	if value == nil || *value != poi.MoneyCNY(-50) {
 		t.Fatalf("money = %v, want -50 fen", value)
+	}
+}
+
+func TestMoneyToAPIPreservesNegativeSign(t *testing.T) {
+	for _, testCase := range []struct {
+		value poi.MoneyCNY
+		want  string
+	}{
+		{value: -50, want: "-0.50"},
+		{value: -999_999_999_999, want: "-9999999999.99"},
+	} {
+		value := testCase.value
+		if got := moneyToAPI(&value); got == nil || got.Amount != testCase.want {
+			t.Fatalf("moneyToAPI(%d) = %#v, want %q", testCase.value, got, testCase.want)
+		}
+	}
+}
+
+func TestMoneyFromAPIChecksNumericTwelveTwoBounds(t *testing.T) {
+	for _, testCase := range []struct {
+		name   string
+		amount string
+		want   poi.MoneyCNY
+		ok     bool
+	}{
+		{name: "maximum", amount: "9999999999.99", want: 999_999_999_999, ok: true},
+		{name: "one fen", amount: "0.01", want: 1, ok: true},
+		{name: "too many integer digits", amount: "10000000000.00"},
+		{name: "too many fraction digits", amount: "1.001"},
+		{name: "long integer never overflows", amount: "999999999999999999999999999999999999999999"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			value, err := moneyFromAPI(&generated.MoneyCNY{Amount: testCase.amount, Currency: generated.CNY})
+			if testCase.ok {
+				if err != nil || value == nil || *value != testCase.want {
+					t.Fatalf("moneyFromAPI(%q) = %v, %v; want %d", testCase.amount, value, err, testCase.want)
+				}
+				return
+			}
+			assertAdminDomainError(t, err, poi.CodeFieldInvalid, "referencePrice.amount")
+		})
+	}
+}
+
+func TestCreateCommandRejectsCategoryDetailsDiscriminatorMismatch(t *testing.T) {
+	var details generated.PoiCategoryDetails
+	if err := details.FromAttractionPoiDetails(generated.AttractionPoiDetails{Category: generated.AttractionPoiDetailsCategoryAttraction}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := createCommand(generated.CreatePoiRequest{
+		CityId:          uuid.New(),
+		Category:        generated.PoiCategoryRestaurant,
+		Translations:    []generated.PoiTranslation{{Locale: generated.En, Name: "Mismatch"}},
+		CategoryDetails: details,
+	})
+
+	assertAdminDomainError(t, err, poi.CodeFieldInvalid, "categoryDetails.category")
+}
+
+func TestTranslationMapperRoundTripsLocalizedCategoryCopy(t *testing.T) {
+	bestTime := "Spring"
+	tips := "Book ahead"
+	freePolicy := "Free on Mondays"
+	highlights := "Bronze collection"
+	input := []generated.PoiTranslation{{
+		Locale:               generated.En,
+		Name:                 "Localized",
+		BestTimeToVisit:      &bestTime,
+		Tips:                 &tips,
+		FreePolicy:           &freePolicy,
+		CollectionHighlights: &highlights,
+	}}
+
+	mapped, err := translationsFromAPI(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := make([]poi.Translation, len(mapped))
+	for index, value := range mapped {
+		stored[index] = poi.Translation{Locale: value.Locale, FieldCode: value.FieldCode, Content: value.Content}
+	}
+	output := translationsToAPI(stored)
+	if len(output) != 1 || output[0].BestTimeToVisit == nil || *output[0].BestTimeToVisit != bestTime || output[0].Tips == nil || *output[0].Tips != tips || output[0].FreePolicy == nil || *output[0].FreePolicy != freePolicy || output[0].CollectionHighlights == nil || *output[0].CollectionHighlights != highlights {
+		t.Fatalf("localized translation round trip = %#v", output)
+	}
+}
+
+func TestDetailFromPOIIncludesSortOrder(t *testing.T) {
+	value := poi.POI{ID: uuid.New(), CityID: uuid.New(), Category: poi.CategoryAttraction, Status: poi.StatusDraft, Version: 1, SortOrder: 17, Translations: []poi.Translation{{Locale: "en", FieldCode: "name", Content: "Sorted"}}}
+
+	detail := detailFromPOI(value)
+
+	if detail.SortOrder != 17 {
+		t.Fatalf("detail.SortOrder = %d, want 17", detail.SortOrder)
 	}
 }
 
@@ -94,4 +190,15 @@ func TestDetailFromPOIPreservesCategoryDetailsAndOrdersRelations(t *testing.T) {
 
 func clockTime(hour, minute int) time.Time {
 	return time.Date(2000, 1, 1, hour, minute, 0, 0, time.UTC)
+}
+
+func assertAdminDomainError(t *testing.T, err error, code, field string) {
+	t.Helper()
+	var domainErr *poi.DomainError
+	if !errors.As(err, &domainErr) {
+		t.Fatalf("error = %v, want DomainError", err)
+	}
+	if domainErr.Code != code || domainErr.Field != field {
+		t.Fatalf("DomainError = (%q, %q), want (%q, %q)", domainErr.Code, domainErr.Field, code, field)
+	}
 }

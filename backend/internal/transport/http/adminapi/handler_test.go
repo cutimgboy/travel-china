@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -39,6 +40,24 @@ func TestDenyAllAdminAuthorizerRejectsWithoutHeaders(t *testing.T) {
 	}
 }
 
+func TestUnknownDomainErrorIsReportedAsUnexpected(t *testing.T) {
+	t.Parallel()
+
+	wantErr := &poi.DomainError{Code: "POI_FUTURE_UNKNOWN", Field: "future"}
+	h := NewHandler(failingApplication{err: wantErr}, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
+	details := generated.PoiCategoryDetails{}
+	if err := details.FromAttractionPoiDetails(generated.AttractionPoiDetails{}); err != nil {
+		t.Fatal(err)
+	}
+	response, err := h.CreatePoi(context.Background(), generated.CreatePoiRequestObject{Body: &generated.CreatePoiRequest{
+		CityId: uuid.New(), Category: generated.PoiCategoryAttraction, CategoryDetails: details,
+		Translations: []generated.PoiTranslation{{Locale: generated.En, Name: "test"}},
+	}})
+	if response != nil || !errors.Is(err, wantErr) {
+		t.Fatalf("response/error = %T/%v, want nil/%v", response, err, wantErr)
+	}
+}
+
 func TestMutationHandlersPropagateGeneratedIdempotencyKeys(t *testing.T) {
 	app := &idempotencyRecordingApplication{value: transportTestPOI()}
 	handler := NewHandler(app, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
@@ -71,7 +90,10 @@ type failingApplication struct{ err error }
 func (f failingApplication) CreateDraft(context.Context, poi.Actor, poi.CreateDraft) (poi.POI, error) {
 	return poi.POI{}, f.err
 }
-func (f failingApplication) GetDraft(context.Context, uuid.UUID) (poi.POI, error) {
+func (f failingApplication) GetDraft(context.Context, poi.Actor, uuid.UUID) (poi.POI, error) {
+	return poi.POI{}, f.err
+}
+func (f failingApplication) LoadDraft(context.Context, uuid.UUID) (poi.POI, error) {
 	return poi.POI{}, f.err
 }
 func (f failingApplication) UpdateDraft(context.Context, poi.Actor, uuid.UUID, int64, poi.UpdateDraft) (poi.POI, error) {
@@ -80,13 +102,13 @@ func (f failingApplication) UpdateDraft(context.Context, poi.Actor, uuid.UUID, i
 func (f failingApplication) SoftDelete(context.Context, poi.Actor, uuid.UUID, int64) error {
 	return f.err
 }
-func (f failingApplication) ListDrafts(context.Context, poi.AdminListFilter) (poi.POIPage, error) {
+func (f failingApplication) ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error) {
 	return poi.POIPage{}, f.err
 }
-func (f failingApplication) ListDictionaries(context.Context, string, int, string) (poi.DictionaryPage, error) {
+func (f failingApplication) ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error) {
 	return poi.DictionaryPage{}, f.err
 }
-func (f failingApplication) ListStatusLog(context.Context, uuid.UUID, int, string) (poi.StatusLogPage, error) {
+func (f failingApplication) ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error) {
 	return poi.StatusLogPage{}, f.err
 }
 
@@ -103,7 +125,10 @@ func (a *idempotencyRecordingApplication) CreateDraft(ctx context.Context, _ poi
 	a.record(ctx)
 	return a.value, nil
 }
-func (a *idempotencyRecordingApplication) GetDraft(context.Context, uuid.UUID) (poi.POI, error) {
+func (a *idempotencyRecordingApplication) GetDraft(context.Context, poi.Actor, uuid.UUID) (poi.POI, error) {
+	return a.value, nil
+}
+func (a *idempotencyRecordingApplication) LoadDraft(context.Context, uuid.UUID) (poi.POI, error) {
 	return a.value, nil
 }
 func (a *idempotencyRecordingApplication) UpdateDraft(ctx context.Context, _ poi.Actor, _ uuid.UUID, _ int64, _ poi.UpdateDraft) (poi.POI, error) {
@@ -114,13 +139,13 @@ func (a *idempotencyRecordingApplication) SoftDelete(ctx context.Context, _ poi.
 	a.record(ctx)
 	return nil
 }
-func (a *idempotencyRecordingApplication) ListDrafts(context.Context, poi.AdminListFilter) (poi.POIPage, error) {
+func (a *idempotencyRecordingApplication) ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error) {
 	return poi.POIPage{}, nil
 }
-func (a *idempotencyRecordingApplication) ListDictionaries(context.Context, string, int, string) (poi.DictionaryPage, error) {
+func (a *idempotencyRecordingApplication) ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error) {
 	return poi.DictionaryPage{}, nil
 }
-func (a *idempotencyRecordingApplication) ListStatusLog(context.Context, uuid.UUID, int, string) (poi.StatusLogPage, error) {
+func (a *idempotencyRecordingApplication) ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error) {
 	return poi.StatusLogPage{}, nil
 }
 

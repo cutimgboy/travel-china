@@ -12,6 +12,8 @@ import type { PoiOpeningPeriod } from "./poiOpeningPeriod.ts";
 export interface UpdatePoiRequest {
   /** @minimum 1 */
   version: number;
+  /** @minimum 0 */
+  sortOrder?: number;
   cityId?: string;
   location?: GeoPoint;
   referencePrice?: MoneyCNY;

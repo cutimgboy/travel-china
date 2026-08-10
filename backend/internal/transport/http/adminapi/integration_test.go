@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -21,7 +22,6 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	integration "github.com/cutimgboy/travel-china/backend/tests/integration"
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -89,6 +89,9 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	}
 
 	get := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois/"+created.Id.String(), "", "req-get", false)
+	if get.Code != http.StatusOK {
+		t.Fatalf("get=%d %s", get.Code, get.Body.String())
+	}
 	detail := decodeDetail(t, get)
 	categoryDetails, err := detail.CategoryDetails.AsAttractionPoiDetails()
 	if err != nil {
@@ -103,6 +106,11 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 		t.Fatalf("second create=%d %s", second.Code, second.Body.String())
 	}
 	secondDetail := decodeDetail(t, second)
+	unfilteredResponse := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois?limit=100", "", "req-list-all", false)
+	unfiltered := decodeJSON[generated.PoiSummaryPage](t, unfilteredResponse)
+	if unfilteredResponse.Code != http.StatusOK || len(unfiltered.Items) != 2 {
+		t.Fatalf("unfiltered list=%d %#v", unfilteredResponse.Code, unfiltered)
+	}
 
 	listPath := "/api/admin/v1/pois?cityId=" + adminCityID + "&category=attraction&status=draft&limit=1"
 	firstPageResponse := performAdminRequest(t, server, http.MethodGet, listPath, "", "req-list-1", false)
@@ -137,6 +145,7 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 		t.Fatalf("older status=%d %#v", olderStatusResponse.Code, olderStatus)
 	}
 	assertStoredRequestMetadata(t, ctx, pool, created.Id)
+	assertAdminReadAudits(t, ctx, pool, actor, created.Id)
 
 	stale := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String(), `{"version":1,"phone":"+1 212 555 0199"}`, "req-conflict", true)
 	assertHTTPProblem(t, stale, http.StatusConflict, poi.CodeVersionConflict, "req-conflict")
@@ -145,7 +154,7 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	invalidReference := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois", `{"cityId":"`+uuid.NewString()+`","category":"attraction","categoryDetails":{"category":"attraction"},"translations":[{"locale":"en","name":"Missing city"}]}`, "req-validation", true)
 	assertHTTPProblem(t, invalidReference, http.StatusUnprocessableEntity, poi.CodeReferenceNotFound, "req-validation")
 	malformed := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois/not-a-uuid", "", "req-invalid", false)
-	assertHTTPProblem(t, malformed, http.StatusBadRequest, "invalid_request", "req-invalid")
+	assertHTTPProblem(t, malformed, http.StatusBadRequest, "INVALID_REQUEST", "req-invalid")
 
 	deleted := performAdminRequest(t, server, http.MethodDelete, "/api/admin/v1/pois/"+created.Id.String()+"?version=6", "", "req-delete", true)
 	if deleted.Code != http.StatusNoContent {
@@ -166,16 +175,29 @@ func TestAdminHTTPUnknownErrorIsSanitized500(t *testing.T) {
 
 	response := performAdminRequest(t, server, http.MethodPost, "/api/admin/v1/pois", `{"cityId":"`+adminCityID+`","category":"attraction","categoryDetails":{"category":"attraction"},"translations":[{"locale":"en","name":"Failure"}]}`, "req-internal", true)
 
-	assertHTTPProblem(t, response, http.StatusInternalServerError, "internal_error", "req-internal")
+	assertHTTPProblem(t, response, http.StatusInternalServerError, "INTERNAL_ERROR", "req-internal")
 	if strings.Contains(response.Body.String(), storageErr.Error()) {
 		t.Fatalf("internal error leaked: %s", response.Body.String())
+	}
+}
+
+func TestEmbeddedAdminRouterRoutesDetailRead(t *testing.T) {
+	value := transportTestPOI()
+	server := newAllowedAdminServer(t, &idempotencyRecordingApplication{value: value}, poi.Actor{ID: uuid.New(), Name: "test"})
+	response := performAdminRequest(t, server, http.MethodGet, "/api/admin/v1/pois/"+value.ID.String(), "", "req-embedded-get", false)
+	if response.Code != http.StatusOK || response.Body.Len() == 0 {
+		t.Fatalf("embedded detail route=%d headers=%v body=%q", response.Code, response.Header(), response.Body.String())
 	}
 }
 
 func newAllowedAdminServer(t *testing.T, app Application, actor poi.Actor) http.Handler {
 	t.Helper()
 	strict := NewHandler(app, AllowAllAdminAuthorizer{Actor: actor})
-	router, err := transportopenapi.NewAdminRouter(loadAdminContract(t), strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	document, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := transportopenapi.NewAdminRouter(document, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }), transportopenapi.NewSlogErrorReporter(slog.Default()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,16 +270,42 @@ func assertStoredRequestMetadata(t *testing.T, ctx context.Context, pool *pgxpoo
 	}
 }
 
-func loadAdminContract(t *testing.T) *openapi3.T {
+func assertAdminReadAudits(t *testing.T, ctx context.Context, pool *pgxpool.Pool, actor poi.Actor, poiID uuid.UUID) {
 	t.Helper()
-	root := repositoryRoot(t)
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = true
-	doc, err := loader.LoadFromFile(filepath.Join(root, "contracts/openapi/admin-v1.yaml"))
-	if err != nil {
-		t.Fatal(err)
+	expected := []struct {
+		requestID  string
+		action     string
+		objectKind string
+		objectID   uuid.UUID
+	}{
+		{"req-get", "poi.read", "poi", poiID},
+		{"req-list-all", "poi.listed", "poi_collection", uuid.Nil},
+		{"req-list-1", "poi.searched", "poi_collection", uuid.Nil},
+		{"req-dictionaries", "poi.dictionaries.viewed", "poi_dictionary_collection", uuid.Nil},
+		{"req-status-1", "poi.status_log.viewed", "poi_status_log", poiID},
 	}
-	return doc
+	for _, want := range expected {
+		var action, objectKind, actorName, requestID, clientIP string
+		var objectID, actorID uuid.UUID
+		var afterState []byte
+		err := pool.QueryRow(ctx, `
+SELECT action, object_kind, object_id, actor_id, actor_name, request_id, host(client_ip), after_state
+FROM platform.audit_log
+WHERE request_id = $1`, want.requestID).Scan(&action, &objectKind, &objectID, &actorID, &actorName, &requestID, &clientIP, &afterState)
+		if err != nil {
+			t.Fatalf("read audit %s: %v", want.requestID, err)
+		}
+		if action != want.action || objectKind != want.objectKind || objectID != want.objectID || actorID != actor.ID || actorName != actor.Name || requestID != want.requestID || clientIP != "203.0.113.7" {
+			t.Fatalf("read audit %s = action:%q kind:%q object:%s actor:%s/%q request:%q ip:%q", want.requestID, action, objectKind, objectID, actorID, actorName, requestID, clientIP)
+		}
+		var safeState map[string]any
+		if err := json.Unmarshal(afterState, &safeState); err != nil || len(safeState) == 0 {
+			t.Fatalf("read audit %s safe state = %s, err=%v", want.requestID, afterState, err)
+		}
+		if _, leaked := safeState["cursor"]; leaked {
+			t.Fatalf("read audit %s persisted opaque cursor: %s", want.requestID, afterState)
+		}
+	}
 }
 
 func migratedAdminPool(t *testing.T, ctx context.Context) *pgxpool.Pool {

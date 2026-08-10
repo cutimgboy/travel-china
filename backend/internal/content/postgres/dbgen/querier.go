@@ -40,7 +40,7 @@ type Querier interface {
 	InsertPOIOpeningPeriod(ctx context.Context, arg InsertPOIOpeningPeriodParams) error
 	InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLogParams) error
 	InsertPOITranslation(ctx context.Context, arg InsertPOITranslationParams) error
-	ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]pgtype.UUID, error)
+	ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]ListAdminPOIIDsRow, error)
 	ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error)
 	ListPOIFacilities(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiFacilityLink, error)
 	ListPOIMedia(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMedium, error)

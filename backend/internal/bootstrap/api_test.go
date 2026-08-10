@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -70,13 +70,12 @@ func TestInternalRouterWritesProblemJSONForNotFoundAndMethodNotAllowed(t *testin
 }
 
 func TestProductionAdminRouterDeniesHeadersAndMalformedBodyBeforeDatabaseUse(t *testing.T) {
-	_, file, _, _ := runtime.Caller(0)
-	t.Chdir(filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..")))
-	router, err := buildAdminRouter(nil)
+	t.Chdir(t.TempDir())
+	router, err := buildAdminRouter(nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("buildAdminRouter: %v", err)
 	}
-	server := middleware.RequestID(router)
+	server := middleware.RequestID(newBusinessRouter(router))
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader("{"))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Admin-ID", "header-must-not-authorize")
@@ -92,8 +91,30 @@ func TestProductionAdminRouterDeniesHeadersAndMalformedBodyBeforeDatabaseUse(t *
 	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
 		t.Fatal(err)
 	}
-	if response.Header().Get("X-Request-ID") != "req-production-deny" || problem.RequestID != "req-production-deny" || problem.Code != "unauthorized" {
+	if response.Header().Get("X-Request-ID") != "req-production-deny" || problem.RequestID != "req-production-deny" || problem.Code != "UNAUTHORIZED" {
 		t.Fatalf("header=%q problem=%#v", response.Header().Get("X-Request-ID"), problem)
+	}
+}
+
+func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
+	t.Parallel()
+
+	var gotPath string
+	admin := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		gotPath = request.URL.Path
+		writer.WriteHeader(http.StatusNoContent)
+	})
+	router := newBusinessRouter(admin)
+
+	adminResponse := httptest.NewRecorder()
+	router.ServeHTTP(adminResponse, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
+	if adminResponse.Code != http.StatusNoContent || gotPath != "/api/admin/v1/pois" {
+		t.Fatalf("admin route status/path = %d/%q", adminResponse.Code, gotPath)
+	}
+	publicResponse := httptest.NewRecorder()
+	router.ServeHTTP(publicResponse, httptest.NewRequest(http.MethodGet, "/api/v1/pois", nil))
+	if publicResponse.Code != http.StatusNotFound {
+		t.Fatalf("out-of-scope path status = %d, want 404", publicResponse.Code)
 	}
 }
 

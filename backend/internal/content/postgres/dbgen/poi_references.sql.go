@@ -140,15 +140,17 @@ FROM (
     UNION ALL
     SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active') FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=$1
 ) dictionary
-WHERE ($2::uuid IS NULL OR id > $2::uuid)
-ORDER BY id
-LIMIT $3
+WHERE ($2::text IS NULL
+       OR (kind, id) > ($2::text, $3::uuid))
+ORDER BY kind, id
+LIMIT $4
 `
 
 type ListPOIDictionariesParams struct {
-	Locale   string      `json:"locale"`
-	AfterID  pgtype.UUID `json:"after_id"`
-	RowLimit int32       `json:"row_limit"`
+	Locale    string      `json:"locale"`
+	AfterKind pgtype.Text `json:"after_kind"`
+	AfterID   pgtype.UUID `json:"after_id"`
+	RowLimit  int32       `json:"row_limit"`
 }
 
 type ListPOIDictionariesRow struct {
@@ -160,7 +162,12 @@ type ListPOIDictionariesRow struct {
 }
 
 func (q *Queries) ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error) {
-	rows, err := q.db.Query(ctx, listPOIDictionaries, arg.Locale, arg.AfterID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listPOIDictionaries,
+		arg.Locale,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

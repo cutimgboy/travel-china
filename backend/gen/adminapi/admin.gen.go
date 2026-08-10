@@ -82,6 +82,7 @@ type CreatePoiRequest struct {
 	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
 	Phone           *Phone              `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
+	SortOrder       *int32              `json:"sortOrder,omitempty"`
 	Translations    []PoiTranslation    `json:"translations"`
 }
 
@@ -142,6 +143,7 @@ type UpdatePoiRequest struct {
 	OpeningPeriods  *[]PoiOpeningPeriod       `json:"openingPeriods,omitempty"`
 	Phone           nullable.Nullable[string] `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY                 `json:"referencePrice,omitempty"`
+	SortOrder       *int32                    `json:"sortOrder,omitempty"`
 	Version         int64                     `json:"version"`
 }
 
@@ -1469,9 +1471,23 @@ func (response ListPoiDictionaries200JSONResponse) VisitListPoiDictionariesRespo
 	return err
 }
 
-type ListPoiDictionaries401ApplicationProblemPlusJSONResponse struct {
+type ListPoiDictionaries400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListPoiDictionaries400ApplicationProblemPlusJSONResponse) VisitListPoiDictionariesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiDictionaries401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListPoiDictionaries401ApplicationProblemPlusJSONResponse) VisitListPoiDictionariesResponse(w http.ResponseWriter) error {
 
@@ -1775,9 +1791,23 @@ func (response ListAdminPois200JSONResponse) VisitListAdminPoisResponse(w http.R
 	return err
 }
 
-type ListAdminPois401ApplicationProblemPlusJSONResponse struct {
+type ListAdminPois400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListAdminPois400ApplicationProblemPlusJSONResponse) VisitListAdminPoisResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminPois401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListAdminPois401ApplicationProblemPlusJSONResponse) VisitListAdminPoisResponse(w http.ResponseWriter) error {
 
@@ -2418,9 +2448,23 @@ func (response ListPoiStatusLog200JSONResponse) VisitListPoiStatusLogResponse(w 
 	return err
 }
 
-type ListPoiStatusLog401ApplicationProblemPlusJSONResponse struct {
+type ListPoiStatusLog400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListPoiStatusLog400ApplicationProblemPlusJSONResponse) VisitListPoiStatusLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiStatusLog401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListPoiStatusLog401ApplicationProblemPlusJSONResponse) VisitListPoiStatusLogResponse(w http.ResponseWriter) error {
 

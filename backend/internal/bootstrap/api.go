@@ -5,16 +5,14 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
+	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/postgres"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -43,17 +41,13 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	business := chi.NewRouter()
-	business.Use(middleware.CaptureRoutePattern)
-	business.NotFound(middleware.NotFound)
-	business.MethodNotAllowed(middleware.MethodNotAllowed)
-	if admin, loadErr := buildAdminRouter(pool); loadErr != nil {
+	admin, err := buildAdminRouter(pool, logger)
+	if err != nil {
 		pool.Close()
-		return nil, loadErr
-	} else {
-		business.Mount("/", admin)
-		logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
+		return nil, err
 	}
+	business := newBusinessRouter(admin)
+	logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
 	internal := newInternalRouter(pool.Ping)
 	internal.Handle("/metrics", promhttp.Handler())
 	chain := middleware.Chain(logger, otel.GetTracerProvider(), otel.GetMeterProvider().Meter("travel-china/http"), cfg.TrustedProxyCIDRs, cfg.RequestTimeout)
@@ -65,22 +59,19 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 	}, nil
 }
 
-func buildAdminRouter(pool *pgxpool.Pool) (http.Handler, error) {
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = true
-	var document *openapi3.T
-	var err error
-	for _, candidate := range []string{"../contracts/openapi/admin-v1.yaml", "contracts/openapi/admin-v1.yaml"} {
-		if _, statErr := os.Stat(candidate); statErr == nil {
-			document, err = loader.LoadFromFile(filepath.Clean(candidate))
-			break
-		}
-	}
+func newBusinessRouter(admin http.Handler) chi.Router {
+	business := chi.NewRouter()
+	business.Use(middleware.CaptureRoutePattern)
+	business.NotFound(middleware.NotFound)
+	business.MethodNotAllowed(middleware.MethodNotAllowed)
+	business.Handle("/api/admin/v1/*", admin)
+	return business
+}
+
+func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+	document, err := generatedadmin.GetSwagger()
 	if err != nil {
 		return nil, err
-	}
-	if document == nil {
-		return nil, errors.New("admin OpenAPI contract not found")
 	}
 	service := postgres.NewPOIService(pool, nil, nil, func(request context.Context) poi.RequestMetadata {
 		requestID, _ := middleware.RequestIDFromContext(request)
@@ -88,7 +79,7 @@ func buildAdminRouter(pool *pgxpool.Pool) (http.Handler, error) {
 		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
 	})
 	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{})
-	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }))
+	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
 }
 
 func (a *API) Run(ctx context.Context) error {
@@ -131,7 +122,7 @@ func newInternalRouter(ready func(context.Context) error) chi.Router {
 	router.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	router.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := ready(r.Context()); err != nil {
-			middleware.ErrorWriter(w, r, http.StatusServiceUnavailable, "database_unavailable", "database unavailable")
+			middleware.ErrorWriter(w, r, http.StatusServiceUnavailable, "DATABASE_UNAVAILABLE", "database unavailable")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

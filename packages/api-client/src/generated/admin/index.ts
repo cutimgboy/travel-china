@@ -73,6 +73,11 @@ export type listAdminPoisResponse200 = {
   status: 200;
 };
 
+export type listAdminPoisResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listAdminPoisResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -81,7 +86,9 @@ export type listAdminPoisResponse401 = {
 export type listAdminPoisResponseSuccess = listAdminPoisResponse200 & {
   headers: Headers;
 };
-export type listAdminPoisResponseError = listAdminPoisResponse401 & {
+export type listAdminPoisResponseError = (
+  listAdminPoisResponse400 | listAdminPoisResponse401
+) & {
   headers: Headers;
 };
 
@@ -544,6 +551,11 @@ export type listPoiStatusLogResponse200 = {
   status: 200;
 };
 
+export type listPoiStatusLogResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listPoiStatusLogResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -558,7 +570,9 @@ export type listPoiStatusLogResponseSuccess = listPoiStatusLogResponse200 & {
   headers: Headers;
 };
 export type listPoiStatusLogResponseError = (
-  listPoiStatusLogResponse401 | listPoiStatusLogResponse404
+  | listPoiStatusLogResponse400
+  | listPoiStatusLogResponse401
+  | listPoiStatusLogResponse404
 ) & {
   headers: Headers;
 };
@@ -604,6 +618,11 @@ export type listPoiDictionariesResponse200 = {
   status: 200;
 };
 
+export type listPoiDictionariesResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listPoiDictionariesResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -613,10 +632,11 @@ export type listPoiDictionariesResponseSuccess =
   listPoiDictionariesResponse200 & {
     headers: Headers;
   };
-export type listPoiDictionariesResponseError =
-  listPoiDictionariesResponse401 & {
-    headers: Headers;
-  };
+export type listPoiDictionariesResponseError = (
+  listPoiDictionariesResponse400 | listPoiDictionariesResponse401
+) & {
+  headers: Headers;
+};
 
 export type listPoiDictionariesResponse =
   listPoiDictionariesResponseSuccess | listPoiDictionariesResponseError;

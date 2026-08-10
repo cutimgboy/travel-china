@@ -350,10 +350,8 @@ func (e ShoppingPoiDetailsCategory) Valid() bool {
 
 // AttractionPoiDetails defines model for AttractionPoiDetails.
 type AttractionPoiDetails struct {
-	BestTimeToVisit            *string                      `json:"bestTimeToVisit,omitempty"`
 	Category                   AttractionPoiDetailsCategory `json:"category"`
 	RecommendedDurationMinutes *int                         `json:"recommendedDurationMinutes,omitempty"`
-	Tips                       *string                      `json:"tips,omitempty"`
 
 	// TypeId Controlled attraction subtype dictionary ID.
 	TypeId *openapi_types.UUID `json:"typeId,omitempty"`
@@ -487,9 +485,7 @@ type MoneyCNYCurrency string
 
 // MuseumPoiDetails defines model for MuseumPoiDetails.
 type MuseumPoiDetails struct {
-	Category             MuseumPoiDetailsCategory `json:"category"`
-	CollectionHighlights *string                  `json:"collectionHighlights,omitempty"`
-	FreePolicy           *string                  `json:"freePolicy,omitempty"`
+	Category MuseumPoiDetailsCategory `json:"category"`
 
 	// IsFree Derived from the reference price and free policy.
 	IsFree *bool `json:"isFree,omitempty"`
@@ -526,6 +522,7 @@ type PoiDetail struct {
 	OpeningPeriods  []PoiOpeningPeriod   `json:"openingPeriods"`
 	Phone           *Phone               `json:"phone,omitempty"`
 	ReferencePrice  *MoneyCNY            `json:"referencePrice,omitempty"`
+	SortOrder       int32                `json:"sortOrder"`
 	Status          PoiStatus            `json:"status"`
 	Translation     PoiTranslation       `json:"translation"`
 	Translations    []PoiTranslation     `json:"translations"`
@@ -596,6 +593,7 @@ type PoiSummary struct {
 	Location       *GeoPoint            `json:"location,omitempty"`
 	ObjectKind     PoiSummaryObjectKind `json:"objectKind"`
 	ReferencePrice *MoneyCNY            `json:"referencePrice,omitempty"`
+	SortOrder      int32                `json:"sortOrder"`
 	Status         PoiStatus            `json:"status"`
 	Translation    PoiTranslation       `json:"translation"`
 	UpdatedAt      time.Time            `json:"updatedAt"`
@@ -616,14 +614,18 @@ type PoiSummaryPage struct {
 
 // PoiTranslation defines model for PoiTranslation.
 type PoiTranslation struct {
-	Address        *string `json:"address,omitempty"`
-	Description    *string `json:"description,omitempty"`
-	Locale         Locale  `json:"locale"`
-	Name           string  `json:"name"`
-	OpeningNotes   *string `json:"openingNotes,omitempty"`
-	SeoDescription *string `json:"seoDescription,omitempty"`
-	SeoTitle       *string `json:"seoTitle,omitempty"`
-	Summary        *string `json:"summary,omitempty"`
+	Address              *string `json:"address,omitempty"`
+	BestTimeToVisit      *string `json:"bestTimeToVisit,omitempty"`
+	CollectionHighlights *string `json:"collectionHighlights,omitempty"`
+	Description          *string `json:"description,omitempty"`
+	FreePolicy           *string `json:"freePolicy,omitempty"`
+	Locale               Locale  `json:"locale"`
+	Name                 string  `json:"name"`
+	OpeningNotes         *string `json:"openingNotes,omitempty"`
+	SeoDescription       *string `json:"seoDescription,omitempty"`
+	SeoTitle             *string `json:"seoTitle,omitempty"`
+	Summary              *string `json:"summary,omitempty"`
+	Tips                 *string `json:"tips,omitempty"`
 }
 
 // PriceRange Restaurant price range from 1 (lowest) through 5 (highest).

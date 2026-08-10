@@ -39,9 +39,9 @@ func ErrorWriter(w http.ResponseWriter, r *http.Request, status int, code, messa
 }
 
 func NotFound(w http.ResponseWriter, r *http.Request) {
-	ErrorWriter(w, r, http.StatusNotFound, "not_found", "errors.notFound")
+	ErrorWriter(w, r, http.StatusNotFound, "NOT_FOUND", "errors.notFound")
 }
 
 func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	ErrorWriter(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "errors.methodNotAllowed")
+	ErrorWriter(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "errors.methodNotAllowed")
 }

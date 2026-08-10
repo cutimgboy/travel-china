@@ -10,7 +10,7 @@ func Recoverer(logger *slog.Logger, next http.Handler) http.Handler {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				logger.Error("http request panicked", "request_id", requestID(r), "panic", recovered)
-				ErrorWriter(w, r, http.StatusInternalServerError, "internal_error", "errors.internalError")
+				ErrorWriter(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "errors.internalError")
 			}
 		}()
 		next.ServeHTTP(w, r)

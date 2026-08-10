@@ -331,30 +331,38 @@ func (q *Queries) GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 }
 
 const listAdminPOIIDs = `-- name: ListAdminPOIIDs :many
-SELECT id
+SELECT id, sort_order
 FROM content.pois
 WHERE deleted_at IS NULL
   AND ($1::uuid IS NULL OR city_id = $1::uuid)
   AND ($2::text IS NULL OR poi_category = $2::text)
   AND ($3::text IS NULL OR status = $3::text)
-  AND ($4::uuid IS NULL OR id > $4::uuid)
-ORDER BY id
-LIMIT $5
+  AND ($4::integer IS NULL
+       OR (sort_order, id) > ($4::integer, $5::uuid))
+ORDER BY sort_order, id
+LIMIT $6
 `
 
 type ListAdminPOIIDsParams struct {
-	CityID      pgtype.UUID `json:"city_id"`
-	PoiCategory pgtype.Text `json:"poi_category"`
-	Status      pgtype.Text `json:"status"`
-	AfterID     pgtype.UUID `json:"after_id"`
-	RowLimit    int32       `json:"row_limit"`
+	CityID         pgtype.UUID `json:"city_id"`
+	PoiCategory    pgtype.Text `json:"poi_category"`
+	Status         pgtype.Text `json:"status"`
+	AfterSortOrder pgtype.Int4 `json:"after_sort_order"`
+	AfterID        pgtype.UUID `json:"after_id"`
+	RowLimit       int32       `json:"row_limit"`
 }
 
-func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]pgtype.UUID, error) {
+type ListAdminPOIIDsRow struct {
+	ID        pgtype.UUID `json:"id"`
+	SortOrder int32       `json:"sort_order"`
+}
+
+func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]ListAdminPOIIDsRow, error) {
 	rows, err := q.db.Query(ctx, listAdminPOIIDs,
 		arg.CityID,
 		arg.PoiCategory,
 		arg.Status,
+		arg.AfterSortOrder,
 		arg.AfterID,
 		arg.RowLimit,
 	)
@@ -362,13 +370,13 @@ func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams
 		return nil, err
 	}
 	defer rows.Close()
-	items := []pgtype.UUID{}
+	items := []ListAdminPOIIDsRow{}
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListAdminPOIIDsRow
+		if err := rows.Scan(&i.ID, &i.SortOrder); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

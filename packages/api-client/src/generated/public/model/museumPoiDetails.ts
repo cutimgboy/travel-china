@@ -12,8 +12,4 @@ export interface MuseumPoiDetails {
   typeId?: string;
   /** Derived from the reference price and free policy. */
   readonly isFree?: boolean;
-  /** @maxLength 2000 */
-  freePolicy?: string;
-  /** @maxLength 4000 */
-  collectionHighlights?: string;
 }

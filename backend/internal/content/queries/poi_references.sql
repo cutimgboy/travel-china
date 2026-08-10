@@ -68,8 +68,9 @@ FROM (
     UNION ALL
     SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active') FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=sqlc.arg(locale)
 ) dictionary
-WHERE (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id)::uuid)
-ORDER BY id
+WHERE (sqlc.narg(after_kind)::text IS NULL
+       OR (kind, id) > (sqlc.narg(after_kind)::text, sqlc.narg(after_id)::uuid))
+ORDER BY kind, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: LockCityForDelete :one

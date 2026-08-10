@@ -23,6 +23,8 @@ export interface PoiDetail {
   status: PoiStatus;
   /** @minimum 1 */
   version: number;
+  /** @minimum 0 */
+  sortOrder: number;
   translation: PoiTranslation;
   translations: PoiTranslation[];
   location?: GeoPoint;

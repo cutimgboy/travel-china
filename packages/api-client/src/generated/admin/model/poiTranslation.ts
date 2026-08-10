@@ -25,4 +25,12 @@ export interface PoiTranslation {
   seoTitle?: string;
   /** @maxLength 500 */
   seoDescription?: string;
+  /** @maxLength 500 */
+  bestTimeToVisit?: string;
+  /** @maxLength 2000 */
+  tips?: string;
+  /** @maxLength 2000 */
+  freePolicy?: string;
+  /** @maxLength 4000 */
+  collectionHighlights?: string;
 }

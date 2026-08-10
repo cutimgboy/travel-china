@@ -2,8 +2,8 @@ package adminapi
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +27,9 @@ func createCommand(value generated.CreatePoiRequest) (poi.CreateDraft, error) {
 		return poi.CreateDraft{}, err
 	}
 	command := poi.CreateDraft{CityID: uuid.UUID(value.CityId), Category: poi.Category(value.Category), Location: pointFromAPI(value.Location), Phone: value.Phone, PriceCNY: price, Translations: translations, OpeningPeriods: opening}
+	if value.SortOrder != nil {
+		command.SortOrder = *value.SortOrder
+	}
 	if err := applyDetails(&command, value.CategoryDetails); err != nil {
 		return poi.CreateDraft{}, err
 	}
@@ -34,7 +37,7 @@ func createCommand(value generated.CreatePoiRequest) (poi.CreateDraft, error) {
 }
 
 func translationsFromAPI(values []generated.PoiTranslation) ([]poi.TranslationInput, error) {
-	result := make([]poi.TranslationInput, 0, len(values)*7)
+	result := make([]poi.TranslationInput, 0, len(values)*11)
 	for _, value := range values {
 		if value.Name == "" {
 			return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "translations.name"}
@@ -51,6 +54,10 @@ func translationsFromAPI(values []generated.PoiTranslation) ([]poi.TranslationIn
 		add("opening_notes", value.OpeningNotes)
 		add("seo_title", value.SeoTitle)
 		add("seo_description", value.SeoDescription)
+		add("best_time_to_visit", value.BestTimeToVisit)
+		add("tips", value.Tips)
+		add("free_policy", value.FreePolicy)
+		add("collection_highlights", value.CollectionHighlights)
 	}
 	return result, nil
 }
@@ -106,29 +113,40 @@ func moneyFromAPI(value *generated.MoneyCNY) (*poi.MoneyCNY, error) {
 	negative := strings.HasPrefix(value.Amount, "-")
 	absAmount := strings.TrimPrefix(value.Amount, "-")
 	parts := strings.Split(absAmount, ".")
-	if len(parts) > 2 || (len(parts) == 2 && len(parts[1]) > 2) {
+	if len(parts) > 2 || len(parts[0]) == 0 || (len(parts) == 2 && (len(parts[1]) == 0 || len(parts[1]) > 2)) || !decimalDigits(parts[0]) || (len(parts) == 2 && !decimalDigits(parts[1])) {
 		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
 	}
-	yuan, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil {
+	if len(parts[0]) > 1 && parts[0][0] == '0' {
 		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
 	}
-	fen := yuan * 100
+	fraction := "00"
 	if len(parts) == 2 {
-		fraction := parts[1] + "00"
-		n, err := strconv.ParseInt(fraction[:2], 10, 64)
-		if err != nil {
-			return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
-		}
-		fen += n
+		fraction = (parts[1] + "00")[:2]
+	}
+	fen, ok := new(big.Int).SetString(parts[0]+fraction, 10)
+	maximum := big.NewInt(999_999_999_999)
+	if !ok || fen.Cmp(maximum) > 0 {
+		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
 	}
 	if negative {
-		fen = -fen
+		fen.Neg(fen)
 	}
-	result := poi.MoneyCNY(fen)
+	result := poi.MoneyCNY(fen.Int64())
 	return &result, nil
 }
+func decimalDigits(value string) bool {
+	for index := 0; index < len(value); index++ {
+		if value[index] < '0' || value[index] > '9' {
+			return false
+		}
+	}
+	return true
+}
 func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails) error {
+	discriminator, err := details.Discriminator()
+	if err != nil || poi.Category(discriminator) != command.Category {
+		return &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "categoryDetails.category"}
+	}
 	switch command.Category {
 	case poi.CategoryRestaurant:
 		v, e := details.AsRestaurantPoiDetails()
@@ -245,7 +263,7 @@ func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails
 
 func detailFromPOI(value poi.POI) generated.PoiDetail {
 	translations := translationsToAPI(value.Translations)
-	detail := generated.PoiDetail{Id: value.ID, CityId: value.CityID, Category: generated.PoiCategory(value.Category), Status: generated.PoiStatus(value.Status), Version: value.Version, ObjectKind: generated.PoiDetailObjectKindPoi, Translations: translations, OpeningPeriods: openingToAPI(value.OpeningPeriods), Media: mediaToAPI(value.Media), FacilityIds: facilityIDs(value.Facilities), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, Location: pointToAPI(value.Location), ReferencePrice: moneyToAPI(value.PriceCNY), Phone: value.Phone}
+	detail := generated.PoiDetail{Id: value.ID, CityId: value.CityID, Category: generated.PoiCategory(value.Category), Status: generated.PoiStatus(value.Status), Version: value.Version, SortOrder: value.SortOrder, ObjectKind: generated.PoiDetailObjectKindPoi, Translations: translations, OpeningPeriods: openingToAPI(value.OpeningPeriods), Media: mediaToAPI(value.Media), FacilityIds: facilityIDs(value.Facilities), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, Location: pointToAPI(value.Location), ReferencePrice: moneyToAPI(value.PriceCNY), Phone: value.Phone}
 	if len(translations) > 0 {
 		detail.Translation = translations[0]
 	}
@@ -276,6 +294,14 @@ func translationsToAPI(values []poi.Translation) []generated.PoiTranslation {
 			x.SeoTitle = &p
 		case "seo_description":
 			x.SeoDescription = &p
+		case "best_time_to_visit":
+			x.BestTimeToVisit = &p
+		case "tips":
+			x.Tips = &p
+		case "free_policy":
+			x.FreePolicy = &p
+		case "collection_highlights":
+			x.CollectionHighlights = &p
 		}
 	}
 	keys := make([]string, 0, len(by))
@@ -376,14 +402,16 @@ func moneyToAPI(v *poi.MoneyCNY) *generated.MoneyCNY {
 	if v == nil {
 		return nil
 	}
-	amount := fmt.Sprintf("%d.%02d", int64(*v)/100, abs(int64(*v)%100))
-	return &generated.MoneyCNY{Amount: amount, Currency: generated.CNY}
-}
-func abs(v int64) int64 {
-	if v < 0 {
-		return -v
+	absolute := big.NewInt(int64(*v))
+	sign := ""
+	if absolute.Sign() < 0 {
+		sign = "-"
+		absolute.Abs(absolute)
 	}
-	return v
+	yuan, fen := new(big.Int), new(big.Int)
+	yuan.QuoRem(absolute, big.NewInt(100), fen)
+	amount := fmt.Sprintf("%s%s.%02d", sign, yuan.String(), fen.Int64())
+	return &generated.MoneyCNY{Amount: amount, Currency: generated.CNY}
 }
 func detailsToAPI(detail *generated.PoiDetail, v poi.POI) error {
 	switch v.Category {

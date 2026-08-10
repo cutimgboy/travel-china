@@ -51,7 +51,7 @@ func TestGetPOIUsesOneDatabaseSnapshot(t *testing.T) {
 		err   error
 	}
 	result := make(chan outcome, 1)
-	go func() { value, err := reader.GetDraft(ctx, created.ID); result <- outcome{value, err} }()
+	go func() { value, err := reader.LoadDraft(ctx, created.ID); result <- outcome{value, err} }()
 	select {
 	case <-tracer.rootRead:
 	case <-ctx.Done():
@@ -198,7 +198,7 @@ func TestPOIRepositoryPhoneRoundTripCandidatesAndComparableFields(t *testing.T) 
 		t.Fatal("shared-phone fixture reused POI ID")
 	}
 
-	read, err := service.GetDraft(ctx, created.ID)
+	read, err := service.LoadDraft(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("read phone POI: %v", err)
 	}
@@ -302,7 +302,7 @@ func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 			category: poi.CategoryAttraction, version: 1, priceFen: 12_345,
 			recommendedDuration: int32Pointer(90),
 		})
-		read, err := service.GetDraft(ctx, id)
+		read, err := service.LoadDraft(ctx, id)
 		if err != nil {
 			t.Fatalf("read attraction through Service: %v", err)
 		}
@@ -382,7 +382,7 @@ func TestPOIRepositoryPersistsTheWriteModel(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create embassy POI: %v", err)
 		}
-		embassyRead, err := service.GetDraft(ctx, embassy.ID)
+		embassyRead, err := service.LoadDraft(ctx, embassy.ID)
 		if err != nil {
 			t.Fatalf("read embassy POI: %v", err)
 		}
@@ -492,7 +492,7 @@ func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 		t.Fatalf("create POI with relations: %v", err)
 	}
 	assertRelationCounts(t, ctx, pool, created.ID, 2, 2, 2)
-	aggregate, err := service.GetDraft(ctx, created.ID)
+	aggregate, err := service.LoadDraft(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("read created relation aggregate: %v", err)
 	}
@@ -545,7 +545,7 @@ func TestPOIRepositoryMediaRoundTripPreservesExplicitLocales(t *testing.T) {
 		t.Fatalf("updated Version = %d, want 2", updated.Version)
 	}
 	assertRelationCounts(t, ctx, pool, created.ID, 1, 1, 1)
-	aggregate, err = service.GetDraft(ctx, created.ID)
+	aggregate, err = service.LoadDraft(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("read replacement relation aggregate: %v", err)
 	}

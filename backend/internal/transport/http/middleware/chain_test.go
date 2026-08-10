@@ -105,8 +105,8 @@ func TestChainWritesStandardJSONErrorForPanicAndTimeout(t *testing.T) {
 		wantCode       string
 		wantMessageKey string
 	}{
-		"panic":   {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), wantCode: "internal_error", wantMessageKey: "errors.internalError"},
-		"timeout": {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(50 * time.Millisecond) }), wantCode: "request_timeout", wantMessageKey: "errors.requestTimeout"},
+		"panic":   {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }), wantCode: "INTERNAL_ERROR", wantMessageKey: "errors.internalError"},
+		"timeout": {handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(50 * time.Millisecond) }), wantCode: "REQUEST_TIMEOUT", wantMessageKey: "errors.requestTimeout"},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {

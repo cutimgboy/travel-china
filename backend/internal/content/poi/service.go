@@ -2,6 +2,7 @@ package poi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"time"
@@ -38,7 +39,24 @@ func NewService(store Store, newID IDGenerator, now Clock, requestMetadata Reque
 	return &Service{store: store, newID: newID, now: now, requestMetadata: requestMetadata}
 }
 
-func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
+func (s *Service) GetDraft(ctx context.Context, actor Actor, id uuid.UUID) (POI, error) {
+	if err := validateActor(actor); err != nil {
+		return POI{}, err
+	}
+	value, err := s.LoadDraft(ctx, id)
+	if err != nil {
+		return POI{}, err
+	}
+	if err := s.appendReadAudit(ctx, actor, "poi.read", "poi", id, map[string]any{"id": id}); err != nil {
+		return POI{}, err
+	}
+	return value, nil
+}
+
+// LoadDraft supports mutation transports that need the current representation
+// before issuing an optimistic write. User-visible reads must use GetDraft so
+// their actor and request metadata are audited.
+func (s *Service) LoadDraft(ctx context.Context, id uuid.UUID) (POI, error) {
 	value, err := s.store.GetPOI(ctx, id)
 	if err != nil {
 		return POI{}, err
@@ -49,14 +67,86 @@ func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
 	return value, nil
 }
 
-func (s *Service) ListDrafts(ctx context.Context, filter AdminListFilter) (POIPage, error) {
-	return s.store.ListDrafts(ctx, filter)
+func (s *Service) ListDrafts(ctx context.Context, actor Actor, filter AdminListFilter) (POIPage, error) {
+	if err := validateActor(actor); err != nil {
+		return POIPage{}, err
+	}
+	page, err := s.store.ListDrafts(ctx, filter)
+	if err != nil {
+		return POIPage{}, err
+	}
+	state := struct {
+		CityID        *uuid.UUID `json:"cityId,omitempty"`
+		Category      *Category  `json:"category,omitempty"`
+		Status        *Status    `json:"status,omitempty"`
+		Limit         int        `json:"limit"`
+		CursorPresent bool       `json:"cursorPresent"`
+		ResultCount   int        `json:"resultCount"`
+	}{filter.CityID, filter.Category, filter.Status, filter.Limit, filter.After != nil, len(page.Items)}
+	action := "poi.listed"
+	if filter.CityID != nil || filter.Category != nil || filter.Status != nil {
+		action = "poi.searched"
+	}
+	if err := s.appendReadAudit(ctx, actor, action, "poi_collection", uuid.Nil, state); err != nil {
+		return POIPage{}, err
+	}
+	return page, nil
 }
-func (s *Service) ListDictionaries(ctx context.Context, locale string, limit int, cursor string) (DictionaryPage, error) {
-	return s.store.ListDictionaries(ctx, locale, limit, cursor)
+func (s *Service) ListDictionaries(ctx context.Context, actor Actor, locale string, limit int, after *DictionaryCursor) (DictionaryPage, error) {
+	if err := validateActor(actor); err != nil {
+		return DictionaryPage{}, err
+	}
+	page, err := s.store.ListDictionaries(ctx, locale, limit, after)
+	if err != nil {
+		return DictionaryPage{}, err
+	}
+	state := struct {
+		Locale        string `json:"locale"`
+		Limit         int    `json:"limit"`
+		CursorPresent bool   `json:"cursorPresent"`
+		ResultCount   int    `json:"resultCount"`
+	}{locale, limit, after != nil, len(page.Items)}
+	if err := s.appendReadAudit(ctx, actor, "poi.dictionaries.viewed", "poi_dictionary_collection", uuid.Nil, state); err != nil {
+		return DictionaryPage{}, err
+	}
+	return page, nil
 }
-func (s *Service) ListStatusLog(ctx context.Context, id uuid.UUID, limit int, cursor string) (StatusLogPage, error) {
-	return s.store.ListStatusLog(ctx, id, limit, cursor)
+func (s *Service) ListStatusLog(ctx context.Context, actor Actor, id uuid.UUID, limit int, after *StatusLogCursor) (StatusLogPage, error) {
+	if err := validateActor(actor); err != nil {
+		return StatusLogPage{}, err
+	}
+	page, err := s.store.ListStatusLog(ctx, id, limit, after)
+	if err != nil {
+		return StatusLogPage{}, err
+	}
+	state := struct {
+		POIID         uuid.UUID `json:"poiId"`
+		Limit         int       `json:"limit"`
+		CursorPresent bool      `json:"cursorPresent"`
+		ResultCount   int       `json:"resultCount"`
+	}{id, limit, after != nil, len(page.Items)}
+	if err := s.appendReadAudit(ctx, actor, "poi.status_log.viewed", "poi_status_log", id, state); err != nil {
+		return StatusLogPage{}, err
+	}
+	return page, nil
+}
+
+func (s *Service) appendReadAudit(ctx context.Context, actor Actor, action, objectKind string, objectID uuid.UUID, safeState any) error {
+	afterState, err := json.Marshal(safeState)
+	if err != nil {
+		return err
+	}
+	metadata := s.requestMetadata(ctx)
+	if metadata.RequestID == "" {
+		metadata.RequestID = "unknown"
+	}
+	actorID := actor.ID
+	return s.store.AppendAudit(ctx, AuditEntry{
+		ID: s.newID(), ActorID: &actorID, ActorName: actor.Name,
+		Action: action, ObjectKind: objectKind, ObjectID: objectID,
+		AfterState: afterState, RequestID: metadata.RequestID, ClientIP: metadata.ClientIP,
+		OccurredAt: s.now().UTC(),
+	})
 }
 
 func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft) (POI, error) {

@@ -23,20 +23,28 @@ func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 	if !errors.As(err, &domain) {
 		return http.StatusInternalServerError, response
 	}
+	status, messageKey, ok := domainErrorResponse(domain.Code)
+	if !ok {
+		return http.StatusInternalServerError, response
+	}
 	response.Code = domain.Code
+	response.MessageKey = messageKey
 	if domain.Field != "" {
 		response.FieldErrors = []generated.FieldError{{Field: domain.Field, Code: domain.Code}}
 	}
-	switch domain.Code {
+	return status, response
+}
+
+func domainErrorResponse(code string) (int, string, bool) {
+	switch code {
 	case poi.CodeReferenceNotFound, poi.CodeReferenceDeleted:
-		response.MessageKey = "errors.notFound"
-		return http.StatusNotFound, response
+		return http.StatusNotFound, "errors.notFound", true
 	case poi.CodeCategoryLocked, poi.CodeVersionConflict, poi.CodeDictionaryKindMismatch, poi.CodeDictionaryCategoryMismatch, poi.CodeDictionaryInactive, poi.CodeReferenceInUse:
-		response.MessageKey = "errors.conflict"
-		return http.StatusConflict, response
+		return http.StatusConflict, "errors.conflict", true
+	case poi.CodeCategoryInvalid, poi.CodeCoordinateInvalid, poi.CodeFieldInvalid, poi.CodeFieldNotApplicable, poi.CodeDerivedFieldReadOnly, poi.CodeActorInvalid:
+		return http.StatusUnprocessableEntity, "errors.validation", true
 	default:
-		response.MessageKey = "errors.validation"
-		return http.StatusUnprocessableEntity, response
+		return http.StatusInternalServerError, "errors.internalError", false
 	}
 }
 
@@ -55,7 +63,11 @@ func unexpected(err error) bool {
 		return false
 	}
 	var domain *poi.DomainError
-	return !errors.As(err, &domain)
+	if !errors.As(err, &domain) {
+		return true
+	}
+	_, _, known := domainErrorResponse(domain.Code)
+	return !known
 }
 
 func createProblem(ctx context.Context, err error) generated.CreatePoiResponseObject {
@@ -141,8 +153,33 @@ func replaceFacilitiesProblem(ctx context.Context, err error) generated.ReplaceP
 }
 func statusLogProblem(ctx context.Context, err error) generated.ListPoiStatusLogResponseObject {
 	status, p := problem(requestIDFromContext(ctx), err)
-	if status == http.StatusUnauthorized {
-		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	switch {
+	case status == http.StatusUnauthorized:
+		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse(p)
+	case cursorDomainError(err):
+		return generated.ListPoiStatusLog400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	default:
+		return generated.ListPoiStatusLog404ApplicationProblemPlusJSONResponse(p)
 	}
-	return generated.ListPoiStatusLog404ApplicationProblemPlusJSONResponse(p)
+}
+
+func listAdminProblem(ctx context.Context, err error) generated.ListAdminPoisResponseObject {
+	_, p := problem(requestIDFromContext(ctx), err)
+	if errors.Is(err, ErrUnauthorized) {
+		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse(p)
+	}
+	return generated.ListAdminPois400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+}
+
+func listDictionariesProblem(ctx context.Context, err error) generated.ListPoiDictionariesResponseObject {
+	_, p := problem(requestIDFromContext(ctx), err)
+	if errors.Is(err, ErrUnauthorized) {
+		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse(p)
+	}
+	return generated.ListPoiDictionaries400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+}
+
+func cursorDomainError(err error) bool {
+	var domain *poi.DomainError
+	return errors.As(err, &domain) && domain.Code == poi.CodeFieldInvalid && domain.Field == "cursor"
 }

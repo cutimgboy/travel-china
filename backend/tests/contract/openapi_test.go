@@ -254,6 +254,79 @@ func TestPoiContractsModelSEOAndTypedCategoryDetails(t *testing.T) {
 	}
 }
 
+func TestPoiLocalizedCategoryCopyLivesInTranslations(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	translation := schemaValue(t, common, "PoiTranslation")
+	for _, field := range []string{"bestTimeToVisit", "tips", "freePolicy", "collectionHighlights"} {
+		if translation.Properties[field] == nil {
+			t.Fatalf("PoiTranslation is missing localized field %q", field)
+		}
+	}
+	for schemaName, fields := range map[string][]string{
+		"AttractionPoiDetails": {"bestTimeToVisit", "tips"},
+		"MuseumPoiDetails":     {"freePolicy", "collectionHighlights"},
+	} {
+		for _, field := range fields {
+			if schemaValue(t, common, schemaName).Properties[field] != nil {
+				t.Fatalf("%s must not expose non-localized %q", schemaName, field)
+			}
+		}
+	}
+}
+
+func TestAdminPoiSortOrderContract(t *testing.T) {
+	t.Parallel()
+
+	common := loadContract(t, "common.yaml")
+	for _, schemaName := range []string{"PoiSummary", "PoiDetail"} {
+		schema := schemaValue(t, common, schemaName)
+		property := schema.Properties["sortOrder"]
+		if property == nil || property.Value == nil || property.Value.Type == nil || !property.Value.Type.Is("integer") {
+			t.Fatalf("%s.sortOrder must be an integer", schemaName)
+		}
+		if !slices.Contains(schema.Required, "sortOrder") {
+			t.Fatalf("%s.sortOrder must be required", schemaName)
+		}
+	}
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for _, schemaName := range []string{"CreatePoiRequest", "UpdatePoiRequest"} {
+		if schemaValue(t, admin, schemaName).Properties["sortOrder"] == nil {
+			t.Fatalf("%s is missing sortOrder", schemaName)
+		}
+	}
+}
+
+func TestMoneyCNYMatchesDatabasePrecision(t *testing.T) {
+	t.Parallel()
+
+	amount := schemaValue(t, loadContract(t, "common.yaml"), "MoneyCNY").Properties["amount"].Value
+	if amount.Pattern != `^-?(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$` {
+		t.Fatalf("MoneyCNY.amount pattern = %q", amount.Pattern)
+	}
+	if amount.MaxLength == nil || *amount.MaxLength != 14 {
+		t.Fatalf("MoneyCNY.amount maxLength = %v, want 14", amount.MaxLength)
+	}
+}
+
+func TestAdminReadCursorsDeclareMalformedRequestResponse(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for _, path := range []string{
+		"/api/admin/v1/pois",
+		"/api/admin/v1/poi-dictionaries",
+		"/api/admin/v1/pois/{poiId}/status-log",
+	} {
+		operation := admin.Paths.Value(path).Get
+		if operation == nil || operation.Responses.Value("400") == nil {
+			t.Fatalf("GET %s must declare a 400 malformed cursor response", path)
+		}
+	}
+}
+
 func TestClosedResponseSchemasAcceptRepresentativeInstances(t *testing.T) {
 	t.Parallel()
 
@@ -422,6 +495,7 @@ func representativePoiSummary() map[string]any {
 		"category":   "restaurant",
 		"status":     "draft",
 		"version":    1,
+		"sortOrder":  7,
 		"translation": map[string]any{
 			"locale":         "en",
 			"name":           "Example Restaurant",

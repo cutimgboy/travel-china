@@ -15,6 +15,8 @@ import type { PoiTranslation } from "./poiTranslation.ts";
 export interface CreatePoiRequest {
   cityId: string;
   category: PoiCategory;
+  /** @minimum 0 */
+  sortOrder?: number;
   /** @minItems 1 */
   translations: PoiTranslation[];
   location?: GeoPoint;

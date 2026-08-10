@@ -89,7 +89,8 @@ components:
       properties:
         amount:
           type: string
-          pattern: '^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$'
+          maxLength: 14
+          pattern: '^-?(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$'
           description: Decimal amount represented as a string to prevent binary floating-point loss.
         currency:
           type: string
@@ -122,6 +123,18 @@ components:
         seoDescription:
           type: string
           maxLength: 500
+        bestTimeToVisit:
+          type: string
+          maxLength: 500
+        tips:
+          type: string
+          maxLength: 2000
+        freePolicy:
+          type: string
+          maxLength: 2000
+        collectionHighlights:
+          type: string
+          maxLength: 4000
     PoiOpeningPeriod:
       type: object
       additionalProperties: false
@@ -227,15 +240,9 @@ components:
           type: string
           format: uuid
           description: Controlled attraction subtype dictionary ID.
-        bestTimeToVisit:
-          type: string
-          maxLength: 500
         recommendedDurationMinutes:
           type: integer
           minimum: 1
-        tips:
-          type: string
-          maxLength: 2000
     RestaurantPoiDetails:
       type: object
       additionalProperties: false
@@ -270,12 +277,6 @@ components:
           type: boolean
           readOnly: true
           description: Derived from the reference price and free policy.
-        freePolicy:
-          type: string
-          maxLength: 2000
-        collectionHighlights:
-          type: string
-          maxLength: 4000
     ShoppingPoiDetails:
       type: object
       additionalProperties: false
@@ -352,7 +353,7 @@ components:
     PoiSummary:
       type: object
       additionalProperties: false
-      required: [id, objectKind, cityId, category, status, version, translation, createdAt, updatedAt]
+      required: [id, objectKind, cityId, category, status, version, sortOrder, translation, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -369,6 +370,10 @@ components:
           type: integer
           format: int64
           minimum: 1
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
         translation: { $ref: '#/components/schemas/PoiTranslation' }
         location: { $ref: '#/components/schemas/GeoPoint' }
         referencePrice: { $ref: '#/components/schemas/MoneyCNY' }
@@ -381,7 +386,7 @@ components:
     PoiDetail:
       type: object
       additionalProperties: false
-      required: [id, objectKind, cityId, category, status, version, translation, translations, openingPeriods, media, facilityIds, categoryDetails, createdAt, updatedAt]
+      required: [id, objectKind, cityId, category, status, version, sortOrder, translation, translations, openingPeriods, media, facilityIds, categoryDetails, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -398,6 +403,10 @@ components:
           type: integer
           format: int64
           minimum: 1
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
         translation: { $ref: '#/components/schemas/PoiTranslation' }
         translations:
           type: array

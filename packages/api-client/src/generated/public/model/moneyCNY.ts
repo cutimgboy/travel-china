@@ -9,7 +9,8 @@ import type { MoneyCNYCurrency } from "./moneyCNYCurrency.ts";
 export interface MoneyCNY {
   /**
    * Decimal amount represented as a string to prevent binary floating-point loss.
-   * @pattern ^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$
+   * @maxLength 14
+   * @pattern ^-?(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$
    */
   amount: string;
   currency: MoneyCNYCurrency;

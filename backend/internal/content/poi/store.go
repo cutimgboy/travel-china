@@ -8,13 +8,14 @@ import (
 )
 
 type Store interface {
+	platformaudit.Writer
 	InTx(ctx context.Context, fn func(context.Context, TxStore) error) error
 	GetPOI(ctx context.Context, id uuid.UUID) (POI, error)
 	FindCandidates(ctx context.Context, query CandidateQuery) ([]CandidateSummary, error)
 	CurrentComparableFields(ctx context.Context, id uuid.UUID) (ComparableFields, error)
 	ListDrafts(ctx context.Context, filter AdminListFilter) (POIPage, error)
-	ListDictionaries(ctx context.Context, locale string, limit int, cursor string) (DictionaryPage, error)
-	ListStatusLog(ctx context.Context, poiID uuid.UUID, limit int, cursor string) (StatusLogPage, error)
+	ListDictionaries(ctx context.Context, locale string, limit int, after *DictionaryCursor) (DictionaryPage, error)
+	ListStatusLog(ctx context.Context, poiID uuid.UUID, limit int, after *StatusLogCursor) (StatusLogPage, error)
 }
 
 type TxStore interface {
