@@ -16,6 +16,7 @@
 | 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
 | 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | resolved | 01 |
 | 14 | [修复 POI Schema 审查问题](issues/14-repair-poi-schema-review.md) | resolved | 03 |
+| 15 | [确定 POI 领域、契约与审计修复设计](issues/15-design-poi-domain-contract-audit-repair.md) | claimed | 04 |
 
 依赖关系：
 
@@ -29,6 +30,7 @@
 05 + 06 + 08 → 09
 01 → 10
 01 → 13
+04 → 15
 ```
 
-02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。Task 14 作为已关闭 Task 3 的独立审查修复，完成后才解锁 04。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。
+02、03、07 在 01 完成且文件不重叠时可以并行；05、06 在共同依赖完成且文件不重叠时可以并行。Task 14 作为已关闭 Task 3 的独立审查修复，完成后才解锁 04。Task 15 固化 Task 4 独立复审和跨层契约缺口的获批修复设计；书面设计复核后再由实施计划创建独立 repair tickets 并更新 05、06、08 的依赖。每个 ticket 单独建立 `.trace/poi-backend/<task-id>/`，实现提交和 trace-close 提交完成后才解锁下游 ticket。

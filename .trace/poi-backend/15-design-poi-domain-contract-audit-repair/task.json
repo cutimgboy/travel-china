@@ -1,0 +1,175 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/15-design-poi-domain-contract-audit-repair",
+  "effortId": "poi-backend",
+  "taskId": "15-design-poi-domain-contract-audit-repair",
+  "title": "确定 POI 领域、契约与审计修复设计",
+  "summary": "把 Task 4 复审问题和电话、媒体跨层缺口固化为用户确认、可拆分实施的设计。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["backend", "content", "design", "poi"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/15-design-poi-domain-contract-audit-repair.md",
+    "references": [
+      ".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      "docs/product/product-requirements.md",
+      "docs/architecture/system-architecture.md"
+    ]
+  },
+  "intent": {
+    "problem": "POI 首轮领域实现存在三项独立复审问题和两个跨层契约缺口，下游任务当前缺少明确、获批的修复边界。",
+    "objective": "形成无占位、无矛盾、明确数据契约、事务、迁移、错误和验收规则的修复设计。",
+    "userValue": "后续 Go 后端可以在一致的 POI 模型和审计边界上继续实现，避免把不可恢复的数据缺口带入发布与导入。"
+  },
+  "scope": {
+    "inScope": [
+      "记录通用 POI 单一公开主要电话和规范化值的设计",
+      "记录媒体 locale、营业时段日期、审计快照和一致性读取设计",
+      "记录 migration、测试和下游 ticket 依赖"
+    ],
+    "outOfScope": [
+      "修改运行时代码、migration、OpenAPI 或生成代码",
+      "重写已关闭 Task 2、3、4 trace",
+      "实现多个 POI 联系方式"
+    ],
+    "assumptions": [
+      "项目尚未生产部署，后续仍使用可逆增量 migration",
+      "V1 电话是可空、公开且经管理员核验的主要电话",
+      "既有可信代理中间件是客户端 IP 的唯一 HTTP 来源"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "设计必须覆盖电话、媒体 locale、营业时段日期、审计快照和一致性聚合读取的明确契约。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/15-design-poi-domain-contract-audit-repair.md",
+        ".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "设计必须定义可逆无外键迁移、错误语义、测试矩阵和独立 repair ticket 边界。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/15-design-poi-domain-contract-audit-repair.md",
+        "docs/adr/0001-no-database-foreign-keys.md"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "书面设计必须经过用户复核后才能进入实施计划。",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/15-design-poi-domain-contract-audit-repair.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "设计文档完整记录所有已确认决策，且没有占位、矛盾或模糊实现边界。",
+      "required": true,
+      "verification": {
+        "method": "inspection",
+        "command": "rg -n 'TBD|TODO|待定|待确认' docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md",
+        "expected": "命令无输出，人工自检确认章节之间一致。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "活动规格、任务地图、ticket 和 trace 能定位同一份设计及其后续拆分。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/poi-backend/15-design-poi-domain-contract-audit-repair --repo-root .",
+        "expected": "trace validation passes."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "用户明确批准仓库中的书面设计。",
+      "required": true,
+      "verification": {
+        "method": "manual",
+        "command": null,
+        "expected": "用户回复确认书面设计后方可关闭本任务。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "编写修复设计",
+        "description": "把用户逐段确认的决策写入稳定设计文档，并链接到活动规格。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md",
+          "docs/README.md",
+          ".scratch/poi-backend/spec.md"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "建立设计追踪",
+        "description": "创建活动 ticket、地图项和 trace，并验证机器契约。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/poi-backend/map.md",
+          ".scratch/poi-backend/issues/15-design-poi-domain-contract-audit-repair.md",
+          ".trace/poi-backend/15-design-poi-domain-contract-audit-repair/task.json"
+        ],
+        "requirementIds": ["REQ-002"],
+        "acceptanceIds": ["AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "完成书面复核",
+        "description": "等待用户复核仓库中的最终书面设计；获批后才能进入实施计划。",
+        "dependsOn": ["STEP-001", "STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md"],
+        "requirementIds": ["REQ-003"],
+        "acceptanceIds": ["AC-003"],
+        "status": "in-progress"
+      }
+    ]
+  },
+  "constraints": [
+    "数据库不得使用外键、REFERENCES 或级联删除",
+    "OpenAPI 是唯一 HTTP 契约且生成目录不可手改",
+    "已关闭 Task 2、3、4 trace 保持不可变",
+    "设计任务不修改运行时行为"
+  ],
+  "dependencies": {
+    "tasks": ["poi-backend/04-implement-poi-domain-and-persistence"]
+  },
+  "approval": {
+    "mode": "user",
+    "status": "approved",
+    "reason": "用户已逐段确认电话、数据契约、事务审计以及迁移与验收设计。",
+    "approvedAt": "2026-08-10T02:59:31Z"
+  },
+  "execution": {
+    "baseCommit": "108be1afda1631c39a72bad847fe40ed0de23d7d",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-10T02:59:31Z",
+    "updatedAt": "2026-08-10T02:59:31Z",
+    "startedAt": "2026-08-10T02:59:31Z",
+    "closedAt": null
+  }
+}
