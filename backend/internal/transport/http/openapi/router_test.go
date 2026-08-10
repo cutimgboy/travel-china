@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	publicapi "github.com/cutimgboy/travel-china/backend/gen/publicapi"
@@ -25,6 +26,17 @@ func TestAdminRouterDefaultsToDenyWithoutHeaderBypass(t *testing.T) {
 
 	handler.ServeHTTP(recorder, request)
 
+	assertProblem(t, recorder, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
+}
+
+func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
+	t.Parallel()
+	handler := mustAdminRouter(t, nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader("{"))
+	request.Header.Set("X-Admin-ID", "header-must-not-authorize")
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
 	assertProblem(t, recorder, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
 }
 
