@@ -155,5 +155,5 @@
   "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent; map dependencies 04, 11, 12, 17 and 18 are closed, and this contract implements the approved publication/Public plan without adding an external delivery system.", "approvedAt": "2026-08-10T14:05:20Z"},
   "execution": {"baseCommit": "36c2a31c02907901ee7011682040f66b6b26bdf7", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T16:30:27Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T14:05:20Z", "updatedAt": "2026-08-10T17:22:16Z", "startedAt": "2026-08-10T14:05:20Z", "closedAt": null}
 }
