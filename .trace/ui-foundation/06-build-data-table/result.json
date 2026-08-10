@@ -1,0 +1,116 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/06-build-data-table",
+  "effortId": "ui-foundation",
+  "taskId": "06-build-data-table",
+  "title": "实现 DataTable",
+  "outcome": "completed",
+  "summary": "@travel-china/ui 现在从根入口提供第三方无关的泛型 DataTable，支持受控排序、选择和分页、语义 table、四态、行操作、本地化、Default/Compact Stories 与可访问键盘交互；自动化门禁和用户人工验收均已完成。",
+  "contextCapsule": {
+    "originalIntent": "为 Web 与 Admin 提供一个不泄漏 TanStack 类型、由调用方管理远程数据状态的共享 DataTable，同时封装语义、键盘、ARIA、四态与密度表现。",
+    "deliveredBehavior": [
+      "根入口导出项目自有 DataTable 泛型列、排序、选择、分页、labels 与 props；TanStack v9 类型和转换留在内部 client adapter。",
+      "native table 支持 stable row id、受控排序、当前页选择、零基受控分页、localized accessible names、调用方行操作和 loading/empty/error/data 四态。",
+      "选择表头正确区分当前页 empty/partial/all，同时保留 controlled selection 中的 off-page ids；无 sorting prop 时不产生内部排序交互。",
+      "组件包含 Default/Compact、四态、长文本、行操作及中文/英文/俄文 Stories，并通过真实 DOM、键盘 user-event、axe、类型、Lint、Storybook 与边界验证。",
+      "用户已明确确认 Default/Compact 场景的视觉与 Tab、Shift+Tab、Space、Enter 键盘验收，包括单层焦点环、本地化控件、排序、选择、行操作和分页。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "公共类型保持项目自有，TanStack 仅作为 data-table.tsx 内部 adapter。",
+        "reason": "调用方获得稳定接口，不依赖第三方表格库的状态或类型演进。",
+        "alternativesConsidered": ["直接导出 TanStack ColumnDef 与状态类型", "完全手写排序、选择和分页状态机"]
+      },
+      {
+        "decision": "sorting、selection 和 pagination 均由调用方控制，内部启用 manual sorting/pagination，并以当前页 selection predicates 驱动表头。",
+        "reason": "组件不得假设拥有完整服务端数据集，且跨页 selection ids 必须保留而不误报当前页 mixed 状态。",
+        "alternativesConsidered": ["让 TanStack 在缺省 props 时内部持有状态", "以整个 selection map 推断当前页表头状态"]
+      },
+      {
+        "decision": "以 native table、独立可访问 overflow region 和调用方 column renderer 组合表格。",
+        "reason": "保留浏览器表格语义、键盘可达性和业务 action 所有权，同时支持窄容器长内容。",
+        "alternativesConsidered": ["以 div/grid 模拟表格", "在 DataTable 内建业务行操作"]
+      },
+      {
+        "decision": "Task 6 provenance 截止于带匹配 trailer 的视觉细化设计提交 cb65872；后续 Task 25 实现与关闭提交保持独立。",
+        "reason": "Git 决定实际 Task-ID 范围；Task 25 的 closed result 可作为当前人工验收证据，但不能回填为 Task 6 changes。",
+        "alternativesConsidered": ["将当前分支 HEAD 作为 Task 6 implementation head", "把无 trailer 的 2deb531 或 Task 25 commits 纳入 Task 6"]
+      }
+    ],
+    "invariants": [
+      "根入口和 DataTable props 不得暴露 TanStack 类型，且只有 data-table.tsx 声明 use client。",
+      "sortable: true 必须提供 plain-text sortLabel；非受控 sorting 缺省时不渲染排序按钮或 aria-sort。",
+      "排序、选择和分页保持受控；选择表头只反映当前渲染页并保留 off-page selection ids。",
+      "native table、stable row id、localized labels、四种数据状态、row action ownership 和 axe 覆盖必须保持。",
+      "样式继续使用现有 semantic/density aliases；当前视觉结构与人工验收的后续事实由 closed Task 25 result 维护。"
+    ],
+    "futureChangeGuidance": [
+      "扩展列或状态接口前先写真实 DOM/type regression，并继续将第三方类型限制在内部 adapter。",
+      "修改 server/manual pagination selection 时覆盖 off-page-only、current partial 和 current all 三种表头状态及 updater 保留行为。",
+      "视觉结构变更应读取 .trace/ui-foundation/25-refine-data-table-visual-hierarchy/result.json，并保持该任务记录的 shell、gutter 和 footer invariants。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "项目自有泛型 public surface、sortable discriminated contract 和私有 TanStack adapter 已由实现、类型检查与回归测试验证。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "受控排序、当前页选择、分页、stable ids、row actions、本地化、native table 与四态由完整 DataTable 测试覆盖。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003", "EVID-005"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "semantic/density styles、完整 Stories、axe、自动化键盘测试、Storybook 构建与用户人工验收全部完成。", "evidenceRefs": ["EVID-001", "EVID-004", "EVID-005", "EVID-006"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "映射的 DataTable 命令在当前 HEAD 通过，覆盖语义、stable ids、精确受控 callbacks、行操作、四态和 axe。", "evidenceRefs": ["EVID-005"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "UI typecheck 与 lint 通过，public interface 保持第三方无关且 client directive 仅位于交互实现。", "evidenceRefs": ["EVID-005"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "DataTable suite 验证 native semantics、manual state、localized controls、zero-based pagination 与 compact behavior。", "evidenceRefs": ["EVID-005"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "静态 Storybook 构建通过并包含完整 DataTable 场景。", "evidenceRefs": ["EVID-005"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "用户明确确认 Default/Compact 的 Tab、Shift+Tab、Space、Enter、单层焦点环、本地化控件及排序、选择、行操作、分页人工验收。", "evidenceRefs": ["EVID-006"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "聚焦/完整 UI tests、typecheck、lint、Storybook、boundaries、whitespace 和 trace Git provenance 均通过；四个 Task 6 实现提交具有精确 trailer。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003", "EVID-004", "EVID-005", "EVID-007"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".gitignore", "changeType": "modified", "purpose": "忽略设计 brainstorming 临时目录，保持获批设计文档与实施记录分离。", "symbols": [".superpowers/brainstorm/"], "requirementIds": ["REQ-003"]},
+      {"path": "docs/README.md", "changeType": "modified", "purpose": "登记 approved design specifications 目录和 DataTable 视觉细化设计。", "symbols": ["Plans and decisions"], "requirementIds": ["REQ-003"]},
+      {"path": "docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md", "changeType": "added", "purpose": "记录用户批准的 DataTable Default/Compact 视觉方向、边界、gutter、footer 与键盘验收要求。", "symbols": ["DataTable 视觉细化设计"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.stories.tsx", "changeType": "added", "purpose": "提供受控排序/选择/分页、四态、密度、长文本、行操作和多语言 Stories。", "symbols": ["ControlledDataTable", "Loading", "Empty", "Error", "Compact", "RowActions"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.styles.ts", "changeType": "added", "purpose": "定义 DataTable semantic/density table、cell、selection、status、overflow 与 pagination styles。", "symbols": ["dataTableStyles"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.test.tsx", "changeType": "added", "purpose": "验证 project types、native semantics、controlled callbacks、四态、分页边界、跨页选择、键盘与 axe。", "symbols": ["DataTable tests"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.tsx", "changeType": "added", "purpose": "实现私有 TanStack adapter、native table、受控排序/选择/分页、四态和 localized interactions。", "symbols": ["DataTable", "SelectionCheckbox"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.types.ts", "changeType": "added", "purpose": "定义第三方无关的泛型 columns、sort、selection、labels 与 props。", "symbols": ["DataTableColumn", "DataTableProps", "DataTableSort", "DataTableSelection"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/data-table/index.ts", "changeType": "added", "purpose": "导出 DataTable 与项目自有 public types。", "symbols": ["DataTable", "DataTableColumn", "DataTableProps"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/index.ts", "changeType": "modified", "purpose": "从 UI 根入口显式导出 DataTable 与项目自有类型。", "symbols": ["DataTable", "DataTableColumn", "DataTableProps"], "requirementIds": ["REQ-001", "REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "7dbe0355926aaf10bc3482ddd82791debcb41cb0", "subject": "feat(ui): add controlled data table", "role": "implementation"},
+      {"sha": "60de21a7fb1f4b484debabe90a1316febb583f67", "subject": "fix(ui): harden data table controls", "role": "implementation"},
+      {"sha": "e4fca31cbe52e90468746a197331b53243d2cd35", "subject": "fix(ui): scope table selection to current page", "role": "implementation"},
+      {"sha": "cb6587223cc810815425d3e423b83754f84d25b8", "subject": "docs(ui): define data table visual refinement", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Mapped DataTable behavior and axe suite", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx", "status": "passed", "exitCode": 0, "actual": "Executed on current HEAD with bundled Node v26 PATH; Vitest reported 13 files and 92 tests passed.", "acceptanceIds": ["AC-001", "AC-003"], "evidenceRefs": ["EVID-005"]},
+      {"id": "CHECK-002", "name": "UI type and lint verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "status": "passed", "exitCode": 0, "actual": "TypeScript no-emit typecheck and ESLint both exited 0.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-005"]},
+      {"id": "CHECK-003", "name": "Storybook static build", "command": "pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Storybook v10.5.7 static build completed successfully; Node emitted the existing DEP0205 deprecation notice.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-005"]},
+      {"id": "CHECK-004", "name": "User manual DataTable acceptance", "command": "Storybook local keyboard check using Tab, Shift+Tab, Space and Enter only", "status": "passed", "exitCode": 0, "actual": "User explicitly confirmed the requested Default/Compact visual and keyboard acceptance, including single focus ring, localized controls, sorting, selection, row actions and pagination; no additional observation is inferred.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-006"]},
+      {"id": "CHECK-005", "name": "All mapped automated quality gates", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Executed on current HEAD with bundled Node v26 PATH: mapped and full UI runs each passed 13 files/92 tests; typecheck, lint, Storybook and boundaries exited 0. Non-Git trace validation and git diff --check also exited 0 before result generation; --check-git passed after closure records were written.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-005", "EVID-007"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:7dbe0355926aaf10bc3482ddd82791debcb41cb0", "summary": "Initial DataTable implementation, project-owned public types, tests, styles, Stories and exports with matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:60de21a7fb1f4b484debabe90a1316febb583f67", "summary": "Control, state, type, accessibility, pagination and identity hardening with matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:e4fca31cbe52e90468746a197331b53243d2cd35", "summary": "Current-page selection-state correction preserving off-page controlled ids with matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-004", "type": "git-commit", "ref": "git:cb6587223cc810815425d3e423b83754f84d25b8", "summary": "Approved DataTable visual-refinement design and documentation registration with matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-005", "type": "test-output", "ref": ".trace/ui-foundation/06-build-data-table/evidence/closure-verification.md", "summary": "Fresh current-HEAD mapped/full UI tests (13 files/92 tests), typecheck, lint, Storybook, boundaries, non-Git trace validation and whitespace check exited 0.", "redacted": false},
+    {"id": "EVID-006", "type": "document", "ref": ".trace/ui-foundation/06-build-data-table/evidence/closure-verification.md", "summary": "Closure record cites the closed corrective Task 25 result for the user's explicit Default/Compact visual and keyboard acceptance without adding inferred observations.", "redacted": false},
+    {"id": "EVID-007", "type": "inspection", "ref": "inspection:task-6-provenance-and-git-aware-validation", "summary": "Base 686bc39..implementation head cb65872 contains exactly the four matching Task 6 commits; untrailed 2deb531 and independent Task 25 commits are excluded, and --check-git passed before closure.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "686bc39b3137fcbeacf5a90ca5c1a19901d68696",
+    "implementationHead": "cb6587223cc810815425d3e423b83754f84d25b8",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T16:17:06Z"
+  }
+}
