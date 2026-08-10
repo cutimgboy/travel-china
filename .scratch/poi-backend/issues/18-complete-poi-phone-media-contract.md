@@ -1,6 +1,6 @@
 # 补全 POI 公开电话与媒体本地化契约
 
-Status: ready-for-agent
+Status: claimed
 
 Type: bug
 
