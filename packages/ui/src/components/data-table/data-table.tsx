@@ -263,7 +263,7 @@ export function DataTable<T>({
                 if (header.isPlaceholder) return <th key={header.id} />;
 
                 if (header.column.id === selectionColumnId) {
-                  const allRowsSelected = table.getIsAllRowsSelected();
+                  const allRowsSelected = table.getIsAllPageRowsSelected();
                   return (
                     <th
                       className={mergeClasses(
@@ -277,9 +277,9 @@ export function DataTable<T>({
                         ariaLabel={labels.selectAllRows}
                         checked={allRowsSelected}
                         indeterminate={
-                          table.getIsSomeRowsSelected() && !allRowsSelected
+                          table.getIsSomePageRowsSelected() && !allRowsSelected
                         }
-                        onChange={table.getToggleAllRowsSelectedHandler()}
+                        onChange={table.getToggleAllPageRowsSelectedHandler()}
                       />
                     </th>
                   );

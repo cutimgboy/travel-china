@@ -294,6 +294,32 @@ describe("DataTable", () => {
     expect(selectAll).toHaveAttribute("aria-checked", "true");
   });
 
+  it("treats retained off-page selection as empty and preserves it when selecting this page", async () => {
+    const user = userEvent.setup();
+    const onSelectionChange = vi.fn();
+    renderTable({
+      selection: {
+        getRowLabel: (row) => row.name,
+        onChange: onSelectionChange,
+        value: { "file-on-another-page": true },
+      },
+    });
+
+    const selectAll = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "选择所有行",
+    });
+    expect(selectAll.checked).toBe(false);
+    expect(selectAll.indeterminate).toBe(false);
+    expect(selectAll).toHaveAttribute("aria-checked", "false");
+
+    await user.click(selectAll);
+    expect(onSelectionChange).toHaveBeenLastCalledWith({
+      "file-ada": true,
+      "file-bao": true,
+      "file-on-another-page": true,
+    });
+  });
+
   it("uses zero-based controlled pagination and disables boundary controls", async () => {
     const user = userEvent.setup();
     const onPaginationChange = vi.fn();
