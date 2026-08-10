@@ -21,7 +21,7 @@
 | 17 | [修复表单原语视觉状态](issues/17-fix-form-primitive-visual-states.md) | resolved | 04 |
 | 18 | [统一表单控件焦点颜色](issues/18-align-form-control-focus-colors.md) | resolved | 04, 05（实现状态） |
 | 19 | [记录 Task 18 Git 追踪验证](issues/19-record-task-18-git-trace-validation.md) | resolved | 18 |
-| 20 | [渲染连续的表单控件焦点轮廓](issues/20-render-single-form-control-focus-outline.md) | claimed | 18, 19 |
+| 20 | [渲染连续的表单控件焦点轮廓](issues/20-render-single-form-control-focus-outline.md) | resolved | 18, 19 |
 
 依赖关系：
 

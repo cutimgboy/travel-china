@@ -1,6 +1,6 @@
 # Render a single form-control focus outline
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -28,3 +28,7 @@ Do not modify Button, Dialog behavior, public APIs, semantic tokens, colors, rin
 ## Comments
 
 - 2026-08-10: User explicitly approved this minimal feedback correction after Tasks 18 and 19 closed; those closed traces are prior history only.
+
+## Answer
+
+Input and Select now render their existing semantic 1px focus border directly adjacent to their 2px semantic ring, with no white offset layer. Real rendered-component regressions, local Storybook computed styles, and all mapped gates confirm normal focus stays blue and invalid focus stays danger. Task 05's separate Dialog keyboard acceptance remains blocked and unchanged.
