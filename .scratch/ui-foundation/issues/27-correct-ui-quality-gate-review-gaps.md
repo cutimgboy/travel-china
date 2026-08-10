@@ -1,6 +1,6 @@
 # 修正 UI 质量门审查缺口
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -29,3 +29,10 @@ Blocked by: 08
 ## Comments
 
 - 2026-08-11：范围来自 Task 8 review 与 controller 指定的同一轮 standards 最小修正。
+
+## Answer
+
+- 已补齐 CI retry 与 gate-owning workflow paths，`check:boundaries` 现在先运行 15 个 config/mutation tests，再扫描真实 workspace。
+- checker 已覆盖所有 workspace consumer 深层 UI imports、组件 CSS tokens、syntax-aware export identifiers、裸跨应用包名与 sibling-app 相对 imports。
+- Web 首图只保留 Next 16.3 preload，后续图片仍 lazy；三张视觉基线 SHA-256 未变化；Task 7 map row 已修正为 resolved。
+- focused checks、fresh `pnpm ui:check`、diff 与 trace/Git validation 全部通过。

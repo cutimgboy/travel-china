@@ -8,7 +8,7 @@
   "title": "修正 UI 质量门审查缺口",
   "summary": "独立修复 Task 8 review 的 Playwright retry、CI trigger、checker blind spot 和 mutation-suite gate 缺口，并纳入跨应用导入、Next preload 与 map bookkeeping 的最小相关修正。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "tooling", "ci", "review-followup"],
   "source": {
@@ -61,7 +61,7 @@
     {"id": "STEP-003", "title": "实现配置、checker 与 gate 修正", "description": "添加 CI retry/path coverage，扩展 syntax-aware checker，并将 tests 接入 check:boundaries while preserving ui:check exact string。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["playwright.config.ts", ".github/workflows/ui.yml", "scripts/check-frontend-boundaries.mjs", "package.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
     {"id": "STEP-004", "title": "写并实现首图单一 preload 修正", "description": "先调整 focused assertion 观察 eager+preload 失败，再移除 redundant loading prop，保持 later lazy 与 snapshots unchanged。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/web/features/city/city-list.test.tsx", "apps/web/features/city/city-list.tsx", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"},
     {"id": "STEP-005", "title": "运行 fresh corrective gates", "description": "运行所有 declared focused/full commands、snapshot SHA comparison、diff/trace validation。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/evidence"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
-    {"id": "STEP-006", "title": "提交实现并关闭 corrective trace", "description": "提交 exact Task-ID trailer，生成 result、resolve ticket/map、Git validate，append report/progress 后单独 close commit。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/result.json", ".scratch/ui-foundation/issues/27-correct-ui-quality-gate-review-gaps.md", ".scratch/ui-foundation/map.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-8-report.md", ".superpowers/sdd/2026-08-09-ui-component-library/progress.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"}
+    {"id": "STEP-006", "title": "提交实现并关闭 corrective trace", "description": "提交 exact Task-ID trailer，生成 result、resolve ticket/map、Git validate，append report/progress 后单独 close commit。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/result.json", ".scratch/ui-foundation/issues/27-correct-ui-quality-gate-review-gaps.md", ".scratch/ui-foundation/map.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-8-report.md", ".superpowers/sdd/2026-08-09-ui-component-library/progress.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
   ]},
   "constraints": [
     "Do not modify closed Task 7, Task 8 or Task 26 trace/result/ticket content.",
@@ -73,5 +73,5 @@
   "dependencies": {"tasks": ["ui-foundation/08-establish-ui-quality-gates"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The corrective ticket was ready-for-agent, the task validated against the closed Task 8 result and controller-provided review scope, and the contract does not expand the requested repair set.", "approvedAt": "2026-08-10T18:13:33Z"},
   "execution": {"baseCommit": "99b3a3252008f89b6cc3d97992ce10d03e4f5208", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T18:11:45Z", "updatedAt": "2026-08-10T18:18:52Z", "startedAt": "2026-08-10T18:13:33Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T18:11:45Z", "updatedAt": "2026-08-10T18:19:25Z", "startedAt": "2026-08-10T18:13:33Z", "closedAt": "2026-08-10T18:19:25Z"}
 }

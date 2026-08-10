@@ -28,7 +28,7 @@
 | 24 | [证明 Dialog 精确焦点环回回归](issues/24-prove-dialog-wrap-regressions.md) | resolved | 23 |
 | 25 | [细化 DataTable 视觉层级](issues/25-refine-data-table-visual-hierarchy.md) | resolved | 06（实现状态） |
 | 26 | [修正城市验证切片行为](issues/26-correct-city-validation-slice-behavior.md) | resolved | 07 |
-| 27 | [修正 UI 质量门审查缺口](issues/27-correct-ui-quality-gate-review-gaps.md) | ready-for-agent | 08 |
+| 27 | [修正 UI 质量门审查缺口](issues/27-correct-ui-quality-gate-review-gaps.md) | resolved | 08 |
 
 依赖关系：
 
