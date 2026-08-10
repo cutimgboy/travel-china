@@ -67,11 +67,11 @@ type auditOpening struct {
 	POIID           uuid.UUID  `json:"poiId"`
 	Weekday         int16      `json:"weekday"`
 	PeriodOrder     int16      `json:"periodOrder"`
-	OpensAt         time.Time  `json:"opensAt"`
-	ClosesAt        time.Time  `json:"closesAt"`
+	OpensAt         string     `json:"opensAt"`
+	ClosesAt        string     `json:"closesAt"`
 	CrossesMidnight bool       `json:"crossesMidnight"`
-	ValidFrom       *time.Time `json:"validFrom"`
-	ValidUntil      *time.Time `json:"validUntil"`
+	ValidFrom       *string    `json:"validFrom"`
+	ValidUntil      *string    `json:"validUntil"`
 	CreatedByID     *uuid.UUID `json:"createdById"`
 	UpdatedByID     *uuid.UUID `json:"updatedById"`
 	CreatedAt       time.Time  `json:"createdAt"`
@@ -136,7 +136,7 @@ func auditState(value *POI) (json.RawMessage, error) {
 		s.Translations = append(s.Translations, auditTranslation{x.ID, x.POIID, x.Locale, x.FieldCode, x.Content, x.SourceKind, x.TranslationStatus, x.IsManuallyEdited, x.Version, x.CreatedByID, x.UpdatedByID, x.CreatedAt, x.UpdatedAt})
 	}
 	for _, x := range value.OpeningPeriods {
-		s.OpeningPeriods = append(s.OpeningPeriods, auditOpening{x.ID, x.POIID, x.Weekday, x.PeriodOrder, x.OpensAt, x.ClosesAt, x.CrossesMidnight, x.ValidFrom, x.ValidUntil, x.CreatedByID, x.UpdatedByID, x.CreatedAt, x.UpdatedAt})
+		s.OpeningPeriods = append(s.OpeningPeriods, auditOpening{x.ID, x.POIID, x.Weekday, x.PeriodOrder, x.OpensAt.Format("15:04:05"), x.ClosesAt.Format("15:04:05"), x.CrossesMidnight, datePointerText(x.ValidFrom), datePointerText(x.ValidUntil), x.CreatedByID, x.UpdatedByID, x.CreatedAt, x.UpdatedAt})
 	}
 	for _, x := range value.Media {
 		m := auditMedia{x.ID, x.POIID, x.MediaAssetID, x.Purpose, x.SortOrder, x.CropFocusX, x.CropFocusY, x.CreatedByID, x.CreatedAt, nil}
@@ -169,8 +169,8 @@ func auditState(value *POI) (json.RawMessage, error) {
 		if a.PeriodOrder != b.PeriodOrder {
 			return a.PeriodOrder < b.PeriodOrder
 		}
-		if dateText(a.ValidFrom) != dateText(b.ValidFrom) {
-			return dateText(a.ValidFrom) < dateText(b.ValidFrom)
+		if stringPointerText(a.ValidFrom) != stringPointerText(b.ValidFrom) {
+			return stringPointerText(a.ValidFrom) < stringPointerText(b.ValidFrom)
 		}
 		return a.ID.String() < b.ID.String()
 	})
@@ -207,4 +207,18 @@ func dateText(value *time.Time) string {
 		return ""
 	}
 	return value.Format("2006-01-02")
+}
+
+func datePointerText(value *time.Time) *string {
+	if value == nil {
+		return nil
+	}
+	text := value.Format("2006-01-02")
+	return &text
+}
+func stringPointerText(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }

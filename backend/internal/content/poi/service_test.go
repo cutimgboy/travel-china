@@ -3,6 +3,7 @@ package poi
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -239,7 +240,9 @@ func newTestService(tx *memoryTx) *Service {
 		&memoryStore{tx: tx},
 		func() uuid.UUID { return testPOIID },
 		func() time.Time { return testNow },
-		func(context.Context) RequestMetadata { return RequestMetadata{RequestID: "req-poi-test"} },
+		func(context.Context) RequestMetadata {
+			return RequestMetadata{RequestID: "req-poi-test", ClientIP: netip.MustParseAddr("203.0.113.9")}
+		},
 	)
 }
 

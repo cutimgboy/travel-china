@@ -111,13 +111,13 @@ func TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback(t *testing.T) {
 	}
 	for _, table := range []string{"content.poi_status_log", "platform.audit_log"} {
 		var before, after []byte
-		var ip string
-		query := fmt.Sprintf(`SELECT before_state, after_state, client_ip::text FROM %s WHERE %s=$1 AND action=$2`, table, map[bool]string{true: "poi_id", false: "object_id"}[table == "content.poi_status_log"])
+		var ipEqual bool
+		query := fmt.Sprintf(`SELECT before_state, after_state, client_ip = '203.0.113.9'::inet FROM %s WHERE %s=$1 AND action=$2`, table, map[bool]string{true: "poi_id", false: "object_id"}[table == "content.poi_status_log"])
 		action := "updated"
 		if table == "platform.audit_log" {
 			action = "poi.updated"
 		}
-		if err := pool.QueryRow(ctx, query, created.ID, action).Scan(&before, &after, &ip); err != nil {
+		if err := pool.QueryRow(ctx, query, created.ID, action).Scan(&before, &after, &ipEqual); err != nil {
 			t.Fatalf("read %s audit row: %v", table, err)
 		}
 		var oldState, newState map[string]any
@@ -127,8 +127,8 @@ func TestPOIRepositoryPersistsAuditSnapshotsDatesAndRollback(t *testing.T) {
 		if err := json.Unmarshal(after, &newState); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(ip, "203.0.113.9") || snapshotPrice(oldState) != float64(1200) || snapshotPrice(newState) != float64(2500) || !strings.HasPrefix(snapshotOpeningDate(newState), "2026-08-10") || snapshotMediaAlt(newState) != "new alt" || snapshotString(newState, "cuisineId") != testCuisineID.String() {
-			t.Fatalf("%s snapshot/IP mismatch: before=%s after=%s ip=%s", table, before, after, ip)
+		if !ipEqual || snapshotPrice(oldState) != float64(1200) || snapshotPrice(newState) != float64(2500) || snapshotOpeningDate(newState) != "2026-08-10" || snapshotMediaAlt(newState) != "new alt" || snapshotString(newState, "cuisineId") != testCuisineID.String() {
+			t.Fatalf("%s snapshot/IP mismatch: before=%s after=%s", table, before, after)
 		}
 	}
 	var statusBefore, outboxBefore int
