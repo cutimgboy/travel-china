@@ -26,6 +26,7 @@
 | 22 | [修复焦点轮廓测试与干净质量门](issues/22-fix-focus-outline-tests-and-clean-gates.md) | resolved | 21 |
 | 23 | [修复 Select/Dialog 验收缺口](issues/23-correct-select-dialog-acceptance-gaps.md) | resolved | 05, 22 |
 | 24 | [证明 Dialog 精确焦点环回回归](issues/24-prove-dialog-wrap-regressions.md) | resolved | 23 |
+| 25 | [细化 DataTable 视觉层级](issues/25-refine-data-table-visual-hierarchy.md) | ready-for-agent | 06（实现状态） |
 
 依赖关系：
 

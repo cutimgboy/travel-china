@@ -50,3 +50,7 @@ Travel China 已确认使用两个独立 Next.js 应用，但当前仓库只有�
 
 - [`获批设计`](../../docs/superpowers/specs/2026-08-09-ui-component-library-design.md)
 - [`实施计划`](../../docs/superpowers/plans/2026-08-09-ui-component-library.md)
+
+## DataTable 视觉层级细化
+
+按已批准的[DataTable 视觉细化设计](../../docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md)的方案 A，仅细化 DataTable 的轻边界、左右 gutter、表格滚动区、独立分页底栏与 Story 行操作呈现。此工作不改变公共 props、受控状态、TanStack Adapter、业务列或分页协议。

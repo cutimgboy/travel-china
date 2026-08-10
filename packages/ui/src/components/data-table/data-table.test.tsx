@@ -355,6 +355,67 @@ describe("DataTable", () => {
     expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
   });
 
+  it("separates the quiet table scroller from the padded pagination footer", () => {
+    renderTable({
+      pagination: { onChange: vi.fn(), pageCount: 3, pageIndex: 1 },
+      sorting: { onChange: vi.fn(), value: [] },
+    });
+
+    const table = screen.getByRole("table", { name: "文件清单" });
+    const region = screen.getByRole("region", { name: "文件清单" });
+    const navigation = screen.getByRole("navigation", { name: "文件清单" });
+    const shell = region.parentElement;
+
+    expect(region).toContainElement(table);
+    expect(region).not.toContainElement(navigation);
+    expect(shell).toContainElement(navigation);
+    expect(region).toHaveClass("overflow-x-auto");
+    expect(shell).toHaveClass(
+      "[--data-table-edge-padding:var(--space-6)]",
+      "[[data-density=compact]_&]:[--data-table-edge-padding:var(--space-5)]",
+      "shadow-[var(--shadow-raised)]",
+      "ring-border/20",
+    );
+    expect(navigation).toHaveClass(
+      "border-border/20",
+      "bg-[var(--color-surface-subtle)]",
+      "px-[var(--data-table-edge-padding)]",
+    );
+  });
+
+  it("preserves edge gutters for ordinary, state and selection cells", () => {
+    const { unmount } = renderTable({
+      loading: true,
+      loadingContent: "正在加载文件",
+    });
+
+    expect(screen.getByRole("columnheader", { name: "名称" })).toHaveClass(
+      "first:ps-[var(--data-table-edge-padding)]",
+    );
+    expect(screen.getByRole("columnheader", { name: "操作" })).toHaveClass(
+      "last:pe-[var(--data-table-edge-padding)]",
+    );
+    expect(screen.getByText("正在加载文件").closest("td")).toHaveClass(
+      "px-[var(--data-table-edge-padding)]",
+    );
+    unmount();
+
+    renderTable({
+      selection: {
+        getRowLabel: (row) => row.name,
+        onChange: vi.fn(),
+        value: {},
+      },
+    });
+
+    expect(
+      screen.getByRole("checkbox", { name: "选择所有行" }).closest("th"),
+    ).toHaveClass("ps-[var(--data-table-edge-padding)]");
+    expect(screen.getByRole("columnheader", { name: "操作" })).toHaveClass(
+      "last:pe-[var(--data-table-edge-padding)]",
+    );
+  });
+
   it("labels an empty pagination set as page zero and never emits an out-of-range change", async () => {
     const user = userEvent.setup();
     const onPaginationChange = vi.fn();

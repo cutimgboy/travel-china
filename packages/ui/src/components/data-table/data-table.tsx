@@ -251,11 +251,14 @@ export function DataTable<T>({
 
   return (
     <div
-      aria-label={tableLabel}
-      className={dataTableStyles.region}
-      role="region"
+      className={dataTableStyles.shell}
     >
-      <table aria-label={tableLabel} className={dataTableStyles.table}>
+      <div
+        aria-label={tableLabel}
+        className={dataTableStyles.region}
+        role="region"
+      >
+        <table aria-label={tableLabel} className={dataTableStyles.table}>
         <thead className={dataTableStyles.head}>
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
@@ -392,7 +395,8 @@ export function DataTable<T>({
             </tr>
           )}
         </tbody>
-      </table>
+        </table>
+      </div>
       {pagination === undefined ? null : (
         <nav aria-label={tableLabel} className={dataTableStyles.pagination}>
           <Button
@@ -403,7 +407,7 @@ export function DataTable<T>({
             }}
             size="sm"
             type="button"
-            variant="outline"
+            variant="ghost"
           >
             {labels.previousPage}
           </Button>
@@ -421,7 +425,7 @@ export function DataTable<T>({
             }}
             size="sm"
             type="button"
-            variant="outline"
+            variant="ghost"
           >
             {labels.nextPage}
           </Button>

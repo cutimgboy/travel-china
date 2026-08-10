@@ -80,7 +80,16 @@ function ControlledDataTable({
           ...columns,
           {
             align: "end",
-            cell: ({ row }) => <Button size="sm" variant="ghost">Open {row.name}</Button>,
+            cell: ({ row }) => (
+              <Button
+                aria-label={`Open ${row.name}`}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Open
+              </Button>
+            ),
             header: "Actions",
             id: "actions",
           },
@@ -186,7 +195,16 @@ export const RowActions: Story = {
         ...columns,
         {
           align: "end",
-          cell: ({ row }) => <Button size="sm" variant="outline">Review {row.name}</Button>,
+          cell: ({ row }) => (
+            <Button
+              aria-label={`Open ${row.name}`}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Open
+            </Button>
+          ),
           header: "Actions",
           id: "actions",
         },
