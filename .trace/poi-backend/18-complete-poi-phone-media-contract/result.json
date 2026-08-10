@@ -7,13 +7,14 @@
   "taskId": "18-complete-poi-phone-media-contract",
   "title": "补全 POI 公开电话与媒体本地化契约",
   "outcome": "completed",
-  "summary": "已实现单一公开主要电话、私有非唯一 E.164 规范值和显式 locale 媒体元数据；等待独立复审与控制器关闭 trace。",
+  "summary": "已实现并修复复审发现的单一公开主要电话、三态 Admin 更新、私有非唯一 E.164 规范值、强类型候选查询和显式 locale 媒体元数据；等待独立复审与控制器关闭 trace。",
   "contextCapsule": {
     "originalIntent": "补齐 POI 公开主要电话和本地化媒体 HTTP/持久化契约。",
     "deliveredBehavior": [
       "POI 保存公开 display phone 与私有、非唯一 normalized phone，并支持创建、完整替换更新、清除、审计和候选匹配。",
-      "Admin/Public PoiDetail 公开 phone，Admin 创建和可空更新接受 phone，任何 schema 不含 phoneNormalized。",
-      "PoiMedia 使用显式 locale translations、可选 title、必填 altText 与 crop focus；不会推断默认 locale。"
+      "Admin/Public PoiDetail 公开 phone，Admin 创建接受 phone，Admin 可空更新以 Nullable 保留 omitted/null/value 三态，任何 schema 不含 phoneNormalized。",
+      "电话只裁剪和移除批准的 ASCII 空白/分隔符，候选 SQL 使用 pgtype.Text 而非 interface{}。",
+      "PoiMedia 使用显式 locale translations、可选 title、必填 altText 与 crop focus；PostgreSQL 精确回读不会推断默认 locale。"
     ],
     "keyDecisions": [
       {
@@ -48,11 +49,11 @@
     {"requirementId":"REQ-004","status":"satisfied","summary":"migration、生成、sqlc 和最终质量门已通过。","evidenceRefs":["EVID-001"]}
   ],
   "acceptanceResults": [
-    {"acceptanceId":"AC-001","status":"passed","summary":"Migration 7 与 down/up、约束和共享号码测试通过。","evidenceRefs":["EVID-001"]},
-    {"acceptanceId":"AC-002","status":"passed","summary":"OpenAPI、生成输出、契约测试和 TypeScript typecheck 通过。","evidenceRefs":["EVID-001"]},
-    {"acceptanceId":"AC-003","status":"passed","summary":"POI domain suite 覆盖电话规范化与生命周期并通过。","evidenceRefs":["EVID-001"]},
-    {"acceptanceId":"AC-004","status":"passed","summary":"PostgreSQL 电话 round-trip、候选和 comparable tests 通过。","evidenceRefs":["EVID-001"]},
-    {"acceptanceId":"AC-005","status":"passed","summary":"显式 locale 媒体 focused tests 通过。","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-001","status":"passed","summary":"Migration 7 与 down/up、配对/格式/display 长度和空白约束、partial 非唯一索引及共享号码测试通过。","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"OpenAPI、Admin Nullable 三态生成输出、生成契约测试和 TypeScript null-capable typecheck 通过；common/public/create 输出无漂移。","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"POI domain suite 覆盖 ASCII-only 电话规范化、单次派生、指针隔离与完整生命周期并通过。","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"PostgreSQL 电话 round-trip、pgtype.Text 候选参数和 comparable tests 通过。","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"双媒体按 ID/asset/purpose、不同 crop 与精确翻译集合回读通过；单 zh 媒体未产生默认 locale。","evidenceRefs":["EVID-001"]},
     {"acceptanceId":"AC-006","status":"passed","summary":"所有最终 acceptance gates 通过。","evidenceRefs":["EVID-001"]}
   ],
   "changes": {
@@ -60,6 +61,7 @@
       {"path":"backend/gen/adminapi/admin.gen.go","changeType":"modified","purpose":"generated Admin request types","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"backend/gen/adminapi/common.gen.go","changeType":"modified","purpose":"generated common phone/media types","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
       {"path":"backend/gen/publicapi/common.gen.go","changeType":"modified","purpose":"generated public phone/media types","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"backend/go.mod","changeType":"modified","purpose":"generated Admin Nullable runtime dependency","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"backend/internal/content/poi/audit_snapshot.go","changeType":"modified","purpose":"audit public phone only","symbols":["auditState"],"requirementIds":["REQ-001"]},
       {"path":"backend/internal/content/poi/audit_snapshot_test.go","changeType":"modified","purpose":"audit phone snapshot assertion","symbols":[],"requirementIds":["REQ-001"]},
       {"path":"backend/internal/content/poi/commands.go","changeType":"modified","purpose":"draft phone input","symbols":["CreateDraft"],"requirementIds":["REQ-001"]},
@@ -72,11 +74,14 @@
       {"path":"backend/internal/content/postgres/dbgen/pois.sql.go","changeType":"modified","purpose":"generated SQL mapping","symbols":[],"requirementIds":["REQ-001","REQ-004"]},
       {"path":"backend/internal/content/postgres/poi_repository.go","changeType":"modified","purpose":"phone adapter mappings","symbols":["FindCandidates","poiFromRow"],"requirementIds":["REQ-001"]},
       {"path":"backend/internal/content/postgres/poi_repository_test.go","changeType":"modified","purpose":"phone and media PostgreSQL tests","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"backend/internal/content/postgres/sqlc_types_test.go","changeType":"added","purpose":"compile-time typed candidate phone parameter assertion","symbols":[],"requirementIds":["REQ-001","REQ-004"]},
       {"path":"backend/internal/content/queries/pois.sql","changeType":"modified","purpose":"phone persistence and candidate predicate","symbols":["CreatePOI","FindPOICandidates"],"requirementIds":["REQ-001"]},
       {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"public phone and localized media assertions","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"backend/tests/generatedcontract/update_poi_test.go","changeType":"added","purpose":"generated Admin update phone three-state JSON contract","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"backend/tests/integration/migrations_test.go","changeType":"modified","purpose":"migration 7 assertions","symbols":[],"requirementIds":["REQ-001","REQ-004"]},
       {"path":"contracts/openapi/admin-v1.yaml","changeType":"modified","purpose":"Admin phone write contract","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"contracts/openapi/common.yaml","changeType":"modified","purpose":"phone and localized media schemas","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"contracts/openapi/oapi-codegen-admin.yaml","changeType":"modified","purpose":"enable generator-supported Nullable request fields","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"db/migrations/00007_poi_primary_phone.sql","changeType":"added","purpose":"reversible non-unique primary phone schema","symbols":[],"requirementIds":["REQ-001","REQ-004"]},
       {"path":"packages/api-client/src/generated/admin/model/createPoiRequest.ts","changeType":"modified","purpose":"generated Admin phone input","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"packages/api-client/src/generated/admin/model/index.ts","changeType":"modified","purpose":"generated exports","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
@@ -89,22 +94,25 @@
       {"path":"packages/api-client/src/generated/public/model/phone.ts","changeType":"added","purpose":"generated phone schema","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"packages/api-client/src/generated/public/model/poiDetail.ts","changeType":"modified","purpose":"generated detail phone","symbols":[],"requirementIds":["REQ-002"]},
       {"path":"packages/api-client/src/generated/public/model/poiMedia.ts","changeType":"modified","purpose":"generated localized media","symbols":[],"requirementIds":["REQ-003"]},
-      {"path":"packages/api-client/src/generated/public/model/poiMediaTranslation.ts","changeType":"added","purpose":"generated media translation schema","symbols":[],"requirementIds":["REQ-003"]}
+      {"path":"packages/api-client/src/generated/public/model/poiMediaTranslation.ts","changeType":"added","purpose":"generated media translation schema","symbols":[],"requirementIds":["REQ-003"]},
+      {"path":"packages/api-client/src/update-poi-phone.typecheck.ts","changeType":"added","purpose":"TypeScript omitted/null/value update phone assertion","symbols":[],"requirementIds":["REQ-002"]}
     ],
     "commits": [
       {"sha":"7a0bf0a5c7d756fdc2df9a91d1e9752ff62def7d","subject":"chore(trace): claim POI phone media repair","role":"implementation"},
-      {"sha":"39d8b71def897a3e0dbbb2277f4250bf8f1c2f60","subject":"fix(poi): add primary phone and localized media contract","role":"implementation"}
+      {"sha":"39d8b71def897a3e0dbbb2277f4250bf8f1c2f60","subject":"fix(poi): add primary phone and localized media contract","role":"implementation"},
+      {"sha":"33294cc7ae883f3e4c7b817788fdcc65fd1495ca","subject":"docs(trace): record task 18 implementation state","role":"implementation"},
+      {"sha":"f0a42c298b26a999ebe0eaf3662e36798dcb2963","subject":"fix(poi): address phone and media review findings","role":"implementation"}
     ]
   },
   "validation": {
     "status": "passed",
     "checks": [
-      {"id":"CHECK-001","name":"migration integration","command":"cd backend && go test ./tests/integration -run TestMigrations -count=1","status":"passed","exitCode":0,"actual":"passed with required Docker socket environment.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-002","name":"OpenAPI contract and generated client","command":"make api-generate\ncd backend && go test ./tests/contract -count=1\ncd .. && make api-check\npnpm --filter @travel-china/api-client typecheck","status":"passed","exitCode":0,"actual":"passed with Node 26.5.1 PATH; a second generation had no drift.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-003","name":"POI domain tests","command":"cd backend && go test ./internal/content/poi -count=1","status":"passed","exitCode":0,"actual":"passed.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-004","name":"PostgreSQL phone tests","command":"cd backend && go test ./internal/content/postgres -run 'Test.*Phone|Test.*Candidates|Test.*Comparable' -count=1","status":"passed","exitCode":0,"actual":"passed with required Docker socket environment.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-005","name":"localized media tests","command":"cd backend && go test ./internal/content/poi ./internal/content/postgres -run 'Test.*Media|TestCreateDraftRejectsInvalidMedia' -count=1","status":"passed","exitCode":0,"actual":"passed with explicit en/zh media rows and duplicate-locale rejection.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-006","name":"Task 18 final gates","command":"make api-check\nmake check-no-foreign-keys\nmake db-test\nmake backend-check\npnpm --filter @travel-china/api-client test\ngit diff --check","status":"passed","exitCode":0,"actual":"all commands passed with Node 26.5.1 PATH and required Docker socket environment.","acceptanceIds":["AC-006"],"evidenceRefs":["EVID-001"]}
+      {"id":"CHECK-001","name":"migration integration","command":"cd backend && go test ./tests/integration -run TestMigrations -count=1","status":"passed","exitCode":0,"actual":"passed with required Docker socket environment; includes display limits/whitespace and exact partial-index predicate checks.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"OpenAPI contract and generated client","command":"make api-generate\ncd backend && go test ./tests/contract -count=1\ncd .. && make api-check\npnpm --filter @travel-china/api-client typecheck","status":"passed","exitCode":0,"actual":"passed with Node 26.5.1 PATH; generatedcontract also passed via backend-check, generated Admin phone uses Nullable[string], TypeScript accepts omitted/null/value, and repeated generation had no drift.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"POI domain tests","command":"cd backend && go test ./internal/content/poi -count=1","status":"passed","exitCode":0,"actual":"passed with ASCII-only phone boundary table and create/update/clear/import pointer-isolation lifecycle coverage.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-004","name":"PostgreSQL phone tests","command":"cd backend && go test ./internal/content/postgres -run 'Test.*Phone|Test.*Candidates|Test.*Comparable' -count=1","status":"passed","exitCode":0,"actual":"passed with required Docker socket environment; compile-time sqlc assertion pins pgtype.Text.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-005","name":"localized media tests","command":"cd backend && go test ./internal/content/poi ./internal/content/postgres -run 'Test.*Media|TestCreateDraftRejectsInvalidMedia' -count=1","status":"passed","exitCode":0,"actual":"passed with two exact media rows, distinct crops, multi-locale cover, zh-only gallery and duplicate-locale rejection.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-006","name":"Task 18 final gates","command":"make api-check\nmake check-no-foreign-keys\nmake db-test\nmake backend-check\npnpm --filter @travel-china/api-client test\ngit diff --check","status":"passed","exitCode":0,"actual":"all declared commands passed on review-fix round 1 with Node 26.5.1 PATH and required Docker socket environment; the additional TypeScript typecheck also passed.","acceptanceIds":["AC-006"],"evidenceRefs":["EVID-001"]}
     ]
   },
   "risks": [],
@@ -112,12 +120,12 @@
     {"id":"FOLLOW-001","description":"Run independent specification and code-quality review, then close the trace and resolve the ticket.","disposition":"required","sourceRef":".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md"}
   ],
   "evidence": [
-    {"id":"EVID-001","type":"inspection","ref":"inspection:task-18-acceptance","summary":"RED/GREEN commands, final gates, generated drift verification, and implementation commit inventory are recorded in the Task 18 report and Git history.","redacted":false}
+    {"id":"EVID-001","type":"inspection","ref":"inspection:task-18-acceptance","summary":"Initial and review-fix RED/GREEN commands, refreshed exact-locale media evidence, final gates, generated drift verification, and exact base-to-implementation commit inventory are recorded in the Task 18 report and Git history.","redacted":false}
   ],
   "provenance": {
     "baseCommit":"273080a28f5b4227ae224256b0f62467c927aded",
-    "implementationHead":"39d8b71def897a3e0dbbb2277f4250bf8f1c2f60",
+    "implementationHead":"f0a42c298b26a999ebe0eaf3662e36798dcb2963",
     "generatedBy":"Codex Task 18 implementation agent",
-    "completedAt":"2026-08-10T05:12:00Z"
+    "completedAt":"2026-08-10T05:40:56Z"
   }
 }
