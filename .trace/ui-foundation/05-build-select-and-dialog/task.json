@@ -8,7 +8,7 @@
   "title": "实现 Select 与 Dialog",
   "summary": "以测试优先方式为 @travel-china/ui 实现 project-owned Select 和 Dialog，通过内部 Radix adapters 提供受控/非受控状态、键盘、焦点、无障碍和 Stories。",
   "taskType": "feature",
-  "status": "blocked",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "accessibility", "forms", "overlay"],
   "source": {
@@ -111,8 +111,8 @@
       {"id": "STEP-003", "title": "实现 Select、Stories 和 exports", "description": "以通过 Select RED 所需的最小 high-level adapter 实现 Select、semantic/density/reduced-motion styles、Stories 和 root exports。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/select", "packages/ui/src/index.ts"], "requirementIds": ["REQ-001", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-005"], "status": "completed"},
       {"id": "STEP-004", "title": "先写并观察 Dialog behavioral RED", "description": "编写 high-level Dialog real DOM/focus/a11y tests；只在 module-load failure 后添加 minimal typed scaffold，再观察 expected behavioral assertion failure。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.test.tsx", "packages/ui/src/components/dialog/index.ts", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
       {"id": "STEP-005", "title": "实现 Dialog、Stories 和 exports", "description": "以通过 Dialog RED 所需的最小 high-level adapter 实现 Dialog、semantic/density/reduced-motion styles、Stories 和 root exports。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog", "packages/ui/src/index.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "status": "completed"},
-      {"id": "STEP-006", "title": "验证、人工键盘检查并提交实现", "description": "运行 mapped automated quality gates, complete local-browser Storybook keyboard check, record actual evidence, write report and commit implementation with matching trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-report.md", ".trace/ui-foundation/05-build-select-and-dialog/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "blocked"},
-      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，closed task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/05-build-select-and-dialog/result.json", ".scratch/ui-foundation/issues/05-build-select-and-dialog.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
+      {"id": "STEP-006", "title": "验证、人工键盘检查并提交实现", "description": "运行 mapped automated quality gates, complete local-browser Storybook keyboard check, record actual evidence, write report and commit implementation with matching trailer。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-report.md", ".trace/ui-foundation/05-build-select-and-dialog/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-007", "title": "压缩并关闭追踪", "description": "生成 result，resolve ticket/map，closed task lifecycle，Git validate trace 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/05-build-select-and-dialog/result.json", ".scratch/ui-foundation/issues/05-build-select-and-dialog.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -126,5 +126,5 @@
   "dependencies": {"tasks": ["ui-foundation/03-build-presentational-primitives", "ui-foundation/04-build-form-primitives"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket is ready-for-agent, traces for Task 3 and Task 4 are closed, and this contract remains within the approved task brief, active specification, UI design and plan.", "approvedAt": "2026-08-09T18:54:41Z"},
   "execution": {"baseCommit": "3bcee92b6a4f0d2f6477976bec2675c8e1e4d033", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-09T18:54:41Z", "updatedAt": "2026-08-09T19:15:00Z", "startedAt": "2026-08-09T18:54:41Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-09T18:54:41Z", "updatedAt": "2026-08-10T11:20:34Z", "startedAt": "2026-08-09T18:54:41Z", "closedAt": "2026-08-10T11:20:34Z"}
 }

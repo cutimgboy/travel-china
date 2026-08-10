@@ -6,7 +6,7 @@
 | 02 | [建立 UI Harness 与设计令牌](issues/02-build-ui-harness-and-tokens.md) | ready-for-agent | 01 |
 | 03 | [实现展示与动作原语](issues/03-build-presentational-primitives.md) | ready-for-agent | 02 |
 | 04 | [实现表单原语](issues/04-build-form-primitives.md) | resolved | 02 |
-| 05 | [实现 Select 与 Dialog](issues/05-build-select-and-dialog.md) | ready-for-agent | 03, 04 |
+| 05 | [实现 Select 与 Dialog](issues/05-build-select-and-dialog.md) | resolved | 03, 04 |
 | 06 | [实现 DataTable](issues/06-build-data-table.md) | ready-for-agent | 03, 04 |
 | 07 | [实现城市验证切片](issues/07-build-city-validation-slice.md) | ready-for-agent | 03, 04, 05, 06 |
 | 08 | [建立 UI 质量门与视觉基线](issues/08-establish-ui-quality-gates.md) | ready-for-agent | 07 |

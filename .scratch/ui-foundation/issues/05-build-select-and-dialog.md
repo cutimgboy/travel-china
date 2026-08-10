@@ -1,6 +1,6 @@
 # 实现 Select 与 Dialog
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -28,3 +28,8 @@ Blocked by: 03, 04
 ## Comments
 
 - 2026-08-09：Radix 仅作为内部 Adapter 的方向已获批准；范围未扩大。
+
+## Answer
+
+- Select 与 Dialog 已由 `6e22e6e488d73e685aa0a4ca338c249902b38e39` 实现，并保留 project-owned public interface 与 Radix 私有边界。
+- 当前分支的自动化质量门均通过；用户在可见本地 Storybook Dialog 页面完成 Tab/Shift+Tab、Enter、Space 与 Escape 焦点返回序列，作为 AC-006 的人工浏览器证据。

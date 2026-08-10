@@ -17,4 +17,18 @@ Observed:
 5. IAB could not synthesize native `Enter` or `Space` activation from the active trigger.
 6. A Chrome surface was unavailable for a second browser check.
 
-Conclusion: this confirms browser opening by pointer, initial focus, Escape close, and focus return. It does not prove keyboard trigger activation or an actual Dialog Tab loop. The matching real-DOM test is passing, but AC-006 still requires independent manual keyboard evidence before closure.
+The preceding observation documents the IAB automation limitation only; it is not keyboard-pass evidence.
+
+## Human-observed completion
+
+Source: user-operated visible Storybook Dialog page after the Task 5 resume brief.
+
+The user confirmed the full required keyboard sequence passed in a real local browser:
+
+1. `Tab` reached `打开编辑`.
+2. `Enter` opened the Dialog.
+3. Forward `Tab` and backward `Shift+Tab` both wrapped among Dialog controls without escaping to the page or trigger.
+4. `Escape` closed the Dialog and returned focus to `打开编辑`.
+5. `Space` opened the Dialog again, and `Escape` closed it again.
+
+This is the human-observed AC-006 browser evidence. It is intentionally separate from the prior IAB synthetic-input failures.
