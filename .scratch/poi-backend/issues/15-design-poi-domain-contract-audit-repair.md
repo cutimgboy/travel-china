@@ -1,6 +1,6 @@
 # 确定 POI 领域、契约与审计修复设计
 
-Status: claimed
+Status: resolved
 
 Type: bug
 
@@ -32,4 +32,4 @@ Blocked by: 04
 
 ## Answer
 
-等待书面设计复核。
+已在 `a608e91b6afc10fa4699f8a8004a0433aca97fda` 编写完整修复设计，并在用户书面复核确认后由 `7387b62d37bb703915ac13059f541913f299f86c` 标记为已确认。设计明确采用单一公开主要电话与后端 E.164 规范值、locale 化媒体文本、营业时段有效日期、完整前后审计快照、可信客户端 IP 和 `REPEATABLE READ` 聚合读取，并把实现拆为两个独立 repair tickets。

@@ -16,7 +16,7 @@
 | 12 | [完成 POI OpenAPI 审查遗留修复](issues/12-complete-poi-openapi-review-repair.md) | resolved | 11 |
 | 13 | [修复 PostGIS 测试 Harness 就绪竞态](issues/13-fix-postgres-harness-readiness.md) | resolved | 01 |
 | 14 | [修复 POI Schema 审查问题](issues/14-repair-poi-schema-review.md) | resolved | 03 |
-| 15 | [确定 POI 领域、契约与审计修复设计](issues/15-design-poi-domain-contract-audit-repair.md) | claimed | 04 |
+| 15 | [确定 POI 领域、契约与审计修复设计](issues/15-design-poi-domain-contract-audit-repair.md) | resolved | 04 |
 
 依赖关系：
 
