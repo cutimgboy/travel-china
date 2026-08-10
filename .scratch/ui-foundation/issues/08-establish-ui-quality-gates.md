@@ -1,6 +1,6 @@
 # 建立 UI 质量门与视觉基线
 
-Status: claimed
+Status: resolved
 
 Type: test
 
@@ -29,3 +29,9 @@ Blocked by: 07
 ## Comments
 
 - 2026-08-09：质量门和三类视觉基线来自获批设计；不引入托管视觉服务。
+
+## Answer
+
+- 已交付 deterministic Playwright Chromium 三张城市基线、可执行前端边界扫描、精确 `ui:check`/Make/CI 门禁和 `packages/ui` 消费者指南。
+- `pnpm install --frozen-lockfile`、`pnpm ui:check`、`make ui-check`、边界测试、视觉基线检查与 trace/Git 验证均通过。
+- 完整 RED/GREEN、告警根因和最终门禁证据见 `.superpowers/sdd/2026-08-09-ui-component-library/task-8-report.md`。
