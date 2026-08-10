@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
@@ -150,33 +150,48 @@ describe("Select", () => {
     expect(trigger).toHaveTextContent("低");
   });
 
-  it("uses the controlled value and reports caller-driven open state", async () => {
+  it("forwards caller-driven controlled open state and reports open requests", async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
 
     function ControlledSelect() {
-      const [value, setValue] = useState("low");
+      const [open, setOpen] = useState(false);
       return (
-        <Select
-          aria-label="Controlled state"
-          onOpenChange={onOpenChange}
-          onValueChange={setValue}
-          options={options}
-          placeholder="Choose state"
-          value={value}
-        />
+        <>
+          <button onClick={() => setOpen(true)} type="button">
+            Harness open
+          </button>
+          <button onClick={() => setOpen(false)} type="button">
+            Harness close
+          </button>
+          <Select
+            aria-label="Controlled state"
+            onOpenChange={onOpenChange}
+            open={open}
+            options={options}
+            placeholder="Choose state"
+            value="low"
+          />
+        </>
       );
     }
 
     render(<ControlledSelect />);
     const trigger = screen.getByRole("combobox", { name: "Controlled state" });
+    const closeHarness = screen.getByRole("button", { name: "Harness close" });
     expect(trigger).toHaveTextContent("低");
 
     await user.click(trigger);
     expect(onOpenChange).toHaveBeenCalledWith(true);
-    await user.click(screen.getByRole("option", { name: "中" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    expect(trigger).toHaveTextContent("中");
+    await user.click(screen.getByRole("button", { name: "Harness open" }));
+    expect(screen.getByRole("listbox")).toBeVisible();
+
+    fireEvent.click(closeHarness);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    expect(trigger).toHaveTextContent("低");
   });
 
   it("renders caller-provided groups and keeps disabled items unavailable", async () => {

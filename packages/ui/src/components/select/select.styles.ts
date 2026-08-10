@@ -13,8 +13,9 @@ export const selectStyles = {
     ),
   value: "min-w-0 flex-1 truncate",
   icon: "shrink-0 text-[var(--color-text-muted)]",
+  // Motion is intentionally absent until tokenized keyframes exist; static content is reduced-motion safe by construction.
   content:
-    "z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-container border border-border bg-surface text-text shadow-overlay data-[state=closed]:animate-none data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none motion-reduce:transition-none",
+    "z-50 max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[var(--radius-container)] border border-border bg-surface text-text shadow-overlay",
   viewport: "p-1",
   groupLabel:
     "px-[var(--control-padding-x-sm)] py-1 text-xs font-medium text-[var(--color-text-secondary)]",

@@ -34,18 +34,13 @@ export function CityList({ state }: CityListProps) {
   if (state.kind === "empty") {
     return (
       <section className="py-20 text-center">
-        <h1 className="text-text-primary text-3xl font-semibold">
-          暂未找到城市
-        </h1>
-        <p className="text-text-secondary mt-3">
+        <h1 className="text-text text-3xl font-semibold">暂未找到城市</h1>
+        <p className="mt-3 text-[var(--color-text-secondary)]">
           我们正在准备更多值得慢慢探索的目的地。
         </p>
-        <Link
-          className="rounded-control border-border bg-surface text-text hover:bg-surface/80 mt-6 inline-flex h-[var(--control-height-md)] items-center justify-center border px-[var(--control-padding-x-md)] text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
-          href="/"
-        >
-          查看旅行灵感
-        </Link>
+        <Button asChild className="mt-6" variant="outline">
+          <Link href="/">查看旅行灵感</Link>
+        </Button>
       </section>
     );
   }
@@ -54,10 +49,10 @@ export function CityList({ state }: CityListProps) {
     return (
       <section className="py-20 text-center">
         <div role="alert">
-          <h1 className="text-text-primary text-3xl font-semibold">
-            暂时无法加载城市
-          </h1>
-          <p className="text-text-secondary mt-3">{state.message}</p>
+          <h1 className="text-text text-3xl font-semibold">暂时无法加载城市</h1>
+          <p className="mt-3 text-[var(--color-text-secondary)]">
+            {state.message}
+          </p>
         </div>
         <form action="/zh-CN/cities" className="mt-6" method="get">
           <Button type="submit">重试</Button>
@@ -71,12 +66,12 @@ export function CityList({ state }: CityListProps) {
       <div className="max-w-2xl">
         <p className="text-action-primary text-sm font-medium">目的地</p>
         <h1
-          className="text-text-primary mt-3 text-4xl font-semibold tracking-tight sm:text-5xl"
+          className="text-text mt-3 text-4xl font-semibold tracking-tight sm:text-5xl"
           id="cities-heading"
         >
           从一座城市开始认识中国
         </h1>
-        <p className="text-text-secondary mt-4 text-lg leading-8">
+        <p className="mt-4 text-lg leading-8 text-[var(--color-text-secondary)]">
           以城市为线索，慢慢走进风景、日常与地方风味。
         </p>
       </div>
@@ -98,20 +93,23 @@ export function CityList({ state }: CityListProps) {
               <CardContent className="space-y-4">
                 <Badge variant="brand">{city.tag}</Badge>
                 <div>
-                  <p className="text-text-secondary text-sm">{city.province}</p>
-                  <h2 className="text-text-primary mt-1 text-2xl font-semibold">
+                  <p className="text-sm text-[var(--color-text-secondary)]">
+                    {city.province}
+                  </p>
+                  <h2 className="text-text mt-1 text-2xl font-semibold">
                     {city.name}
                   </h2>
                 </div>
-                <p className="text-text-secondary leading-7">{city.summary}</p>
+                <p className="leading-7 text-[var(--color-text-secondary)]">
+                  {city.summary}
+                </p>
               </CardContent>
               <CardFooter>
-                <a
-                  className="rounded-control text-text hover:bg-surface inline-flex h-[var(--control-height-md)] items-center justify-center px-[var(--control-padding-x-md)] text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
-                  href={`/zh-CN/cities/${city.slug}`}
-                >
-                  探索{city.name}
-                </a>
+                <Button asChild variant="ghost">
+                  <Link href={`/zh-CN/cities/${city.slug}`}>
+                    探索{city.name}
+                  </Link>
+                </Button>
               </CardFooter>
             </Card>
           </article>

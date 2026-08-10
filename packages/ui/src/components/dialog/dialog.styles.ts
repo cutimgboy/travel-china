@@ -1,11 +1,11 @@
 import { mergeClasses } from "../../internal/merge-classes";
 
 export const dialogStyles = {
-  overlay:
-    "fixed inset-0 z-40 bg-text/30 data-[state=closed]:animate-none data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none motion-reduce:transition-none",
+  // Motion is intentionally absent until tokenized keyframes exist; static content is reduced-motion safe by construction.
+  overlay: "fixed inset-0 z-40 bg-text/30",
   content: (className?: string) =>
     mergeClasses(
-      "fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-var(--space-8))] w-[min(calc(100vw-var(--space-8)),36rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-container border border-border bg-surface p-[var(--space-6)] text-text shadow-overlay outline-none data-[state=closed]:animate-none data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none motion-reduce:transition-none",
+      "fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-var(--space-8))] w-[min(calc(100vw-var(--space-8)),36rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-[var(--radius-container)] border border-border bg-surface p-[var(--space-6)] text-text shadow-overlay outline-none",
       className,
     ),
   header: "grid gap-1 pe-[calc(var(--control-height-sm)+var(--space-2))]",

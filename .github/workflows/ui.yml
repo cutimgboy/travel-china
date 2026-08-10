@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/**"
       - "packages/**"
+      - "patches/**"
       - "scripts/**"
       - ".github/workflows/ui.yml"
       - ".prettierignore"
@@ -21,6 +22,7 @@ on:
     paths:
       - "apps/**"
       - "packages/**"
+      - "patches/**"
       - "scripts/**"
       - ".github/workflows/ui.yml"
       - ".prettierignore"

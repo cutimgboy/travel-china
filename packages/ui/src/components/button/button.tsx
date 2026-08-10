@@ -69,15 +69,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         variant = "primary",
         ...slotProps
       } = props;
-      const handleClick = (event: MouseEvent<HTMLElement>) => {
-        if (loading) {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-
-        onClick?.(event);
-      };
+      const clickProps = loading
+        ? {
+            onClick: (event: MouseEvent<HTMLElement>) => {
+              event.preventDefault();
+              event.stopPropagation();
+            },
+          }
+        : onClick === undefined
+          ? {}
+          : { onClick };
       const child = children as ReactElement<{
         children?: ReactNode;
         onClick?: (event: MouseEvent<HTMLElement>) => void;
@@ -90,10 +91,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       return (
         <Slot
           {...slotProps}
+          {...clickProps}
           aria-busy={loading || undefined}
           aria-disabled={loading || undefined}
           className={mergeClasses(buttonStyles({ size, variant }), className)}
-          onClick={handleClick}
           ref={ref}
         >
           {cloneElement(

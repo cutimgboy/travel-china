@@ -137,11 +137,15 @@ function createColumns<T>({
     cell: (context: {
       getValue: () => unknown;
       row: { original: AdapterRow };
-    }) =>
-      column.cell?.({
-        row: context.row.original as T,
-        value: context.getValue(),
-      }) ?? renderValue(context.getValue()),
+    }) => {
+      if (column.cell !== undefined) {
+        return column.cell({
+          row: context.row.original as T,
+          value: context.getValue(),
+        });
+      }
+      return renderValue(context.getValue());
+    },
     enableSorting: column.sortable === true && sortingEnabled,
     header: "",
     id: column.id,

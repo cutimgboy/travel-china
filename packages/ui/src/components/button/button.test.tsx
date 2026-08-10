@@ -1,10 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createRef, type FormEvent } from "react";
+import {
+  createRef,
+  type FormEvent,
+  type MouseEvent,
+  type ReactElement,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { expectNoA11yViolations } from "../../test/a11y";
-import { Button } from "./button";
+import { Button, type ButtonProps } from "./button";
 
 describe("Button", () => {
   it("keeps native submit behavior", async () => {
@@ -122,6 +127,27 @@ describe("Button", () => {
       "href",
       "/cities",
     );
+  });
+
+  it("keeps an idle slotted element free of server-unsafe event handler props", () => {
+    const renderButton = Button as unknown as {
+      render: (
+        props: ButtonProps,
+        ref: null,
+      ) => ReactElement<{
+        onClick?: (event: MouseEvent<HTMLElement>) => void;
+      }>;
+    };
+
+    const element = renderButton.render(
+      {
+        asChild: true,
+        children: <a href="/cities">浏览城市</a>,
+      },
+      null,
+    );
+
+    expect(element.props.onClick).toBeUndefined();
   });
 
   it("prevents loading slotted links from running their child handler or navigating", () => {

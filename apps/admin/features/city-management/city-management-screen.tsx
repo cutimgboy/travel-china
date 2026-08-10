@@ -172,7 +172,7 @@ export function CityManagementScreen({
       <div>
         <p className="text-action-primary text-sm font-medium">内容管理</p>
         <h1
-          className="text-text-primary mt-2 text-3xl font-semibold"
+          className="text-text mt-2 text-3xl font-semibold"
           id="city-management-heading"
         >
           城市管理
@@ -218,7 +218,7 @@ export function CityManagementScreen({
         tableLabel="城市列表"
       />
       {localOnlyNotice === undefined ? null : (
-        <p className="text-text-secondary text-sm" role="status">
+        <p className="text-sm text-[var(--color-text-secondary)]" role="status">
           {localOnlyNotice}
         </p>
       )}

@@ -147,6 +147,27 @@ describe("DataTable", () => {
     ).not.toHaveAttribute("aria-sort");
   });
 
+  it("preserves an explicit null result from a custom cell renderer", () => {
+    renderTable({
+      columns: [
+        {
+          accessor: (row) => row.name,
+          cell: () => null,
+          header: "可空自定义内容",
+          id: "nullable",
+        },
+      ],
+      data: [rows[0]!],
+    });
+
+    const cell = screen
+      .getByRole("columnheader", { name: "可空自定义内容" })
+      .closest("table")
+      ?.querySelector("tbody td");
+    expect(cell).toHaveTextContent("");
+    expect(screen.queryByText("Ada 的长文件名")).not.toBeInTheDocument();
+  });
+
   it("formats sort labels only for sortable columns", () => {
     const strictLabels: DataTableLabels = {
       ...labels,

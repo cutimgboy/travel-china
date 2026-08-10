@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 function workflowPaths(source, event) {
@@ -32,6 +34,7 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
   const requiredPaths = [
     "apps/**",
     "packages/**",
+    "patches/**",
     "scripts/**",
     ".github/workflows/ui.yml",
     ".prettierignore",
@@ -61,10 +64,84 @@ test("runs boundary mutations before the workspace scan without changing ui:chec
 
   assert.equal(
     manifest.scripts["check:boundaries"],
-    "node --test scripts/check-frontend-boundaries.test.mjs scripts/ui-quality-config.test.mjs && node scripts/check-frontend-boundaries.mjs",
+    "node --test scripts/check-frontend-boundaries.test.mjs scripts/ui-compiled-css.test.mjs scripts/ui-lifecycle.test.mjs scripts/ui-quality-config.test.mjs && node scripts/check-frontend-boundaries.mjs && node scripts/check-ui-lifecycle.mjs",
   );
   assert.equal(
     manifest.scripts["ui:check"],
     "pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @travel-china/ui build-storybook && pnpm build && pnpm test:visual",
+  );
+});
+
+test("regenerates ignored Next declarations before isolated typechecking", () => {
+  const gitignore = readFileSync(
+    new URL("../.gitignore", import.meta.url),
+    "utf8",
+  );
+  assert.match(gitignore, /^next-env\.d\.ts$/m);
+
+  for (const app of ["web", "admin"]) {
+    const manifest = JSON.parse(
+      readFileSync(
+        new URL(`../apps/${app}/package.json`, import.meta.url),
+        "utf8",
+      ),
+    );
+    const tsconfig = JSON.parse(
+      readFileSync(new URL(`../apps/${app}/tsconfig.json`, import.meta.url)),
+    );
+    assert.equal(manifest.scripts.typecheck, "next typegen && tsc --noEmit");
+    assert.ok(tsconfig.exclude.includes(".next/dev/**"));
+  }
+
+  const trackedDeclarations = spawnSync(
+    "git",
+    ["ls-files", "apps/web/next-env.d.ts", "apps/admin/next-env.d.ts"],
+    { encoding: "utf8" },
+  );
+  assert.equal(trackedDeclarations.status, 0);
+  const deletedDeclarations = spawnSync(
+    "git",
+    [
+      "diff",
+      "HEAD",
+      "--name-only",
+      "--diff-filter=D",
+      "--",
+      "apps/web/next-env.d.ts",
+      "apps/admin/next-env.d.ts",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(deletedDeclarations.status, 0);
+  const deleted = new Set(deletedDeclarations.stdout.trim().split("\n"));
+  for (const tracked of trackedDeclarations.stdout.trim().split("\n")) {
+    if (tracked) {
+      assert.ok(deleted.has(tracked), `${tracked} remains tracked`);
+    }
+  }
+});
+
+test("pins lockfile generation and preserves the declared Radix patch", () => {
+  const manifest = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const prettierIgnore = readFileSync(
+    new URL("../.prettierignore", import.meta.url),
+    "utf8",
+  );
+  const lockfile = readFileSync(
+    new URL("../pnpm-lock.yaml", import.meta.url),
+    "utf8",
+  );
+  const patch = readFileSync(
+    new URL("../patches/@radix-ui__react-select@2.3.7.patch", import.meta.url),
+  );
+  const patchHash = createHash("sha256").update(patch).digest("hex");
+
+  assert.equal(manifest.packageManager, "pnpm@11.21.0");
+  assert.match(prettierIgnore, /^pnpm-lock\.yaml$/m);
+  assert.match(
+    lockfile,
+    new RegExp(`"@radix-ui/react-select@2\\.3\\.7": ${patchHash}`),
   );
 });

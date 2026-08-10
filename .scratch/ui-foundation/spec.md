@@ -58,3 +58,7 @@ Travel China 已确认使用两个独立 Next.js 应用，但当前仓库只有�
 ## UI 质量门审查修正
 
 Task 27 作为 Task 8 的唯一集中修复轮，修复已确认的可执行缺口：让 `on-first-retry` 在 CI 实际可产出 trace，完整覆盖 UI workflow 自身路径，扩展边界 checker 至所有 workspace consumer、组件 CSS、完整导出形式、裸跨应用包名和 sibling-app 相对导入，并把 mutation suite 接入既有 `check:boundaries`，同时保留 Task 8 的精确 `ui:check` 聚合字符串。该修正只保留一种 Next 16.3 首图 preload 策略，并修复 Task 7 map 状态；不改变视觉基线、产品功能或已关闭 trace/result。
+
+## 最终整分支审查修正
+
+Task 28 是 UI component library 分支的唯一 final whole-branch 修复轮，集中关闭最终审查确认的 Server/RSC Seam、已编译 CSS 语义 token、Admin hydration 视觉基线、CI `patches/**` 路径、DataTable `null` cell、Select 受控 open、Next 生成类型、map lifecycle 和 pnpm 11.21.0 lockfile hermeticity 缺口。修正必须逐项保留真实 RED→GREEN，使用 Next 16.3 bundled 官方文档约定，不修改任何已关闭 trace/result 历史，不改变产品文案、业务领域、三大架构或 Task 8 的精确 `ui:check` 顶层命令字符串。
