@@ -29,7 +29,7 @@
 | 25 | [细化 DataTable 视觉层级](issues/25-refine-data-table-visual-hierarchy.md) | resolved | 06（实现状态） |
 | 26 | [修正城市验证切片行为](issues/26-correct-city-validation-slice-behavior.md) | resolved | 07 |
 | 27 | [修正 UI 质量门审查缺口](issues/27-correct-ui-quality-gate-review-gaps.md) | resolved | 08 |
-| 28 | [修正最终 UI 审查缺口](issues/28-correct-final-ui-review-gaps.md) | claimed | 03, 05, 06, 08, 27 |
+| 28 | [修正最终 UI 审查缺口](issues/28-correct-final-ui-review-gaps.md) | resolved | 03, 05, 06, 08, 27 |
 
 依赖关系：
 

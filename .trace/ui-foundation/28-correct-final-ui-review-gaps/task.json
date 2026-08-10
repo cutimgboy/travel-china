@@ -8,7 +8,7 @@
   "title": "修正最终 UI 审查缺口",
   "summary": "在唯一 final whole-branch 波次中修正 Server/RSC Seam、compiled CSS、视觉 hydration、数据表/选择器契约、Next 生成类型、CI 路径、lifecycle 和 pnpm lockfile hermeticity。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "quality-gate", "ui"],
   "source": {
@@ -84,7 +84,7 @@
       {"id": "STEP-006", "title": "规范化 pnpm 11.21.0 lockfile", "description": "用固定 pnpm 11.21.0 规范化 lockfile，核对 Radix patch hash/content 并 fresh frozen install。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["pnpm-lock.yaml", "patches/@radix-ui__react-select@2.3.7.patch"], "requirementIds": ["REQ-008"], "acceptanceIds": ["AC-008"], "status": "completed"},
       {"id": "STEP-007", "title": "更新并人工检查视觉基线", "description": "等待 hydration 后 update→normal，仅接受 Admin baseline 变化，并检查 full-page/Dialog 的层级、圆角和 hydration。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["apps/admin/tests/city-visual.spec.ts-snapshots/admin-cities-compact.png", "apps/admin/tests/city-visual.spec.ts-snapshots/admin-city-dialog.png"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-008", "title": "运行 fresh full verification", "description": "运行 focused tests、UI Vitest、Storybook、双应用 typecheck/build、visual normal、boundaries/config/lifecycle、fixed frozen install、ui:check、trace/diff/status gates。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/28-correct-final-ui-review-gaps/evidence"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-009"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007", "AC-008", "AC-009"], "status": "completed"},
-      {"id": "STEP-009", "title": "提交、报告并关闭 Task 28", "description": "提交带 Task-ID 的实现，生成 result、resolve ticket/map、Git validate，写 final-fix-report 后单独 trace-close commit。", "dependsOn": ["STEP-008"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/28-correct-final-ui-review-gaps/result.json", ".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".scratch/ui-foundation/map.md", ".superpowers/sdd/2026-08-09-ui-component-library/final-fix-report.md", ".superpowers/sdd/2026-08-09-ui-component-library/progress.md"], "requirementIds": ["REQ-009"], "acceptanceIds": ["AC-009"], "status": "in-progress"}
+      {"id": "STEP-009", "title": "提交、报告并关闭 Task 28", "description": "提交带 Task-ID 的实现，生成 result、resolve ticket/map、Git validate，写 final-fix-report 后单独 trace-close commit。", "dependsOn": ["STEP-008"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/28-correct-final-ui-review-gaps/result.json", ".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".scratch/ui-foundation/map.md", ".superpowers/sdd/2026-08-09-ui-component-library/final-fix-report.md", ".superpowers/sdd/2026-08-09-ui-component-library/progress.md"], "requirementIds": ["REQ-009"], "acceptanceIds": ["AC-009"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -117,8 +117,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-10T18:59:22Z",
-    "updatedAt": "2026-08-10T19:17:20Z",
+    "updatedAt": "2026-08-10T19:19:51Z",
     "startedAt": "2026-08-10T18:59:22Z",
-    "closedAt": null
+    "closedAt": "2026-08-10T19:19:51Z"
   }
 }

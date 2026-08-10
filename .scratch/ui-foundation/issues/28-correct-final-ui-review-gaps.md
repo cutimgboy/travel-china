@@ -1,6 +1,6 @@
 # 修正最终 UI 审查缺口
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -39,7 +39,10 @@ Blocked by: 03, 05, 06, 08, 27
 
 - 2026-08-11：范围来自 controller 提供的 final whole-branch review；该 ticket 是唯一修复波次，不扩展产品或架构。
 - 2026-08-11：初始 trace validation 通过；ticket 原状态为 ready-for-agent，合同未扩展验收，已自动批准并 claim。
+- 2026-08-11：实现提交 `cfb16968bf55cb12c09e6f4d6004019383bcb494` 通过 fresh `pnpm ui:check`；仅两张 hydration-ready Admin baseline 更新，Web baseline 保持不变。
 
 ## Answer
 
-- 待完成。
+- 已关闭全部 final whole-branch Important/Minor findings：Button/Next Link Server seam、compiled semantic CSS、Admin hydration 视觉、CI patches 路径、DataTable null cell、Select controlled open、Next generated types、lifecycle 和固定 pnpm hermeticity 均有 RED→GREEN 与 fresh 完整门禁证据。
+- `pnpm ui:check` 通过：21 个 policy/config/mutation checks、106 个单元测试、Storybook、Web/Admin typecheck/build 与 Playwright normal 2/2 全绿；pnpm 11.21.0 frozen install、Radix patch hash、所有既有 trace Git 验证、Task 28 provenance、diff 与 clean status 也通过。
+- 最终证据报告位于 `.superpowers/sdd/2026-08-09-ui-component-library/final-fix-report.md`；实现提交为 `cfb16968bf55cb12c09e6f4d6004019383bcb494`。

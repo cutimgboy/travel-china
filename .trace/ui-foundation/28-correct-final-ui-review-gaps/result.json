@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/28-correct-final-ui-review-gaps",
+  "effortId": "ui-foundation",
+  "taskId": "28-correct-final-ui-review-gaps",
+  "title": "修正最终 UI 审查缺口",
+  "outcome": "completed",
+  "summary": "Task 28 closes the final whole-branch UI review wave with verified Server/Link composition, compiled semantic CSS, hydrated Admin baselines, component contracts, reproducible Next types, lifecycle enforcement, CI patch coverage and pinned-pnpm installation.",
+  "contextCapsule": {
+    "originalIntent": "Correct every confirmed Important and Minor final-review finding in one narrow wave while preserving product copy, domain rules, architecture, dependencies, closed trace history and the Task 8 aggregate command.",
+    "deliveredBehavior": [
+      "Idle slotted Buttons do not synthesize event handlers, and the Web Server Component composes shared Button styling with Next Link.",
+      "Web/Admin text hierarchy and Select/Dialog radius use utilities that compile to semantic CSS; unimplemented animation classes are absent.",
+      "Admin visual capture waits for hydrated state and browser checks prove text and radius values before snapshot comparison.",
+      "DataTable preserves a custom null cell result and Select coverage exercises genuinely controlled open state.",
+      "Next route declarations are regenerated, ignored artifacts while lifecycle, workflow paths and pnpm patch integrity are executable gates."
+    ],
+    "keyDecisions": [
+      {"decision": "Do not create an idle onClick prop for Button asChild.", "reason": "A Server Component may safely compose a Next Link only when the shared primitive does not inject an unnecessary client event boundary.", "alternativesConsidered": ["Keep copied anchor classes in the application", "Always attach a no-op handler"]},
+      {"decision": "Remove dead Select/Dialog motion utilities without adding keyframes.", "reason": "The design system has no approved motion tokens; static behavior is deterministic and reduced-motion safe.", "alternativesConsidered": ["Add ad hoc global keyframes", "Leave non-compiling utility names"]},
+      {"decision": "Treat next-env.d.ts as ignored generated output and run next typegen before tsc.", "reason": "This follows the bundled Next 16.3 guidance and prevents stale development route types from becoming source-controlled inputs.", "alternativesConsidered": ["Continue tracking generated declarations", "Run bare tsc against prior build output"]},
+      {"decision": "Pin lock verification to pnpm 11.21.0 and protect the Radix patch hash.", "reason": "The repository packageManager declaration is the canonical serializer and installer version.", "alternativesConsidered": ["Accept the ambient pnpm version", "Regenerate while upgrading dependencies"]}
+    ],
+    "invariants": [
+      "No closed task/result history is modified.",
+      "The Task 8 ui:check top-level command remains exact.",
+      "No dependency, product copy, domain vocabulary or application architecture changes.",
+      "The Web visual baseline remains byte-identical."
+    ],
+    "futureChangeGuidance": [
+      "Add compiled-CSS assertions whenever new semantic Tailwind utility names are introduced.",
+      "Keep screenshot readiness tied to hydrated accessible state, then perform a normal non-update run.",
+      "Keep Next generated declarations ignored and regenerate them within typecheck.",
+      "Add a lifecycle mutation when extending ticket status vocabulary or map format."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Button omits unnecessary idle handlers and Web uses Button-as-Next-Link with build and browser navigation proof.", "evidenceRefs": ["EVID-001", "EVID-005"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Semantic text and radius utilities compile, computed styles match tokens, and dead motion classes were removed.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Hydration-ready Admin capture changed only two expected baselines and both were manually inspected.", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Both workflow event path lists and executable configuration require patches/**.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Focused regressions preserve null cells and prove controlled Select open/callback behavior.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-006", "status": "satisfied", "summary": "Both Next applications regenerate ignored declarations before isolated tsc and pass production builds.", "evidenceRefs": ["EVID-003", "EVID-005"]},
+    {"requirementId": "REQ-007", "status": "satisfied", "summary": "Map lifecycle drift is corrected and guarded by three mutations plus a 28-row real scan.", "evidenceRefs": ["EVID-001", "EVID-005"]},
+    {"requirementId": "REQ-008", "status": "satisfied", "summary": "Pinned pnpm frozen installation passes with no lockfile diff and an unchanged Radix patch hash.", "evidenceRefs": ["EVID-003"]},
+    {"requirementId": "REQ-009", "status": "satisfied", "summary": "Fresh aggregate, visual, trace, diff and provenance checks passed and the final report records the evidence.", "evidenceRefs": ["EVID-002", "EVID-004", "EVID-005"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Button/Web regressions, Web production build and Playwright Link navigation pass.", "evidenceRefs": ["EVID-001", "EVID-005"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Tailwind compilation, computed styles and Storybook prove semantic text/radius with no dead motion classes.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Only two hydrated Admin baselines changed; normal visual mode passes 2/2 after manual inspection.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Five configuration checks include patches/** for push and pull requests.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "DataTable and Select focused contracts pass inside the 94-test UI suite.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Fresh type generation, typechecks and builds pass without tracked generated declarations.", "evidenceRefs": ["EVID-003", "EVID-005"]},
+    {"acceptanceId": "AC-007", "status": "passed", "summary": "Lifecycle mutations pass 3/3 and the real effort scan reports all 28 rows consistent.", "evidenceRefs": ["EVID-001", "EVID-005"]},
+    {"acceptanceId": "AC-008", "status": "passed", "summary": "pnpm 11.21.0 frozen install succeeds with unchanged lockfile and patch SHA-256.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-009", "status": "passed", "summary": "Full ui:check, prior trace Git checks, diff check, Task 28 provenance validation and clean-status closure gates pass.", "evidenceRefs": ["EVID-004", "EVID-005"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".github/workflows/ui.yml", "changeType": "modified", "purpose": "Runs the UI workflow for patch changes on pushes and pull requests.", "symbols": ["pull_request.paths", "push.paths"], "requirementIds": ["REQ-004"]},
+      {"path": ".gitignore", "changeType": "modified", "purpose": "Ignores reproducible Next environment declarations.", "symbols": ["next-env.d.ts"], "requirementIds": ["REQ-006"]},
+      {"path": ".prettierignore", "changeType": "modified", "purpose": "Keeps pnpm's lockfile serialization outside Prettier.", "symbols": ["pnpm-lock.yaml"], "requirementIds": ["REQ-008"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.tsx", "changeType": "modified", "purpose": "Uses compiled semantic primary text styling.", "symbols": ["CityManagementScreen"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/next-env.d.ts", "changeType": "deleted", "purpose": "Stops tracking a generated Next declaration.", "symbols": ["Next generated declarations"], "requirementIds": ["REQ-006"]},
+      {"path": "apps/admin/package.json", "changeType": "modified", "purpose": "Generates fresh route types before TypeScript checking.", "symbols": ["scripts.typecheck"], "requirementIds": ["REQ-006"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts", "changeType": "modified", "purpose": "Waits for hydration and checks tokenized Select/Dialog radius before snapshots.", "symbols": ["Admin compact city surface and dialog"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts-snapshots/admin-cities-compact.png", "changeType": "modified", "purpose": "Records the hydrated compact Admin page.", "symbols": ["Playwright baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts-snapshots/admin-city-dialog.png", "changeType": "modified", "purpose": "Records the corrected tokenized Dialog radius.", "symbols": ["Playwright baseline"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/tsconfig.json", "changeType": "modified", "purpose": "Excludes stale Next development route types from isolated checking.", "symbols": ["exclude"], "requirementIds": ["REQ-006"]},
+      {"path": "apps/web/features/city/city-list.tsx", "changeType": "modified", "purpose": "Restores shared Button-as-Link composition and compiled semantic text styling.", "symbols": ["CityList"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "apps/web/next-env.d.ts", "changeType": "deleted", "purpose": "Stops tracking a generated Next declaration.", "symbols": ["Next generated declarations"], "requirementIds": ["REQ-006"]},
+      {"path": "apps/web/package.json", "changeType": "modified", "purpose": "Generates fresh route types before TypeScript checking.", "symbols": ["scripts.typecheck"], "requirementIds": ["REQ-006"]},
+      {"path": "apps/web/tests/city-visual.spec.ts", "changeType": "modified", "purpose": "Checks semantic computed text colors and real Next Link navigation.", "symbols": ["Web city surface"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "apps/web/tsconfig.json", "changeType": "modified", "purpose": "Excludes stale Next development route types from isolated checking.", "symbols": ["exclude"], "requirementIds": ["REQ-006"]},
+      {"path": "package.json", "changeType": "modified", "purpose": "Runs compiled CSS and lifecycle mutations plus the real lifecycle scan inside check:boundaries.", "symbols": ["scripts.check:boundaries"], "requirementIds": ["REQ-002", "REQ-007"]},
+      {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "modified", "purpose": "Proves an idle slotted Button has no synthesized onClick prop.", "symbols": ["Button tests"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.tsx", "changeType": "modified", "purpose": "Creates and forwards click props only when behavior requires them.", "symbols": ["Button"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/data-table/data-table.test.tsx", "changeType": "modified", "purpose": "Proves custom null cell output is preserved.", "symbols": ["DataTable tests"], "requirementIds": ["REQ-005"]},
+      {"path": "packages/ui/src/components/data-table/data-table.tsx", "changeType": "modified", "purpose": "Uses accessor fallback only when no custom cell renderer exists.", "symbols": ["DataTable"], "requirementIds": ["REQ-005"]},
+      {"path": "packages/ui/src/components/dialog/dialog.styles.ts", "changeType": "modified", "purpose": "Uses the compiled container radius and explicit static motion policy.", "symbols": ["dialogContentClassName", "dialogOverlayClassName"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "modified", "purpose": "Uses the compiled container radius and explicit static motion policy.", "symbols": ["selectContentClassName"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Exercises a real controlled open prop and callback-driven harness.", "symbols": ["ControlledSelectHarness", "Select tests"], "requirementIds": ["REQ-005"]},
+      {"path": "scripts/check-ui-lifecycle.mjs", "changeType": "added", "purpose": "Checks every effort map status against top ticket metadata.", "symbols": ["checkUiLifecycle", "readTicketStatus"], "requirementIds": ["REQ-007"]},
+      {"path": "scripts/ui-compiled-css.test.mjs", "changeType": "added", "purpose": "Compiles the real Tailwind design system and rejects reviewed dead utilities.", "symbols": ["reviewed semantic utilities compile to real CSS"], "requirementIds": ["REQ-002"]},
+      {"path": "scripts/ui-lifecycle.test.mjs", "changeType": "added", "purpose": "Mutates claimed/resolved, mismatch and body-status lifecycle cases.", "symbols": ["lifecycle mutation tests"], "requirementIds": ["REQ-007"]},
+      {"path": "scripts/ui-quality-config.test.mjs", "changeType": "modified", "purpose": "Protects workflow patch paths, Next generation, exact gate composition, lockfile exclusion and patch hash.", "symbols": ["UI quality config tests"], "requirementIds": ["REQ-004", "REQ-006", "REQ-008"]}
+    ],
+    "commits": [
+      {"sha": "cfb16968bf55cb12c09e6f4d6004019383bcb494", "subject": "fix(ui): close final review gaps", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Button Server/Link seam", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx && pnpm --filter @travel-china/web test -- city-list.test.tsx && pnpm --filter @travel-china/web build && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "Button/Web tests, Web production build and browser Link navigation passed after the intended handler RED.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001", "EVID-004"]},
+      {"id": "CHECK-002", "name": "Compiled CSS and Storybook", "command": "node --test scripts/ui-compiled-css.test.mjs && pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "The real Tailwind design system compiled all approved semantic utilities and Storybook built successfully.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001", "EVID-004"]},
+      {"id": "CHECK-003", "name": "Hydrated visual update and normal comparison", "command": "pnpm test:visual:update && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "Only two Admin PNGs changed; normal mode passed 2/2 and manual inspection confirmed hydration, radius and hierarchy.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-004", "name": "UI quality configuration contracts", "command": "node --test scripts/ui-quality-config.test.mjs", "status": "passed", "exitCode": 0, "actual": "Five configuration checks passed for workflow paths, aggregate command, generated types, lockfile exclusion and patch integrity.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-005", "name": "DataTable and controlled Select contracts", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx select.test.tsx", "status": "passed", "exitCode": 0, "actual": "The complete 94-test UI suite passed, including null cell preservation and genuine controlled-open behavior.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-006", "name": "Fresh Next generated types and production builds", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build", "status": "passed", "exitCode": 0, "actual": "Both applications regenerated route types, typechecked and built without tracked generated declarations.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-003", "EVID-004"]},
+      {"id": "CHECK-007", "name": "Lifecycle mutations and real scan", "command": "node --test scripts/ui-lifecycle.test.mjs && node scripts/check-ui-lifecycle.mjs", "status": "passed", "exitCode": 0, "actual": "Three lifecycle mutations passed and all 28 map rows matched ticket metadata.", "acceptanceIds": ["AC-007"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-008", "name": "Pinned package-manager installation", "command": "pnpm dlx pnpm@11.21.0 --version && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && node --test scripts/ui-quality-config.test.mjs", "status": "passed", "exitCode": 0, "actual": "Version 11.21.0 and frozen installation passed; lockfile stayed unchanged and the Radix patch SHA-256 remained bd94d325f1feba9b933f74f469e03d5dc33c106092562b28d49f2985d322c851.", "acceptanceIds": ["AC-008"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-009", "name": "Fresh aggregate and repository closure", "command": "pnpm ui:check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/28-correct-final-ui-review-gaps --repo-root . --check-git && git diff --check && git status --short", "status": "passed", "exitCode": 0, "actual": "Full UI gate, Task 28 provenance, diff and clean status passed; Tasks 01–27 also passed Git-aware validation.", "acceptanceIds": ["AC-009"], "evidenceRefs": ["EVID-004", "EVID-005"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Select and Dialog intentionally remain static until the design system defines motion tokens and keyframes.", "severity": "low", "mitigation": "The static policy is explicit, reduced-motion safe, visually tested and protected against dead utility reintroduction."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:task-28-focused-red-green", "summary": "Observed intended Button, compiled-CSS/browser, config, DataTable and controlled-Select REDs, then 94 UI tests and 21 policy checks green.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:admin-visual-baselines", "summary": "Hydration-ready update changed only admin-cities-compact.png and admin-city-dialog.png; normal 2/2 and manual inspection passed.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:pnpm-frozen-install", "summary": "Fixed-version offline normalization produced no diff, frozen install passed and the Radix patch hash was preserved.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:fresh-pnpm-ui-check", "summary": "The fresh aggregate gate passed formatting through browser visual verification.", "redacted": false},
+    {"id": "EVID-005", "type": "git-commit", "ref": "git:cfb16968bf55cb12c09e6f4d6004019383bcb494", "summary": "The complete implementation commit carries the exact Task 28 trailer and passed trace provenance validation.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "7a08bfac109286efbd335ba9185a9363d45d47f7",
+    "implementationHead": "cfb16968bf55cb12c09e6f4d6004019383bcb494",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T19:19:51Z"
+  }
+}
