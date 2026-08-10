@@ -93,6 +93,22 @@ describe("CityManagementScreen", () => {
     });
   });
 
+  it("keeps the default save local and makes the local-only outcome visible", async () => {
+    const user = userEvent.setup();
+
+    renderState({ kind: "ready", cities });
+    await user.click(screen.getByRole("button", { name: "编辑 北京" }));
+    const nameInput = screen.getByRole("textbox", { name: /城市名称/ });
+    await user.clear(nameInput);
+    await user.type(nameInput, "北京本地更新");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(screen.getByText("北京本地更新")).toBeVisible();
+    expect(
+      screen.getByText("仅在此验证会话中本地更新，未保存到服务端。"),
+    ).toBeVisible();
+  });
+
   it("returns focus to the edit action when the dialog is cancelled", async () => {
     const user = userEvent.setup();
 

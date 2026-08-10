@@ -27,6 +27,7 @@
 | 23 | [修复 Select/Dialog 验收缺口](issues/23-correct-select-dialog-acceptance-gaps.md) | resolved | 05, 22 |
 | 24 | [证明 Dialog 精确焦点环回回归](issues/24-prove-dialog-wrap-regressions.md) | resolved | 23 |
 | 25 | [细化 DataTable 视觉层级](issues/25-refine-data-table-visual-hierarchy.md) | resolved | 06（实现状态） |
+| 26 | [修正城市验证切片行为](issues/26-correct-city-validation-slice-behavior.md) | ready-for-agent | 07 |
 
 依赖关系：
 

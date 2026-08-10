@@ -1,4 +1,5 @@
 import { Badge, Button, Card, CardContent, CardFooter } from "@travel-china/ui";
+import Image from "next/image";
 
 export interface CitySummary {
   id: string;
@@ -38,7 +39,7 @@ export function CityList({ state }: CityListProps) {
         </p>
         <a
           className="mt-6 inline-flex h-[var(--control-height-md)] items-center justify-center rounded-control border border-border bg-surface px-[var(--control-padding-x-md)] text-sm font-medium text-text transition-colors hover:bg-surface/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2"
-          href="/zh-CN"
+          href="/"
         >
           查看旅行灵感
         </a>
@@ -53,9 +54,9 @@ export function CityList({ state }: CityListProps) {
           <h1 className="text-3xl font-semibold text-text-primary">暂时无法加载城市</h1>
           <p className="mt-3 text-text-secondary">{state.message}</p>
         </div>
-        <Button className="mt-6" type="button">
-          重试
-        </Button>
+        <form action="/zh-CN/cities" className="mt-6" method="get">
+          <Button type="submit">重试</Button>
+        </form>
       </section>
     );
   }
@@ -78,10 +79,14 @@ export function CityList({ state }: CityListProps) {
         {state.cities.map((city) => (
           <article className="group overflow-hidden" key={city.id}>
             <Card className="h-full overflow-hidden">
-              <img
+              <Image
                 alt={`${city.name}${city.province}城市风景`}
                 className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                height={1200}
+                loading="lazy"
+                sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
                 src={city.imageSrc}
+                width={1600}
               />
               <CardContent className="space-y-4">
                 <Badge variant="brand">{city.tag}</Badge>

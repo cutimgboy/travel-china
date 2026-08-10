@@ -74,3 +74,36 @@ During local route inspection, `next dev` generated dev route declarations which
 - Local state is intentionally ephemeral: filter, sort, dialog selection, and draft state do not claim persistence.
 - The `Button asChild` Server Component limitation remains an existing shared-component behavior. Future Server Component pages should use plain anchors for navigation unless a reviewed UI-interface change makes `asChild` server-safe.
 - `next dev` modifies generated route references in `next-env.d.ts`; avoid mixing dev and production `.next` outputs when running standalone typecheck gates.
+
+## Fix Round 1/5 — Task 26 corrective behavior
+
+Task 26 (`ui-foundation/26-correct-city-validation-slice-behavior`) is an independent corrective trace referencing the immutable Task 7 result and review. It fixes only the four Important findings; the two Minor review findings were deliberately not folded into this round.
+
+### Finding 1 — actionable server-safe Retry
+
+- RED: `pnpm --filter @travel-china/web test -- city-list.test.tsx` failed because Retry had no ancestor form, so the assertion could not find `action="/zh-CN/cities"` or `method="get"`.
+- GREEN: the same suite passed 5/5 after CityList rendered the shared native submit Button inside `<form action="/zh-CN/cities" method="get">`.
+- Live route response: `/zh-CN/cities?state=error` contained the GET form and submit button. CityList remains a Server Component.
+
+### Finding 2 — reachable empty CTA
+
+- RED: the Web suite expected the empty action to use existing root route `/`, but received `/zh-CN`.
+- GREEN: the CTA now links to `/`, the implemented Web root route; the 5/5 Web suite passed.
+
+### Finding 3 — honest default Admin local save
+
+- RED: `pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx` failed its no-callback composition test because saving `北京本地更新` left the displayed row unchanged and showed no local-only cue.
+- GREEN: the same suite passed 7/7 after CityManagementScreen stored a local row override and rendered `仅在此验证会话中本地更新，未保存到服务端。`. Optional `onSubmit` is still invoked, but this route does not claim remote persistence.
+- Live Admin initial route response rendered the city-management table; the focused real-DOM regression verifies the default Save interaction and visible outcome.
+
+### Finding 4 — sized optimized city media
+
+- RED: the Web suite failed because native card images had no width/height or responsive image attributes.
+- GREEN: CityList now renders `next/image` at `1600×1200`, `loading="lazy"`, and `sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"`; the real rendered source uses `/_next/image?url=...`.
+- Live Web route response showed those three optimized image URLs, the configured `sizes`, and lazy loading. The three approved JPG files remain byte-identical to their prototype sources.
+
+### Corrective gates and self-review
+
+- Fresh full gate sequence passed: Web suite 5/5; Admin suite 7/7; both `tsc --noEmit`; both Next production builds; `pnpm check:boundaries`; client/directive and UI deep-import inspection; SHA-256 equality; `git diff --check`; Task 26 trace validation.
+- Browser reconnect was unavailable during this round, so live route evidence was collected from the running local Next responses. The response verified the server-safe Retry form and optimized image markup; focused DOM regression tests verified the Admin interactive default-save result.
+- `packages/ui` and all three image bytes remain unchanged. Web remains Server Component-only and Admin client directives remain limited to the interactive screen/form files.

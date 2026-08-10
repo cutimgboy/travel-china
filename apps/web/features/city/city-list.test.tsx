@@ -74,13 +74,30 @@ describe("CityList", () => {
     ).toBeVisible();
     expect(
       screen.getByRole("link", { name: "查看旅行灵感" }),
-    ).toHaveAttribute("href", "/zh-CN");
+    ).toHaveAttribute("href", "/");
   });
 
-  it("announces an error and offers retry", () => {
+  it("announces an error and provides a server-safe GET retry action", () => {
     renderState({ kind: "error", message: "城市内容暂时不可用" });
 
     expect(screen.getByRole("alert")).toHaveTextContent("城市内容暂时不可用");
-    expect(screen.getByRole("button", { name: "重试" })).toBeVisible();
+    const retry = screen.getByRole("button", { name: "重试" });
+    expect(retry).toBeVisible();
+    expect(retry.closest("form")).toHaveAttribute("action", "/zh-CN/cities");
+    expect(retry.closest("form")).toHaveAttribute("method", "get");
+  });
+
+  it("uses a sized responsive lazy Next image for each ready city", () => {
+    renderState({ kind: "ready", cities });
+
+    const image = screen.getByAltText("北京北京市城市风景");
+    expect(image).toHaveAttribute("width", "1600");
+    expect(image).toHaveAttribute("height", "1200");
+    expect(image).toHaveAttribute(
+      "sizes",
+      "(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw",
+    );
+    expect(image).toHaveAttribute("loading", "lazy");
+    expect(image.getAttribute("src")).toContain("/_next/image?url=");
   });
 });

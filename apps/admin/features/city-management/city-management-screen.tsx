@@ -61,6 +61,8 @@ export function CityManagementScreen({
   const [sorting, setSorting] = useState<readonly DataTableSort[]>([]);
   const [selectedCity, setSelectedCity] = useState<ManagedCity>();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [localCities, setLocalCities] = useState<readonly ManagedCity[]>();
+  const [localOnlyNotice, setLocalOnlyNotice] = useState<string>();
   const lastEditActionRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -121,7 +123,7 @@ export function CityManagementScreen({
     [openEditor],
   );
 
-  const readyCities = state.kind === "ready" ? state.cities : [];
+  const readyCities = state.kind === "ready" ? (localCities ?? state.cities) : [];
   const visibleCities = compareCities(
     readyCities.filter((city) => {
       const matchesText = `${city.name}${city.province}`.includes(filterText.trim());
@@ -141,10 +143,20 @@ export function CityManagementScreen({
 
   const handleSubmit = useCallback(
     (draft: CityEditDraft) => {
+      if (selectedCity !== undefined && state.kind === "ready") {
+        const updatedCity: ManagedCity = { ...selectedCity, ...draft };
+        setLocalCities((current) =>
+          (current ?? state.cities).map((city) =>
+            city.id === updatedCity.id ? updatedCity : city,
+          ),
+        );
+        setSelectedCity(updatedCity);
+        setLocalOnlyNotice("仅在此验证会话中本地更新，未保存到服务端。");
+      }
       onSubmit?.(draft);
       closeDialog();
     },
-    [closeDialog, onSubmit],
+    [closeDialog, onSubmit, selectedCity, state],
   );
 
   const loading = state.kind === "loading";
@@ -199,6 +211,11 @@ export function CityManagementScreen({
         sorting={{ onChange: handleSortingChange, value: sorting }}
         tableLabel="城市列表"
       />
+      {localOnlyNotice === undefined ? null : (
+        <p className="text-sm text-text-secondary" role="status">
+          {localOnlyNotice}
+        </p>
+      )}
       <Dialog
         closeLabel="关闭"
         onOpenChange={setDialogOpen}
