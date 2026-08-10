@@ -24,3 +24,4 @@ Correct the three Important findings from the independent Select/Dialog review w
 ## Comments
 
 - 2026-08-10: Reviewer-authorized corrective scope from `task-5-corrective-acceptance-brief.md`.
+- 2026-08-10: Automated fixes, RED/GREEN evidence and mapped gates are committed in `5feff3c9e907e2aead0e24c55c933465b14f9b72`. Blocked only on the actual user-operated Select Storybook keyboard sequence; no completed result or close record has been created.

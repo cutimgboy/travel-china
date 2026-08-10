@@ -8,7 +8,7 @@
   "title": "修复 Select/Dialog 验收缺口",
   "summary": "以最小 corrective slice 修复 Select 高亮可见性、Dialog 精确焦点环回归覆盖，并在新 trace 中补齐完整 Select 人工浏览器键盘证据。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "blocked",
   "priority": "high",
   "labels": ["frontend", "ui", "accessibility", "keyboard", "regression"],
   "source": {
@@ -61,8 +61,8 @@
     {"id": "STEP-002", "title": "Select highlight RED/GREEN", "description": "先写 real rendered highlight assertion，观察 expected RED，再最小化修改 existing semantic highlighted background 并记录 GREEN。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/select/select.test.tsx", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
     {"id": "STEP-003", "title": "Dialog exact wrap RED/GREEN", "description": "扩展 real DOM fixture 并断言双向精确环回；使用临时且完全恢复的 production mutation 观察 RED 后记录 GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.test.tsx", "packages/ui/src/components/dialog/dialog.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
     {"id": "STEP-004", "title": "运行 automated gates 与记录报告", "description": "运行所有 mapped gates，记录 actual output、computed-style/browser handoff 和 self-review。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004", "AC-005"], "status": "completed"},
-    {"id": "STEP-005", "title": "提交 corrective implementation", "description": "以精确 Task-ID trailer 提交 ticket/map/trace、生产样式、回归测试和 report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", "packages/ui/src/components/select", "packages/ui/src/components/dialog", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004", "AC-005"], "status": "in-progress"},
-    {"id": "STEP-006", "title": "补齐人工 Select browser evidence 并关闭", "description": "仅在用户实际确认完整 Select 序列后记录 evidence、生成 result、resolve ticket/map、Git validate 并 separate close commit；否则保持 blocked。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", ".scratch/ui-foundation/issues/23-correct-select-dialog-acceptance-gaps.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-005"], "status": "pending"}
+    {"id": "STEP-005", "title": "提交 corrective implementation", "description": "以精确 Task-ID trailer 提交 ticket/map/trace、生产样式、回归测试和 report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", "packages/ui/src/components/select", "packages/ui/src/components/dialog", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-006", "title": "补齐人工 Select browser evidence 并关闭", "description": "仅在用户实际确认完整 Select 序列后记录 evidence、生成 result、resolve ticket/map、Git validate 并 separate close commit；否则保持 blocked。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", ".scratch/ui-foundation/issues/23-correct-select-dialog-acceptance-gaps.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-005"], "status": "blocked"}
   ]},
   "constraints": [
     "Allowed production change is only Select's highlighted-option semantic style; no public API change or global token may be added.",
@@ -75,5 +75,5 @@
   "dependencies": {"tasks": ["ui-foundation/05-build-select-and-dialog", "ui-foundation/22-fix-focus-outline-tests-and-clean-gates"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The newly created Task 23 ticket is ready-for-agent and the corrective brief explicitly authorizes this exact bounded scope without changing Task 5 acceptance history.", "approvedAt": "2026-08-10T11:33:53Z"},
   "execution": {"baseCommit": "6b67d24f2bac2ab0eed54a51144b69407e9d33c1", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T11:33:53Z", "updatedAt": "2026-08-10T11:44:21Z", "startedAt": "2026-08-10T11:36:41Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T11:33:53Z", "updatedAt": "2026-08-10T11:45:25Z", "startedAt": "2026-08-10T11:36:41Z", "closedAt": null}
 }
