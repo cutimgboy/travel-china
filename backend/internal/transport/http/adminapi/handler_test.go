@@ -2,9 +2,8 @@ package adminapi
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"testing"
+	"time"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -35,14 +34,35 @@ func TestCreatePoiMapsValidationAndCarriesRequestID(t *testing.T) {
 }
 
 func TestDenyAllAdminAuthorizerRejectsWithoutHeaders(t *testing.T) {
-	h := NewHandler(failingApplication{}, DenyAllAdminAuthorizer{})
-	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois/"+uuid.NewString(), nil)
-	request.Header.Set("X-Admin-ID", uuid.NewString())
-	request = request.WithContext(middlewareRequestID(request.Context(), "req-deny"))
-	writer := httptest.NewRecorder()
-	h.ServeHTTP(writer, request)
-	if writer.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want %d", writer.Code, http.StatusUnauthorized)
+	if _, err := (DenyAllAdminAuthorizer{}).Authorize(context.Background(), ActionRead); err == nil {
+		t.Fatal("deny-all authorizer allowed an Admin action")
+	}
+}
+
+func TestMutationHandlersPropagateGeneratedIdempotencyKeys(t *testing.T) {
+	app := &idempotencyRecordingApplication{value: transportTestPOI()}
+	handler := NewHandler(app, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
+	details := generated.PoiCategoryDetails{}
+	if err := details.FromAttractionPoiDetails(generated.AttractionPoiDetails{}); err != nil {
+		t.Fatal(err)
+	}
+	poiID := app.value.ID
+
+	_, _ = handler.CreatePoi(context.Background(), generated.CreatePoiRequestObject{Params: generated.CreatePoiParams{IdempotencyKey: "create-key"}, Body: &generated.CreatePoiRequest{CityId: app.value.CityID, Category: generated.PoiCategoryAttraction, CategoryDetails: details, Translations: []generated.PoiTranslation{{Locale: generated.En, Name: "name"}}}})
+	_, _ = handler.UpdatePoi(context.Background(), generated.UpdatePoiRequestObject{PoiId: poiID, Params: generated.UpdatePoiParams{IdempotencyKey: "update-key"}, Body: &generated.UpdatePoiRequest{Version: 1}})
+	_, _ = handler.ReplacePoiTranslations(context.Background(), generated.ReplacePoiTranslationsRequestObject{PoiId: poiID, Params: generated.ReplacePoiTranslationsParams{IdempotencyKey: "translations-key"}, Body: &generated.ReplaceTranslationsRequest{Version: 1, Translations: []generated.PoiTranslation{{Locale: generated.En, Name: "name"}}}})
+	_, _ = handler.ReplacePoiMedia(context.Background(), generated.ReplacePoiMediaRequestObject{PoiId: poiID, Params: generated.ReplacePoiMediaParams{IdempotencyKey: "media-key"}, Body: &generated.ReplaceMediaRequest{Version: 1, Media: []generated.PoiMedia{}}})
+	_, _ = handler.ReplacePoiFacilities(context.Background(), generated.ReplacePoiFacilitiesRequestObject{PoiId: poiID, Params: generated.ReplacePoiFacilitiesParams{IdempotencyKey: "facilities-key"}, Body: &generated.ReplaceFacilitiesRequest{Version: 1, FacilityIds: []uuid.UUID{}}})
+	_, _ = handler.DeletePoi(context.Background(), generated.DeletePoiRequestObject{PoiId: poiID, Params: generated.DeletePoiParams{IdempotencyKey: "delete-key", Version: 1}})
+
+	want := []string{"create-key", "update-key", "translations-key", "media-key", "facilities-key", "delete-key"}
+	if len(app.keys) != len(want) {
+		t.Fatalf("keys = %v, want %v", app.keys, want)
+	}
+	for i := range want {
+		if app.keys[i] != want[i] {
+			t.Fatalf("keys = %v, want %v", app.keys, want)
+		}
 	}
 }
 
@@ -70,6 +90,41 @@ func (f failingApplication) ListStatusLog(context.Context, uuid.UUID, int, strin
 	return poi.StatusLogPage{}, f.err
 }
 
-func middlewareRequestID(ctx context.Context, value string) context.Context {
-	return ctx
+type idempotencyRecordingApplication struct {
+	value poi.POI
+	keys  []string
+}
+
+func (a *idempotencyRecordingApplication) record(ctx context.Context) {
+	key, _ := IdempotencyKeyFromContext(ctx)
+	a.keys = append(a.keys, key)
+}
+func (a *idempotencyRecordingApplication) CreateDraft(ctx context.Context, _ poi.Actor, _ poi.CreateDraft) (poi.POI, error) {
+	a.record(ctx)
+	return a.value, nil
+}
+func (a *idempotencyRecordingApplication) GetDraft(context.Context, uuid.UUID) (poi.POI, error) {
+	return a.value, nil
+}
+func (a *idempotencyRecordingApplication) UpdateDraft(ctx context.Context, _ poi.Actor, _ uuid.UUID, _ int64, _ poi.UpdateDraft) (poi.POI, error) {
+	a.record(ctx)
+	return a.value, nil
+}
+func (a *idempotencyRecordingApplication) SoftDelete(ctx context.Context, _ poi.Actor, _ uuid.UUID, _ int64) error {
+	a.record(ctx)
+	return nil
+}
+func (a *idempotencyRecordingApplication) ListDrafts(context.Context, poi.AdminListFilter) (poi.POIPage, error) {
+	return poi.POIPage{}, nil
+}
+func (a *idempotencyRecordingApplication) ListDictionaries(context.Context, string, int, string) (poi.DictionaryPage, error) {
+	return poi.DictionaryPage{}, nil
+}
+func (a *idempotencyRecordingApplication) ListStatusLog(context.Context, uuid.UUID, int, string) (poi.StatusLogPage, error) {
+	return poi.StatusLogPage{}, nil
+}
+
+func transportTestPOI() poi.POI {
+	now := time.Unix(1, 0).UTC()
+	return poi.POI{ID: uuid.New(), CityID: uuid.New(), Category: poi.CategoryAttraction, Status: poi.StatusDraft, Version: 1, Translations: []poi.Translation{{Locale: "en", FieldCode: "name", Content: "name"}}, CreatedAt: now, UpdatedAt: now}
 }

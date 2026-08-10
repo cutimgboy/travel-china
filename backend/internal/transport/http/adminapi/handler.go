@@ -2,11 +2,9 @@ package adminapi
 
 import (
 	"context"
-	"net/http"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
-	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	"github.com/google/uuid"
 )
 
@@ -34,13 +32,6 @@ func NewHandler(app Application, authorizer AdminAuthorizer) *Handler {
 
 var _ generated.StrictServerInterface = (*Handler)(nil)
 
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.authorizer.Authorize(r.Context(), ActionRead); err != nil {
-		middleware.ErrorWriter(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
-		return
-	}
-	http.NotFound(w, r)
-}
 func (h *Handler) actor(ctx context.Context, action AdminAction) (poi.Actor, error) {
 	return h.authorizer.Authorize(ctx, action)
 }
@@ -57,7 +48,8 @@ func (h *Handler) CreatePoi(ctx context.Context, request generated.CreatePoiRequ
 	if err != nil {
 		return createProblem(ctx, err), nil
 	}
-	value, err := h.app.CreateDraft(ctx, actor, cmd)
+	operationContext := withIdempotencyKey(ctx, string(request.Params.IdempotencyKey))
+	value, err := h.app.CreateDraft(operationContext, actor, cmd)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -88,7 +80,8 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 		return updateProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
 	}
 	id := uuid.UUID(request.PoiId)
-	current, err := h.app.GetDraft(ctx, id)
+	operationContext := withIdempotencyKey(ctx, string(request.Params.IdempotencyKey))
+	current, err := h.app.GetDraft(operationContext, id)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -135,7 +128,7 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 		}
 		cmd = poi.UpdateDraft(next)
 	}
-	updated, err := h.app.UpdateDraft(ctx, actor, id, body.Version, cmd)
+	updated, err := h.app.UpdateDraft(operationContext, actor, id, body.Version, cmd)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
@@ -149,7 +142,11 @@ func (h *Handler) DeletePoi(ctx context.Context, request generated.DeletePoiRequ
 	if err != nil {
 		return deleteProblem(ctx, err), nil
 	}
-	if err = h.app.SoftDelete(ctx, actor, uuid.UUID(request.PoiId), request.Params.Version); err != nil {
+	operationContext := withIdempotencyKey(ctx, string(request.Params.IdempotencyKey))
+	if err = h.app.SoftDelete(operationContext, actor, uuid.UUID(request.PoiId), request.Params.Version); err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return deleteProblem(ctx, err), nil
 	}
 	return generated.DeletePoi204Response{}, nil
@@ -164,8 +161,12 @@ func (h *Handler) ReplacePoiTranslations(ctx context.Context, r generated.Replac
 		return replaceTranslationsProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
 	}
 	id := uuid.UUID(r.PoiId)
-	current, err := h.app.GetDraft(ctx, id)
+	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
+	current, err := h.app.GetDraft(operationContext, id)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceTranslationsProblem(ctx, err), nil
 	}
 	values, err := translationsFromAPI(r.Body.Translations)
@@ -174,8 +175,11 @@ func (h *Handler) ReplacePoiTranslations(ctx context.Context, r generated.Replac
 	}
 	cmd := draftFromPOI(current)
 	cmd.Translations = values
-	value, err := h.app.UpdateDraft(ctx, actor, id, r.Body.Version, cmd)
+	value, err := h.app.UpdateDraft(operationContext, actor, id, r.Body.Version, cmd)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceTranslationsProblem(ctx, err), nil
 	}
 	return generated.ReplacePoiTranslations200JSONResponse(detailFromPOI(value)), nil
@@ -192,14 +196,21 @@ func (h *Handler) replaceMedia(ctx context.Context, r generated.ReplacePoiMediaR
 		return replaceMediaProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
 	}
 	id := uuid.UUID(r.PoiId)
-	current, err := h.app.GetDraft(ctx, id)
+	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
+	current, err := h.app.GetDraft(operationContext, id)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceMediaProblem(ctx, err), nil
 	}
 	cmd := draftFromPOI(current)
 	cmd.Media = mediaFromAPI(r.Body.Media)
-	value, err := h.app.UpdateDraft(ctx, actor, id, r.Body.Version, cmd)
+	value, err := h.app.UpdateDraft(operationContext, actor, id, r.Body.Version, cmd)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceMediaProblem(ctx, err), nil
 	}
 	return generated.ReplacePoiMedia200JSONResponse(detailFromPOI(value)), nil
@@ -213,8 +224,12 @@ func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplaceP
 		return replaceFacilitiesProblem(ctx, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "body"}), nil
 	}
 	id := uuid.UUID(r.PoiId)
-	current, err := h.app.GetDraft(ctx, id)
+	operationContext := withIdempotencyKey(ctx, string(r.Params.IdempotencyKey))
+	current, err := h.app.GetDraft(operationContext, id)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceFacilitiesProblem(ctx, err), nil
 	}
 	cmd := draftFromPOI(current)
@@ -222,8 +237,11 @@ func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplaceP
 	for i, v := range r.Body.FacilityIds {
 		cmd.FacilityIDs[i] = uuid.UUID(v)
 	}
-	value, err := h.app.UpdateDraft(ctx, actor, id, r.Body.Version, cmd)
+	value, err := h.app.UpdateDraft(operationContext, actor, id, r.Body.Version, cmd)
 	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
 		return replaceFacilitiesProblem(ctx, err), nil
 	}
 	return generated.ReplacePoiFacilities200JSONResponse(detailFromPOI(value)), nil
@@ -300,7 +318,10 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	}
 	page, err := h.app.ListStatusLog(ctx, uuid.UUID(r.PoiId), limit(r.Params.Limit), cursor(r.Params.Cursor))
 	if err != nil {
-		return nil, err
+		if unexpected(err) {
+			return nil, err
+		}
+		return statusLogProblem(ctx, err), nil
 	}
 	items := make([]generated.PoiStatusLogEntry, len(page.Items))
 	for i, v := range page.Items {
@@ -313,22 +334,22 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	return generated.ListPoiStatusLog200JSONResponse(response), nil
 }
 func (h *Handler) PublishPoi(ctx context.Context, r generated.PublishPoiRequestObject) (generated.PublishPoiResponseObject, error) {
-	return publishProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 func (h *Handler) OfflinePoi(ctx context.Context, r generated.OfflinePoiRequestObject) (generated.OfflinePoiResponseObject, error) {
-	return offlineProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 func (h *Handler) CreatePoiImport(ctx context.Context, r generated.CreatePoiImportRequestObject) (generated.CreatePoiImportResponseObject, error) {
-	return createImportProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 func (h *Handler) GetPoiImport(ctx context.Context, r generated.GetPoiImportRequestObject) (generated.GetPoiImportResponseObject, error) {
-	return getImportProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 func (h *Handler) ListPoiImportRecords(ctx context.Context, r generated.ListPoiImportRecordsRequestObject) (generated.ListPoiImportRecordsResponseObject, error) {
-	return listImportProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 func (h *Handler) ResolvePoiImportRecord(ctx context.Context, r generated.ResolvePoiImportRecordRequestObject) (generated.ResolvePoiImportRecordResponseObject, error) {
-	return resolveImportProblem(ctx, ErrUnauthorized), nil
+	return nil, ErrNotImplemented
 }
 
 func draftFromPOI(v poi.POI) poi.UpdateDraft {

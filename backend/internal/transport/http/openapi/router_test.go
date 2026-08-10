@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	adminapi "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	publicapi "github.com/cutimgboy/travel-china/backend/gen/publicapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
@@ -40,6 +41,40 @@ func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
 	assertProblem(t, recorder, http.StatusUnauthorized, "unauthorized", "errors.unauthorized")
 }
 
+func TestAdminRouterAllowsDeclaredRequestBodyToReachStrictHandler(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader(`{"cityId":"90000000-0000-4000-8000-000000000001","category":"attraction","categoryDetails":{"category":"attraction"},"translations":[{"locale":"en","name":"test"}]}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Idempotency-Key", "key")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if !strict.createCalled {
+		t.Fatalf("declared create body never reached generated strict handler: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAdminRouterRejectsBodyForOperationWithoutRequestBody(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", strings.NewReader(`{}`))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assertProblem(t, recorder, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+	if strict.listCalled {
+		t.Fatal("bodyless list operation reached strict handler with an unexpected request body")
+	}
+}
+
 func TestAdminRouterValidatesRequestsBeforeGeneratedHandler(t *testing.T) {
 	t.Parallel()
 
@@ -64,6 +99,7 @@ func TestPublicStrictHandlerErrorsUseSharedErrorWriter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPublicRouter: %v", err)
 	}
+	handler = middleware.RequestID(handler)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/pois?locale=en", nil))
 
@@ -77,6 +113,7 @@ func TestPublicRouterPreservesMethodNotAllowedFromValidator(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewPublicRouter: %v", err)
 	}
+	handler = middleware.RequestID(handler)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pois?locale=en", nil))
 
@@ -85,11 +122,37 @@ func TestPublicRouterPreservesMethodNotAllowedFromValidator(t *testing.T) {
 
 func mustAdminRouter(t *testing.T, authorizer transportopenapi.AdminAuthorizer) http.Handler {
 	t.Helper()
-	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), nil, authorizer)
+	return mustAdminRouterWithStrict(t, nil, authorizer)
+}
+
+func mustAdminRouterWithStrict(t *testing.T, strict adminapi.StrictServerInterface, authorizer transportopenapi.AdminAuthorizer) http.Handler {
+	t.Helper()
+	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), strict, authorizer)
 	if err != nil {
 		t.Fatalf("NewAdminRouter: %v", err)
 	}
-	return handler
+	return middleware.RequestID(handler)
+}
+
+type recordingAdminStrictHandler struct {
+	adminapi.StrictServerInterface
+	createCalled bool
+	listCalled   bool
+}
+
+func (h *recordingAdminStrictHandler) CreatePoi(context.Context, adminapi.CreatePoiRequestObject) (adminapi.CreatePoiResponseObject, error) {
+	h.createCalled = true
+	return adminapi.CreatePoi422ApplicationProblemPlusJSONResponse{
+		Code:        "field_invalid",
+		FieldErrors: []adminapi.FieldError{},
+		MessageKey:  "errors.fieldInvalid",
+		Retryable:   false,
+	}, nil
+}
+
+func (h *recordingAdminStrictHandler) ListAdminPois(context.Context, adminapi.ListAdminPoisRequestObject) (adminapi.ListAdminPoisResponseObject, error) {
+	h.listCalled = true
+	return adminapi.ListAdminPois200JSONResponse{}, nil
 }
 
 func loadContract(t *testing.T, filename string) *openapi3.T {
@@ -117,6 +180,10 @@ func assertProblem(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus
 	}
 	if body.Code != wantCode || body.MessageKey != wantMessageKey {
 		t.Fatalf("problem = %#v, want %s/%s", body, wantCode, wantMessageKey)
+	}
+	requestID := recorder.Header().Get("X-Request-ID")
+	if requestID == "" || body.RequestID != requestID {
+		t.Fatalf("request IDs header=%q body=%q", requestID, body.RequestID)
 	}
 	if body.FieldErrors == nil {
 		t.Fatal("problem fieldErrors must be a non-null array")

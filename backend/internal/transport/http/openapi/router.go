@@ -85,15 +85,30 @@ func newRequestValidator(doc *openapi3.T, next http.Handler) (http.Handler, erro
 	validator := openapi3filter.NewValidator(
 		router,
 		openapi3filter.ValidationOptions(openapi3filter.Options{
-			AuthenticationFunc:                openapi3filter.NoopAuthenticationFunc,
-			RejectWhenRequestBodyNotSpecified: true,
+			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
 		}),
 		openapi3filter.OnErr(writeValidationError),
 	)
-	validated := validator.Middleware(next)
+	validated := rejectUnexpectedRequestBody(router, validator.Middleware(next))
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		validated.ServeHTTP(writer, request.WithContext(context.WithValue(request.Context(), requestContextKey{}, request)))
 	}), nil
+}
+
+// rejectUnexpectedRequestBody preserves the contract check that kin-openapi's
+// RejectWhenRequestBodyNotSpecified option is intended to provide. Version
+// v0.146.0 rejects every non-empty body when that option is enabled, including
+// bodies explicitly declared by an operation, so the route-aware check lives
+// here until the dependency behavior can be relied on directly.
+func rejectUnexpectedRequestBody(router routers.Router, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		route, _, err := router.FindRoute(request)
+		if err == nil && route.Operation != nil && route.Operation.RequestBody == nil && request.ContentLength > 0 {
+			middleware.ErrorWriter(writer, request, http.StatusBadRequest, "invalid_request", "errors.invalidRequest")
+			return
+		}
+		next.ServeHTTP(writer, request)
+	})
 }
 
 func writeValidationError(ctx context.Context, writer http.ResponseWriter, status int, _ openapi3filter.ErrCode, err error) {

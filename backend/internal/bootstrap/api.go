@@ -67,6 +67,7 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 
 func buildAdminRouter(pool *pgxpool.Pool) (http.Handler, error) {
 	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
 	var document *openapi3.T
 	var err error
 	for _, candidate := range []string{"../contracts/openapi/admin-v1.yaml", "contracts/openapi/admin-v1.yaml"} {

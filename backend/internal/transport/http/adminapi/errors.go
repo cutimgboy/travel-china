@@ -10,6 +10,8 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 )
 
+var ErrNotImplemented = errors.New("admin operation belongs to a later vertical slice")
+
 func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 	response := generated.ErrorResponse{RequestId: ctxRequestID, Code: "INTERNAL_ERROR", MessageKey: "errors.internalError", FieldErrors: []generated.FieldError{}, Retryable: false}
 	if errors.Is(err, ErrUnauthorized) {
@@ -68,7 +70,10 @@ func createProblem(ctx context.Context, err error) generated.CreatePoiResponseOb
 	}
 }
 func getProblem(ctx context.Context, err error) generated.GetAdminPoiResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
+	status, p := problem(requestIDFromContext(ctx), err)
+	if status == http.StatusUnauthorized {
+		return generated.GetAdminPoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	}
 	return generated.GetAdminPoi404ApplicationProblemPlusJSONResponse(p)
 }
 func updateProblem(ctx context.Context, err error) generated.UpdatePoiResponseObject {
@@ -134,27 +139,10 @@ func replaceFacilitiesProblem(ctx context.Context, err error) generated.ReplaceP
 		return generated.ReplacePoiFacilities422ApplicationProblemPlusJSONResponse(p)
 	}
 }
-func publishProblem(ctx context.Context, err error) generated.PublishPoiResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.PublishPoi409ApplicationProblemPlusJSONResponse(p)
-}
-func offlineProblem(ctx context.Context, err error) generated.OfflinePoiResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.OfflinePoi409ApplicationProblemPlusJSONResponse(p)
-}
-func createImportProblem(ctx context.Context, err error) generated.CreatePoiImportResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.CreatePoiImport422ApplicationProblemPlusJSONResponse(p)
-}
-func getImportProblem(ctx context.Context, err error) generated.GetPoiImportResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.GetPoiImport404ApplicationProblemPlusJSONResponse(p)
-}
-func listImportProblem(ctx context.Context, err error) generated.ListPoiImportRecordsResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.ListPoiImportRecords404ApplicationProblemPlusJSONResponse(p)
-}
-func resolveImportProblem(ctx context.Context, err error) generated.ResolvePoiImportRecordResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
-	return generated.ResolvePoiImportRecord422ApplicationProblemPlusJSONResponse(p)
+func statusLogProblem(ctx context.Context, err error) generated.ListPoiStatusLogResponseObject {
+	status, p := problem(requestIDFromContext(ctx), err)
+	if status == http.StatusUnauthorized {
+		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	}
+	return generated.ListPoiStatusLog404ApplicationProblemPlusJSONResponse(p)
 }

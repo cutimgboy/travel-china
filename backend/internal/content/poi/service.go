@@ -39,7 +39,14 @@ func NewService(store Store, newID IDGenerator, now Clock, requestMetadata Reque
 }
 
 func (s *Service) GetDraft(ctx context.Context, id uuid.UUID) (POI, error) {
-	return s.store.GetPOI(ctx, id)
+	value, err := s.store.GetPOI(ctx, id)
+	if err != nil {
+		return POI{}, err
+	}
+	if value.DeletedAt != nil {
+		return POI{}, domainError(CodeReferenceDeleted, "id", id.String())
+	}
+	return value, nil
 }
 
 func (s *Service) ListDrafts(ctx context.Context, filter AdminListFilter) (POIPage, error) {

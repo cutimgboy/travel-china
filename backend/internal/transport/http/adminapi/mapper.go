@@ -68,19 +68,27 @@ func openingFromAPI(values *[]generated.PoiOpeningPeriod) ([]poi.OpeningPeriodIn
 		if e != nil {
 			return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "openingPeriods.closesAt"}
 		}
-		r = append(r, poi.OpeningPeriodInput{Weekday: int16(v.Weekday), OpensAt: open, ClosesAt: close, CrossesMidnight: v.CrossesMidnight, ValidFrom: dateFromAPI(v.ValidFrom), ValidUntil: dateFromAPI(v.ValidUntil)})
+		validFrom, e := dateFromAPI(v.ValidFrom, "openingPeriods.validFrom")
+		if e != nil {
+			return nil, e
+		}
+		validUntil, e := dateFromAPI(v.ValidUntil, "openingPeriods.validUntil")
+		if e != nil {
+			return nil, e
+		}
+		r = append(r, poi.OpeningPeriodInput{Weekday: int16(v.Weekday), OpensAt: open, ClosesAt: close, CrossesMidnight: v.CrossesMidnight, ValidFrom: validFrom, ValidUntil: validUntil})
 	}
 	return r, nil
 }
-func dateFromAPI(value interface{ String() string }) *time.Time {
+func dateFromAPI(value *openapi_types.Date, field string) (*time.Time, error) {
 	if value == nil {
-		return nil
+		return nil, nil
 	}
-	parsed, err := time.Parse("2006-01-02", value.String())
-	if err != nil {
-		return nil
+	if value.Time.IsZero() {
+		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: field}
 	}
-	return &parsed
+	date := time.Date(value.Time.Year(), value.Time.Month(), value.Time.Day(), 0, 0, 0, 0, time.UTC)
+	return &date, nil
 }
 func pointFromAPI(value *generated.GeoPoint) *poi.GeoPoint {
 	if value == nil {
@@ -95,7 +103,12 @@ func moneyFromAPI(value *generated.MoneyCNY) (*poi.MoneyCNY, error) {
 	if value.Currency != generated.CNY {
 		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.currency"}
 	}
-	parts := strings.Split(value.Amount, ".")
+	negative := strings.HasPrefix(value.Amount, "-")
+	absAmount := strings.TrimPrefix(value.Amount, "-")
+	parts := strings.Split(absAmount, ".")
+	if len(parts) > 2 || (len(parts) == 2 && len(parts[1]) > 2) {
+		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
+	}
 	yuan, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil {
 		return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
@@ -107,11 +120,10 @@ func moneyFromAPI(value *generated.MoneyCNY) (*poi.MoneyCNY, error) {
 		if err != nil {
 			return nil, &poi.DomainError{Code: poi.CodeFieldInvalid, Field: "referencePrice.amount"}
 		}
-		if yuan < 0 {
-			fen -= n
-		} else {
-			fen += n
-		}
+		fen += n
+	}
+	if negative {
+		fen = -fen
 	}
 	result := poi.MoneyCNY(fen)
 	return &result, nil
@@ -131,8 +143,12 @@ func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails
 			x := int16(*v.PriceRange)
 			command.PriceRange = &x
 		}
-		command.IsHalal = v.IsHalal
-		command.IsVegetarian = v.IsVegetarian
+		if v.IsHalal != nil {
+			command.IsHalal = v.IsHalal
+		}
+		if v.IsVegetarian != nil {
+			command.IsVegetarian = v.IsVegetarian
+		}
 	case poi.CategoryAttraction:
 		v, e := details.AsAttractionPoiDetails()
 		if e != nil {
@@ -164,8 +180,12 @@ func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails
 			id := uuid.UUID(*v.ShoppingTypeId)
 			command.ShoppingID = &id
 		}
-		command.HasDiningArea = v.HasDiningArea
-		command.HasParking = v.HasParking
+		if v.HasDiningArea != nil {
+			command.HasDiningArea = v.HasDiningArea
+		}
+		if v.HasParking != nil {
+			command.HasParking = v.HasParking
+		}
 		if v.RepresentativeBrands != nil {
 			command.RepresentativeBrands = append([]string(nil), (*v.RepresentativeBrands)...)
 		}
@@ -187,7 +207,9 @@ func applyDetails(command *poi.CreateDraft, details generated.PoiCategoryDetails
 		if e != nil {
 			return e
 		}
-		command.Embassy = &poi.EmbassyInput{}
+		if command.Embassy == nil {
+			command.Embassy = &poi.EmbassyInput{}
+		}
 		if v.CountryCode != nil {
 			command.Embassy.CountryCode = *v.CountryCode
 		}
@@ -268,8 +290,25 @@ func translationsToAPI(values []poi.Translation) []generated.PoiTranslation {
 	return r
 }
 func openingToAPI(v []poi.OpeningPeriod) []generated.PoiOpeningPeriod {
-	r := make([]generated.PoiOpeningPeriod, len(v))
-	for i, x := range v {
+	values := append([]poi.OpeningPeriod(nil), v...)
+	sort.SliceStable(values, func(i, j int) bool {
+		left, right := values[i], values[j]
+		if left.Weekday != right.Weekday {
+			return left.Weekday < right.Weekday
+		}
+		if left.PeriodOrder != right.PeriodOrder {
+			return left.PeriodOrder < right.PeriodOrder
+		}
+		if !left.OpensAt.Equal(right.OpensAt) {
+			return left.OpensAt.Before(right.OpensAt)
+		}
+		if !left.ClosesAt.Equal(right.ClosesAt) {
+			return left.ClosesAt.Before(right.ClosesAt)
+		}
+		return left.ID.String() < right.ID.String()
+	})
+	r := make([]generated.PoiOpeningPeriod, len(values))
+	for i, x := range values {
 		r[i] = generated.PoiOpeningPeriod{Weekday: int(x.Weekday), OpensAt: x.OpensAt.Format("15:04"), ClosesAt: x.ClosesAt.Format("15:04"), CrossesMidnight: x.CrossesMidnight}
 		if x.ValidFrom != nil {
 			r[i].ValidFrom = &openapi_types.Date{Time: *x.ValidFrom}
@@ -281,10 +320,27 @@ func openingToAPI(v []poi.OpeningPeriod) []generated.PoiOpeningPeriod {
 	return r
 }
 func mediaToAPI(v []poi.MediaLink) []generated.PoiMedia {
-	r := make([]generated.PoiMedia, len(v))
-	for i, x := range v {
-		ts := make([]generated.PoiMediaTranslation, len(x.Translations))
-		for j, t := range x.Translations {
+	values := append([]poi.MediaLink(nil), v...)
+	sort.SliceStable(values, func(i, j int) bool {
+		if values[i].Purpose != values[j].Purpose {
+			return values[i].Purpose < values[j].Purpose
+		}
+		if values[i].SortOrder != values[j].SortOrder {
+			return values[i].SortOrder < values[j].SortOrder
+		}
+		return values[i].MediaAssetID.String() < values[j].MediaAssetID.String()
+	})
+	r := make([]generated.PoiMedia, len(values))
+	for i, x := range values {
+		translations := append([]poi.MediaTranslation(nil), x.Translations...)
+		sort.SliceStable(translations, func(i, j int) bool {
+			if translations[i].Locale != translations[j].Locale {
+				return translations[i].Locale < translations[j].Locale
+			}
+			return translations[i].ID.String() < translations[j].ID.String()
+		})
+		ts := make([]generated.PoiMediaTranslation, len(translations))
+		for j, t := range translations {
 			var title *string
 			if t.Title != "" {
 				copy := t.Title
@@ -297,8 +353,15 @@ func mediaToAPI(v []poi.MediaLink) []generated.PoiMedia {
 	return r
 }
 func facilityIDs(v []poi.FacilityLink) []uuid.UUID {
-	r := make([]uuid.UUID, len(v))
-	for i, x := range v {
+	values := append([]poi.FacilityLink(nil), v...)
+	sort.SliceStable(values, func(i, j int) bool {
+		if values[i].SortOrder != values[j].SortOrder {
+			return values[i].SortOrder < values[j].SortOrder
+		}
+		return values[i].FacilityID.String() < values[j].FacilityID.String()
+	})
+	r := make([]uuid.UUID, len(values))
+	for i, x := range values {
 		r[i] = x.FacilityID
 	}
 	return r
@@ -325,17 +388,98 @@ func abs(v int64) int64 {
 func detailsToAPI(detail *generated.PoiDetail, v poi.POI) error {
 	switch v.Category {
 	case poi.CategoryAttraction:
-		return detail.CategoryDetails.FromAttractionPoiDetails(generated.AttractionPoiDetails{})
+		value := generated.AttractionPoiDetails{Category: generated.AttractionPoiDetailsCategoryAttraction}
+		value.TypeId = apiUUIDPointer(v.SubTypeID)
+		value.RecommendedDurationMinutes = apiInt32Pointer(v.RecommendedDurationMinutes)
+		return detail.CategoryDetails.FromAttractionPoiDetails(value)
 	case poi.CategoryRestaurant:
-		return detail.CategoryDetails.FromRestaurantPoiDetails(generated.RestaurantPoiDetails{})
+		value := generated.RestaurantPoiDetails{Category: generated.RestaurantPoiDetailsCategoryRestaurant}
+		value.CuisineId = apiUUIDPointer(v.CuisineID)
+		value.PriceRange = apiInt16Pointer(v.PriceRange)
+		value.IsHalal = cloneBoolPointer(v.IsHalal)
+		value.IsVegetarian = cloneBoolPointer(v.IsVegetarian)
+		return detail.CategoryDetails.FromRestaurantPoiDetails(value)
 	case poi.CategoryMuseum:
-		return detail.CategoryDetails.FromMuseumPoiDetails(generated.MuseumPoiDetails{})
+		value := generated.MuseumPoiDetails{Category: generated.MuseumPoiDetailsCategoryMuseum, TypeId: apiUUIDPointer(v.SubTypeID)}
+		if v.PriceCNY != nil {
+			isFree := *v.PriceCNY == 0
+			value.IsFree = &isFree
+		}
+		return detail.CategoryDetails.FromMuseumPoiDetails(value)
 	case poi.CategoryShopping:
-		return detail.CategoryDetails.FromShoppingPoiDetails(generated.ShoppingPoiDetails{})
+		value := generated.ShoppingPoiDetails{Category: generated.ShoppingPoiDetailsCategoryShopping}
+		value.ShoppingTypeId = apiUUIDPointer(v.ShoppingID)
+		value.HasDiningArea = cloneBoolPointer(v.HasDiningArea)
+		value.HasParking = cloneBoolPointer(v.HasParking)
+		if v.RepresentativeBrands != nil {
+			brands := append([]string(nil), v.RepresentativeBrands...)
+			value.RepresentativeBrands = &brands
+		}
+		return detail.CategoryDetails.FromShoppingPoiDetails(value)
 	case poi.CategoryExperience:
-		return detail.CategoryDetails.FromExperiencePoiDetails(generated.ExperiencePoiDetails{})
+		value := generated.ExperiencePoiDetails{Category: generated.ExperiencePoiDetailsCategoryExperience}
+		value.CategoryId = apiUUIDPointer(v.ExperienceID)
+		value.DurationMinutes = apiInt32Pointer(v.DurationMinutes)
+		return detail.CategoryDetails.FromExperiencePoiDetails(value)
 	case poi.CategoryEmbassy:
-		return detail.CategoryDetails.FromEmbassyPoiDetails(generated.EmbassyPoiDetails{})
+		value := generated.EmbassyPoiDetails{Category: generated.EmbassyPoiDetailsCategoryEmbassy}
+		if v.Embassy != nil {
+			value.CountryCode = nonEmptyStringPointer(v.Embassy.CountryCode)
+			if v.Embassy.MissionType != "" {
+				missionType := generated.MissionType(v.Embassy.MissionType)
+				value.MissionType = &missionType
+			}
+			value.Phone = nonEmptyStringPointer(v.Embassy.Phone)
+			value.EmergencyPhone = nonEmptyStringPointer(v.Embassy.EmergencyPhone)
+			value.Website = nonEmptyStringPointer(v.Embassy.Website)
+			if v.Embassy.Email != "" {
+				email := openapi_types.Email(v.Embassy.Email)
+				value.Email = &email
+			}
+			value.ConsularHours = nonEmptyStringPointer(v.Embassy.ConsularHours)
+			value.VisaService = cloneBoolPointer(&v.Embassy.VisaService)
+			value.VisaAppointmentUrl = nonEmptyStringPointer(v.Embassy.VisaAppointmentURL)
+		}
+		return detail.CategoryDetails.FromEmbassyPoiDetails(value)
 	}
 	return nil
+}
+
+func apiUUIDPointer(value *uuid.UUID) *openapi_types.UUID {
+	if value == nil {
+		return nil
+	}
+	result := openapi_types.UUID(*value)
+	return &result
+}
+
+func apiInt32Pointer(value *int32) *int {
+	if value == nil {
+		return nil
+	}
+	result := int(*value)
+	return &result
+}
+
+func apiInt16Pointer(value *int16) *int {
+	if value == nil {
+		return nil
+	}
+	result := int(*value)
+	return &result
+}
+
+func cloneBoolPointer(value *bool) *bool {
+	if value == nil {
+		return nil
+	}
+	result := *value
+	return &result
+}
+
+func nonEmptyStringPointer(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }

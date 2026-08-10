@@ -2,12 +2,18 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 )
 
 func TestRunHTTPServersStopsPeerAndClosesPoolOnListenerFailure(t *testing.T) {
@@ -60,6 +66,34 @@ func TestInternalRouterWritesProblemJSONForNotFoundAndMethodNotAllowed(t *testin
 		if recorder.Header().Get("Content-Type") != "application/problem+json" {
 			t.Fatalf("Content-Type = %q, want problem JSON", recorder.Header().Get("Content-Type"))
 		}
+	}
+}
+
+func TestProductionAdminRouterDeniesHeadersAndMalformedBodyBeforeDatabaseUse(t *testing.T) {
+	_, file, _, _ := runtime.Caller(0)
+	t.Chdir(filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..")))
+	router, err := buildAdminRouter(nil)
+	if err != nil {
+		t.Fatalf("buildAdminRouter: %v", err)
+	}
+	server := middleware.RequestID(router)
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader("{"))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Admin-ID", "header-must-not-authorize")
+	request.Header.Set("X-Request-ID", "req-production-deny")
+	response := httptest.NewRecorder()
+
+	server.ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	var problem middleware.ErrorResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatal(err)
+	}
+	if response.Header().Get("X-Request-ID") != "req-production-deny" || problem.RequestID != "req-production-deny" || problem.Code != "unauthorized" {
+		t.Fatalf("header=%q problem=%#v", response.Header().Get("X-Request-ID"), problem)
 	}
 }
 
