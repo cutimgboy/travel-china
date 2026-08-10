@@ -11,6 +11,7 @@ Status: DONE
 - PostgreSQL proof tests: `c27431338b9e262fe651d09c377e0adafd9f7789`
 - Fix round 1 complete snapshot: `a44fb0197d80baf7f9c4e5e9d75aec1f0ae57baf`
 - Fix round 2 canonical date/time and SQL inet assertion: `77246ab70c10b273cc3e3432d2dfd89244b8c35a`
+- Trace evidence update: `81861e116cc0924da5d76924835dbee72a957b2d`; current report update pending commit.
 
 ## RED / GREEN evidence
 
@@ -43,4 +44,4 @@ Status: DONE
 
 ## Concerns
 
-- None. PostgreSQL `inet` textual rendering is `203.0.113.9/32`; the test verifies the exact address prefix while the SQL parameter is still cast as `inet`.
+- None. PostgreSQL SQL `inet` equality is verified directly.
