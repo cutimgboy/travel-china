@@ -52,6 +52,7 @@ Travel China 已确认 POI 采集导入、正式 POI、不可变发布快照和�
 
 - [`获批设计`](../../docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md)
 - [`POI 领域、契约与审计修复设计`](../../docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md)
+- [`POI 领域、契约与审计修复实施计划`](../../docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md)
 - [`du-rc 参考分析`](du-rc-reference.md)
 - [`Go 框架参考分析`](go-framework-reference.md)
 - [`实施计划`](../../docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md)

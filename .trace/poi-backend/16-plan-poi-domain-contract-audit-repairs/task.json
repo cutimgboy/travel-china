@@ -1,0 +1,161 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/16-plan-poi-domain-contract-audit-repairs",
+  "effortId": "poi-backend",
+  "taskId": "16-plan-poi-domain-contract-audit-repairs",
+  "title": "编写 POI 领域、契约与审计修复实施计划",
+  "summary": "把已批准设计展开成两个测试驱动 repair tickets 和准确任务依赖。",
+  "taskType": "bugfix",
+  "status": "verified",
+  "priority": "high",
+  "labels": ["backend", "design", "planning", "poi"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/16-plan-poi-domain-contract-audit-repairs.md",
+    "references": [
+      ".trace/poi-backend/15-design-poi-domain-contract-audit-repair/result.json",
+      "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md"
+    ]
+  },
+  "intent": {
+    "problem": "获批设计尚未展开为可由独立实施者逐步执行和复审的文件、接口、RED/GREEN 命令和 trace 边界。",
+    "objective": "交付两个无占位、类型一致、覆盖全部设计决策的 repair tickets 和实施计划。",
+    "userValue": "修复能够连续执行且每一步有失败证据、通过证据和独立复审，不把模型缺口带入下游。"
+  },
+  "scope": {
+    "inScope": [
+      "编写审计、日期、读取一致性 repair 的逐步计划",
+      "编写电话、媒体契约 repair 的逐步计划",
+      "创建 Task 17、18 tickets 并更新 Task 5、6、8 依赖"
+    ],
+    "outOfScope": [
+      "修改运行时代码、migration、OpenAPI 或生成代码",
+      "执行 Task 17 或 Task 18",
+      "修改已关闭 Task 15 trace"
+    ],
+    "assumptions": [
+      "用户已批准稳定设计并继续选择 Subagent-Driven 执行",
+      "Task 18 依赖 Task 17，因为电话必须扩展 Task 17 建立的审计快照"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "计划必须以准确文件、接口、RED/GREEN 命令和提交边界覆盖获批设计。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Task 17、18 必须是独立 ticket/trace，顺序正确且真实阻塞 Task 5、6、8。",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/16-plan-poi-domain-contract-audit-repairs.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "计划包含 writing-plans required header、全局约束、逐任务文件和接口以及逐步 RED/GREEN/验证命令。",
+      "required": true,
+      "verification": {
+        "method": "inspection",
+        "command": "sed -n '1,700p' docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+        "expected": "计划完整覆盖两个 repair tickets 且每个代码阶段有失败和通过命令。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "地图和 tickets 表达 15 -> 16 -> 17 -> 18 及 17/18 对 05/06/08 的阻塞。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/poi-backend/16-plan-poi-domain-contract-audit-repairs --repo-root .",
+        "expected": "trace validation passes and map/ticket paths resolve."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "计划没有占位文本，且跨任务类型与函数签名一致。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "! rg -n 'TBD|TODO|implement later|fill in|similar to Task' docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+        "expected": "command exits 0 with no matches; manual type-consistency inspection passes."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "编写实施计划",
+        "description": "按 writing-plans 格式记录两个 repair 的文件、接口、TDD 步骤、命令和提交边界。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+          ".scratch/poi-backend/spec.md"
+        ],
+        "requirementIds": ["REQ-001"],
+        "acceptanceIds": ["AC-001", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "创建 repair tickets 和依赖",
+        "description": "创建 Task 17、18 并更新 map 中的顺序和下游阻塞。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/poi-backend/map.md",
+          ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md",
+          ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md"
+        ],
+        "requirementIds": ["REQ-002"],
+        "acceptanceIds": ["AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "自检计划",
+        "description": "执行占位扫描、trace validation、diff check 和类型一致性检查。",
+        "dependsOn": ["STEP-001", "STEP-002"],
+        "parallelizable": false,
+        "targetPaths": [
+          "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+          ".trace/poi-backend/16-plan-poi-domain-contract-audit-repairs/task.json"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "计划任务不修改运行时行为",
+    "不得修改 closed Task 15 trace",
+    "后续实现继续无外键并只从 OpenAPI 生成客户端"
+  ],
+  "dependencies": {
+    "tasks": ["poi-backend/15-design-poi-domain-contract-audit-repair"]
+  },
+  "approval": {
+    "mode": "user",
+    "status": "approved",
+    "reason": "用户批准书面设计并回复开始；计划严格展开获批范围。",
+    "approvedAt": "2026-08-10T03:30:49Z"
+  },
+  "execution": {
+    "baseCommit": "1391065d4d7294db9ffa92dbcde16838ac8021c8",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-10T03:30:49Z",
+    "updatedAt": "2026-08-10T03:35:57Z",
+    "startedAt": "2026-08-10T03:30:49Z",
+    "closedAt": null
+  }
+}
