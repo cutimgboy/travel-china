@@ -8,7 +8,7 @@
   "title": "补全 POI 公开电话与媒体本地化契约",
   "summary": "以测试驱动方式交付单一公开主要电话、非公开规范化匹配值和显式 locale 媒体元数据契约。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "implemented",
   "priority": "high",
   "labels": [
     "api",
@@ -556,7 +556,7 @@
           "AC-005",
           "AC-006"
         ],
-        "status": "in-progress"
+        "status": "completed"
       },
       {
         "id": "STEP-020",
@@ -584,7 +584,7 @@
           "AC-005",
           "AC-006"
         ],
-        "status": "pending"
+        "status": "in-progress"
       }
     ]
   },
@@ -614,7 +614,7 @@
   },
   "timestamps": {
     "createdAt": "2026-08-10T04:52:13Z",
-    "updatedAt": "2026-08-10T05:03:00Z",
+    "updatedAt": "2026-08-10T05:12:00Z",
     "startedAt": "2026-08-10T04:52:13Z",
     "closedAt": null
   }
