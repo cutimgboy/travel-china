@@ -7,14 +7,17 @@
   "taskId": "05-expose-admin-poi-http",
   "title": "开放 Admin POI HTTP Interface",
   "outcome": "completed",
-  "summary": "已实现 generated strict Admin POI 草稿 CRUD、关系替换和查询链路，并通过生产默认拒绝、稳定错误映射及 migrated PostgreSQL HTTP 集成验证；等待独立复审和控制器关闭 trace。",
+  "summary": "已完成 Admin POI HTTP 第一轮复审修复：契约与生成物对齐、类型化稳定游标、内嵌启动规范、结构化错误边界和五类读取审计均通过 migrated PostgreSQL 与全后端 race 门禁；等待复审确认和控制器关闭 trace。",
   "contextCapsule": {
     "originalIntent": "用生成的 Admin strict handler Interface 安全开放 POI 草稿 CRUD、翻译、关系、状态日志和字典读取。",
     "deliveredBehavior": [
       "生成 strict handler 真实委托 POI Service，支持草稿创建、读取、完整聚合更新、软删除、翻译/媒体/设施替换、筛选分页、五类字典和状态日志读取。",
       "生产 bootstrap 注入默认拒绝 authorizer，测试身份仅经显式依赖注入；请求 header 不能绕过授权。",
       "HTTP mapper 保留 phone omitted/null/value 三态、六类 category details、营业日期、媒体 locale 文本、确定性关系顺序和清洗后的稳定错误响应。",
-      "migrated PostgreSQL strict HTTP 测试覆盖完整纵向链路、可信 request metadata、双键状态日志游标和软删除可见性。"
+      "migrated PostgreSQL strict HTTP 测试覆盖完整纵向链路、可信 request metadata、类型化多键游标和软删除可见性。",
+      "Admin OpenAPI 已对齐 localized 分类文案、sortOrder、numeric(12,2) Money 和畸形游标 400；Go/TypeScript 生成物及内嵌自包含 Admin spec 均由契约生成。",
+      "Admin detail/list/search/dictionary/status 五类读取在 service/store seam 记录 actor、request ID、可信 IP、对象和安全过滤快照，审计写失败时读取 fail-closed。",
+      "生产路由只分发 /api/admin/v1/* 且不剥离契约路径；未知服务错误和未知领域码经注入的结构化 reporter 记录后返回无泄漏的 INTERNAL_ERROR。"
     ],
     "keyDecisions": [
       {
@@ -31,6 +34,21 @@
         "decision": "Idempotency-Key 通过强类型 context seam 传播，但不在 Task 5 宣称持久化 replay/deduplication。",
         "reason": "Task 5 建立 transport/use-case 边界；事务性发布和导入幂等属于后续纵向切片。",
         "alternativesConsidered": ["进程内 map 去重", "在 HTTP adapter 开独立事务", "忽略生成 header"]
+      },
+      {
+        "decision": "分页游标在 transport 解码成领域 typed keyset，repository 只接收完整排序键。",
+        "reason": "确保 POI、字典和状态日志分页分别与 (sort_order,id)、(kind,id)、(occurred_at,id) SQL 顺序一致，并把畸形 opaque cursor 稳定映射为 400。",
+        "alternativesConsidered": ["repository 解码 base64 字符串", "只使用 UUID 单键", "OFFSET 分页"]
+      },
+      {
+        "decision": "成功的 Admin 读取在返回前追加独立审计，审计写失败时 fail-closed。",
+        "reason": "后台读取是治理行为；明确失败策略避免返回了敏感内容却没有审计事实。",
+        "alternativesConsidered": ["best-effort 审计", "transport 直接写 audit_log", "仅审计 mutation"]
+      },
+      {
+        "decision": "生产启动使用生成包内嵌且已 internalize 的 Admin OpenAPI。",
+        "reason": "消除工作目录和仓库 YAML 运行时依赖，同时让 validator 与生成 strict router 来源一致。",
+        "alternativesConsidered": ["按相对路径扫描 YAML", "go:embed 原始多文件规范", "生产关闭请求验证"]
       }
     ],
     "invariants": [
@@ -38,29 +56,35 @@
       "生产 Admin authorization 默认拒绝且不存在 header 后门。",
       "浏览器和 Next.js 不直接访问 PostgreSQL；Transport 不持有数据库行知识。",
       "数据库 migration 不含外键或 cascade。",
-      "软删除草稿不进入 Admin detail/list 可见结果。"
+      "软删除草稿不进入 Admin detail/list 可见结果。",
+      "Admin 读取必须携带有效 Actor，并在成功返回前持久化 request ID、可信 IP 与安全读取上下文。",
+      "不透明游标必须由 transport 验证为完整 typed keyset；repository 不解析或信任游标字符串。",
+      "Admin 启动规范必须自包含，生产不得依赖当前工作目录中的 contracts 文件。"
     ],
     "futureChangeGuidance": [
       "真实 Session identity 必须通过 AdminAuthorizer seam 注入，不得引入开发 header 后门。",
       "若要求重复草稿 mutation 返回同一结果，应在获批的事务性幂等设计中持久化 key/outcome；不要把本任务的 header 传播误认为 replay 保证。",
-      "发布、下线和导入仍返回 ErrNotImplemented，后续任务应复用生成 interface 和统一错误边界。"
+      "发布、下线和导入仍返回 ErrNotImplemented，后续任务应复用生成 interface 和统一错误边界。",
+      "新增 Admin 读取操作时必须选择稳定 audit action/object kind/object ID，并只保存安全过滤摘要，不保存 opaque cursor。",
+      "若列表性能成为瓶颈，可在保持 REPEATABLE READ 快照和排序键不变的前提下批量加载聚合，避免改变当前 HTTP/领域接口。"
     ],
     "unresolved": [
-      "独立 specification/code-quality review 与 ticket/trace 关闭由控制器完成。"
+      "第一轮复审修复仍需独立 reviewer 确认，ticket/trace 关闭由控制器完成。",
+      "Admin POI 列表当前逐个加载完整聚合，保留一个次要 N+1 性能优化机会；不影响当前正确性和验收。"
     ]
   },
   "requirementResults": [
-    {"requirementId":"REQ-001","status":"satisfied","summary":"generated strict handler 已真实委托全部 Task 5 POI 操作，未重定义 HTTP DTO。","evidenceRefs":["EVID-001","EVID-002"]},
+    {"requirementId":"REQ-001","status":"satisfied","summary":"generated strict handler 已真实委托全部 Task 5 POI 操作；OpenAPI、Go/TypeScript 类型和内嵌运行时规范由同一契约生成，未重定义 HTTP DTO。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
     {"requirementId":"REQ-002","status":"satisfied","summary":"生产 bootstrap 默认拒绝，测试 allow identity 只通过显式依赖注入。","evidenceRefs":["EVID-001","EVID-002"]},
-    {"requirementId":"REQ-003","status":"satisfied","summary":"请求元数据、错误映射、版本控制、完整聚合 merge 与 phone 三态均已验证。","evidenceRefs":["EVID-001","EVID-002"]},
-    {"requirementId":"REQ-004","status":"satisfied","summary":"migrated PostgreSQL strict HTTP 集成覆盖创建、更新、查询、关系、状态日志和软删除，全部质量门通过。","evidenceRefs":["EVID-001","EVID-002"]}
+    {"requirementId":"REQ-003","status":"satisfied","summary":"请求元数据、已知/未知错误边界、结构化 reporter、版本控制、完整聚合 merge、phone 三态与五类读取审计均已验证。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"migrated PostgreSQL strict HTTP 集成覆盖创建、更新、五类读取审计、稳定多键分页、关系、状态日志和软删除，全部质量门通过。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]}
   ],
   "acceptanceResults": [
-    {"acceptanceId":"AC-001","status":"passed","summary":"Handler/mapper/error/router tests 覆盖成功、UUID、400、401、404、409、422、清洗 500 与一致 request ID。","evidenceRefs":["EVID-001","EVID-002"]},
-    {"acceptanceId":"AC-002","status":"passed","summary":"生产 deny 和显式测试 allow 装配测试通过。","evidenceRefs":["EVID-001","EVID-002"]},
+    {"acceptanceId":"AC-001","status":"passed","summary":"Handler/mapper/error/router tests 覆盖 contract discriminator、typed cursor、400/401/404/409/422、结构化清洗 500 与一致 request ID。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"生产 deny、Admin path scope、内嵌规范启动和显式测试 allow 装配测试通过。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
     {"acceptanceId":"AC-003","status":"passed","summary":"race-enabled Admin handler tests 通过，包含 phone omitted/null/value 与 Idempotency-Key 传播。","evidenceRefs":["EVID-001","EVID-002"]},
-    {"acceptanceId":"AC-004","status":"passed","summary":"migrated PostgreSQL strict HTTP 纵向链路和 integration suite 通过。","evidenceRefs":["EVID-001","EVID-002"]},
-    {"acceptanceId":"AC-005","status":"passed","summary":"backend、API 生成漂移、无外键和 diff 门禁全部通过。","evidenceRefs":["EVID-001","EVID-002"]}
+    {"acceptanceId":"AC-004","status":"passed","summary":"migrated PostgreSQL strict HTTP 纵向链路验证五类读取审计与真实 keyset 分页，integration suite 通过。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"全后端 race/build、API/SQL 生成漂移、API Client typecheck/test、无外键和 diff 门禁全部通过。","evidenceRefs":["EVID-001","EVID-002","EVID-003"]}
   ],
   "changes": {
     "files": [
@@ -89,37 +113,76 @@
       {"path":"backend/internal/transport/http/adminapi/mapper_test.go","changeType":"added","purpose":"dates, money, category details and deterministic relation mapping tests","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
       {"path":"backend/internal/transport/http/adminapi/metadata.go","changeType":"added","purpose":"typed Idempotency-Key context propagation seam","symbols":["IdempotencyKeyFromContext"],"requirementIds":["REQ-003"]},
       {"path":"backend/internal/transport/http/openapi/router.go","changeType":"modified","purpose":"route-aware unexpected-body validation around kin-openapi behavior","symbols":["rejectUnexpectedRequestBody"],"requirementIds":["REQ-001","REQ-003"]},
-      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"declared/bodyless request validation and deny boundary regressions","symbols":[],"requirementIds":["REQ-002","REQ-003"]}
+      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"declared/bodyless request validation, structured error reporting and deny boundary regressions","symbols":[],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md","changeType":"modified","purpose":"Task 5 implementation and review-fix verification handoff","symbols":[],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"]},
+      {"path":"backend/gen/adminapi/admin.gen.go","changeType":"modified","purpose":"generated Admin strict routes and typed responses after contract repair","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"backend/gen/adminapi/common.gen.go","changeType":"modified","purpose":"generated Admin POI sort, localized copy and Money types","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"backend/gen/adminapi/spec.gen.go","changeType":"added","purpose":"self-contained embedded Admin OpenAPI runtime document","symbols":["GetSwagger"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/gen/publicapi/common.gen.go","changeType":"modified","purpose":"generated Public shared POI types after common contract repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/content/postgres/poi_repository_test.go","changeType":"modified","purpose":"adapt aggregate reads to explicit non-user-visible load seam","symbols":[],"requirementIds":["REQ-003","REQ-004"]},
+      {"path":"backend/internal/tools/openapibundle/main.go","changeType":"added","purpose":"internalize shared Admin schema refs before generated spec embedding","symbols":["rewriteCommonRefs"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/transport/http/adminapi/cursor.go","changeType":"added","purpose":"versioned typed opaque POI, dictionary and status-log cursor codec","symbols":["decodeAdminPOICursor","decodeDictionaryCursor","decodeStatusLogCursor"],"requirementIds":["REQ-001","REQ-003","REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/cursor_test.go","changeType":"added","purpose":"typed cursor round-trip and crafted malformed keyset regressions","symbols":[],"requirementIds":["REQ-003","REQ-004"]},
+      {"path":"backend/internal/transport/http/middleware/chain_test.go","changeType":"modified","purpose":"uppercase shared generic error-code regressions","symbols":[],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/transport/http/middleware/error_writer.go","changeType":"modified","purpose":"unify outer HTTP generic error codes with strict API errors","symbols":["NotFound","MethodNotAllowed"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/transport/http/middleware/recoverer.go","changeType":"modified","purpose":"unify recovered panic INTERNAL_ERROR code","symbols":["Recoverer"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/transport/http/middleware/timeout.go","changeType":"modified","purpose":"unify timeout and internal generic error codes","symbols":["Timeout"],"requirementIds":["REQ-003"]},
+      {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"localized fields, sortOrder, Money precision and malformed-cursor response contract regressions","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"backend/tests/generatedcontract/embedded_admin_spec_test.go","changeType":"added","purpose":"embedded Admin spec validation and external-ref regression","symbols":[],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"contracts/openapi/admin-v1.yaml","changeType":"modified","purpose":"declare sortOrder mutation and list malformed-cursor 400 responses","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"contracts/openapi/common.yaml","changeType":"modified","purpose":"align localized category copy, sortOrder and Money with domain/database semantics","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"packages/api-client/src/generated/admin/index.ts","changeType":"modified","purpose":"generated Admin client after contract repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/attractionPoiDetails.ts","changeType":"modified","purpose":"generated localized-field ownership repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/createPoiRequest.ts","changeType":"modified","purpose":"generated create sortOrder contract","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/moneyCNY.ts","changeType":"modified","purpose":"generated numeric(12,2) Money bounds","symbols":[],"requirementIds":["REQ-001","REQ-003"]},
+      {"path":"packages/api-client/src/generated/admin/model/museumPoiDetails.ts","changeType":"modified","purpose":"generated localized-field ownership repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/poiDetail.ts","changeType":"modified","purpose":"generated POI detail sortOrder","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/poiSummary.ts","changeType":"modified","purpose":"generated POI summary sortOrder","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/poiTranslation.ts","changeType":"modified","purpose":"generated localized category copy fields","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/admin/model/updatePoiRequest.ts","changeType":"modified","purpose":"generated update sortOrder contract","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/attractionPoiDetails.ts","changeType":"modified","purpose":"generated Public localized-field ownership repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/moneyCNY.ts","changeType":"modified","purpose":"generated Public numeric(12,2) Money bounds","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/museumPoiDetails.ts","changeType":"modified","purpose":"generated Public localized-field ownership repair","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/poiDetail.ts","changeType":"modified","purpose":"generated Public POI detail sortOrder","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/poiSummary.ts","changeType":"modified","purpose":"generated Public POI summary sortOrder","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"packages/api-client/src/generated/public/model/poiTranslation.ts","changeType":"modified","purpose":"generated Public localized category copy fields","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"scripts/generate-api.sh","changeType":"modified","purpose":"bundle and generate self-contained embedded Admin OpenAPI spec","symbols":[],"requirementIds":["REQ-001","REQ-002"]}
     ],
     "commits": [
       {"sha":"9dab8fbf87b8ae437ee88074a71e62931d44d381","subject":"chore(trace): claim admin POI HTTP task","role":"implementation"},
       {"sha":"9d33bd58a7628ecf0fb84d1739525d664d7a2f3b","subject":"feat(api): expose admin POI operations","role":"implementation"},
       {"sha":"6dd58f97b441b44acdb3166e5d7bb534dac01b95","subject":"test(api): cover admin authorization boundary","role":"implementation"},
-      {"sha":"d5324d3811c13080e9a14992f16491d81d6074b4","subject":"fix(api): complete admin POI HTTP slice","role":"implementation"}
+      {"sha":"d5324d3811c13080e9a14992f16491d81d6074b4","subject":"fix(api): complete admin POI HTTP slice","role":"implementation"},
+      {"sha":"21bd450b7d1ceb014473ccd0d51e571e78dbe744","subject":"docs(trace): record admin POI HTTP implementation","role":"implementation"},
+      {"sha":"cbdc2aefb8508b40980acebb1aed1729b388e093","subject":"fix(api): address admin POI review findings","role":"implementation"}
     ]
   },
   "validation": {
     "status": "passed",
     "checks": [
-      {"id":"CHECK-001","name":"Admin handler tests","command":"cd backend\ngo test ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"passed in 15.847s with Colima/Testcontainers command environment.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-002","name":"production deny and explicit allow tests","command":"cd backend\ngo test ./internal/bootstrap ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"bootstrap passed in 3.794s and adminapi in 16.402s.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-003","name":"race-enabled phone merge tests","command":"cd backend\ngo test -race ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"passed; fresh full backend race gate recorded adminapi at 22.198s.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-004","name":"migrated PostgreSQL integration","command":"cd backend\ngo test ./tests/integration","status":"passed","exitCode":0,"actual":"passed in 25.240s with Colima/Testcontainers command environment.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
-      {"id":"CHECK-005","name":"Task 5 final gates","command":"make backend-check\nmake api-check\ngit diff --check","status":"passed","exitCode":0,"actual":"backend race/build gate, bundled-Node generated drift check and diff check all passed; no-FK scanner also checked 7 migrations.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]}
+      {"id":"CHECK-001","name":"Admin handler tests","command":"cd backend\ngo test ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"fresh full backend run passed adminapi in 25.576s; focused cursor, mapper, audit, embedded-route and error-reporting regressions also passed.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001","EVID-003"]},
+      {"id":"CHECK-002","name":"production deny and explicit allow tests","command":"cd backend\ngo test ./internal/bootstrap ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"fresh full run passed bootstrap in 3.675s and adminapi in 25.576s, including scoped production router and CWD-independent embedded spec startup.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001","EVID-003"]},
+      {"id":"CHECK-003","name":"race-enabled phone merge tests","command":"cd backend\ngo test -race ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"fresh full backend race gate passed adminapi in 24.320s with phone merge and review-fix regressions.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001","EVID-003"]},
+      {"id":"CHECK-004","name":"migrated PostgreSQL integration","command":"cd backend\ngo test ./tests/integration","status":"passed","exitCode":0,"actual":"fresh full run passed migration integration in 41.111s; Admin HTTP PostgreSQL vertical slice separately passed in 14.716s with five read-audit assertions.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001","EVID-003"]},
+      {"id":"CHECK-005","name":"Task 5 final gates","command":"make backend-check\nmake api-check\ngit diff --check","status":"passed","exitCode":0,"actual":"backend-check passed sqlc compile, full race suite and three command builds; api-check regenerated without drift, API Client typecheck/test passed, no-FK scanned 7 migrations, sqlc regenerate and diff check passed.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001","EVID-003"]}
     ]
   },
-  "risks": [],
+  "risks": [
+    {"id":"RISK-001","description":"Admin POI list hydrates each page item as a complete aggregate and can issue N+1 relation queries on large pages.","severity":"low","mitigation":"Current pages are bounded to 100 and execute in one REPEATABLE READ snapshot; optimize with batch aggregate loading in a dedicated performance slice without changing typed keyset order."}
+  ],
   "followUps": [
-    {"id":"FOLLOW-001","description":"Run independent specification and code-quality review, then close the trace and resolve the ticket.","disposition":"required","sourceRef":".scratch/poi-backend/issues/05-expose-admin-poi-http.md"}
+    {"id":"FOLLOW-001","description":"Run independent specification and code-quality re-review, then close the trace and resolve the ticket.","disposition":"required","sourceRef":".scratch/poi-backend/issues/05-expose-admin-poi-http.md"},
+    {"id":"FOLLOW-002","description":"Batch-load Admin list aggregates if measured page latency makes the bounded N+1 hydration material.","disposition":"recommended","sourceRef":".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"}
   ],
   "evidence": [
-    {"id":"EVID-001","type":"inspection","ref":"inspection:task-5-acceptance","summary":"RED/GREEN regressions, five declared acceptance commands, full backend race/build, generated drift, no-FK and diff outputs are recorded in the Task 5 report and current session.","redacted":false},
-    {"id":"EVID-002","type":"git-commit","ref":"git:d5324d3811c13080e9a14992f16491d81d6074b4","summary":"Final implementation and regression commit for the Admin POI HTTP vertical slice.","redacted":false}
+    {"id":"EVID-001","type":"inspection","ref":"inspection:task-5-acceptance","summary":"RED/GREEN regressions, five declared acceptance commands, full backend race/build, generated drift, API Client, no-FK and diff outputs are recorded in the Task 5 report and current session.","redacted":false},
+    {"id":"EVID-002","type":"git-commit","ref":"git:d5324d3811c13080e9a14992f16491d81d6074b4","summary":"Initial completed implementation and regression commit for the Admin POI HTTP vertical slice.","redacted":false},
+    {"id":"EVID-003","type":"git-commit","ref":"git:cbdc2aefb8508b40980acebb1aed1729b388e093","summary":"First independent-review repair commit covering contract drift, typed pagination, embedded bootstrap, error reporting and Admin read audit.","redacted":false}
   ],
   "provenance": {
     "baseCommit":"dac812ba584811a8e8dda6bad205b9aa79d7a975",
-    "implementationHead":"d5324d3811c13080e9a14992f16491d81d6074b4",
+    "implementationHead":"cbdc2aefb8508b40980acebb1aed1729b388e093",
     "generatedBy":"Codex Task 5 implementation agent",
-    "completedAt":"2026-08-10T09:12:53Z"
+    "completedAt":"2026-08-10T11:25:00Z"
   }
 }
