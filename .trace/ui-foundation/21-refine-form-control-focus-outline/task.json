@@ -8,7 +8,7 @@
   "title": "Refine form-control focus outline",
   "summary": "Reduce Input and Select's semantic focus ring from 2px to 1px while retaining the 1px semantic border and no focus offset.",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
   "source": {
@@ -104,8 +104,8 @@
       {"id": "STEP-002", "title": "Observe 2px-ring RED", "description": "Extend real rendered Input and Select regressions to require a 1px ring and observe their expected failures before production changes.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-003", "title": "Reduce focus ring width", "description": "Change only focus-visible:ring-2 to focus-visible:ring-1 in the Input and Select base style strings, then observe GREEN.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-004", "title": "Run gates and inspect Storybook", "description": "Run all mapped gates and inspect the requested normal and invalid Input computed styles in local Storybook, leaving its handoff page visible.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-004", "AC-005"], "status": "completed"},
-      {"id": "STEP-005", "title": "Commit implementation", "description": "Commit the minimal style correction, regressions, ticket/map, contract, evidence, and report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/21-refine-form-control-focus-outline/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"},
-      {"id": "STEP-006", "title": "Generate result and close trace", "description": "Generate result.json, resolve the ticket/map, run post-provenance --check-git, and separately commit the close record.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/21-refine-form-control-focus-outline/result.json", ".scratch/ui-foundation/issues/21-refine-form-control-focus-outline.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005", "AC-006"], "status": "pending"}
+      {"id": "STEP-005", "title": "Commit implementation", "description": "Commit the minimal style correction, regressions, ticket/map, contract, evidence, and report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/select", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/21-refine-form-control-focus-outline/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-006", "title": "Generate result and close trace", "description": "Generate result.json, resolve the ticket/map, run post-provenance --check-git, and separately commit the close record.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/21-refine-form-control-focus-outline/result.json", ".scratch/ui-foundation/issues/21-refine-form-control-focus-outline.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005", "AC-006"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -119,5 +119,5 @@
   "dependencies": {"tasks": ["ui-foundation/20-render-single-form-control-focus-outline"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The newly created ticket is ready-for-agent in its source specification and this contract exactly matches the user's explicitly approved Option A follow-up brief.", "approvedAt": "2026-08-10T05:34:10Z"},
   "execution": {"baseCommit": "4cabc8868ad8afafdd98173b049745eea6e60ff2", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-10T05:34:10Z", "updatedAt": "2026-08-10T05:38:32Z", "startedAt": "2026-08-10T05:34:10Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T05:34:10Z", "updatedAt": "2026-08-10T05:41:49Z", "startedAt": "2026-08-10T05:34:10Z", "closedAt": "2026-08-10T05:41:49Z"}
 }

@@ -1,6 +1,6 @@
 # Refine form-control focus outline
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -41,3 +41,11 @@ the closed traces for Tasks 05, 18, 19, and 20.
 
 - 2026-08-10: User explicitly approved the Task 5 follow-up Option A after
   Task 20 closed; earlier traces are immutable history only.
+
+## Answer
+
+Input and Select now render their existing 1px semantic focus border directly
+adjacent to a 1px same-color focus ring, producing a continuous 2px normal
+blue or invalid danger outline with no ring offset. Real rendered-component
+regressions, local Storybook computed styles, and all mapped quality gates
+passed.

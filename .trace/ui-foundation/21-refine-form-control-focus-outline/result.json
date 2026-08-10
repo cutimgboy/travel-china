@@ -1,0 +1,80 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/21-refine-form-control-focus-outline",
+  "effortId": "ui-foundation",
+  "taskId": "21-refine-form-control-focus-outline",
+  "title": "Refine form-control focus outline",
+  "outcome": "completed",
+  "summary": "Input and Select retain their semantic 1px focus borders and now render adjacent 1px semantic rings, creating continuous 2px normal-blue or invalid-danger outlines without offsets.",
+  "contextCapsule": {
+    "originalIntent": "Apply the user-approved Option A follow-up: reduce the adjacent Input and Select focus ring from 2px to 1px while retaining semantic colors, 1px borders, and no offset layer.",
+    "deliveredBehavior": [
+      "Normal Input and Select focus renders a --color-focus-ring border directly adjacent to a --color-focus-ring 1px ring.",
+      "Invalid Input and Field-invalid Select focus renders a danger border directly adjacent to a --color-danger 1px ring.",
+      "Real rendered-component tests require ring-1, reject ring-2 and wider/unknown ring widths, and reject nonzero ring offsets."
+    ],
+    "keyDecisions": [
+      {"decision": "Change only focus-visible:ring-2 to focus-visible:ring-1 in the two base style strings.", "reason": "The source inspection and RED assertions isolated the extra pixel to the shared ring-width utilities; this preserves every approved semantic branch and public behavior.", "alternativesConsidered": ["Change border widths", "Add opacity", "Add tokens or variants", "Introduce a ring offset", "Modify unrelated controls"]},
+      {"decision": "Keep tests at the real rendered Input/Select seam.", "reason": "The tests exercise class merging for normal, direct-invalid, and Field-composed invalid states instead of inspecting style-source strings.", "alternativesConsidered": ["Style-module string tests", "Manual-only verification", "Browser-only coverage"]}
+    ],
+    "invariants": [
+      "Normal focus border and ring use --color-focus-ring; invalid focus border uses danger and ring uses --color-danger.",
+      "Input and Select contain no nonzero focus ring offset, opacity addition, new token, or variant from this task.",
+      "Public APIs, density, ARIA, keyboard behavior, Radix encapsulation, and closed traces 05, 18, 19, and 20 remain unchanged."
+    ],
+    "futureChangeGuidance": [
+      "New form controls should use the paired 1px semantic focus border and 1px adjacent semantic ring unless an approved design explicitly changes the outline geometry.",
+      "Keep real rendered tests for semantic color, ring width, and offset absence; use computed styles for visual ring-layer changes."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Normal and invalid Inputs retain semantic focus branches, use ring-1, and reject wider rings and nonzero offsets.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Normal and Field-invalid Select triggers retain semantic focus branches, use ring-1, and reject wider rings and nonzero offsets.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "The correction is limited to the requested style modules, browser computed styles passed, and all mapped gates passed.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003", "EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Rendered Input normal and invalid regressions prove ring-1, semantic colors, no wider/unknown ring utility, and no nonzero offset.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Rendered Select normal and Field-invalid regressions prove ring-1, semantic colors, no wider/unknown ring utility, and no nonzero offset.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "The normal blue-only and invalid danger-only semantic branches remain green across all four rendered states.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Storybook computed styles show the requested normal blue and invalid red 1px border-plus-ring geometry with no white/background offset layer.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Focused/full UI tests, typecheck, lint, Storybook build, boundaries, and whitespace checks passed.", "evidenceRefs": ["EVID-002", "EVID-004"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Post-provenance Git-aware trace validation passed before this separate close commit.", "evidenceRefs": ["EVID-004"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", "changeType": "added", "purpose": "Record RED/GREEN, quality-gate, browser, commit, and self-review evidence.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/input/input.styles.ts", "changeType": "modified", "purpose": "Reduce the Input base focus ring to 1px while preserving semantic color classes.", "symbols": ["baseStyles"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/input/input.test.tsx", "changeType": "modified", "purpose": "Protect normal and invalid rendered Input against wider focus rings and nonzero offsets.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "modified", "purpose": "Reduce the Select trigger base focus ring to 1px while preserving semantic color classes.", "symbols": ["triggerBaseStyles"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Protect normal and Field-invalid rendered Select triggers against wider focus rings and nonzero offsets.", "symbols": [], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "aeacdd6a624144b101c1aa0ed8c3bf0e8d5c16de", "subject": "fix(ui): refine form-control focus outline", "role": "implementation"},
+      {"sha": "2add6d4b1467618f32696ff77f28a3897fedf9a4", "subject": "test(ui): record refined focus outline evidence", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused form-control ring regressions", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "status": "passed", "exitCode": 0, "actual": "After the expected RED run, 12 test files and 70 tests passed with the required 1px focus-ring assertions.", "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Storybook computed-style inspection", "command": "pnpm --filter @travel-china/ui storybook", "status": "passed", "exitCode": 0, "actual": "Normal Input was 1px solid rgb(29, 78, 216) with rgb(29, 78, 216) 0 0 0 1px; invalid Input was 1px solid rgb(185, 28, 28) with rgb(185, 28, 28) 0 0 0 1px; surrounding shadow layers were transparent.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-003", "name": "Mapped automated quality gates", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "status": "passed", "exitCode": 0, "actual": "The grouped command exited 0: UI tests passed 12 files/70 tests, typecheck and lint passed, Storybook built, boundaries reported 3 valid workspace packages with no cross-app imports, and diff check was clean.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-004", "name": "Post-provenance Git trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/21-refine-form-control-focus-outline --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "OK ui-foundation/21-refine-form-control-focus-outline", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-004"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "The existing jsdom pseudo-element notices still print during UI tests.", "severity": "low", "mitigation": "They predate this task and the complete test suite passes."},
+    {"id": "RISK-002", "description": "Storybook retains its existing Vite >500 kB chunk-size warning.", "severity": "low", "mitigation": "The build exits 0 and this two-style-file correction does not affect bundling."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:aeacdd6a624144b101c1aa0ed8c3bf0e8d5c16de", "summary": "Implementation commit contains the two ring-width reductions, rendered regressions, Task 21 ticket/map, and trace contract with its matching trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:2add6d4b1467618f32696ff77f28a3897fedf9a4", "summary": "Evidence-report commit records the complete RED/GREEN, mapped-gate, browser, and self-review results with its matching trailer.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:storybook-refined-focus-outline", "summary": "Local Storybook computed styles confirm normal blue and invalid danger 1px focus rings directly adjacent to matching 1px borders without an offset layer.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task-21-post-provenance-validation", "summary": "Fresh Git-aware trace validation returned the required Task 21 OK output before closure.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "4cabc8868ad8afafdd98173b049745eea6e60ff2", "implementationHead": "2add6d4b1467618f32696ff77f28a3897fedf9a4", "generatedBy": "Codex", "completedAt": "2026-08-10T05:41:49Z"}
+}
