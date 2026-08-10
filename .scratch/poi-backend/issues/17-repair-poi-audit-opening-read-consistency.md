@@ -32,4 +32,4 @@ Blocked by: 16
 
 ## Answer
 
-等待实施。
+实现提交待补齐 focused PostgreSQL proof tests 和 trace-close validation。

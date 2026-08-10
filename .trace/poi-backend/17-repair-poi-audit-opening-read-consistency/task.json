@@ -8,7 +8,7 @@
   "title": "修复 POI 审计、营业日期与读取一致性",
   "summary": "以测试驱动方式补齐审计快照、可信请求元数据、营业有效日期和一致的 PostgreSQL 聚合读取。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "implemented",
   "priority": "high",
   "labels": ["audit", "backend", "database", "poi"],
   "source": {
@@ -100,10 +100,10 @@
   "plan": {
     "steps": [
       {"id": "STEP-001", "title": "建立并认领 trace", "description": "创建已批准的执行契约并认领人类 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/task.json", ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
-      {"id": "STEP-002", "title": "修复 migration 与契约", "description": "先写 RED migration/contract 测试，再添加 migration、OpenAPI 字段并生成。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["db/migrations/00006_poi_audit_snapshots.sql", "backend/tests/integration/migrations_test.go", "contracts/openapi/common.yaml", "backend/tests/contract/openapi_test.go", "backend/gen", "packages/api-client/src/generated"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "in-progress"},
-      {"id": "STEP-003", "title": "修复领域审计与有效日期", "description": "按 RED/GREEN 实现输入日期校验、私有快照、请求元数据和事务内日志。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/platform/audit/writer.go"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-003"], "status": "pending"},
-      {"id": "STEP-004", "title": "修复 PostgreSQL 映射和读取一致性", "description": "按 RED/GREEN 更新 SQL/sqlc 映射、回滚证明和 repeatable-read 读取。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_audit.sql", "backend/internal/content/postgres", "backend/internal/content/postgres/dbgen"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "pending"},
-      {"id": "STEP-005", "title": "验收并关闭 trace", "description": "运行所有 acceptance gates，提交实现，生成 result，验证 trace 并单独关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency", ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+      {"id": "STEP-002", "title": "修复 migration 与契约", "description": "先写 RED migration/contract 测试，再添加 migration、OpenAPI 字段并生成。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["db/migrations/00006_poi_audit_snapshots.sql", "backend/tests/integration/migrations_test.go", "contracts/openapi/common.yaml", "backend/tests/contract/openapi_test.go", "backend/gen", "packages/api-client/src/generated"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+      {"id": "STEP-003", "title": "修复领域审计与有效日期", "description": "按 RED/GREEN 实现输入日期校验、私有快照、请求元数据和事务内日志。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/poi", "backend/internal/platform/audit/writer.go"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "修复 PostgreSQL 映射和读取一致性", "description": "按 RED/GREEN 更新 SQL/sqlc 映射、回滚证明和 repeatable-read 读取。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries/poi_audit.sql", "backend/internal/content/postgres", "backend/internal/content/postgres/dbgen"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "验收并关闭 trace", "description": "运行所有 acceptance gates，提交实现，生成 result，验证 trace 并单独关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency", ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "in-progress"}
     ]
   },
   "constraints": [
@@ -115,5 +115,5 @@
   "dependencies": {"tasks": ["poi-backend/16-plan-poi-domain-contract-audit-repairs"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Task 17 ticket 状态为 ready-for-agent，Task 16 已关闭，本文契约逐项遵循已批准设计和 ticket 范围。", "approvedAt": "2026-08-10T03:41:19Z"},
   "execution": {"baseCommit": "2084397f323a393cf5db0e4830654b9f17091487", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-10T03:41:19Z", "updatedAt": "2026-08-10T03:41:19Z", "startedAt": "2026-08-10T03:41:19Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-10T03:41:19Z", "updatedAt": "2026-08-10T04:10:00Z", "startedAt": "2026-08-10T03:41:19Z", "closedAt": null}
 }
