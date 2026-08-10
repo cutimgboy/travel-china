@@ -25,6 +25,6 @@ All exited 0 on the current corrective worktree:
 5. `pnpm check:boundaries` — 3 valid workspace packages; no cross-app imports.
 6. `git diff --check` and normal Task 23 trace validation.
 
-## Browser handoff
+## Prior browser handoff
 
-No browser surface was available: the local Storybook server listened on port 6006, but browser discovery returned an empty list. Therefore no computed-style result and no manual keyboard result are claimed here. Task 23 remains blocked until the user confirms the complete Select sequence specified in its task contract.
+At the time of the automated handoff, no browser surface was available: the local Storybook server listened on port 6006, but browser discovery returned an empty list. Therefore this document did not claim a computed-style result or manual keyboard result. The later actual completion is recorded separately in `manual-browser-observation.md`.
