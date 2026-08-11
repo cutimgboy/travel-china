@@ -8,7 +8,7 @@
   "title": "Reject multi-run SDD paths",
   "summary": "Reject malformed closed-trace SDD references whose repeated slash runs were previously missed by candidate recognition.",
   "taskType": "bugfix",
-  "status": "verified",
+  "status": "closed",
   "priority": "high",
   "labels": ["tooling", "trace", "quality"],
   "source": {
@@ -157,7 +157,7 @@
         "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/35-reject-multirun-sdd-paths"],
         "requirementIds": ["REQ-003"],
         "acceptanceIds": ["AC-004"],
-        "status": "in-progress"
+        "status": "completed"
       }
     ]
   },
@@ -179,8 +179,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-11T05:35:00Z",
-    "updatedAt": "2026-08-11T05:58:00Z",
+    "updatedAt": "2026-08-11T06:07:00Z",
     "startedAt": "2026-08-11T05:37:00Z",
-    "closedAt": null
+    "closedAt": "2026-08-11T06:07:00Z"
   }
 }

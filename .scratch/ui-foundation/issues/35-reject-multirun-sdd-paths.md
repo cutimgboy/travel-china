@@ -1,6 +1,6 @@
 # 拒绝 multi-run SDD paths
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -28,3 +28,9 @@ Blocked by: 34
 
 - 2026-08-11：Task34 re-review 发现 `.replace(/\\/+/, "/")` 只处理首个 slash run，导致带前缀 `./` 的 multi-run SDD path 不会被视为候选。
 - 2026-08-11：ticket 原状态为 ready-for-agent；Task35 contract 已验证，范围与明确授权 finding 一致，自动批准并 claim。
+
+## Answer
+
+- Closed-trace SDD candidate recognition now collapses every separator run before checking exact `.superpowers/sdd` segments.
+- Collector-level regression coverage rejects both `./.superpowers//sdd/archive.md` and `./.superpowers/sdd//archive.md` through the existing canonical rejection path.
+- Focused/full gates, all 35 validators, and no-hardlinks detached-clone validation passed without changing closed Task31–34 history.

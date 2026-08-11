@@ -36,7 +36,7 @@
 | 32 | [使 trace archive 与 SDD 工具兼容](issues/32-make-trace-archive-tool-compatible.md) | resolved | 31 |
 | 33 | [执行 trace archive roundtrip](issues/33-enforce-trace-archive-roundtrip.md) | resolved | 32 |
 | 34 | [关闭 trace archive proof gaps](issues/34-close-trace-archive-proof-gaps.md) | resolved | 33 |
-| 35 | [拒绝 multi-run SDD paths](issues/35-reject-multirun-sdd-paths.md) | claimed | 34 |
+| 35 | [拒绝 multi-run SDD paths](issues/35-reject-multirun-sdd-paths.md) | resolved | 34 |
 
 依赖关系：
 
