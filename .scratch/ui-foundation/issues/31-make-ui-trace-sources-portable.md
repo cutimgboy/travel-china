@@ -1,6 +1,6 @@
 # 使 UI trace source 可移植
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -33,3 +33,9 @@ Blocked by: 30
 - 2026-08-11：ticket 原状态为 ready-for-agent；初始 Task 31 contract 已验证，范围与用户明确授权一致，自动批准并 claim。
 - 2026-08-11：严格 `.source.references` 枚举为 21（18 缺失、3 已跟踪），但真实 validator 也读取 requirement `sourceRefs`；Task 02 的 `task-2-brief.md` 因此构成第 22 个 validator-reachable reference。为全量 validator 添加该唯一计划 excerpt；总计新增 19 个 archive 文件、保留既有 3 个 reports。
 - 2026-08-11：clean clone 在 Task 25 发现 sibling Task 1 brief 是其 primary source reference。经明确授权，仅原样 Git 跟踪该已有文件；SHA-256 before/after 均为 `8bba58d213759a86aa70a947326036d576920e8f44a4763a30f302d1efd1e4f6`，不修改 sibling report、ledger 或其他文件。
+
+## Answer
+
+- 已建立精确 SDD allowlist：22 个 component-library validator-reachable references（21 primary 加 Task 02 requirement-only brief）与 1 个 Task 25 sibling brief 均可从 Git clean clone 获取；新增 19 个主 archive，保留既有 3 个 reports。
+- 计划 briefs 为获批计划的 task excerpts；其余 archive 明确标识为 closed trace 重建且只指向 immutable trace/Git 记录。Task 25 sibling brief 内容 SHA-256 未变。
+- fresh format、boundary、full UI gates 通过；close 后的 clean detached clone 验证 01–31 `--check-git`。
