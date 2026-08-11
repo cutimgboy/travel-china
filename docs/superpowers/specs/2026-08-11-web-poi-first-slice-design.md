@@ -23,6 +23,8 @@ Date: 2026-08-11
 
 Worker Task09 不阻塞公开契约、页面 Module 和页面测试；它只控制最终“导入/发布后 Web 可见”的真实 Smoke 时点。Admin worktree 不作为实现基线。
 
+真实爬虫内容预计晚于 Web 开发数日到达，也不作为本切片的开工条件。本切片先固定数据库到页面的映射链，并使用明确标记的合成数据完成测试和开发联调。合成内容只能存在于测试 Adapter、开发种子和测试夹具中；生产 Public API 失败时不得回退到它。真实数据到达后必须继续经过“采集记录 → 导入/匹配 → 草稿 → 发布快照 → Public API”，Web 不读取爬虫文件或为其建立第二套 DTO。
+
 ## 3. 路由、locale 与 Canonical
 
 正式路由：
@@ -61,6 +63,10 @@ UUID 是永久身份。slug 由当前命中的本地化名称生成，使用 Uni
 - `city: { id, name }`，只用于当前列表展示，不承诺城市详情路由。
 - 可选 WGS84 坐标、人民币参考价、默认全局顺序和更新时间。
 - 可选 `cover` 公开媒体描述。
+
+现有 `content.cities` 只有稳定标识和 `code`，没有可展示的多语言名称。本切片新增最小 `content.city_translations` 结构，保存城市、locale 和名称，并为深圳开发种子提供 13 个 locale。公开读取只允许 `online` 城市的可公开名称进入 POI DTO；本切片不借此实现城市 CRUD、城市发布工作流或城市页面。后续城市纵向切片可扩展同一翻译结构和正式发布模型，不改变 POI DTO 的 `city: {id, name}` Interface。
+
+`packages/api-client` 仍是 OpenAPI 生成的 TypeScript 协议客户端，而不是数据库镜像。端到端对齐由四个关口共同保证：migration/SQLC 校验数据库与查询、Go Repository 测试校验查询与领域读模型、Handler/契约测试校验领域映射与 OpenAPI、生成漂移和 Web Adapter 测试校验 OpenAPI 与页面模型。
 
 公开 Detail 在 Summary 基础上提供：
 

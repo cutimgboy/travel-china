@@ -34,6 +34,7 @@
   "scope": {
     "inScope": [
       "专用 Public POI Summary/Detail、城市摘要、公开媒体描述和 Go 公开读取。",
+      "最小 city_translations 结构，以及只用于测试/开发联调的 13 语种合成数据。",
       "13 种 Web locale、Public API locale 映射、Accept-Language 默认和 slug-uuid Canonical。",
       "Web Shell、POI 列表、POI 详情、URL Query/游标、Metadata 和完整页面状态。",
       "深 POI Module、正式生成客户端 Adapter、测试内存 Adapter 和时间型缓存。",
@@ -48,7 +49,8 @@
     "assumptions": [
       "UI foundation 和 Web 构建/测试基线保持稳定。",
       "main 上的 Public POI 发布读取是本切片的起点，Task09 只约束最终导入发布 Smoke。",
-      "公开媒体可由配置化 PublicMediaURLResolver 生成受控 URL，不需要本切片新增媒体代理服务。"
+      "公开媒体可由配置化 PublicMediaURLResolver 生成受控 URL，不需要本切片新增媒体代理服务。",
+      "真实爬虫内容未到不阻塞开发；它到达后继续走导入、发布和同一 Public API，不建立 Web 特例。"
     ]
   },
   "requirements": [
@@ -189,7 +191,7 @@
         "targetPaths": ["docs/superpowers/plans/2026-08-11-web-poi-first-slice.md"],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
-        "status": "pending"
+        "status": "in-progress"
       },
       {
         "id": "STEP-003",
@@ -197,7 +199,7 @@
         "description": "先写契约和 Go 失败测试，再实现专用公开 DTO、城市摘要、媒体 URL 解析和发布态读取。",
         "dependsOn": ["STEP-002"],
         "parallelizable": false,
-        "targetPaths": ["contracts/openapi", "backend/gen", "backend/internal/content", "backend/internal/transport/http/publicapi", "packages/api-client/src/generated"],
+        "targetPaths": ["db/migrations", "db/seeds/dev", "contracts/openapi", "backend/gen", "backend/internal/content", "backend/internal/transport/http/publicapi", "packages/api-client/src/generated"],
         "requirementIds": ["REQ-001", "REQ-007"],
         "acceptanceIds": ["AC-001", "AC-007"],
         "status": "pending"
@@ -274,8 +276,8 @@
   "approval": {
     "mode": "user",
     "status": "approved",
-    "reason": "用户于 2026-08-11 确认立即启动 Web POI 首期、slug-uuid/locale 规则、契约优先路径以及完整架构、数据流、错误和测试设计。",
-    "approvedAt": "2026-08-11T09:41:13Z"
+    "reason": "用户于 2026-08-11 确认采用建议方案：本切片新增最小 city_translations 和测试/开发合成数据，真实爬虫内容后续通过既有导入、发布和 Public API 接入。",
+    "approvedAt": "2026-08-11T10:21:15Z"
   },
   "execution": {
     "baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793",
@@ -283,7 +285,7 @@
   },
   "timestamps": {
     "createdAt": "2026-08-11T09:41:13Z",
-    "updatedAt": "2026-08-11T09:41:13Z",
+    "updatedAt": "2026-08-11T10:21:15Z",
     "startedAt": "2026-08-11T09:41:13Z",
     "closedAt": null
   }
