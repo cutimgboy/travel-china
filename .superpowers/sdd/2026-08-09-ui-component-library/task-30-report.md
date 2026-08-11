@@ -32,3 +32,13 @@ build, and normal Playwright 2/2. The real Web `探索北京` CTA still asserts
   - Web: `05fc769816a7b7016dbc0a51088ff7c489e1a8cc138ffeee36539c906948f8b0`
   - Admin list: `6424385ebd36b16c1fc44957039f52eb6f290b48944f38635ac4fe62f0b14718`
   - Admin dialog: `2873b42d9c1f0a41186933c4edc633e0fe0b13d4548b66a03e50983335bf8e59`
+
+## Closure evidence
+
+With the Codex bundled Node directory prepended to `PATH`, these commands were
+rerun after the trace-close commit:
+
+- `node scripts/check-ui-lifecycle.mjs` exited 0 and reported `30 ui-foundation map rows match ticket lifecycle metadata.`
+- `python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/30-stabilize-button-slot-marker --repo-root . --check-git` exited 0 and reported `OK ui-foundation/30-stabilize-button-slot-marker`.
+- `git diff --check` exited 0.
+- `git status --short` produced no output.
