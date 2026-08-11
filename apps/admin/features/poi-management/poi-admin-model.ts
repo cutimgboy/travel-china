@@ -51,3 +51,17 @@ export interface PoiListPage {
   nextCursor?: string;
   overview?: PoiListOverview;
 }
+
+export interface PoiEditorOption {
+  disabled?: boolean;
+  label: string;
+  value: string;
+}
+
+export interface PoiStatusLogEntry {
+  actorName: string;
+  at: string;
+  fromStatus?: PoiStatusView;
+  requestId: string;
+  toStatus: PoiStatusView;
+}
