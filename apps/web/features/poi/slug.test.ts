@@ -23,12 +23,22 @@ describe("parsePoiRouteSegment", () => {
     });
   });
 
+  it("decodes a percent-encoded Unicode slug from a dynamic route param", () => {
+    expect(
+      parsePoiRouteSegment(`${encodeURIComponent("深圳湾公园")}-${poiId}`),
+    ).toEqual({
+      id: poiId,
+      slug: "深圳湾公园",
+    });
+  });
+
   it.each([
     "old-name-not-a-uuid",
     `${poiId}`,
     `-${poiId}`,
     `old-name-${poiId}-suffix`,
     "old-name-6d1f1f1e-1234-4abc-8def-1234567890a",
+    `broken%slug-${poiId}`,
   ])("rejects malformed route segment %s", (segment) => {
     expect(parsePoiRouteSegment(segment)).toBeUndefined();
   });

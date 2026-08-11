@@ -1,8 +1,21 @@
 import { defineConfig, devices } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const fixtureEnvironment: Record<string, string> = {};
+const colimaSocket = join(homedir(), ".colima/default/docker.sock");
+if (!process.env.DOCKER_HOST && existsSync(colimaSocket)) {
+  fixtureEnvironment.DOCKER_HOST = `unix://${colimaSocket}`;
+  fixtureEnvironment.TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE =
+    "/var/run/docker.sock";
+}
 
 export default defineConfig({
   testDir: "./apps",
   testMatch: "**/tests/**/*.spec.ts",
+  fullyParallel: false,
+  workers: 1,
   retries: process.env.CI ? 1 : 0,
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}{ext}",
   reporter: [["html", { open: "never" }]],
@@ -29,14 +42,22 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "pnpm --filter @travel-china/web dev --hostname 127.0.0.1",
-      url: "http://127.0.0.1:3000",
-      reuseExistingServer: !process.env.CI,
+      command: "cd backend && go run ./cmd/web-poi-test-fixture",
+      env: fixtureEnvironment,
+      url: "http://127.0.0.1:18081/healthz",
+      reuseExistingServer: false,
+      timeout: 300_000,
+    },
+    {
+      command:
+        "PLAYWRIGHT_VISUAL_TEST=1 PUBLIC_API_BASE_URL=http://127.0.0.1:18080 pnpm --filter @travel-china/web dev --hostname 127.0.0.1",
+      url: "http://127.0.0.1:3000/zh-CN/pois",
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {
       command: "pnpm --filter @travel-china/admin dev --hostname 127.0.0.1",
-      url: "http://127.0.0.1:3001",
+      url: "http://127.0.0.1:3001/admin/cities",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

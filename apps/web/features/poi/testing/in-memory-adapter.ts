@@ -5,7 +5,11 @@ import type {
   PoiListQuery,
   PoiReader,
 } from "../model";
-import { canonicalPoiHref, parsePoiRouteSegment } from "../slug";
+import {
+  canonicalPoiHref,
+  isCanonicalPoiRouteSegment,
+  parsePoiRouteSegment,
+} from "../slug";
 
 export function createInMemoryPoiReader(
   records: readonly PoiDetailPage[],
@@ -41,9 +45,7 @@ export function createInMemoryPoiReader(
       if (!record) return { kind: "not-found" };
 
       const canonicalHref = canonicalPoiHref(locale, record.id, record.name);
-      if (
-        routeSegment !== canonicalHref.slice(canonicalHref.lastIndexOf("/") + 1)
-      ) {
+      if (!isCanonicalPoiRouteSegment(routeSegment, record.id, record.name)) {
         return { kind: "redirect", canonicalHref };
       }
       return { kind: "ready", page: record };

@@ -7,7 +7,11 @@ import {
 
 import { toPublicLocale } from "../../lib/i18n/locales";
 import type { WebLocale } from "../../lib/i18n/locales";
-import { canonicalPoiHref, parsePoiRouteSegment } from "./slug";
+import {
+  canonicalPoiHref,
+  isCanonicalPoiRouteSegment,
+  parsePoiRouteSegment,
+} from "./slug";
 import type {
   NamedReference,
   PoiCategoryDetails,
@@ -80,10 +84,7 @@ export function createHttpPoiReader(options: HttpPoiReaderOptions): PoiReader {
         if (response.status !== 200) return { kind: "not-found" };
         const page = mapDetail(response.data);
         const canonicalHref = canonicalPoiHref(locale, page.id, page.name);
-        if (
-          routeSegment !==
-          canonicalHref.slice(canonicalHref.lastIndexOf("/") + 1)
-        ) {
+        if (!isCanonicalPoiRouteSegment(routeSegment, page.id, page.name)) {
           return { kind: "redirect", canonicalHref };
         }
         return { kind: "ready", page };

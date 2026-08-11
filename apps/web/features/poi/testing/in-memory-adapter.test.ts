@@ -141,4 +141,19 @@ describe("in-memory POI reader", () => {
       reader.detail("missing-6d1f1f1e-1234-4abc-8def-1234567890ac", "en"),
     ).resolves.toEqual({ kind: "not-found" });
   });
+
+  it("accepts a percent-encoded canonical Unicode route segment", async () => {
+    const unicodeRecord: PoiDetailPage = {
+      ...restaurant,
+      name: "深圳湾餐厅",
+    };
+    const reader = createInMemoryPoiReader([unicodeRecord]);
+
+    await expect(
+      reader.detail(
+        `${encodeURIComponent(unicodeRecord.name)}-${restaurantId}`,
+        "zh-CN",
+      ),
+    ).resolves.toMatchObject({ kind: "ready" });
+  });
 });

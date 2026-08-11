@@ -22,7 +22,10 @@ export function slugifyPoiName(name: string): string {
 export function parsePoiRouteSegment(
   routeSegment: string,
 ): ParsedPoiRouteSegment | undefined {
-  const match = routeSegment.match(routeSegmentPattern);
+  const decodedRouteSegment = decodePoiRouteSegment(routeSegment);
+  if (decodedRouteSegment === undefined) return undefined;
+
+  const match = decodedRouteSegment.match(routeSegmentPattern);
   if (!match) return undefined;
 
   const [, slug, id] = match;
@@ -31,10 +34,34 @@ export function parsePoiRouteSegment(
   return { id: id!.toLowerCase(), slug: slug! };
 }
 
+export function decodePoiRouteSegment(
+  routeSegment: string,
+): string | undefined {
+  try {
+    return decodeURIComponent(routeSegment);
+  } catch {
+    return undefined;
+  }
+}
+
+export function isCanonicalPoiRouteSegment(
+  routeSegment: string,
+  id: string,
+  name: string,
+): boolean {
+  return (
+    decodePoiRouteSegment(routeSegment) === canonicalPoiRouteSegment(id, name)
+  );
+}
+
+function canonicalPoiRouteSegment(id: string, name: string): string {
+  return `${slugifyPoiName(name)}-${id}`;
+}
+
 export function canonicalPoiHref(
   locale: WebLocale,
   id: string,
   name: string,
 ): string {
-  return `/${locale}/pois/${slugifyPoiName(name)}-${id}`;
+  return `/${locale}/pois/${canonicalPoiRouteSegment(id, name)}`;
 }

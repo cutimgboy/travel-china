@@ -353,6 +353,17 @@ describe("HTTP POI reader", () => {
     );
   });
 
+  it("accepts a percent-encoded canonical Unicode route segment", async () => {
+    const reader = createHttpPoiReader({
+      baseURL: "https://api.example",
+      fetch: recordingFetch([response(detail)]).fetch,
+    });
+
+    await expect(
+      reader.detail(`${encodeURIComponent("深圳湾餐厅")}-${poiId}`, "zh-CN"),
+    ).resolves.toMatchObject({ kind: "ready" });
+  });
+
   it.each(categoryMappingCases)(
     "maps every $name category-detail value into the page model",
     async ({ generated, expected }) => {
