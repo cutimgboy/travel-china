@@ -41,8 +41,7 @@ paths:
           description: Published POIs only.
           content:
             application/json:
-              schema:
-                { $ref: "./common.yaml#/components/schemas/PoiSummaryPage" }
+              schema: { $ref: "#/components/schemas/PublicPoiSummaryPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/v1/pois/{poiId}:
@@ -63,7 +62,7 @@ paths:
           description: Published localised POI detail.
           content:
             application/json:
-              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+              schema: { $ref: "#/components/schemas/PublicPoiDetail" }
         "400": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -85,3 +84,197 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }
+  schemas:
+    PublicCityReference:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 300 }
+    PublicNamedReference:
+      type: object
+      additionalProperties: false
+      required: [id, code, name]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, minLength: 1, maxLength: 100 }
+        name: { type: string, minLength: 1, maxLength: 300 }
+    PublicPoiMedia:
+      type: object
+      additionalProperties: false
+      required: [mediaAssetId, purpose, sortOrder, url, altText]
+      properties:
+        mediaAssetId: { type: string, format: uuid }
+        purpose: { type: string, enum: [cover, gallery] }
+        sortOrder: { type: integer, format: int32, minimum: 0 }
+        url: { type: string, format: uri, maxLength: 2000 }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        altText: { type: string, minLength: 1, maxLength: 500 }
+    PublicPoiSummary:
+      type: object
+      additionalProperties: false
+      required: [id, objectKind, poiCategory, locale, name, city, sortOrder, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        objectKind: { type: string, enum: [poi] }
+        poiCategory: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
+        locale: { $ref: "./common.yaml#/components/schemas/Locale" }
+        name: { type: string, minLength: 1, maxLength: 300 }
+        summary: { type: string, maxLength: 2000 }
+        city: { $ref: "#/components/schemas/PublicCityReference" }
+        address: { type: string, maxLength: 1000 }
+        location: { $ref: "./common.yaml#/components/schemas/GeoPoint" }
+        referencePrice: { $ref: "./common.yaml#/components/schemas/MoneyCNY" }
+        cover: { $ref: "#/components/schemas/PublicPoiMedia" }
+        sortOrder: { type: integer, format: int32, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    PublicPoiDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          objectKind,
+          poiCategory,
+          locale,
+          name,
+          city,
+          sortOrder,
+          updatedAt,
+          description,
+          seoTitle,
+          seoDescription,
+          openingPeriods,
+          media,
+          facilities,
+          categoryDetails,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        objectKind: { type: string, enum: [poi] }
+        poiCategory: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
+        locale: { $ref: "./common.yaml#/components/schemas/Locale" }
+        name: { type: string, minLength: 1, maxLength: 300 }
+        summary: { type: string, maxLength: 2000 }
+        city: { $ref: "#/components/schemas/PublicCityReference" }
+        address: { type: string, maxLength: 1000 }
+        location: { $ref: "./common.yaml#/components/schemas/GeoPoint" }
+        referencePrice: { $ref: "./common.yaml#/components/schemas/MoneyCNY" }
+        cover: { $ref: "#/components/schemas/PublicPoiMedia" }
+        sortOrder: { type: integer, format: int32, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+        description: { type: string, minLength: 1, maxLength: 20000 }
+        seoTitle: { type: string, minLength: 1, maxLength: 300 }
+        seoDescription: { type: string, minLength: 1, maxLength: 500 }
+        phone: { $ref: "./common.yaml#/components/schemas/Phone" }
+        openingPeriods:
+          type: array
+          items: { $ref: "./common.yaml#/components/schemas/PoiOpeningPeriod" }
+        media:
+          type: array
+          items: { $ref: "#/components/schemas/PublicPoiMedia" }
+        facilities:
+          type: array
+          items: { $ref: "#/components/schemas/PublicNamedReference" }
+        bestTimeToVisit: { type: string, maxLength: 500 }
+        tips: { type: string, maxLength: 2000 }
+        freePolicy: { type: string, maxLength: 2000 }
+        collectionHighlights: { type: string, maxLength: 4000 }
+        categoryDetails: { $ref: "#/components/schemas/PublicPoiCategoryDetails" }
+    PublicPoiSummaryPage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PublicPoiSummary" }
+    PublicPoiCategoryDetails:
+      oneOf:
+        - $ref: "#/components/schemas/PublicAttractionPoiDetails"
+        - $ref: "#/components/schemas/PublicRestaurantPoiDetails"
+        - $ref: "#/components/schemas/PublicMuseumPoiDetails"
+        - $ref: "#/components/schemas/PublicShoppingPoiDetails"
+        - $ref: "#/components/schemas/PublicExperiencePoiDetails"
+        - $ref: "#/components/schemas/PublicEmbassyPoiDetails"
+      discriminator:
+        propertyName: category
+        mapping:
+          attraction: "#/components/schemas/PublicAttractionPoiDetails"
+          restaurant: "#/components/schemas/PublicRestaurantPoiDetails"
+          museum: "#/components/schemas/PublicMuseumPoiDetails"
+          shopping: "#/components/schemas/PublicShoppingPoiDetails"
+          experience: "#/components/schemas/PublicExperiencePoiDetails"
+          embassy: "#/components/schemas/PublicEmbassyPoiDetails"
+    PublicAttractionPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, type]
+      properties:
+        category: { type: string, enum: [attraction] }
+        type: { $ref: "#/components/schemas/PublicNamedReference" }
+        recommendedDurationMinutes: { type: integer, minimum: 1 }
+    PublicRestaurantPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, cuisine]
+      properties:
+        category: { type: string, enum: [restaurant] }
+        cuisine: { $ref: "#/components/schemas/PublicNamedReference" }
+        isHalal: { type: boolean }
+        isVegetarian: { type: boolean }
+        priceRange: { $ref: "./common.yaml#/components/schemas/PriceRange" }
+    PublicMuseumPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, type, isFree]
+      properties:
+        category: { type: string, enum: [museum] }
+        type: { $ref: "#/components/schemas/PublicNamedReference" }
+        isFree: { type: boolean }
+    PublicShoppingPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, shoppingType, representativeBrands]
+      properties:
+        category: { type: string, enum: [shopping] }
+        shoppingType: { $ref: "#/components/schemas/PublicNamedReference" }
+        representativeBrands:
+          type: array
+          items: { type: string, maxLength: 300 }
+        hasDiningArea: { type: boolean }
+        hasParking: { type: boolean }
+    PublicExperiencePoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, experienceCategory]
+      properties:
+        category: { type: string, enum: [experience] }
+        experienceCategory: { $ref: "#/components/schemas/PublicNamedReference" }
+        durationMinutes: { type: integer, minimum: 1 }
+    PublicEmbassyPoiDetails:
+      type: object
+      additionalProperties: false
+      required: [category, countryCode, missionType, visaService]
+      properties:
+        category: { type: string, enum: [embassy] }
+        countryCode:
+          type: string
+          pattern: "^[A-Z]{2}$"
+        missionType: { $ref: "./common.yaml#/components/schemas/MissionType" }
+        phone: { $ref: "./common.yaml#/components/schemas/Phone" }
+        emergencyPhone: { $ref: "./common.yaml#/components/schemas/Phone" }
+        website: { type: string, format: uri, maxLength: 2000 }
+        email: { type: string, format: email, maxLength: 320 }
+        consularHours: { type: string, maxLength: 2000 }
+        visaService: { type: boolean }
+        visaAppointmentUrl: { type: string, format: uri, maxLength: 2000 }

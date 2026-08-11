@@ -10,11 +10,316 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for PublicAttractionPoiDetailsCategory.
+const (
+	Attraction PublicAttractionPoiDetailsCategory = "attraction"
+)
+
+// Valid indicates whether the value is a known member of the PublicAttractionPoiDetailsCategory enum.
+func (e PublicAttractionPoiDetailsCategory) Valid() bool {
+	switch e {
+	case Attraction:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicEmbassyPoiDetailsCategory.
+const (
+	Embassy PublicEmbassyPoiDetailsCategory = "embassy"
+)
+
+// Valid indicates whether the value is a known member of the PublicEmbassyPoiDetailsCategory enum.
+func (e PublicEmbassyPoiDetailsCategory) Valid() bool {
+	switch e {
+	case Embassy:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicExperiencePoiDetailsCategory.
+const (
+	Experience PublicExperiencePoiDetailsCategory = "experience"
+)
+
+// Valid indicates whether the value is a known member of the PublicExperiencePoiDetailsCategory enum.
+func (e PublicExperiencePoiDetailsCategory) Valid() bool {
+	switch e {
+	case Experience:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicMuseumPoiDetailsCategory.
+const (
+	Museum PublicMuseumPoiDetailsCategory = "museum"
+)
+
+// Valid indicates whether the value is a known member of the PublicMuseumPoiDetailsCategory enum.
+func (e PublicMuseumPoiDetailsCategory) Valid() bool {
+	switch e {
+	case Museum:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicPoiDetailObjectKind.
+const (
+	PublicPoiDetailObjectKindPoi PublicPoiDetailObjectKind = "poi"
+)
+
+// Valid indicates whether the value is a known member of the PublicPoiDetailObjectKind enum.
+func (e PublicPoiDetailObjectKind) Valid() bool {
+	switch e {
+	case PublicPoiDetailObjectKindPoi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicPoiMediaPurpose.
+const (
+	Cover   PublicPoiMediaPurpose = "cover"
+	Gallery PublicPoiMediaPurpose = "gallery"
+)
+
+// Valid indicates whether the value is a known member of the PublicPoiMediaPurpose enum.
+func (e PublicPoiMediaPurpose) Valid() bool {
+	switch e {
+	case Cover:
+		return true
+	case Gallery:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicPoiSummaryObjectKind.
+const (
+	PublicPoiSummaryObjectKindPoi PublicPoiSummaryObjectKind = "poi"
+)
+
+// Valid indicates whether the value is a known member of the PublicPoiSummaryObjectKind enum.
+func (e PublicPoiSummaryObjectKind) Valid() bool {
+	switch e {
+	case PublicPoiSummaryObjectKindPoi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicRestaurantPoiDetailsCategory.
+const (
+	Restaurant PublicRestaurantPoiDetailsCategory = "restaurant"
+)
+
+// Valid indicates whether the value is a known member of the PublicRestaurantPoiDetailsCategory enum.
+func (e PublicRestaurantPoiDetailsCategory) Valid() bool {
+	switch e {
+	case Restaurant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicShoppingPoiDetailsCategory.
+const (
+	Shopping PublicShoppingPoiDetailsCategory = "shopping"
+)
+
+// Valid indicates whether the value is a known member of the PublicShoppingPoiDetailsCategory enum.
+func (e PublicShoppingPoiDetailsCategory) Valid() bool {
+	switch e {
+	case Shopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// PublicAttractionPoiDetails defines model for PublicAttractionPoiDetails.
+type PublicAttractionPoiDetails struct {
+	Category                   PublicAttractionPoiDetailsCategory `json:"category"`
+	RecommendedDurationMinutes *int                               `json:"recommendedDurationMinutes,omitempty"`
+	Type                       PublicNamedReference               `json:"type"`
+}
+
+// PublicAttractionPoiDetailsCategory defines model for PublicAttractionPoiDetails.Category.
+type PublicAttractionPoiDetailsCategory string
+
+// PublicCityReference defines model for PublicCityReference.
+type PublicCityReference struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// PublicEmbassyPoiDetails defines model for PublicEmbassyPoiDetails.
+type PublicEmbassyPoiDetails struct {
+	Category           PublicEmbassyPoiDetailsCategory `json:"category"`
+	ConsularHours      *string                         `json:"consularHours,omitempty"`
+	CountryCode        string                          `json:"countryCode"`
+	Email              *openapi_types.Email            `json:"email,omitempty"`
+	EmergencyPhone     *Phone                          `json:"emergencyPhone,omitempty"`
+	MissionType        MissionType                     `json:"missionType"`
+	Phone              *Phone                          `json:"phone,omitempty"`
+	VisaAppointmentUrl *string                         `json:"visaAppointmentUrl,omitempty"`
+	VisaService        bool                            `json:"visaService"`
+	Website            *string                         `json:"website,omitempty"`
+}
+
+// PublicEmbassyPoiDetailsCategory defines model for PublicEmbassyPoiDetails.Category.
+type PublicEmbassyPoiDetailsCategory string
+
+// PublicExperiencePoiDetails defines model for PublicExperiencePoiDetails.
+type PublicExperiencePoiDetails struct {
+	Category           PublicExperiencePoiDetailsCategory `json:"category"`
+	DurationMinutes    *int                               `json:"durationMinutes,omitempty"`
+	ExperienceCategory PublicNamedReference               `json:"experienceCategory"`
+}
+
+// PublicExperiencePoiDetailsCategory defines model for PublicExperiencePoiDetails.Category.
+type PublicExperiencePoiDetailsCategory string
+
+// PublicMuseumPoiDetails defines model for PublicMuseumPoiDetails.
+type PublicMuseumPoiDetails struct {
+	Category PublicMuseumPoiDetailsCategory `json:"category"`
+	IsFree   bool                           `json:"isFree"`
+	Type     PublicNamedReference           `json:"type"`
+}
+
+// PublicMuseumPoiDetailsCategory defines model for PublicMuseumPoiDetails.Category.
+type PublicMuseumPoiDetailsCategory string
+
+// PublicNamedReference defines model for PublicNamedReference.
+type PublicNamedReference struct {
+	Code string             `json:"code"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// PublicPoiCategoryDetails defines model for PublicPoiCategoryDetails.
+type PublicPoiCategoryDetails struct {
+	union json.RawMessage
+}
+
+// PublicPoiDetail defines model for PublicPoiDetail.
+type PublicPoiDetail struct {
+	Address              *string                   `json:"address,omitempty"`
+	BestTimeToVisit      *string                   `json:"bestTimeToVisit,omitempty"`
+	CategoryDetails      PublicPoiCategoryDetails  `json:"categoryDetails"`
+	City                 PublicCityReference       `json:"city"`
+	CollectionHighlights *string                   `json:"collectionHighlights,omitempty"`
+	Cover                *PublicPoiMedia           `json:"cover,omitempty"`
+	Description          string                    `json:"description"`
+	Facilities           []PublicNamedReference    `json:"facilities"`
+	FreePolicy           *string                   `json:"freePolicy,omitempty"`
+	Id                   openapi_types.UUID        `json:"id"`
+	Locale               Locale                    `json:"locale"`
+	Location             *GeoPoint                 `json:"location,omitempty"`
+	Media                []PublicPoiMedia          `json:"media"`
+	Name                 string                    `json:"name"`
+	ObjectKind           PublicPoiDetailObjectKind `json:"objectKind"`
+	OpeningPeriods       []PoiOpeningPeriod        `json:"openingPeriods"`
+	Phone                *Phone                    `json:"phone,omitempty"`
+	PoiCategory          PoiCategory               `json:"poiCategory"`
+	ReferencePrice       *MoneyCNY                 `json:"referencePrice,omitempty"`
+	SeoDescription       string                    `json:"seoDescription"`
+	SeoTitle             string                    `json:"seoTitle"`
+	SortOrder            int32                     `json:"sortOrder"`
+	Summary              *string                   `json:"summary,omitempty"`
+	Tips                 *string                   `json:"tips,omitempty"`
+	UpdatedAt            time.Time                 `json:"updatedAt"`
+}
+
+// PublicPoiDetailObjectKind defines model for PublicPoiDetail.ObjectKind.
+type PublicPoiDetailObjectKind string
+
+// PublicPoiMedia defines model for PublicPoiMedia.
+type PublicPoiMedia struct {
+	AltText      string                `json:"altText"`
+	Height       *int                  `json:"height,omitempty"`
+	MediaAssetId openapi_types.UUID    `json:"mediaAssetId"`
+	Purpose      PublicPoiMediaPurpose `json:"purpose"`
+	SortOrder    int32                 `json:"sortOrder"`
+	Url          string                `json:"url"`
+	Width        *int                  `json:"width,omitempty"`
+}
+
+// PublicPoiMediaPurpose defines model for PublicPoiMedia.Purpose.
+type PublicPoiMediaPurpose string
+
+// PublicPoiSummary defines model for PublicPoiSummary.
+type PublicPoiSummary struct {
+	Address        *string                    `json:"address,omitempty"`
+	City           PublicCityReference        `json:"city"`
+	Cover          *PublicPoiMedia            `json:"cover,omitempty"`
+	Id             openapi_types.UUID         `json:"id"`
+	Locale         Locale                     `json:"locale"`
+	Location       *GeoPoint                  `json:"location,omitempty"`
+	Name           string                     `json:"name"`
+	ObjectKind     PublicPoiSummaryObjectKind `json:"objectKind"`
+	PoiCategory    PoiCategory                `json:"poiCategory"`
+	ReferencePrice *MoneyCNY                  `json:"referencePrice,omitempty"`
+	SortOrder      int32                      `json:"sortOrder"`
+	Summary        *string                    `json:"summary,omitempty"`
+	UpdatedAt      time.Time                  `json:"updatedAt"`
+}
+
+// PublicPoiSummaryObjectKind defines model for PublicPoiSummary.ObjectKind.
+type PublicPoiSummaryObjectKind string
+
+// PublicPoiSummaryPage defines model for PublicPoiSummaryPage.
+type PublicPoiSummaryPage struct {
+	Items []PublicPoiSummary `json:"items"`
+	Limit int                `json:"limit"`
+
+	// NextCursor Opaque cursor for the next page; omitted when no next page exists.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// PublicRestaurantPoiDetails defines model for PublicRestaurantPoiDetails.
+type PublicRestaurantPoiDetails struct {
+	Category     PublicRestaurantPoiDetailsCategory `json:"category"`
+	Cuisine      PublicNamedReference               `json:"cuisine"`
+	IsHalal      *bool                              `json:"isHalal,omitempty"`
+	IsVegetarian *bool                              `json:"isVegetarian,omitempty"`
+
+	// PriceRange Restaurant price range from 1 (lowest) through 5 (highest).
+	PriceRange *PriceRange `json:"priceRange,omitempty"`
+}
+
+// PublicRestaurantPoiDetailsCategory defines model for PublicRestaurantPoiDetails.Category.
+type PublicRestaurantPoiDetailsCategory string
+
+// PublicShoppingPoiDetails defines model for PublicShoppingPoiDetails.
+type PublicShoppingPoiDetails struct {
+	Category             PublicShoppingPoiDetailsCategory `json:"category"`
+	HasDiningArea        *bool                            `json:"hasDiningArea,omitempty"`
+	HasParking           *bool                            `json:"hasParking,omitempty"`
+	RepresentativeBrands []string                         `json:"representativeBrands"`
+	ShoppingType         PublicNamedReference             `json:"shoppingType"`
+}
+
+// PublicShoppingPoiDetailsCategory defines model for PublicShoppingPoiDetails.Category.
+type PublicShoppingPoiDetailsCategory string
 
 // Cursor defines model for Cursor.
 type Cursor = string
@@ -42,6 +347,251 @@ type ListPoisParams struct {
 // GetPoiParams defines parameters for GetPoi.
 type GetPoiParams struct {
 	Locale Locale `form:"locale" json:"locale"`
+}
+
+// AsPublicAttractionPoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicAttractionPoiDetails
+func (t PublicPoiCategoryDetails) AsPublicAttractionPoiDetails() (PublicAttractionPoiDetails, error) {
+	var body PublicAttractionPoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicAttractionPoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicAttractionPoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicAttractionPoiDetails(v PublicAttractionPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"attraction"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicAttractionPoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicAttractionPoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicAttractionPoiDetails(v PublicAttractionPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"attraction"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicRestaurantPoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicRestaurantPoiDetails
+func (t PublicPoiCategoryDetails) AsPublicRestaurantPoiDetails() (PublicRestaurantPoiDetails, error) {
+	var body PublicRestaurantPoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicRestaurantPoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicRestaurantPoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicRestaurantPoiDetails(v PublicRestaurantPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"restaurant"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicRestaurantPoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicRestaurantPoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicRestaurantPoiDetails(v PublicRestaurantPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"restaurant"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicMuseumPoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicMuseumPoiDetails
+func (t PublicPoiCategoryDetails) AsPublicMuseumPoiDetails() (PublicMuseumPoiDetails, error) {
+	var body PublicMuseumPoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicMuseumPoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicMuseumPoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicMuseumPoiDetails(v PublicMuseumPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"museum"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicMuseumPoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicMuseumPoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicMuseumPoiDetails(v PublicMuseumPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"museum"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicShoppingPoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicShoppingPoiDetails
+func (t PublicPoiCategoryDetails) AsPublicShoppingPoiDetails() (PublicShoppingPoiDetails, error) {
+	var body PublicShoppingPoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicShoppingPoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicShoppingPoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicShoppingPoiDetails(v PublicShoppingPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"shopping"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicShoppingPoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicShoppingPoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicShoppingPoiDetails(v PublicShoppingPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"shopping"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicExperiencePoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicExperiencePoiDetails
+func (t PublicPoiCategoryDetails) AsPublicExperiencePoiDetails() (PublicExperiencePoiDetails, error) {
+	var body PublicExperiencePoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicExperiencePoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicExperiencePoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicExperiencePoiDetails(v PublicExperiencePoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"experience"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicExperiencePoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicExperiencePoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicExperiencePoiDetails(v PublicExperiencePoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"experience"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsPublicEmbassyPoiDetails returns the union data inside the PublicPoiCategoryDetails as a PublicEmbassyPoiDetails
+func (t PublicPoiCategoryDetails) AsPublicEmbassyPoiDetails() (PublicEmbassyPoiDetails, error) {
+	var body PublicEmbassyPoiDetails
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPublicEmbassyPoiDetails overwrites any union data inside the PublicPoiCategoryDetails as the provided PublicEmbassyPoiDetails
+func (t *PublicPoiCategoryDetails) FromPublicEmbassyPoiDetails(v PublicEmbassyPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"embassy"}`))
+	t.union = b
+	return err
+}
+
+// MergePublicEmbassyPoiDetails performs a merge with any union data inside the PublicPoiCategoryDetails, using the provided PublicEmbassyPoiDetails
+func (t *PublicPoiCategoryDetails) MergePublicEmbassyPoiDetails(v PublicEmbassyPoiDetails) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"category":"embassy"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t PublicPoiCategoryDetails) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"category"`
+	}
+	err := json.Unmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t PublicPoiCategoryDetails) ValueByDiscriminator() (interface{}, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "attraction":
+		return t.AsPublicAttractionPoiDetails()
+	case "embassy":
+		return t.AsPublicEmbassyPoiDetails()
+	case "experience":
+		return t.AsPublicExperiencePoiDetails()
+	case "museum":
+		return t.AsPublicMuseumPoiDetails()
+	case "restaurant":
+		return t.AsPublicRestaurantPoiDetails()
+	case "shopping":
+		return t.AsPublicShoppingPoiDetails()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t PublicPoiCategoryDetails) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *PublicPoiCategoryDetails) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
 }
 
 // ServerInterface represents all server handlers.
@@ -402,7 +952,7 @@ type ListPoisResponseObject interface {
 	VisitListPoisResponse(w http.ResponseWriter) error
 }
 
-type ListPois200JSONResponse PoiSummaryPage
+type ListPois200JSONResponse PublicPoiSummaryPage
 
 func (response ListPois200JSONResponse) VisitListPoisResponse(w http.ResponseWriter) error {
 
@@ -455,7 +1005,7 @@ type GetPoiResponseObject interface {
 	VisitGetPoiResponse(w http.ResponseWriter) error
 }
 
-type GetPoi200JSONResponse PoiDetail
+type GetPoi200JSONResponse PublicPoiDetail
 
 func (response GetPoi200JSONResponse) VisitGetPoiResponse(w http.ResponseWriter) error {
 
