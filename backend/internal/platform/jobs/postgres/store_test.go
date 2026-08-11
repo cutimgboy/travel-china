@@ -1,0 +1,234 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+)
+
+func TestStorePostgresBehavior(t *testing.T) {
+	ctx := context.Background()
+	pool := jobsTestPool(t, ctx)
+	for _, test := range []struct {
+		name string
+		run  func(*testing.T, context.Context, *pgxpool.Pool)
+	}{
+		{name: "two workers claim different jobs with skip locked", run: testTwoWorkersClaimDifferentJobsWithSkipLocked},
+		{name: "two workers competing for one job produce one lease owner", run: testTwoWorkersCompetingForOneJobProduceOneLeaseOwner},
+		{name: "locked first job is skipped without waiting", run: testLockedFirstJobIsSkippedWithoutWaiting},
+		{name: "expired lease is reclaimed and old owner cannot complete", run: testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete},
+		{name: "dead job can be manually replayed", run: testDeadJobCanBeManuallyReplayed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := pool.Exec(ctx, `TRUNCATE platform.jobs`); err != nil {
+				t.Fatalf("reset jobs: %v", err)
+			}
+			test.run(t, ctx, pool)
+		})
+	}
+}
+
+func testTwoWorkersCompetingForOneJobProduceOneLeaseOwner(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New()
+	insertJob(t, ctx, pool, id, "work", id.String(), now, 3)
+	store := NewStore(pool)
+	start := make(chan struct{})
+	results := make(chan jobs.Job, 2)
+	errs := make(chan error, 2)
+	var wait sync.WaitGroup
+	for _, owner := range []string{"worker-a", "worker-b"} {
+		wait.Add(1)
+		go func(owner string) {
+			defer wait.Done()
+			<-start
+			job, ok, err := store.Claim(ctx, owner, now, time.Minute)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if ok {
+				results <- job
+			}
+		}(owner)
+	}
+	close(start)
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("competing claim: %v", err)
+	}
+	close(results)
+	claimed := make([]jobs.Job, 0, 1)
+	for job := range results {
+		claimed = append(claimed, job)
+	}
+	if len(claimed) != 1 || claimed[0].ID != id || (claimed[0].LeaseOwner != "worker-a" && claimed[0].LeaseOwner != "worker-b") {
+		t.Fatalf("competing claims = %#v, want exactly one owner", claimed)
+	}
+}
+
+func testLockedFirstJobIsSkippedWithoutWaiting(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	firstID := uuid.MustParse("10000000-0000-4000-8000-000000000001")
+	secondID := uuid.MustParse("10000000-0000-4000-8000-000000000002")
+	insertJob(t, ctx, pool, firstID, "work", firstID.String(), now, 3)
+	insertJob(t, ctx, pool, secondID, "work", secondID.String(), now.Add(time.Second), 3)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(ctx, `SELECT id FROM platform.jobs WHERE id=$1 FOR UPDATE`, firstID); err != nil {
+		t.Fatalf("lock first job: %v", err)
+	}
+	claimCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	claimed, ok, err := NewStore(pool).Claim(claimCtx, "worker-b", now.Add(time.Second), time.Minute)
+	if err != nil || !ok || claimed.ID != secondID {
+		t.Fatalf("claim while first locked = %#v, %v, %v; want second job", claimed, ok, err)
+	}
+}
+
+func testTwoWorkersClaimDifferentJobsWithSkipLocked(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	ids := []uuid.UUID{uuid.New(), uuid.New()}
+	for _, id := range ids {
+		insertJob(t, ctx, pool, id, "work", id.String(), now, 3)
+	}
+
+	store := NewStore(pool)
+	claimed := make(chan jobs.Job, 2)
+	errs := make(chan error, 2)
+	var wait sync.WaitGroup
+	for _, owner := range []string{"worker-a", "worker-b"} {
+		wait.Add(1)
+		go func(owner string) {
+			defer wait.Done()
+			job, ok, err := store.Claim(ctx, owner, now, time.Minute)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !ok {
+				errs <- sql.ErrNoRows
+				return
+			}
+			claimed <- job
+		}(owner)
+	}
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent claim: %v", err)
+	}
+	close(claimed)
+	seen := make(map[uuid.UUID]string)
+	for job := range claimed {
+		seen[job.ID] = job.LeaseOwner
+	}
+	if len(seen) != 2 || seen[ids[0]] == seen[ids[1]] {
+		t.Fatalf("concurrent claims = %#v", seen)
+	}
+}
+
+func testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New()
+	insertJob(t, ctx, pool, id, "work", id.String(), now, 3)
+	store := NewStore(pool)
+
+	first, ok, err := store.Claim(ctx, "worker-a", now, time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("first claim = %#v, %v, %v", first, ok, err)
+	}
+	if _, ok, err := store.Claim(ctx, "worker-b", now.Add(59*time.Second), time.Minute); err != nil || ok {
+		t.Fatalf("early reclaim = %v, %v; want false, nil", ok, err)
+	}
+	second, ok, err := store.Claim(ctx, "worker-b", now.Add(time.Minute), time.Minute)
+	if err != nil || !ok || second.Attempts != 2 || second.LeaseOwner != "worker-b" {
+		t.Fatalf("expired reclaim = %#v, %v, %v", second, ok, err)
+	}
+	if completed, err := store.Complete(ctx, id, "worker-a", now.Add(time.Minute)); err != nil || completed {
+		t.Fatalf("old owner complete = %v, %v", completed, err)
+	}
+	if completed, err := store.Complete(ctx, id, "worker-b", now.Add(time.Minute)); err != nil || !completed {
+		t.Fatalf("current owner complete = %v, %v", completed, err)
+	}
+}
+
+func testDeadJobCanBeManuallyReplayed(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New()
+	insertJob(t, ctx, pool, id, "work", id.String(), now, 1)
+	store := NewStore(pool)
+	if _, ok, err := store.Claim(ctx, "worker-a", now, time.Minute); err != nil || !ok {
+		t.Fatalf("claim = %v, %v", ok, err)
+	}
+	if failed, err := store.Fail(ctx, id, "worker-a", now, now.Add(time.Second), "HANDLER_FAILED", false); err != nil || !failed {
+		t.Fatalf("fail = %v, %v", failed, err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, id).Scan(&status); err != nil || status != "dead" {
+		t.Fatalf("status = %q, %v; want dead", status, err)
+	}
+	if replayed, err := store.Replay(ctx, id, now.Add(time.Minute)); err != nil || !replayed {
+		t.Fatalf("replay = %v, %v", replayed, err)
+	}
+	replayed, ok, err := store.Claim(ctx, "worker-b", now.Add(time.Minute), time.Minute)
+	if err != nil || !ok || replayed.Attempts != 1 {
+		t.Fatalf("replayed claim = %#v, %v, %v", replayed, ok, err)
+	}
+}
+
+func insertJob(t testing.TB, ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, kind, dedupe string, available time.Time, maxAttempts int) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs (id,kind,dedupe_key,payload,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,$2,$3,'{}','pending',$4,$5,$5,$5)`, id, kind, dedupe, maxAttempts, available); err != nil {
+		t.Fatalf("insert job: %v", err)
+	}
+}
+
+func jobsTestPool(t testing.TB, ctx context.Context) *pgxpool.Pool {
+	t.Helper()
+	container, err := postgres.Run(ctx, "postgis/postgis:16-3.4", postgres.WithDatabase("travel_china"), postgres.WithUsername("travel"), postgres.WithPassword("travel"), postgres.BasicWaitStrategies())
+	if err != nil {
+		t.Fatalf("start PostGIS: %v", err)
+	}
+	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("PostGIS DSN: %v", err)
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.SetDialect("postgres"); err != nil {
+		t.Fatal(err)
+	}
+	_, file, _, _ := runtime.Caller(0)
+	root := filepath.Clean(filepath.Join(filepath.Dir(file), "../../../../.."))
+	if err := goose.UpContext(ctx, db, filepath.Join(root, "db/migrations")); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_ = db.Close()
+		_ = container.Terminate(context.Background())
+	})
+	return pool
+}
