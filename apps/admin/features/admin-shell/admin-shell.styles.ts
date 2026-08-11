@@ -4,7 +4,8 @@ const navigationItem =
 export const adminShellStyles = {
   breadcrumb:
     "flex items-center gap-2 text-sm text-[var(--color-text-secondary)]",
-  content: "min-w-0 flex-1 bg-surface px-[var(--admin-content-gutter)] py-6",
+  content:
+    "min-w-0 flex-1 bg-[var(--color-surface-subtle)] px-[var(--admin-content-gutter)] py-6",
   header:
     "flex h-[var(--admin-header-height)] items-center border-b border-border bg-surface px-6 shadow-[var(--shadow-raised)]",
   navigation: "grid gap-5",
@@ -12,7 +13,7 @@ export const adminShellStyles = {
     "px-3 text-xs font-semibold tracking-[0.08em] text-[var(--color-text-muted)]",
   root: "min-h-screen bg-[var(--color-surface-subtle)]",
   sidebar:
-    "w-[var(--admin-sidebar-width)] shrink-0 border-e border-border bg-surface px-3 py-5",
+    "h-[calc(100vh-var(--admin-header-height))] w-[var(--admin-sidebar-width)] shrink-0 overflow-y-auto border-e border-border bg-surface px-3 py-5",
   wordmark: "text-lg font-semibold tracking-tight text-text",
   navigationItem(active: boolean): string {
     return active

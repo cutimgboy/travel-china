@@ -38,9 +38,10 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
       if (inputRef.current !== null) {
         inputRef.current.indeterminate = indeterminate;
       }
-    }, [indeterminate]);
+    }, [checked, indeterminate]);
 
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+      event.currentTarget.indeterminate = indeterminate;
       onCheckedChange?.(event.currentTarget.checked);
     };
 

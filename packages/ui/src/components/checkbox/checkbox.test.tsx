@@ -25,6 +25,19 @@ function ControlledCheckbox() {
   );
 }
 
+function ControlledIndeterminateCheckbox() {
+  const [checked, setChecked] = useState(false);
+
+  return (
+    <Checkbox
+      aria-label="部分选择后保持中间态"
+      checked={checked}
+      indeterminate
+      onCheckedChange={setChecked}
+    />
+  );
+}
+
 describe("Checkbox", () => {
   it("renders its controlled checked state and reports changes", async () => {
     const user = userEvent.setup();
@@ -55,6 +68,21 @@ describe("Checkbox", () => {
     );
     expect(ref.current?.indeterminate).toBe(true);
     expect(screen.getByRole("checkbox", { name: "不可编辑" })).toBeDisabled();
+  });
+
+  it("restores a controlled indeterminate state after a checked-state change", async () => {
+    const user = userEvent.setup();
+    render(<ControlledIndeterminateCheckbox />);
+
+    const checkbox = screen.getByRole("checkbox", {
+      name: "部分选择后保持中间态",
+    });
+    expect((checkbox as HTMLInputElement).indeterminate).toBe(true);
+
+    await user.click(checkbox);
+
+    expect(checkbox).toBeChecked();
+    expect((checkbox as HTMLInputElement).indeterminate).toBe(true);
   });
 
   it("uses a visible focus treatment and is accessible in a combined form", async () => {
