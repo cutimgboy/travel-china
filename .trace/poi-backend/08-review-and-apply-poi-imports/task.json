@@ -19,7 +19,9 @@
       "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
       "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md",
       ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-8-brief.md",
-      ".trace/poi-backend/07-parse-poi-import-workbook/result.json"
+      ".trace/poi-backend/07-parse-poi-import-workbook/result.json",
+      ".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json",
+      "backend/internal/content/poi/import_target.go"
     ]
   },
   "intent": {
@@ -33,6 +35,7 @@
       "批次、记录、候选、最终决定和字段建议的 Store、sqlc 查询与 PostgreSQL Adapter",
       "城市和规范化名称主匹配、电话地址坐标辅助的可解释候选排序",
       "create_draft、link_existing 和 ignore 逐记录人工决定及幂等/并发控制",
+      "扩展既有 poi.ImportTarget：以 importRecordID 提供持久幂等 POI 身份，并暴露字段建议所需的完整已核验 ComparableFields",
       "既有 Admin OpenAPI 的上传、批次查询、记录分页与解决操作",
       "Outbox 处理请求、全局审计和 bootstrap 装配"
     ],
@@ -70,7 +73,7 @@
     },
     {
       "id": "REQ-004",
-      "statement": "人工决定只能经 poi.ImportTarget：create_draft 调用一次 CreateDraftFromImport；link_existing 只插入字段建议且不更新 POI；ignore 不调用 POI；逐项写入审计并保持幂等。",
+      "statement": "人工决定只能经 poi.ImportTarget：create_draft 以 importRecordID 调用持久幂等的 CreateDraftFromImport，提交失败后的重试返回同一正式 POI 且不重复创建；link_existing 读取完整已核验 ComparableFields、只插入字段建议且不更新 POI；ignore 不调用 POI；逐项写入审计并保持幂等。",
       "acceptanceIds": ["AC-004", "AC-005"],
       "sourceRefs": [".scratch/poi-backend/issues/08-review-and-apply-poi-imports.md", "backend/internal/content/poi/import_target.go"]
     },
@@ -102,7 +105,7 @@
     },
     {
       "id": "AC-004",
-      "statement": "create_draft 仅映射已核验 canonical candidates 并只调用 ImportTarget 一次；link_existing 只生成字段建议；ignore 仅记录决定和审计。",
+      "statement": "create_draft 仅映射已核验 canonical candidates，并以 importRecordID 经 ImportTarget 持久幂等地创建或返回同一 POI；link_existing 基于完整已核验 ComparableFields 只生成字段建议；ignore 仅记录决定和审计。",
       "required": true,
       "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/content/importing -run 'Test.*Resolve'", "expected": "Resolution tests prove POI seam calls, field suggestion-only linking and ignored decisions."}
     },
@@ -123,8 +126,8 @@
     "steps": [
       {"id": "STEP-001", "title": "建立并认领 trace", "description": "创建获批执行契约、验证依赖并认领 ready ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/08-review-and-apply-poi-imports/task.json", ".scratch/poi-backend/issues/08-review-and-apply-poi-imports.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
       {"id": "STEP-002", "title": "写 Module RED", "description": "先写并观察批次、匹配、状态机、决定、幂等和隐私失败测试。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/content/importing", "backend/internal/adapters/objectstore"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
-      {"id": "STEP-003", "title": "实现领域与对象存储", "description": "实现批次/记录模型、匹配/解决 Service 和私有 S3 Adapter。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/importing", "backend/internal/adapters/objectstore", "backend/go.mod", "backend/go.sum"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "pending"},
-      {"id": "STEP-004", "title": "实现持久化", "description": "增加 import-only sqlc 查询、生成代码和事务 Repository 集成测试。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries", "backend/internal/content/postgres"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-002", "AC-004", "AC-005"], "status": "pending"},
+      {"id": "STEP-003", "title": "实现领域与对象存储", "description": "实现批次/记录模型、匹配/解决 Service、持久幂等 POI ImportTarget seam 和私有 S3 Adapter。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/importing", "backend/internal/content/poi", "backend/internal/adapters/objectstore", "backend/go.mod", "backend/go.sum"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"},
+      {"id": "STEP-004", "title": "实现持久化", "description": "增加 import-only sqlc 查询、POI ComparableFields 查询、生成代码和事务 Repository 集成测试。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/queries", "backend/internal/content/postgres"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-002", "AC-004", "AC-005"], "status": "pending"},
       {"id": "STEP-005", "title": "接通 Admin 与 bootstrap", "description": "通过固定生成 Interface 实现上传/查询/resolve 及生产对象存储装配。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi", "backend/internal/bootstrap"], "requirementIds": ["REQ-001", "REQ-005"], "acceptanceIds": ["AC-001", "AC-006"], "status": "pending"},
       {"id": "STEP-006", "title": "目标验证与报告", "description": "执行指定 race、sqlc、generated 和 diff 检查，提交完整脱敏 handoff report。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-8-report.md", ".trace/poi-backend/08-review-and-apply-poi-imports/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "pending"}
     ]
@@ -134,13 +137,15 @@
     "每个实现提交必须包含 Task-ID: poi-backend/08-review-and-apply-poi-imports",
     "不得增加 migration、foreign key、references、cascade、Task 9 Worker 或 Job runner",
     "importing Store 仅拥有 import 表，所有正式 POI 操作必须穿过 poi.ImportTarget",
+    "create_draft 的 importRecordID 必须映射到数据库可恢复的持久幂等 POI 身份；不得仅依赖进程内缓存，提交失败重试不得创建第二个 POI",
+    "link_existing 的 ComparableFields 必须包含名称、地址、摘要、开放时段以及适用的电话、位置、价格和分类专属已核验字段",
     "link_existing 只生成字段建议且不得调用 UpdateDraft",
     "评论、外部评分和榜单只保留私有证据，不进入 Review、公开模型或 canonical 草稿字段",
     "日志和错误不得包含凭据、原始单元格值、评论用户名/正文或完整原始行",
     "不得手改生成目录；对象存储测试不得访问网络"
   ],
   "dependencies": {"tasks": ["poi-backend/03-create-poi-database-schema", "poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/07-parse-poi-import-workbook", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
-  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 08 is ready-for-agent, dependencies 03/04/07/17/18 are resolved, and this contract follows the exact Task 8 brief without migration or Worker scope expansion.", "approvedAt": "2026-08-11T03:14:51Z"},
+  "approval": {"mode": "user", "status": "approved", "reason": "用户于 2026-08-11 明确确认推荐的最小 seam 扩展：不新增 migration，以 importRecordID 提供持久幂等 POI 身份，并补齐 link_existing 所需的完整 ComparableFields；重试与 importing Store 边界保持不变。", "approvedAt": "2026-08-11T03:44:19Z"},
   "execution": {"baseCommit": "b687c9ffcb793e78ea2225da5f890b59cca404d1", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-11T03:14:51Z", "updatedAt": "2026-08-11T03:30:00Z", "startedAt": "2026-08-11T03:14:51Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T03:14:51Z", "updatedAt": "2026-08-11T03:44:19Z", "startedAt": "2026-08-11T03:14:51Z", "closedAt": null}
 }

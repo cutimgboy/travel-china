@@ -29,3 +29,4 @@ Blocked by: 03, 04, 07
 ## Comments
 
 - 2026-08-10：爬虫 UUID 仅保留为批次证据；店名是主信号而不是正式唯一键。
+- 2026-08-11：用户确认扩展既有 POI ImportTarget：以 importRecordID 提供持久幂等的 create_draft 身份，并补齐 link_existing 所需的已核验 ComparableFields；不新增 migration。
