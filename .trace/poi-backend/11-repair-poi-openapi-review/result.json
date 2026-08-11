@@ -1,0 +1,1694 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/11-repair-poi-openapi-review",
+  "effortId": "poi-backend",
+  "taskId": "11-repair-poi-openapi-review",
+  "title": "修复 POI OpenAPI 审查问题",
+  "outcome": "completed",
+  "summary": "完成 POI OpenAPI review 的七项 Critical/Important 修复，并以独立 trace 验证和关闭。",
+  "contextCapsule": {
+    "originalIntent": "修复已关闭 Task 2 的审查缺口，同时保持其 trace 不变。",
+    "deliveredBehavior": [
+      "补齐固定六类 POI 的 closed、discriminated 强类型 schema 与 SEO、餐厅、字典和大使馆字段。",
+      "生成客户端通过 browser/server request adapter 传递 URL、认证上下文和可观测 headers，并归一化 API errors。",
+      "generated router 进行 kin-openapi 校验、default-deny Admin 授权和 shared ErrorWriter 处理。",
+      "生成与 drift gate 只操作四个明确目录并拒绝额外输出。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "使用 discriminated category details 而非自由 JSON。",
+        "reason": "保留六类 POI 的强类型与可生成契约。",
+        "alternativesConsidered": [
+          "EAV",
+          "自由 JSON"
+        ]
+      },
+      {
+        "decision": "使用可注入 AdminAuthorizer 的 default deny。",
+        "reason": "不越界实现真实身份，同时不开放 Admin 路由。",
+        "alternativesConsidered": [
+          "header bypass",
+          "本任务实现 Session"
+        ]
+      }
+    ],
+    "invariants": [
+      "POI 主类型固定六类。",
+      "OpenAPI 是生成绑定唯一来源。",
+      "未接入身份时 Admin 必须 default deny。",
+      "生成清理仅限四个批准目录。"
+    ],
+    "futureChangeGuidance": [
+      "新增 POI 字段先扩展对应 discriminated schema，再重新生成和运行契约测试。",
+      "后续身份任务实现并注入 AdminAuthorizer，不能移除 default deny。"
+    ],
+    "unresolved": [
+      "开放时间 regex Minor finding 保持本轮范围外。",
+      "真实身份、RBAC、Handler 和持久化留给后续任务。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-006",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    },
+    {
+      "requirementId": "REQ-007",
+      "status": "satisfied",
+      "summary": "Required review remediation is implemented and verified.",
+      "evidenceRefs": [
+        "EVID-001"
+      ]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "Declared acceptance check passed.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "Declared acceptance check passed.",
+      "evidenceRefs": [
+        "EVID-003"
+      ]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Declared acceptance check passed.",
+      "evidenceRefs": [
+        "EVID-004"
+      ]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "Declared acceptance check passed.",
+      "evidenceRefs": [
+        "EVID-005"
+      ]
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "Declared acceptance check passed.",
+      "evidenceRefs": [
+        "EVID-006"
+      ]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "backend/gen/adminapi/admin.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "admin.gen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/common.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "common.gen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/common.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "common.gen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/openapi/router.go",
+        "changeType": "added",
+        "purpose": "Validated router guard implementation or regression coverage.",
+        "symbols": [
+          "router"
+        ],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/openapi/router_test.go",
+        "changeType": "added",
+        "purpose": "Validated router guard implementation or regression coverage.",
+        "symbols": [
+          "router_test"
+        ],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/tests/contract/openapi_test.go",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "openapi_test"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "contracts/openapi/admin-v1.yaml",
+        "changeType": "modified",
+        "purpose": "Repaired OpenAPI source contract.",
+        "symbols": [
+          "admin-v1"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "contracts/openapi/common.yaml",
+        "changeType": "modified",
+        "purpose": "Repaired OpenAPI source contract.",
+        "symbols": [
+          "common"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "contracts/openapi/public-v1.yaml",
+        "changeType": "modified",
+        "purpose": "Repaired OpenAPI source contract.",
+        "symbols": [
+          "public-v1"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-006"
+        ]
+      },
+      {
+        "path": "packages/api-client/orval.config.ts",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "orval.config"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/package.json",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "package"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/browser-client.ts",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "browser-client"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "index"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/apiErrorResponse.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "apiErrorResponse"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/attractionPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "attractionPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/attractionPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "attractionPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "createPoiHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiImportHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "createPoiImportHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "createPoiRequest"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/deletePoiHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "deletePoiHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/deletePoiParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "deletePoiParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/embassyPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "embassyPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/embassyPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "embassyPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/errorResponse.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "errorResponse"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/experiencePoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "experiencePoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/experiencePoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "experiencePoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importBatchSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importBatchSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importRecordPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importRecordPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/importRecordSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importRecordSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "index"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listAdminPoisParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "listAdminPoisParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiDictionariesParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "listPoiDictionariesParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiImportRecordsParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "listPoiImportRecordsParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiStatusLogParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "listPoiStatusLogParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/missionType.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "missionType"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/moneyCNY.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "moneyCNY"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/museumPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "museumPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/museumPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "museumPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/offlinePoiHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "offlinePoiHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiCategoryDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiCategoryDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDetail.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDetail"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDetailObjectKind.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDetailObjectKind"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDictionaryEntry"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDictionaryPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiMedia.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiMedia"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatusLogEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiStatusLogEntry"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatusLogPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiStatusLogPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiSummaryPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiSummaryPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiTranslation.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiTranslation"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/priceRange.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "priceRange"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/publishPoiHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "publishPoiHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replaceMediaRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "replaceMediaRequest"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replacePoiFacilitiesHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "replacePoiFacilitiesHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replacePoiMediaHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "replacePoiMediaHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replacePoiTranslationsHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "replacePoiTranslationsHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/replaceTranslationsRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "replaceTranslationsRequest"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/resolvePoiImportRecordHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "resolvePoiImportRecordHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/resolvePoiImportRecordRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "resolvePoiImportRecordRequest"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/restaurantPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "restaurantPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/restaurantPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "restaurantPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/shoppingPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "shoppingPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/shoppingPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "shoppingPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/updatePoiHeaders.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "updatePoiHeaders"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/updatePoiRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "updatePoiRequest"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "index"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/apiErrorResponse.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "apiErrorResponse"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/attractionPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "attractionPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/attractionPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "attractionPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/embassyPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "embassyPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/embassyPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "embassyPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/errorResponse.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "errorResponse"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/experiencePoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "experiencePoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/experiencePoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "experiencePoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/getPoiParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "getPoiParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importBatchSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importBatchSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importRecordPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importRecordPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/importRecordSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "importRecordSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "index"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/listPoisParams.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "listPoisParams"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/missionType.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "missionType"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/moneyCNY.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "moneyCNY"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/museumPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "museumPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/museumPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "museumPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiCategoryDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiCategoryDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiDetail.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDetail"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiDetailObjectKind.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiDetailObjectKind"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiMedia.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiMedia"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatusLogEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiStatusLogEntry"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatusLogPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiStatusLogPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiSummary.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiSummary"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiSummaryPage.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiSummaryPage"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiTranslation.ts",
+        "changeType": "modified",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "poiTranslation"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/priceRange.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "priceRange"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/restaurantPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "restaurantPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/restaurantPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "restaurantPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/shoppingPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "shoppingPoiDetails"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/shoppingPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "Regenerated binding from the repaired OpenAPI contract.",
+        "symbols": [
+          "shoppingPoiDetailsCategory"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/idempotency.typecheck.ts",
+        "changeType": "added",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "idempotency.typecheck"
+        ],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/request-adapter.test.ts",
+        "changeType": "added",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "request-adapter.test"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/request-adapter.ts",
+        "changeType": "added",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "request-adapter"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/server-client.ts",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "server-client"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "packages/api-client/tsconfig.json",
+        "changeType": "modified",
+        "purpose": "Implements or verifies the POI OpenAPI review repair.",
+        "symbols": [
+          "tsconfig"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "scripts/generate-api.sh",
+        "changeType": "modified",
+        "purpose": "Restricted generation and drift regression coverage.",
+        "symbols": [
+          "generate-api"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.sh",
+        "changeType": "modified",
+        "purpose": "Restricted generation and drift regression coverage.",
+        "symbols": [
+          "verify-generated"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.test.sh",
+        "changeType": "added",
+        "purpose": "Restricted generation and drift regression coverage.",
+        "symbols": [
+          "verify-generated.test"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "4ae01f131ad061e867596eebd86ca1f4c827b8a8",
+        "subject": "fix(contract): repair POI API review findings",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "POI OpenAPI contract suite",
+        "command": "cd backend && go test ./tests/contract",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Passed with GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Generated TypeScript client suite",
+        "command": "pnpm --filter @travel-china/api-client test && pnpm --filter @travel-china/api-client typecheck",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Runtime adapter tests and type assertions passed.",
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "Generated router guard suite",
+        "command": "cd backend && go test ./internal/transport/http/openapi",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Router guard suite passed with GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "evidenceRefs": [
+          "EVID-004"
+        ]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "Generated output drift suite",
+        "command": "./scripts/verify-generated.test.sh && ./scripts/verify-generated.sh",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Extra-file regression and clean verification passed with GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "evidenceRefs": [
+          "EVID-005"
+        ]
+      },
+      {
+        "id": "CHECK-005",
+        "name": "Backend quality gate",
+        "command": "make backend-check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Race tests and command builds passed with GOPROXY=https://goproxy.cn,direct.",
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "evidenceRefs": [
+          "EVID-006"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "Admin routes remain unavailable until real identity is injected.",
+      "severity": "low",
+      "mitigation": "Default deny is deliberate and covered by regression tests."
+    },
+    {
+      "id": "RISK-002",
+      "description": "Contract changes require regenerated bindings.",
+      "severity": "low",
+      "mitigation": "The strict drift gate detects stale and extra generated output."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "Implement real Session/RBAC identity and inject AdminAuthorizer.",
+      "disposition": "required",
+      "sourceRef": ".scratch/poi-backend/map.md"
+    },
+    {
+      "id": "FOLLOW-002",
+      "description": "Address the opening-time regex Minor finding only under approved scope.",
+      "disposition": "recommended",
+      "sourceRef": ".scratch/poi-backend/issues/11-repair-poi-openapi-review.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:4ae01f131ad061e867596eebd86ca1f4c827b8a8",
+      "summary": "Implementation commit and its recorded sequential checks.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:contract-suite",
+      "summary": "OpenAPI contract suite exited 0.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:api-client-suite",
+      "summary": "Adapter runtime tests and typecheck exited 0.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-004",
+      "type": "inspection",
+      "ref": "inspection:router-suite",
+      "summary": "Router guard suite exited 0.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-005",
+      "type": "inspection",
+      "ref": "inspection:drift-suite",
+      "summary": "Extra-file regression and clean verification exited 0.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-006",
+      "type": "inspection",
+      "ref": "inspection:backend-quality",
+      "summary": "make backend-check exited 0.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "be591b4028bbb5f9acabee8e29d5490bfcf0d561",
+    "implementationHead": "4ae01f131ad061e867596eebd86ca1f4c827b8a8",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T02:30:00Z"
+  }
+}

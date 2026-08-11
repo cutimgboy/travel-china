@@ -1,0 +1,123 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/01-bootstrap-go-runtime",
+  "effortId": "poi-backend",
+  "taskId": "01-bootstrap-go-runtime",
+  "title": "建立 Go 运行与测试基础",
+  "summary": "建立单一 Go Module、显式 API/Worker/migrate 装配、配置验证、HTTP 基础中间件与 PostgreSQL 集成测试 Harness。",
+  "taskType": "build",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "go", "bootstrap", "testing"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md",
+    "references": [
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "仓库只有 Go 后端目录骨架，后续 POI 纵向切片缺少可运行、可测试的 API 和 Worker 基础。",
+    "objective": "提供单一 Go Module、明确依赖装配、可验证配置、标准 HTTP 中间件、健康检查和 PostGIS 集成测试入口。",
+    "userValue": "后续后端任务可在独立 API/Worker 进程、可靠请求边界和可重复测试基础上安全实现。"
+  },
+  "scope": {
+    "inScope": [
+      "backend/go.mod 及锁定的运行时和测试依赖",
+      "API、Worker 与 migrate 命令入口及 bootstrap composition root",
+      "配置验证、结构化日志、生命周期与 HTTP 中间件",
+      "内部健康、就绪和指标端点，以及 PostGIS Testcontainers Harness",
+      "后端 Makefile 测试、构建和检查命令"
+    ],
+    "outOfScope": [
+      "POI 领域模块、OpenAPI 业务端点、migration schema 和对象存储",
+      "GORM、Redis、Wire、Kratos、全局可变资源容器和 go.work",
+      "修改既有前端或 UI 基线缺陷"
+    ],
+    "assumptions": [
+      "源票据为 ready-for-agent，且该契约仅落实票据和已批准计划的既定范围。",
+      "Go 1.26.5 是执行日可用的稳定工具链，依赖版本由 go.mod 和 go.sum 精确解析。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "建立 backend/go.mod 单一 Go Module，并提供 API、Worker 和 migrate 三个独立命令入口及统一的 Make 后端质量门。",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".scratch/poi-backend/issues/01-bootstrap-go-runtime.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "提供基于 lookup 函数的配置加载和验证：必需 DATABASE_URL、明确默认值、联合字段错误及对地址、CIDR、超时和环境的校验。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/01-bootstrap-go-runtime.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "提供可见顺序的 HTTP middleware chain、请求 ID、可信客户端 IP、trace、访问日志/指标、恢复、超时和统一 JSON 错误写入。",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/01-bootstrap-go-runtime.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "用显式依赖构造 API 与 Worker，打开并 ping pgxpool，提供内部 healthz、readyz、metrics，以及可替换的长运行依赖生命周期 seam。",
+      "acceptanceIds": ["AC-001", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/01-bootstrap-go-runtime.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "提供 pinned PostGIS Testcontainers Harness，注册 cleanup 并返回 DSN 与 pool 信息。",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".scratch/poi-backend/issues/01-bootstrap-go-runtime.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-1-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "配置错误在监听前返回可读错误；API 与 Worker 共享配置和依赖构造但可独立运行并优雅停机。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/bootstrap", "expected": "配置和 bootstrap 生命周期测试以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "中间件顺序、request ID、可信转发地址、panic 恢复、timeout、错误格式和日志隐私由单元测试验证。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/transport/http/middleware", "expected": "middleware 单元测试以 0 退出。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "API、Worker 与 migrate 三个命令均可构建，且 API 内部端点具备 healthz、readyz 与 metrics。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate", "expected": "三个命令构建以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Go 竞态测试、三个命令构建和整合后的 Make 后端检查成功。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make backend-check", "expected": "go test -race ./... 与三个命令构建均以 0 退出。"}
+    }
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并验证追踪契约", "description": "建立任务 JSON、验证自动批准条件并认领票据。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/01-bootstrap-go-runtime/task.json", ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-002", "title": "先写配置与中间件行为测试", "description": "通过配置和 HTTP middleware 测试定义可观察的 runtime 行为。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap/config_test.go", "backend/internal/transport/http/middleware/chain_test.go"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-003", "title": "初始化模块并实现基础运行时", "description": "锁定依赖，最小实现配置、中间件、composition root、命令和集成测试 Harness。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend", "Makefile", ".env.example", ".gitignore"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-004", "title": "验证并提交实现", "description": "运行后端质量门和差异检查，审查后提交实现。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["."], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-005", "title": "压缩并关闭追踪", "description": "写入结果、解决票据、Git 验证后以独立提交关闭。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/poi-backend/01-bootstrap-go-runtime/result.json", ".scratch/poi-backend/issues/01-bootstrap-go-runtime.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"}
+  ]},
+  "constraints": [
+    "保持 backend/go.mod 单一 Go module，不能创建 go.work。",
+    "构造依赖必须显式，禁止全局可变容器、Wire、Kratos、GORM 和 Redis。",
+    "除 main 外禁止 os.Exit；领域代码不得依赖 Chi 或生成/API 细节。",
+    "日志与指标使用匹配的 route pattern/operation，不可使用原始 URL 或请求体。",
+    "不得修改前端和 UI 基线缺陷。"
+  ],
+  "dependencies": {"tasks": []},
+  "approval": {"mode": "auto", "status": "approved", "reason": "源票据为 ready-for-agent，且任务契约仅落实既有范围、接口和验收，没有扩展架构边界。", "approvedAt": "2026-08-09T18:17:53Z"},
+  "execution": {"baseCommit": "a03efc16abc4af6d6e1b9711983dc72aceee5592", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-09T18:17:53Z", "updatedAt": "2026-08-09T18:35:29Z", "startedAt": "2026-08-09T18:18:46Z", "closedAt": "2026-08-09T18:35:29Z"}
+}

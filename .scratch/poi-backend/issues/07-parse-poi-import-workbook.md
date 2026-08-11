@@ -1,6 +1,6 @@
 # 解析和规范化 POI 采集工作簿
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
@@ -29,3 +29,7 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-10：原始评论只用于批次完整性验证；不得写入正式 Review 或公开读模型。
+
+## Answer
+
+已交付版本化、安全的 V1 XLSX Parser 与纯函数规范化。合成夹具和本地 opt-in 样例稳定验证 14 条地点、229 条评论引用、13 家有评论、11 个 UI 尾缀清理、14 条缺坐标/媒体、异常电话和 9 条跨午夜；评论始终只计数，不产生 Review。ZIP/OOXML 校验在 Excelize 打开前拒绝危险 archive、宏、任意外部关系、意外 sheet、超行数和越界关系目标，同时兼容标准 `/xl/...` 包内绝对 target。原始工作簿、行、名称、用户名和评论文本均未提交或记录。

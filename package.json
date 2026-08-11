@@ -16,7 +16,9 @@
     "test:visual:update": "pnpm --filter @travel-china/testing exec playwright test --config=../../playwright.config.ts --update-snapshots",
     "typecheck": "turbo run typecheck",
     "check:boundaries": "node --test scripts/check-frontend-boundaries.test.mjs scripts/ui-compiled-css.test.mjs scripts/ui-lifecycle.test.mjs scripts/ui-quality-config.test.mjs && node scripts/check-frontend-boundaries.mjs && node scripts/check-ui-lifecycle.mjs",
-    "ui:check": "pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @travel-china/ui build-storybook && pnpm build && pnpm test:visual"
+    "ui:check": "pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @travel-china/ui build-storybook && pnpm build && pnpm test:visual",
+    "api:generate": "./scripts/generate-api.sh",
+    "api:check": "./scripts/verify-generated.sh"
   },
   "devDependencies": {
     "eslint": "9.39.5",

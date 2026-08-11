@@ -1,6 +1,6 @@
 # 实现采集复核与应用
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
@@ -29,3 +29,8 @@ Blocked by: 03, 04, 07
 ## Comments
 
 - 2026-08-10：爬虫 UUID 仅保留为批次证据；店名是主信号而不是正式唯一键。
+- 2026-08-11：用户确认扩展既有 POI ImportTarget：以 importRecordID 提供持久幂等的 create_draft 身份，并补齐 link_existing 所需的已核验 ComparableFields；不新增 migration。
+
+## Answer
+
+已交付私有幂等上传、批次/记录/候选持久化、可解释匹配、Admin 复核接口和仅经 `poi.ImportTarget` 的 create/link/ignore 应用流程。人工决定采用短事务持久 claim、无连接占用的 POI 调用和原子 finalize；独立复审确认 pool-starvation Important 已关闭且无新增 Critical/Important。完整 race、生成漂移、依赖、sqlc、trace 与 diff 检查均通过；Task 09 已依赖就绪但未启动。

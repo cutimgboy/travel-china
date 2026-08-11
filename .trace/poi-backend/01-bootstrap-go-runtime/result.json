@@ -1,0 +1,100 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/01-bootstrap-go-runtime",
+  "effortId": "poi-backend",
+  "taskId": "01-bootstrap-go-runtime",
+  "title": "建立 Go 运行与测试基础",
+  "outcome": "completed",
+  "summary": "已交付独立 Go API、Worker 和 migration runtime 基础，以及可重复的后端测试与构建质量门。",
+  "contextCapsule": {
+    "originalIntent": "为后续 POI 后端纵向切片提供独立可运行的 Go API/Worker、显式依赖装配和可靠 HTTP/测试基础。",
+    "deliveredBehavior": [
+      "backend 是唯一 Go module，提供 api、worker、migrate 三个命令与 backend-check 质量门。",
+      "配置通过注入的 lookup 加载，要求 DATABASE_URL 与 MIGRATION_DIR，并校验地址、超时、环境和可信代理 CIDR。",
+      "业务和内部 HTTP 服务采用 request ID、可信客户端 IP、trace、访问日志/指标、panic/timeout 与 problem JSON 边界。",
+      "API 和 Worker 以 pgxpool ping 为依赖就绪条件；API 暴露 healthz、readyz、metrics；集成测试可启动固定 PostGIS 容器。"
+    ],
+    "keyDecisions": [
+      {"decision": "使用显式 bootstrap 构造和小 Lifecycle seam。", "reason": "保持 API/Worker 独立并允许生命周期测试注入 fake，而不使用全局容器、Wire 或 Kratos。", "alternativesConsidered": ["全局资源单例", "Wire", "Kratos App"]},
+      {"decision": "只信任来自配置 CIDR 对等端的 X-Forwarded-For。", "reason": "防止不可信客户端伪造审计和限流所需的客户端地址。", "alternativesConsidered": ["无条件读取 X-Forwarded-For", "忽略全部代理头"]},
+      {"decision": "日志和 metric attributes 使用已匹配 route pattern 与 operation。", "reason": "避免原始 URL 造成高基数或泄露请求数据。", "alternativesConsidered": ["原始 URL 标签", "不记录路由"]}
+    ],
+    "invariants": [
+      "backend/go.mod 是唯一 Go module；不得创建 go.work。",
+      "除 main 外禁止 os.Exit，且 bootstrap 不使用全局可变资源容器。",
+      "HTTP 日志不得记录请求体，指标不得以原始 URL 为标签。",
+      "migrate 仅接受 up、status、version；生产自动 down 不可用。"
+    ],
+    "futureChangeGuidance": [
+      "后续业务 HTTP router 应继续位于 transport 层，并保留统一 Chain 与 ErrorWriter。",
+      "需要新的长运行依赖时实现 Lifecycle 并保持逆序停机和超时行为。",
+      "集成测试使用 StartPostgres 的 cleanup 管理容器和连接池，不要共享测试容器全局状态。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "单一 module、三命令入口、精确 go.mod/go.sum 和 Make 质量门已交付。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "可注入环境 lookup 的配置和联合字段校验已由单元测试覆盖。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "固定 middleware 顺序、request ID、客户端 IP、日志/指标与统一错误响应已交付并测试。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "API/Worker pgxpool composition root、内部端点和生命周期 seam 已交付。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "固定 postgis/postgis:16-3.4 Testcontainers harness 已交付。", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "bootstrap 配置和生命周期 race 测试通过。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "middleware race 测试覆盖 request ID、代理头、panic、timeout 和请求体日志隐私。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "api、worker、migrate 三个命令均成功构建。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "make backend-check 与 git diff --check 均以 0 退出。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".env.example", "changeType": "added", "purpose": "记录后端运行时环境契约。", "symbols": ["API_ADDR", "DATABASE_URL"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": ".gitignore", "changeType": "modified", "purpose": "忽略 go build 命令二进制。", "symbols": ["backend binary ignores"], "requirementIds": ["REQ-001"]},
+      {"path": "Makefile", "changeType": "modified", "purpose": "提供 backend-test、backend-build、backend-check。", "symbols": ["backend-check"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/go.mod", "changeType": "added", "purpose": "锁定 Go module 的直接依赖。", "symbols": ["module requirements"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/go.sum", "changeType": "added", "purpose": "锁定所有解析依赖校验和。", "symbols": ["module checksums"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/cmd/api/.gitkeep", "changeType": "deleted", "purpose": "由 API 入口取代目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/cmd/api/main.go", "changeType": "added", "purpose": "装配 API 信号上下文与 JSON 日志。", "symbols": ["main", "run"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "backend/cmd/worker/.gitkeep", "changeType": "deleted", "purpose": "由 Worker 入口取代目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/cmd/worker/main.go", "changeType": "added", "purpose": "装配 Worker 信号上下文与 JSON 日志。", "symbols": ["main", "run"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "backend/cmd/migrate/.gitkeep", "changeType": "deleted", "purpose": "由 migration 入口取代目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/cmd/migrate/main.go", "changeType": "added", "purpose": "限制 Goose migration 命令入口。", "symbols": ["run"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/bootstrap/.gitkeep", "changeType": "deleted", "purpose": "由 bootstrap 实现取代目录占位符。", "symbols": ["directory placeholder"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/bootstrap/config.go", "changeType": "added", "purpose": "加载并验证运行时配置。", "symbols": ["Config", "LoadConfig", "Validate"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/bootstrap/config_test.go", "changeType": "added", "purpose": "覆盖配置失败和成功行为。", "symbols": ["TestLoadConfig"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/bootstrap/app.go", "changeType": "added", "purpose": "提供依赖生命周期启动和逆序关闭 seam。", "symbols": ["Lifecycle", "RunLifecycles"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/bootstrap/app_test.go", "changeType": "added", "purpose": "覆盖启动清理、取消停机顺序和超时。", "symbols": ["TestRunLifecycles"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/bootstrap/api.go", "changeType": "added", "purpose": "构建 API DB pool、业务与内部 HTTP 服务。", "symbols": ["API", "BuildAPI"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/bootstrap/worker.go", "changeType": "added", "purpose": "构建无 processor 的 Worker DB pool。", "symbols": ["Worker", "BuildWorker"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/transport/http/middleware/chain.go", "changeType": "added", "purpose": "固定 HTTP 中间件顺序。", "symbols": ["Chain"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/request_id.go", "changeType": "added", "purpose": "验证、生成和传播 request ID。", "symbols": ["RequestID", "RequestIDFromContext"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/client_ip.go", "changeType": "added", "purpose": "从可信代理解析客户端 IP。", "symbols": ["TrustedClientIP", "ClientIPFromContext"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/trace.go", "changeType": "added", "purpose": "创建 HTTP trace span。", "symbols": ["Trace"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/access_log.go", "changeType": "added", "purpose": "记录 route-based access log 和 metrics。", "symbols": ["AccessLogAndMetrics"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/metrics.go", "changeType": "added", "purpose": "创建 route-based HTTP metric instruments。", "symbols": ["httpMetrics", "newHTTPMetrics"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/recoverer.go", "changeType": "added", "purpose": "恢复同步 HTTP panic。", "symbols": ["Recoverer"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/timeout.go", "changeType": "added", "purpose": "执行 request timeout 并禁止超时后的写入。", "symbols": ["Timeout"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/error_writer.go", "changeType": "added", "purpose": "写入统一 problem JSON 错误。", "symbols": ["ErrorWriter", "Problem"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/transport/http/middleware/chain_test.go", "changeType": "added", "purpose": "覆盖 middleware 边界行为。", "symbols": ["TestChain"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/tests/integration/postgres.go", "changeType": "added", "purpose": "提供 PostGIS Testcontainers pool harness。", "symbols": ["StartPostgres", "PoolInfo"], "requirementIds": ["REQ-005"]}
+    ],
+    "commits": [{"sha": "3ba535c325b58f45de3272ed93ebf02666a4bd5d", "subject": "feat(backend): bootstrap Go runtime", "role": "implementation"}]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "bootstrap configuration and lifecycle", "command": "cd backend && go test ./internal/bootstrap", "status": "passed", "exitCode": 0, "actual": "Configuration and lifecycle tests exited 0.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "HTTP middleware", "command": "cd backend && go test ./internal/transport/http/middleware", "status": "passed", "exitCode": 0, "actual": "Request boundary middleware tests exited 0.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "command builds", "command": "cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate", "status": "passed", "exitCode": 0, "actual": "api, worker, and migrate commands built successfully.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-004", "name": "backend quality gate", "command": "make backend-check", "status": "passed", "exitCode": 0, "actual": "go test -race ./... and all three command builds exited 0.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [{"id": "RISK-001", "description": "Initial module-cache warmup could not reach the default Go proxy and required the documented fallback proxy; once dependencies were cached, the exact Make gate passed without override.", "severity": "low", "mitigation": "CI and developer environments need an accessible GOPROXY before their first dependency resolution."}],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:3ba535c325b58f45de3272ed93ebf02666a4bd5d", "summary": "Implementation commit with the required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:final-backend-validation", "summary": "Fresh declared acceptance commands, make backend-check, and git diff --check exited 0.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "a03efc16abc4af6d6e1b9711983dc72aceee5592", "implementationHead": "3ba535c325b58f45de3272ed93ebf02666a4bd5d", "generatedBy": "Codex", "completedAt": "2026-08-09T18:35:29Z"}
+}

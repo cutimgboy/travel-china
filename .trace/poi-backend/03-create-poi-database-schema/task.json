@@ -1,0 +1,221 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/03-create-poi-database-schema",
+  "effortId": "poi-backend",
+  "taskId": "03-create-poi-database-schema",
+  "title": "建立 POI 数据库 Schema",
+  "summary": "用 Goose migration 建立无外键的 POI、字典、发布、采集、审计、Outbox/Jobs 与最小支持对象，并提供 PostGIS 演练和静态架构门。",
+  "taskType": "database",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "database", "postgresql", "postgis", "migration", "testing"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/03-create-poi-database-schema.md",
+    "references": [
+      "docs/product/product-requirements.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "后续 POI 领域和采集模块缺少可迁移、可查询且不依赖数据库外键的 PostGIS 持久化基础。",
+    "objective": "建立经过 up-down-up 演练的强类型 POI 数据库模型、确定性基线字典、开发夹具、sqlc 边界和无外键质量门。",
+    "userValue": "POI 草稿、发布、采集和异步处理可在稳定数据库契约上实现，同时避免草稿泄漏和隐式级联破坏。"
+  },
+  "scope": {
+    "inScope": [
+      "content 与 platform schema、PostGIS/pg_trgm 扩展及城市/媒体最小支持表",
+      "POI 写模型、发布快照、五类字典及受控字典翻译表",
+      "恰好四张采集表、审计日志、Outbox 事件和持久 Jobs",
+      "PRD 第 29 节确定性生产字典基线及深圳、媒体和完整翻译的合成开发夹具",
+      "Goose PostGIS up-down-up 集成测试、无外键扫描、sqlc pgx/v5 配置和 Make 命令"
+    ],
+    "outOfScope": [
+      "Repository、sqlc 查询实现、POI 业务用例和 HTTP handler",
+      "完整城市或媒体 CRUD Module、酒店、交通枢纽、路线、评论和真实采集 POI 数据",
+      "数据库外键、级联删除、GORM、Redis、EAV、第二个 Go Module 和 go.work"
+    ],
+    "assumptions": [
+      "源票据为 ready-for-agent，Task 1 已交付 postgis/postgis:16-3.4 Testcontainers harness。",
+      "获批设计允许 UUID 由 Go 或显式 seed 生成，migration 不设置数据库 UUID 默认生成器。",
+      "baseline 字典缺少 13 语种策展内容时保持不可发布，只有明确合成的 dev/test fixture 提供完整翻译。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "以五个 Goose migration 建立扩展、content/platform schema、最小城市/媒体支持对象，以及强类型 POI 写入、发布、字典、采集、审计、Outbox 和 Jobs 表组。",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/03-create-poi-database-schema.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "所有业务 migration 禁止 FOREIGN KEY、REFERENCES 和 ON DELETE；每个关系 ID 建立显式 B-tree 索引，并用行内 CHECK、UNIQUE、部分唯一和 GiST 保护本地不变量。",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-004"],
+      "sourceRefs": ["docs/adr/0001-no-database-foreign-keys.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "使用确定性 UUID 幂等插入 PRD 第 29 节五类真实字典代码，不将固定六个 POI 主类型建成可编辑字典，也不在生产 migration 中发明翻译或写入采集 POI。",
+      "acceptanceIds": ["AC-003", "AC-005"],
+      "sourceRefs": ["docs/product/product-requirements.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "提供仅用于开发/测试的深圳、权利已确认合成媒体和具备 13 语种翻译的合成字典 fixture，并记录无外键写入校验、删除保护和对账契约。",
+      "acceptanceIds": ["AC-003", "AC-005"],
+      "sourceRefs": ["docs/adr/0001-no-database-foreign-keys.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "扩展受限生产 migrate CLI、锁定 sqlc 工具并配置 content、platform/outbox、platform/jobs 三个 pgx/v5 生成包，同时提供一致的 Make 数据库质量门。",
+      "acceptanceIds": ["AC-001", "AC-004", "AC-005"],
+      "sourceRefs": ["docs/architecture/system-architecture.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-3-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "空的 pinned PostGIS 容器可执行全部 migration up、down 到零再 up，且生产 migrate CLI 仍只暴露 up/status/version。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestMigrations", "expected": "PostGIS migration up-down-up 演练和 schema 行为断言以 0 退出。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "预期 schema、表、固定值 CHECK、引用索引、部分唯一索引和 write/published GiST 索引存在，且类型适用与发布指针行内不变量受约束。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestMigrations", "expected": "catalog 与约束行为集成断言以 0 退出。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "五类字典基线代码确定、幂等且无生产翻译；开发 seed 只包含深圳、权利已确认合成媒体和完整合成翻译 fixture。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run TestMigrations", "expected": "字典基线与 dev seed 行为断言以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Go 扫描与 shell 扫描均拒绝所有当前或未来 migration 中的外键、REFERENCES 和 ON DELETE 结构。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make check-no-foreign-keys db-test", "expected": "静态无外键门与全部 migration 集成测试以 0 退出。"}
+    },
+    {
+      "id": "AC-005",
+      "statement": "sqlc 作为 backend 单一 Go Module 工具锁定，三套 pgx/v5 package 配置有效，数据库文档描述应用校验、删除保护与对账路径。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go tool sqlc compile && go build ./cmd/migrate", "expected": "sqlc 配置编译与受限 migration CLI 构建以 0 退出。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证追踪契约",
+        "description": "建立任务 JSON、验证自动批准条件并认领票据。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".trace/poi-backend/03-create-poi-database-schema/task.json", ".scratch/poi-backend/issues/03-create-poi-database-schema.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写 migration 架构测试并捕获 RED",
+        "description": "用真实 migration 目录和 disposable PostGIS 定义无外键、catalog、约束、seed 与 up-down-up 行为。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["backend/tests/integration/migrations_test.go", "backend/tests/integration/no_foreign_keys_test.go"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "建立支持、POI 和发布 schema",
+        "description": "增加扩展、支持对象、五类字典、typed POI 写模型与不可变发布表。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["db/migrations/00001_extensions_and_schemas.sql", "db/migrations/00002_content_support.sql", "db/migrations/00003_poi_write_and_publish.sql"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "建立采集、平台表和种子",
+        "description": "增加恰好四张采集表、审计/Outbox/Jobs、真实基线代码和合成开发夹具。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["db/migrations/00004_import_audit_and_jobs.sql", "db/migrations/00005_poi_dictionary_baseline.sql", "db/seeds/dev/00001_shenzhen_and_media.sql", "db/README.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "配置 migration、sqlc 与质量命令",
+        "description": "保持生产 migration 命令受限，锁定 sqlc 并增加三套生成配置、静态扫描和 Make 门。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["backend/cmd/migrate/main.go", "backend/sqlc.yaml", "backend/go.mod", "backend/go.sum", "scripts/check-no-foreign-keys.sh", "Makefile"],
+        "requirementIds": ["REQ-002", "REQ-005"],
+        "acceptanceIds": ["AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "验证并提交实现",
+        "description": "运行全部 Task 3 质量门、差异检查和自审后提交实现。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": ["."],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-007",
+        "title": "压缩并关闭追踪",
+        "description": "写入结果、解决票据、Git 验证后以独立提交关闭。",
+        "dependsOn": ["STEP-006"],
+        "parallelizable": false,
+        "targetPaths": [".trace/poi-backend/03-create-poi-database-schema/result.json", ".scratch/poi-backend/issues/03-create-poi-database-schema.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "全部 business migration 禁止 FOREIGN KEY、REFERENCES、ON DELETE 和数据库级联语义。",
+    "每个关系 ID 必须具有显式访问索引，并遵循 Go 事务校验、删除保护和 Worker 孤儿对账契约。",
+    "正式业务事实使用强类型列与关系表；JSONB 仅限原始证据、字段差异、审计、事件/任务 payload 和不可变快照。",
+    "六类 POI 主类型为固定 CHECK/OpenAPI 值，不创建可编辑主类型字典。",
+    "生产 migrate CLI 不提供 down，down 只允许 disposable test container。",
+    "复用 postgis/postgis:16-3.4 harness，保持 backend/go.mod 为唯一 Go Module，不创建 go.work。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-runtime"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "源票据为 ready-for-agent、依赖 Task 1 已关闭，且任务契约逐项落实获批设计与 Task 3 brief，没有扩展架构边界。",
+    "approvedAt": "2026-08-09T20:40:26Z"
+  },
+  "execution": {
+    "baseCommit": "1ba7c3688569326c6524274d85ed035f48ed24f2",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T20:40:26Z",
+    "updatedAt": "2026-08-09T21:25:36Z",
+    "startedAt": "2026-08-09T20:41:39Z",
+    "closedAt": "2026-08-09T21:25:36Z"
+  }
+}

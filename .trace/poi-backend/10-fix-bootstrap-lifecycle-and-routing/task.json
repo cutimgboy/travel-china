@@ -1,0 +1,47 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/10-fix-bootstrap-lifecycle-and-routing",
+  "effortId": "poi-backend",
+  "taskId": "10-fix-bootstrap-lifecycle-and-routing",
+  "title": "修复 Go bootstrap 生命周期与路由边界",
+  "summary": "修复 Task 1 review 的 listener 清理、shutdown timeout、内部错误 JSON 和 Chi 路由 telemetry 问题。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "bugfix", "bootstrap", "http"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md",
+    "references": [
+      ".trace/poi-backend/01-bootstrap-go-runtime/result.json",
+      "docs/architecture/system-architecture.md"
+    ]
+  },
+  "intent": {"problem": "Task 1 review 发现 listener 失败泄漏、未使用 shutdown timeout、内部路由错误边界不一致以及 route telemetry 无法取得 Chi 匹配模式。", "objective": "以最小可测试改动恢复 bootstrap 生命周期和 HTTP 可观察性边界。", "userValue": "部署失败和关停不会遗留服务/连接，内部端点与业务端点遵循相同错误协议，指标具备稳定低基数路由标签。"},
+  "scope": {"inScope": ["API/Worker 关闭生命周期", "内部 Router 的 404/405", "Chi route pattern access log/metrics", "相关回归测试"], "outOfScope": ["POI 业务、OpenAPI、数据库 schema、闭合的 Task 1 trace"], "assumptions": ["review findings 是本 ticket 的完整已批准范围。"]},
+  "requirements": [
+    {"id": "REQ-001", "statement": "API listener 返回任意非正常结果时关闭两个 server 与 DB pool，并在 API/Worker shutdown 使用 Config.ShutdownTimeout。", "acceptanceIds": ["AC-001", "AC-002"], "sourceRefs": [".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"]},
+    {"id": "REQ-002", "statement": "内部 Router 的 not-found 和 method-not-allowed 使用统一 problem JSON writer。", "acceptanceIds": ["AC-003"], "sourceRefs": [".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"]},
+    {"id": "REQ-003", "statement": "access log 和 metrics 从 Chi route context 读取已匹配 route pattern。", "acceptanceIds": ["AC-004"], "sourceRefs": [".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "API listener failure regression test proves peer server and pool cleanup.", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./internal/bootstrap", "expected": "bootstrap regression tests exit 0."}},
+    {"id": "AC-002", "statement": "API and Worker cancellation regression tests prove configured shutdown timeout is applied.", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./internal/bootstrap", "expected": "bootstrap regression tests exit 0."}},
+    {"id": "AC-003", "statement": "Internal Router 404 and 405 use application/problem+json.", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./internal/bootstrap", "expected": "internal router regression tests exit 0."}},
+    {"id": "AC-004", "statement": "Chi matched handler telemetry uses the matched route pattern.", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./internal/transport/http/middleware", "expected": "middleware route telemetry regression test exits 0."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并验证 bugfix trace", "description": "创建 ticket、map entry 和 trace，自动批准后认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/poi-backend/map.md", ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md", ".trace/poi-backend/10-fix-bootstrap-lifecycle-and-routing/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-002", "title": "先写 review 回归测试", "description": "以 API/Worker 和 middleware 测试复现四个 findings。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap", "backend/internal/transport/http/middleware"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-003", "title": "最小修复与验证", "description": "实现已复现根因的最小修复并运行质量门。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap", "backend/internal/transport/http/middleware"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-004", "title": "关闭 bugfix trace", "description": "记录验证结果并以独立 trace close commit 关闭。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".trace/poi-backend/10-fix-bootstrap-lifecycle-and-routing/result.json", ".scratch/poi-backend/issues/10-fix-bootstrap-lifecycle-and-routing.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"}
+  ]},
+  "constraints": ["不得修改 closed Task 1 trace 历史。", "仅修复 review findings。", "先 RED 后 GREEN。"],
+  "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-runtime"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "新 ticket 由明确 review findings 创建，范围和验收不扩展既有架构。", "approvedAt": "2026-08-09T18:45:06Z"},
+  "execution": {"baseCommit": "9a88f684ea8a5b774b86f10f0fbdd7810ee523d1", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-09T18:45:06Z", "updatedAt": "2026-08-09T18:50:32Z", "startedAt": "2026-08-09T18:45:06Z", "closedAt": "2026-08-09T18:50:32Z"}
+}

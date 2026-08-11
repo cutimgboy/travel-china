@@ -1,0 +1,75 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/12-complete-poi-openapi-review-repair",
+  "effortId": "poi-backend",
+  "taskId": "12-complete-poi-openapi-review-repair",
+  "title": "完成 POI OpenAPI 审查遗留修复",
+  "summary": "保留 router validator 的 405 ErrorWriter 语义，扁平化可满足的 PoiDictionaryPage，并记录精确测试证据。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "openapi", "review-fix", "validation"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md",
+    "references": [
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/poi-backend/11-repair-poi-openapi-review/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "Router validator 将不支持 method 的 405 误写为 400；Admin 字典分页仍通过两个 closed object 的 allOf 表达，且上一轮报告缺少精确 RED/GREEN evidence。",
+    "objective": "在不扩大 POI 契约或身份范围的前提下修复两项 Important finding 并提供可复核报告证据。",
+    "userValue": "后续 Admin/Public HTTP 任务可依赖正确 HTTP 语义与可满足的字典分页 schema，审查者可复核测试过程。"
+  },
+  "scope": {
+    "inScope": [
+      "将 validator HTTP 405 映射至 middleware.MethodNotAllowed",
+      "为 unsupported method router 行为添加 RED/GREEN regression",
+      "扁平化 PoiDictionaryPage 并验证代表性 instance",
+      "重新生成 OpenAPI outputs、运行 drift checks 并追加 Task 2 report evidence"
+    ],
+    "outOfScope": [
+      "开放时间 regex Minor finding",
+      "真实身份、Session、RBAC、业务 Handler 和数据库",
+      "其他 POI schema 或 API 行为变更"
+    ],
+    "assumptions": [
+      "middleware.MethodNotAllowed 是 405 response 的既有唯一共享语义。",
+      "Task 11 trace 保持关闭且不可修改，本票据独立记录后来修复。"
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "kin-openapi validator 对不支持的 HTTP method 保留 405，并通过共享 middleware.MethodNotAllowed 写出标准 ErrorResponse；其他 validation error 继续映射为 400。", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md", "backend/internal/transport/http/middleware/error_writer.go"]},
+    {"id": "REQ-002", "statement": "PoiDictionaryPage 不得以 closed CursorPage 与 closed object 的 allOf 组合，代表性 dictionary page instance 必须满足 schema。", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md", "contracts/openapi/admin-v1.yaml"]},
+    {"id": "REQ-003", "statement": "既有 Task 2 report 追加本轮覆盖测试、RED/GREEN 命令与输出/退出结果以及新 commits。", "acceptanceIds": ["AC-003"], "sourceRefs": [".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "Public generated router 的 unsupported method regression 返回标准 405 method_not_allowed ErrorResponse，focused router suite 通过。", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./internal/transport/http/openapi", "expected": "router suite exits 0."}},
+    {"id": "AC-002", "statement": "contract suite 验证 representative PoiDictionaryPage schema instance，重新生成和 drift verification 通过。", "required": true, "verification": {"method": "automated", "command": "cd backend && go test ./tests/contract && cd .. && ./scripts/generate-api.sh && ./scripts/verify-generated.sh", "expected": "contract, generation, and drift checks exit 0."}},
+    {"id": "AC-003", "statement": "API client typecheck、backend quality gate 和报告 evidence 均通过/存在。", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/api-client typecheck && make backend-check", "expected": "typecheck and backend quality gate exit 0; report has exact evidence."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并认领第二轮 review trace", "description": "创建第 12 号 ticket、依赖映射和执行契约，验证后认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md", ".scratch/poi-backend/map.md", ".trace/poi-backend/12-complete-poi-openapi-review-repair/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+    {"id": "STEP-002", "title": "写并运行 router 405 RED regression", "description": "先在 generated router test 写 POST public path 期待 405 标准 ErrorResponse，并观察当前 400 failure。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi/router_test.go"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "实现 405 mapping 并验证 router GREEN", "description": "以 middleware.MethodNotAllowed 保留 validator 405，确认已有其他 invalid request 仍为 400。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi/router.go", "backend/internal/transport/http/openapi/router_test.go"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-004", "title": "写 dictionary page RED regression", "description": "先使 contract suite 对代表性 PoiDictionaryPage instance 失败，锁定 closed allOf 不可满足问题。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/tests/contract/openapi_test.go"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+    {"id": "STEP-005", "title": "扁平化 schema、生成并验证 GREEN", "description": "将 PoiDictionaryPage 变为单一 closed object，重新生成契约 outputs 并验证 instance、generation 与 drift。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["contracts/openapi/admin-v1.yaml", "backend/gen/adminapi", "packages/api-client/src/generated/admin"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+    {"id": "STEP-006", "title": "记录证据、完整验证并提交", "description": "将本轮精确 RED/GREEN evidence 与 commits 加入既有 report，运行 typecheck 和 backend gate，提交 implementation range。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-2-report.md", "."], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
+    {"id": "STEP-007", "title": "压缩并关闭第二轮 trace", "description": "写 result、解决 ticket、验证 Git provenance 并独立提交 trace close。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/12-complete-poi-openapi-review-repair/result.json", ".scratch/poi-backend/issues/12-complete-poi-openapi-review-repair.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
+  ]},
+  "constraints": [
+    "Task 11 trace 与 Task 2 trace 均不可修改。",
+    "开放时间 regex Minor finding 不在本票据范围。",
+    "generated outputs 只能通过 scripts/generate-api.sh 产生。",
+    "只能修改用户指定的两个 Important finding 与报告 evidence。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/11-repair-poi-openapi-review"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "新 ticket 初始为 ready-for-agent，执行契约逐项复述用户指定的两个 Important finding 与证据要求，未扩大范围。", "approvedAt": "2026-08-10T04:20:00Z"},
+  "execution": {"baseCommit": "1e432f3b14fbe572e956ae5ccf4c449662e6b307", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-10T04:20:00Z", "updatedAt": "2026-08-10T04:30:00Z", "startedAt": "2026-08-10T04:20:00Z", "closedAt": "2026-08-10T04:30:00Z"}
+}

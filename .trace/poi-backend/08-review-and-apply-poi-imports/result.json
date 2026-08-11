@@ -1,0 +1,163 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/08-review-and-apply-poi-imports",
+  "effortId": "poi-backend",
+  "taskId": "08-review-and-apply-poi-imports",
+  "title": "实现采集复核与应用",
+  "outcome": "completed",
+  "summary": "已交付私有幂等 POI 采集上传、持久复核状态、可解释候选、Admin 应用接口及仅经 POI ImportTarget 的可恢复人工决定流程；独立复审和完整目标验证通过。",
+  "contextCapsule": {
+    "originalIntent": "让运营安全、幂等、可审计地上传和复核采集记录，明确创建草稿、关联既有 POI 或忽略，同时禁止未经核验内容自动覆盖或公开。",
+    "deliveredBehavior": [
+      "上传以有界临时文件流式校验和 SHA-256 私有键保存；同 SHA/解析器重放返回同批次，新解析器建立可追溯重放批次，并与处理 Outbox 原子提交。",
+      "采集批次、记录、候选、质量代码、最终决定、字段建议和审计通过 importing Store 持久化；候选使用 city+规范化名称主信号及受控辅助理由确定排序，从不自动合并。",
+      "Admin 严格接口提供上传、批次读取、游标记录列表和 resolve；请求体在 OpenAPI 验证前限流，DTO/错误不暴露 raw evidence 或私有评论内容。",
+      "create_draft 以 importRecordID 派生可恢复 POI 身份并只映射核验字段；link_existing 只生成字段建议和候选治理；ignore 不调用 POI。",
+      "人工决定采用短 claim 事务、无 import 连接占用的 POI 调用和短 finalize 事务；完成审计作为原子完成标记，支持确定性重试、首写者保护和完整回滚。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Importing 模块只依赖窄 `poi.ImportTarget`，不得直接写正式 POI 表。",
+        "reason": "保持模块所有权、正式 POI 验证和审计边界，并防止采集证据绕过领域规则。",
+        "alternativesConsidered": ["在 importing Repository 内直接写 POI 表", "引入跨模块共享事务"]
+      },
+      {
+        "decision": "create_draft 使用 importRecordID 派生确定性 POI UUID。",
+        "reason": "提交失败或并发重试时可从数据库恢复同一正式身份，无需进程缓存或新 migration。",
+        "alternativesConsidered": ["随机 UUID 加进程内幂等缓存", "新增 import-record 到 POI 映射表"]
+      },
+      {
+        "decision": "最终决定使用持久 claim、外部 POI 工作、原子 finalize 三段协议。",
+        "reason": "避免持有 import 事务连接时 POI Service 再取连接造成池饥饿，同时保留首写者、重试和候选/建议/审计原子性。",
+        "alternativesConsidered": ["在锁定 import 事务内调用 POI Service", "进程锁", "session advisory lock"]
+      },
+      {
+        "decision": "link_existing 从完整 POI aggregate 投影 ComparableFields。",
+        "reason": "字段建议需要核验名称、地址、摘要、营业时段及类别字段，复用领域读取可避免另一套窄 SQL 漂移。",
+        "alternativesConsidered": ["新增专用 ComparableFields SQL", "只比较名称和地址"]
+      }
+    ],
+    "invariants": [
+      "Importing Store 只拥有 import 表；所有正式 POI 操作必须穿过 poi.ImportTarget。",
+      "采集记录和草稿不同；草稿只有在明确 create_draft 后产生，draft 永不进入公共读取、缓存、搜索或 Sitemap。",
+      "匹配分数和理由只解释候选顺序，不构成自动身份决定；每条记录必须由运营明确 create、link 或 ignore。",
+      "同一记录的最终决定、接受候选、字段建议和 resolution audit 必须保持一次性与事务一致。",
+      "POI seam 运行时不得持有 import 数据库事务或池连接；MaxConns=1 路径必须持续通过。",
+      "不得将原始单元格、外部评分、榜单、评论用户名/正文或凭据写入正式 POI、公开 DTO、日志或错误。",
+      "V1 不增加 migration、数据库外键、Redis、消息 Broker、微服务或 Task 9 Worker 行为。"
+    ],
+    "futureChangeGuidance": [
+      "修改 resolution 时同时覆盖 durable claim、不同决定首写者、POI/finalize 失败重试、完成 replay 和 MaxConns=1 的真实 importing+POI 服务测试。",
+      "扩展可应用字段时先扩展 reviewed canonical 模型和 poi.ImportTarget ComparableFields，再更新受控 FieldCode 与建议 JSON；不得直接调用 UpdateDraft。",
+      "修改上传协议时保持 pre-validation body cap、有界临时文件、确定性对象键和 batch+Outbox 事务，并继续用无网络对象存储测试。",
+      "Task 9 应消费现有 `poi_import.process.requested` Outbox 并复用 Task 7 Parser/Task 8 Store，不得把 Worker 逻辑塞回 Admin 请求。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "有界私有上传、确定性对象键、批次重放 lineage 与 batch+Outbox 原子幂等已实现。", "evidenceRefs": ["EVID-001", "EVID-003", "EVID-004", "EVID-007"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "批次/记录/候选/决定/建议持久化、CAS、一次性治理和 durable retry 已通过领域及 PostgreSQL 竞态测试。", "evidenceRefs": ["EVID-001", "EVID-003", "EVID-005", "EVID-006", "EVID-007"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "受控匹配理由、确定排序及人工确认边界已由精确、多同名、name-only 和模糊场景覆盖。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-007"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "create/link/ignore 只经 POI seam，create 身份可恢复幂等，link 只写建议，claim/finalize 消除连接池死锁。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-005", "EVID-006", "EVID-007", "EVID-008"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Admin 上传/查询/resolve、稳定 DTO/错误、请求体上限和脱敏审计元数据已装配并通过生成及集成检查。", "evidenceRefs": ["EVID-004", "EVID-005", "EVID-007", "EVID-008"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "私有上传、内容/大小校验、确定性键、Outbox 和无网络对象存储测试通过。", "evidenceRefs": ["EVID-001", "EVID-003", "EVID-004", "EVID-007"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "同解析器 replay、新 parser lineage、状态/CAS/冲突和失败重试测试通过。", "evidenceRefs": ["EVID-001", "EVID-003", "EVID-005", "EVID-006", "EVID-007"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "精确、歧义、name-only 和模糊匹配测试通过，候选保持人工决定。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-007"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "POI seam、已核验 create 映射、只建议 link、ignore 和可恢复 replay 测试通过。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-005", "EVID-006", "EVID-007"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "完整 PostgreSQL race 套件通过，覆盖 import-only 持久化、事务/CAS、候选治理、回滚及 MaxConns=1。", "evidenceRefs": ["EVID-003", "EVID-005", "EVID-006", "EVID-007"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Admin/模块 race、sqlc、OpenAPI 生成漂移、module、trace 和 diff 检查全部通过。", "evidenceRefs": ["EVID-004", "EVID-005", "EVID-006", "EVID-007", "EVID-008"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-8-report.md", "changeType": "added", "purpose": "记录 Task08 的脱敏实现、修复、复审和验证证据。", "symbols": ["Task 8 report"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"]},
+      {"path": "backend/go.mod", "changeType": "modified", "purpose": "固定 AWS SDK v2 S3 兼容对象存储依赖。", "symbols": ["module dependencies"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/go.sum", "changeType": "modified", "purpose": "记录对象存储依赖校验和。", "symbols": ["module checksums"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/adapters/objectstore/s3.go", "changeType": "added", "purpose": "实现显式 endpoint、path-style 的私有 S3 Adapter。", "symbols": ["S3Store", "PutPrivate", "OpenPrivate"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/adapters/objectstore/s3_test.go", "changeType": "added", "purpose": "验证 S3 请求映射且不访问网络。", "symbols": ["S3 adapter tests"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/adapters/objectstore/store.go", "changeType": "added", "purpose": "定义私有对象存储接口和对象元数据。", "symbols": ["ObjectStore", "ObjectInfo"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/adapters/objectstore/store_test.go", "changeType": "added", "purpose": "验证对象存储错误与读取契约。", "symbols": ["object store contract tests"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/bootstrap/api.go", "changeType": "modified", "purpose": "装配 importing Service、PostgreSQL Store、POI target、对象存储与 Admin handler。", "symbols": ["BuildAPI"], "requirementIds": ["REQ-001", "REQ-004", "REQ-005"]},
+      {"path": "backend/internal/bootstrap/api_test.go", "changeType": "modified", "purpose": "验证生产装配与审计请求元数据传播。", "symbols": ["bootstrap import tests"], "requirementIds": ["REQ-001", "REQ-004", "REQ-005"]},
+      {"path": "backend/internal/bootstrap/config.go", "changeType": "modified", "purpose": "校验无凭据的 S3 endpoint、region 与私有 bucket 配置。", "symbols": ["Config", "Validate"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/bootstrap/config_test.go", "changeType": "modified", "purpose": "覆盖对象存储配置边界。", "symbols": ["config tests"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/content/importing/domain.go", "changeType": "added", "purpose": "定义采集状态、决定、质量代码和 resolution 验证。", "symbols": ["Record", "Decision", "ValidateResolutionCommand"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/importing/matching.go", "changeType": "added", "purpose": "实现受控理由和确定性候选排序。", "symbols": ["MatchRecord", "MatchReason"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/matching_test.go", "changeType": "added", "purpose": "覆盖精确、name-only、多同名和模糊匹配。", "symbols": ["matching tests"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/resolution.go", "changeType": "added", "purpose": "编排 create/link/ignore、受控建议、审计及 durable claim replay。", "symbols": ["ResolveRecord", "IsResolutionReplay", "IsResolutionClaim"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/importing/resolution_test.go", "changeType": "added", "purpose": "验证 POI seam、首写者、建议、ignore、retry 和审计。", "symbols": ["resolution tests"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/importing/service.go", "changeType": "added", "purpose": "实现有界上传、解析 provenance、批次与记录用例。", "symbols": ["Service", "CreateBatch", "ListRecords"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/importing/service_test.go", "changeType": "added", "purpose": "验证上传、batch replay、状态转换和失败恢复。", "symbols": ["importing service tests"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/importing/store.go", "changeType": "added", "purpose": "定义 import-only Store、查询、claim 和 finalize seam。", "symbols": ["Store", "ResolutionRequest", "ResolutionClaim"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/poi/import_identity.go", "changeType": "added", "purpose": "从 importRecordID 派生稳定 POI 身份。", "symbols": ["importPOIID"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/content/poi/import_target.go", "changeType": "modified", "purpose": "扩展持久幂等 create 与完整 ComparableFields seam。", "symbols": ["ImportTarget", "CreateDraftFromImport", "CurrentComparableFields"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/content/poi/service.go", "changeType": "modified", "purpose": "支持指定确定性 ID 的领域创建路径。", "symbols": ["createDraft"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/content/poi/service_test.go", "changeType": "modified", "purpose": "验证 import 创建跨实例、失败与并发幂等。", "symbols": ["CreateDraftFromImport tests"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/content/postgres/dbgen/models.go", "changeType": "modified", "purpose": "同步 sqlc import 数据模型。", "symbols": ["PoiImportBatch", "PoiImportRecord"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_import_changes.sql.go", "changeType": "added", "purpose": "生成字段建议与 claim/finalize 查询。", "symbols": ["ClaimImportRecordCAS", "FinalizeImportRecordClaim"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_import_matches.sql.go", "changeType": "added", "purpose": "生成候选替换和治理查询。", "symbols": ["InsertImportMatch", "DecideImportMatch"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_imports.sql.go", "changeType": "added", "purpose": "生成批次、记录、Outbox、游标与完成审计查询。", "symbols": ["UpsertImportBatch", "ListImportRecords", "FindImportResolutionAudit"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/postgres/dbgen/pois.sql.go", "changeType": "modified", "purpose": "同步完整 POI aggregate 与候选读取查询。", "symbols": ["FindPOIImportCandidates"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/postgres/dbgen/querier.go", "changeType": "modified", "purpose": "同步所有新增 sqlc 查询接口。", "symbols": ["Querier"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/postgres/import_repository.go", "changeType": "added", "purpose": "实现 batch/outbox、候选和短事务 claim/finalize 持久协议。", "symbols": ["importRepository", "claimResolution", "finalizeResolution"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/postgres/import_repository_test.go", "changeType": "added", "purpose": "集成验证事务、CAS、replay、治理、回滚与 MaxConns=1。", "symbols": ["import repository integration tests"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/postgres/poi_repository.go", "changeType": "modified", "purpose": "实现 POI 候选读取并保持 deleted-aware aggregate 读取。", "symbols": ["FindCandidates"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/queries/poi_import_changes.sql", "changeType": "added", "purpose": "定义字段建议和 durable claim/finalize SQL。", "symbols": ["ClaimImportRecordCAS", "FinalizeImportRecordClaim"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/queries/poi_import_matches.sql", "changeType": "added", "purpose": "定义候选替换、排序和接受/拒绝 SQL。", "symbols": ["ListImportMatches", "DecideImportMatch"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/queries/poi_imports.sql", "changeType": "added", "purpose": "定义批次、记录、Outbox、游标、锁和完成标记 SQL。", "symbols": ["UpsertImportBatch", "LockImportRecordForResolution", "FindImportResolutionAudit"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/queries/pois.sql", "changeType": "modified", "purpose": "定义 city/name 主信号候选查询。", "symbols": ["FindPOIImportCandidates"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "backend/internal/transport/http/adminapi/cursor.go", "changeType": "modified", "purpose": "加入 import record 游标编码与 kind 校验。", "symbols": ["importRecordCursor"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/errors.go", "changeType": "modified", "purpose": "稳定映射 import 与 POI 领域错误。", "symbols": ["writeImportError"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/handler.go", "changeType": "modified", "purpose": "可选注入窄 ImportApplication 并保持既有构造兼容。", "symbols": ["ImportApplication", "NewHandler"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/import_integration_test.go", "changeType": "added", "purpose": "覆盖生成 Admin 上传/读取/resolve DTO、鉴权与错误。", "symbols": ["Admin import integration tests"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/imports.go", "changeType": "added", "purpose": "实现生成 Admin import operations 和受控映射。", "symbols": ["AdminUploadPoiImport", "AdminResolvePoiImportRecord"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/transport/http/openapi/router.go", "changeType": "modified", "purpose": "在 kin-openapi 缓冲 multipart 前实施 Admin import body cap。", "symbols": ["AdminImportMaxBodyBytes"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "backend/internal/transport/http/openapi/router_test.go", "changeType": "modified", "purpose": "验证 chunked/oversize pre-validation 限制与正常上传。", "symbols": ["Admin import router tests"], "requirementIds": ["REQ-001", "REQ-005"]}
+    ],
+    "commits": [
+      {"sha": "4c9b0b39663648f397f0b87fcc4f9e942ccd33e1", "subject": "test(content): define POI import review behavior", "role": "implementation"},
+      {"sha": "7e1916e624c408ddb06961cdbab61241530c43b2", "subject": "docs(trace): approve Task08 POI import seam", "role": "implementation"},
+      {"sha": "3467db166bfa172e7f8727cb354d6c58814ba8bb", "subject": "feat(content): implement POI import review domain", "role": "implementation"},
+      {"sha": "eb336657de2e578c9ac1392ccee7eff61ac578ff", "subject": "feat(content): persist POI import review state", "role": "implementation"},
+      {"sha": "60071b56585a2275f6a11e0c10f7a5c72131e442", "subject": "feat(content): connect POI import admin API", "role": "implementation"},
+      {"sha": "a15cc1af05a4233e73e9b7df8bd67a53ff7fa3ed", "subject": "fix(content): harden POI import resolution", "role": "implementation"},
+      {"sha": "4d090a64cdac1d06b74093fac3ad436d67b7caef", "subject": "fix(content): avoid nested POI import transactions", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Private object store and Admin upload", "command": "cd backend && go test -race ./internal/adapters/objectstore ./internal/transport/http/adminapi", "status": "passed", "exitCode": 0, "actual": "The final explicit-Colima race run covered these packages successfully; objectstore passed in 3.149s and Admin in 34.401s with no network-backed test dependency.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-007"]},
+      {"id": "CHECK-002", "name": "Batch idempotency and state machine", "command": "cd backend && go test -race ./internal/content/importing ./internal/content/postgres -run 'Test.*(Batch|Idempot|Replay|Transition|Conflict|Retry)'", "status": "passed", "exitCode": 0, "actual": "Focused batch/replay/conflict/retry coverage passed during implementation and the final full importing/PostgreSQL race run passed in 3.775s and 452.417s.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-007"]},
+      {"id": "CHECK-003", "name": "Controlled matching", "command": "cd backend && go test -race ./internal/content/importing -run 'Test.*Match'", "status": "passed", "exitCode": 0, "actual": "Exact, name-only, ambiguous and fuzzy matching scenarios passed under race detection; the final full importing package passed in 3.775s.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-007"]},
+      {"id": "CHECK-004", "name": "POI resolution seam", "command": "cd backend && go test -race ./internal/content/importing -run 'Test.*Resolve'", "status": "passed", "exitCode": 0, "actual": "Create/link/ignore, audit, first-writer and failure-retry resolution coverage passed under race detection; the MaxConns=1 production-seam regression also passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-006", "EVID-007", "EVID-008"]},
+      {"id": "CHECK-005", "name": "PostgreSQL import persistence", "command": "cd backend && go test -race ./internal/content/postgres", "status": "passed", "exitCode": 0, "actual": "The final explicit-Colima complete PostgreSQL race package passed in 452.417s, covering transactional batch/outbox, candidates, CAS, claim/finalize, rollback and replay.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-007"]},
+      {"id": "CHECK-006", "name": "Targeted race and generated drift", "command": "cd backend && go test -race ./internal/content/importing ./internal/content/postgres ./internal/adapters/objectstore ./internal/transport/http/adminapi && cd .. && ./scripts/verify-generated.sh && git diff --check", "status": "passed", "exitCode": 0, "actual": "The final equivalent command with -count=1 and explicit Colima variables passed all four race packages; verify-generated, sqlc generate/compile, go mod verify, trace validation, diff check and generated-drift exit-code check also exited 0 at clean head 4d090a6. POI/OpenAPI/bootstrap race packages passed separately in 3.378s, 4.861s and 2.397s.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-007", "EVID-008"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "A durable resolution claim remains incomplete while the POI seam or finalize repeatedly fails.", "severity": "low", "mitigation": "Exact retries by the claiming actor resume the immutable claim; completion is atomically marked by the resolution audit, and tests cover POI/finalize failure recovery without duplicate POIs."}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Task 09 should consume the existing import-processing Outbox, run the Task 7 Parser and complete sample end-to-end/orphan reconciliation acceptance.", "disposition": "required", "sourceRef": ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:4c9b0b39663648f397f0b87fcc4f9e942ccd33e1", "summary": "RED behavior contract for importing, matching, persistence and Admin integration.", "redacted": true},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:3467db166bfa172e7f8727cb354d6c58814ba8bb", "summary": "Importing domain, object storage and persistent POI identity implementation.", "redacted": true},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:eb336657de2e578c9ac1392ccee7eff61ac578ff", "summary": "PostgreSQL import state, batch/outbox and candidate persistence implementation.", "redacted": true},
+    {"id": "EVID-004", "type": "git-commit", "ref": "git:60071b56585a2275f6a11e0c10f7a5c72131e442", "summary": "Generated Admin interface and bootstrap integration implementation.", "redacted": true},
+    {"id": "EVID-005", "type": "git-commit", "ref": "git:a15cc1af05a4233e73e9b7df8bd67a53ff7fa3ed", "summary": "Round-1 resolution, body-cap, provenance and audit hardening.", "redacted": true},
+    {"id": "EVID-006", "type": "git-commit", "ref": "git:4d090a64cdac1d06b74093fac3ad436d67b7caef", "summary": "Round-2 short-transaction claim/finalize repair and MaxConns=1 regression.", "redacted": true},
+    {"id": "EVID-007", "type": "inspection", "ref": "inspection:parent-final-verification", "summary": "Parent-level final race, module, sqlc, generated, trace and diff commands all exited 0 at clean implementation head.", "redacted": true},
+    {"id": "EVID-008", "type": "inspection", "ref": "inspection:independent-rereview", "summary": "Independent review of a15cc1a..4d090a6 approved the repair, closed the pool-starvation Important and found no new Critical or Important issue.", "redacted": true}
+  ],
+  "provenance": {
+    "baseCommit": "b687c9ffcb793e78ea2225da5f890b59cca404d1",
+    "implementationHead": "4d090a64cdac1d06b74093fac3ad436d67b7caef",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-11T07:32:12Z"
+  }
+}

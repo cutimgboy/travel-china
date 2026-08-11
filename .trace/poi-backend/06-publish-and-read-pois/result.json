@@ -1,0 +1,183 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/06-publish-and-read-pois",
+  "effortId": "poi-backend",
+  "taskId": "06-publish-and-read-pois",
+  "title": "实现发布与 Public POI 读取",
+  "outcome": "completed",
+  "summary": "已交付经过独立 spec 与 quality 复审的事务性 POI 发布/下线、不可变 SnapshotV1、全局幂等重放、生成的 Admin actions 和只读当前发布快照的 Public list/detail。",
+  "contextCapsule": {
+    "originalIntent": "在不让草稿或采集数据进入公开面的前提下，把 POI 工作聚合原子发布为可重试、不可变的公开版本，并提供契约生成的 Admin 发布动作与 Public 查询。",
+    "deliveredBehavior": [
+      "发布前按稳定顺序聚合城市、坐标、13 语种、媒体权利/封面 alt、字典、设施和类型专属字段错误；Embassy 草稿与发布共享公开联系方式校验。",
+      "Publish/Offline 在单事务中锁定目标、校验版本和全局幂等绑定、追加连续不可变版本、切换状态/指针并写状态日志、审计和 Outbox。",
+      "同 key 同 action/POI/version 返回持久化的原始 action result；Offline 在后续编辑、重发布或软删除后仍精确重放首次 HTTP body，且并发请求不重复写副作用。",
+      "Public Get/List 只连接在线、未删除 POI 的 current online publication，并实现 city/category/cuisine/facility/PostGIS radius 和 (sort_order, poi_id) typed cursor。",
+      "Public 读取用 typed publication columns 与统一 ValidateSnapshotV1 核对 schema、identity、version、city、category、coordinates、sort order 和唯一有效类别投影。",
+      "locale 命中要求五个非空白文本及封面 alt；任一缺失整包回退完整英语并记录 observer，英语损坏返回清洗后的生成 500。",
+      "Idempotency-Key 在 OpenAPI、生成客户端、Go 与 PostgreSQL 中一致限制为 1..200 个 Unicode 字符；API 生成在删除输出前完成全部工具 preflight。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Public 只读取 current publication 的强类型 SnapshotV1，并同时核对发布表复制列。",
+        "reason": "隔离可变工作数据并防止历史损坏 JSON 伪造筛选或响应元数据。",
+        "alternativesConsidered": ["直接读取 mutable pois 聚合", "仅信任 snapshot JSON 而不核对 typed columns"]
+      },
+      {
+        "decision": "Offline 追加新 offline publication，并把该持久化 action result 直接映射为 Admin 响应。",
+        "reason": "保留完整历史，同时保证首次响应与幂等重放不受提交后的工作聚合竞态影响。",
+        "alternativesConsidered": ["原地更新 online publication", "提交后重新读取 mutable working aggregate"]
+      },
+      {
+        "decision": "Idempotency-Key 使用全局部分唯一索引，并在目标锁前与锁后各检查一次绑定。",
+        "reason": "不同 POI 不能共享 key；二次检查让同 POI 并发首请求稳定重放而不是错误版本冲突。",
+        "alternativesConsidered": ["仅 POI 内唯一", "只在锁定目标后检查 key"]
+      },
+      {
+        "decision": "历史 locale 损坏只允许整包英语回退。",
+        "reason": "避免一个响应混合语言，同时保留历史兼容和可观测性；正常发布仍要求全部 13 locale。",
+        "alternativesConsidered": ["逐字段回退", "发布时允许缺语言并依赖回退"]
+      }
+    ],
+    "invariants": [
+      "SnapshotV1 schemaVersion=1 是不可变公开事实；Public 不读取工作聚合。",
+      "公开可见性同时要求 POI online、未删除、current_publication_id 精确指向 online publication。",
+      "Offline 追加版本而不更新历史 row；publication history 保持 append-only。",
+      "相同 Idempotency-Key 永久绑定 action、POI 和 expectedVersion，长度按 Unicode 字符计算。",
+      "正常发布必须具备全部 13 locale 和可公开封面 alt；英语回退只处理历史损坏。",
+      "业务 migration 保持无外键；OpenAPI、sqlc 和 TypeScript 生成物不得手工编辑。"
+    ],
+    "futureChangeGuidance": [
+      "扩展公开快照时新增 schema version 和对应 validator，不要静默改变 SnapshotV1 语义。",
+      "新增 Public filter 时优先复制稳定 typed publication column，并在 ValidateSnapshotV1 中核对 JSON 与 typed metadata。",
+      "新增 publication action 时复用全局幂等 payload 绑定、持久 action result 和锁前/锁后重放顺序。",
+      "Task 09 只有在 Task 08 关闭后才可接通 Worker/样例端到端；搜索/CDN 消费器仍不得在当前架构中伪实现。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "领域和真实数据库测试覆盖稳定聚合发布政策、13 locale、媒体、字典、坐标及 Embassy 公开联系规则。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-008", "EVID-009"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Publish/Offline 事务追加不可变版本并原子写状态、指针、审计与 Outbox；Offline 返回持久 action result。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-009"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "持久化全局 key 绑定、精确重放、跨 POI 冲突和并发二次检查均有 domain/PostgreSQL/HTTP 回归。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-009"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Public list/detail 只读取 current online snapshot，并完整实现契约筛选、PostGIS 半径和 typed cursor。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-008", "EVID-009"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "完整 locale 命中不回退；历史坏包整包回退英语并观测，坏英语与 unexpected errors 返回清洗 500。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-009"]},
+    {"requirementId": "REQ-006", "status": "satisfied", "summary": "9 个 migration 无外键，OpenAPI/sqlc/TypeScript 均通过生成命令更新并经漂移与 preflight 门验证。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-005", "EVID-006", "EVID-009"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "发布政策、SnapshotV1 和 repair 后 Embassy/完整性领域用例在 race/focused suites 中通过。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "真实 PostgreSQL publication race suite 与最终同 key/全局 key race 均通过。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "PostGIS migration 演练、Unicode key 边界和全部 9 个 migration 无外键扫描通过。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Admin/Public strict HTTP migrated-PostgreSQL 链路证明发布隔离、重发布、下线和删除隐藏。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Public 全筛选、typed cursor、快照损坏阻断、整包 locale 回退及 observer 用例通过。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "完整 backend、API/sqlc generation、构建、diff、无外键和生成原子 preflight 质量门通过。", "evidenceRefs": ["EVID-005", "EVID-006", "EVID-009"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "backend/gen/adminapi/spec.gen.go", "changeType": "modified", "purpose": "更新 Admin 内嵌契约及 200 字符幂等键限制。", "symbols": ["GetSwagger"], "requirementIds": ["REQ-003", "REQ-006"]},
+      {"path": "backend/gen/publicapi/public.gen.go", "changeType": "modified", "purpose": "生成 Public list/get 500 strict response。", "symbols": ["ListPois500ApplicationProblemPlusJSONResponse", "GetPoi500ApplicationProblemPlusJSONResponse"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"]},
+      {"path": "backend/gen/publicapi/spec.gen.go", "changeType": "added", "purpose": "生成自包含 Public 内嵌 OpenAPI spec。", "symbols": ["GetSwagger"], "requirementIds": ["REQ-004", "REQ-006"]},
+      {"path": "backend/internal/bootstrap/api.go", "changeType": "modified", "purpose": "装配生成的 Admin 与 Public routers 及 locale fallback observer。", "symbols": ["BuildAPI", "buildPublicRouter"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/bootstrap/api_test.go", "changeType": "modified", "purpose": "覆盖双 router 装配、鉴权和 fallback 观测。", "symbols": ["TestBuildAPI"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/poi/errors.go", "changeType": "modified", "purpose": "增加发布、状态和幂等稳定领域错误。", "symbols": ["CodeIdempotencyConflict", "PublicationValidationError"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "backend/internal/content/poi/model.go", "changeType": "modified", "purpose": "提供发布/快照构建所需聚合投影。", "symbols": ["POI", "Embassy"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/content/poi/publication.go", "changeType": "added", "purpose": "实现发布政策、Publish/Offline、持久化 action replay 和全局 key 顺序。", "symbols": ["Publish", "Offline", "validatePublicationAggregate", "findPublicationReplay"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/poi/publication_test.go", "changeType": "added", "purpose": "覆盖政策、快照、重放、并发语义及 review repairs。", "symbols": ["TestPublish", "TestOffline", "TestValidateSnapshotV1RejectsMetadataAndProjectionCorruption"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/poi/service_test.go", "changeType": "modified", "purpose": "扩展 application/store seams 的 publication 测试替身。", "symbols": ["memoryStore"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/content/poi/snapshot.go", "changeType": "added", "purpose": "定义强类型 SnapshotV1、构建与统一 public integrity validator。", "symbols": ["SnapshotV1", "NewSnapshotV1", "ValidateSnapshotV1"], "requirementIds": ["REQ-001", "REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/poi/store.go", "changeType": "modified", "purpose": "定义 publication transaction 与 Public read 深接口。", "symbols": ["PublicationTxStore", "PublicPOIStore"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/content/poi/validation.go", "changeType": "modified", "purpose": "共享 draft/publication Embassy 公开联系校验。", "symbols": ["validateEmbassyDetails", "validateEmbassyPhone"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/content/poi/validation_test.go", "changeType": "modified", "purpose": "覆盖 Embassy 电话、紧急电话和 visa URL 校验。", "symbols": ["TestCreateDraftValidatesEmbassyDetailsAndCategory"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_public_read.sql.go", "changeType": "added", "purpose": "sqlc 生成 current publication typed metadata Public queries。", "symbols": ["GetPublicPOI", "ListPublicPOIs"], "requirementIds": ["REQ-004", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_publication.sql.go", "changeType": "added", "purpose": "sqlc 生成 publication lock/read/insert queries。", "symbols": ["LockPOIRootForPublication", "InsertPOIPublication"], "requirementIds": ["REQ-002", "REQ-003", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/dbgen/poi_references.sql.go", "changeType": "modified", "purpose": "重新生成发布校验使用的引用锁查询。", "symbols": ["LockCityReference", "LockMediaReference"], "requirementIds": ["REQ-001", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/dbgen/querier.go", "changeType": "modified", "purpose": "重新生成 content query interface。", "symbols": ["Querier"], "requirementIds": ["REQ-002", "REQ-004", "REQ-006"]},
+      {"path": "backend/internal/content/postgres/poi_repository.go", "changeType": "modified", "purpose": "实现 publication transaction store、UTC action result 和 public service 装配。", "symbols": ["NewPOIService", "WithPublicationTx", "publicationFromValues"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/postgres/public_read_repository.go", "changeType": "added", "purpose": "实现 current online snapshot Get/List、filter 和 integrity boundary。", "symbols": ["NewPublicPOIStore", "decodePublicPOI"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/public_read_repository_test.go", "changeType": "added", "purpose": "用真实 PostGIS 覆盖隔离、筛选、游标和历史损坏阻断。", "symbols": ["TestPublicPOIStore", "allowPublicationSnapshotCorruption"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/content/postgres/publication_repository_test.go", "changeType": "added", "purpose": "用真实 PostgreSQL 覆盖事务回滚、幂等和并发重放。", "symbols": ["TestPublicationRepository", "TestOfflineReplayReturnsOriginalResultAfterEditRepublishAndDelete"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/queries/poi_public_read.sql", "changeType": "added", "purpose": "声明 current publication Public queries 与 typed/filter columns。", "symbols": ["GetPublicPOI", "ListPublicPOIs"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/content/queries/poi_publication.sql", "changeType": "added", "purpose": "声明 publication lock、idempotency read 和 immutable insert。", "symbols": ["FindPOIPublicationByIdempotencyKey", "InsertPOIPublication"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/content/queries/poi_references.sql", "changeType": "modified", "purpose": "增加发布事务所需 reference locks。", "symbols": ["LockCityReference", "LockDictionaryReference"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/tools/openapibundle/main.go", "changeType": "modified", "purpose": "支持 Public root 缺省 components schemas 的稳定 bundling。", "symbols": ["ensureObject"], "requirementIds": ["REQ-006"]},
+      {"path": "backend/internal/tools/openapibundle/main_test.go", "changeType": "added", "purpose": "覆盖缺省 schema object 的 bundling 回归。", "symbols": ["TestEnsureObject"], "requirementIds": ["REQ-006"]},
+      {"path": "backend/internal/transport/http/adminapi/errors.go", "changeType": "modified", "purpose": "映射 publication validation/idempotency/state errors 到生成响应。", "symbols": ["publishProblem", "offlineProblem"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "backend/internal/transport/http/adminapi/errors_test.go", "changeType": "modified", "purpose": "覆盖 publication 422/409/500 清洗错误映射。", "symbols": ["TestPublicationProblem"], "requirementIds": ["REQ-001", "REQ-003", "REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/handler.go", "changeType": "modified", "purpose": "实现 generated Publish/Offline strict actions 和 Unicode key validation。", "symbols": ["PublishPoi", "OfflinePoi", "publicationActionInputError"], "requirementIds": ["REQ-002", "REQ-003", "REQ-006"]},
+      {"path": "backend/internal/transport/http/adminapi/handler_test.go", "changeType": "modified", "purpose": "更新 application seams 并覆盖 action idempotency metadata。", "symbols": ["failingApplication", "idempotencyRecordingApplication"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/transport/http/adminapi/mapper.go", "changeType": "modified", "purpose": "直接从 immutable Publish/Offline action result 映射 Admin 200。", "symbols": ["detailFromPublication"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "backend/internal/transport/http/adminapi/publication_handler_test.go", "changeType": "added", "purpose": "覆盖生成 action success/error、immutable mapping 和 Unicode key。", "symbols": ["TestPublishPoiReturnsTheImmutableWrittenSnapshot", "TestOfflinePoiReturnsImmutableOfflineActionWithoutLoadingWorkingState"], "requirementIds": ["REQ-002", "REQ-003", "REQ-006"]},
+      {"path": "backend/internal/transport/http/adminapi/publication_http_integration_test.go", "changeType": "added", "purpose": "真实 HTTP/PostGIS 验证发布、重发布、下线、隐藏和精确 replay body。", "symbols": ["TestPublicationHTTPVerticalSlice"], "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "backend/internal/transport/http/openapi/router.go", "changeType": "modified", "purpose": "开放生成 Public router 的统一 contract/error boundary。", "symbols": ["NewPublicRouter"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/cursor.go", "changeType": "added", "purpose": "实现版本化 typed public cursor 编解码。", "symbols": ["encodePublicPOICursor", "decodePublicPOICursor"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/transport/http/publicapi/cursor_test.go", "changeType": "added", "purpose": "覆盖 cursor round-trip 和错误输入。", "symbols": ["TestPublicPOICursor"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/transport/http/publicapi/errors.go", "changeType": "added", "purpose": "映射 Public 400/404/500 generated responses 并清洗内部错误。", "symbols": ["listProblem", "getProblem"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/errors_test.go", "changeType": "added", "purpose": "覆盖 not-found、unexpected、坏 locale bundle 的清洗响应。", "symbols": ["TestPublicHandlerReturnsSanitizedGenerated500WhenEnglishBundleContainsWhitespace"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/handler.go", "changeType": "added", "purpose": "实现 generated Public list/get、filters 和 fallback observer。", "symbols": ["Handler", "ListPois", "GetPoi", "LocaleFallbackObserver"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/handler_test.go", "changeType": "added", "purpose": "覆盖全部 filter 传播、actual locale 和 observer。", "symbols": ["TestPublicHandler"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/mapper.go", "changeType": "added", "purpose": "映射 immutable public snapshot、整包 locale 和类别投影。", "symbols": ["summaryFromPublicPOI", "detailFromPublicPOI", "snapshotHasLocalizedBundle"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/mapper_test.go", "changeType": "added", "purpose": "覆盖公开字段、整包回退、空白语义和 required arrays。", "symbols": ["TestPublicMapperTreatsWhitespaceAsMissingAcrossTheWholeLocalizedBundle"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/publicapi/test_helpers_test.go", "changeType": "added", "purpose": "提供不可变 public snapshot 与 locale fixture。", "symbols": ["publicTransportRecord", "setLocalizedBundleField"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/tests/contract/openapi_test.go", "changeType": "modified", "purpose": "覆盖 Public 500、生成 spec 和 Admin key 200 字符契约。", "symbols": ["TestAdminIdempotencyKeyIsExactlyTwoHundredCharacters"], "requirementIds": ["REQ-005", "REQ-006"]},
+      {"path": "backend/tests/generatedcontract/embedded_public_spec_test.go", "changeType": "added", "purpose": "验证生成 Public 内嵌 spec 自包含。", "symbols": ["TestGeneratedPublicSpecIsSelfContained"], "requirementIds": ["REQ-006"]},
+      {"path": "backend/tests/integration/migrations_test.go", "changeType": "modified", "purpose": "验证 publication schema、全局 key、Unicode 200/201 和 listing index。", "symbols": ["assertPOIPublicationIdempotencySchema"], "requirementIds": ["REQ-003", "REQ-006"]},
+      {"path": "contracts/openapi/admin-v1.yaml", "changeType": "modified", "purpose": "声明 publication actions 与 200 字符 Idempotency-Key。", "symbols": ["publishPoi", "offlinePoi", "IdempotencyKey"], "requirementIds": ["REQ-002", "REQ-003", "REQ-006"]},
+      {"path": "contracts/openapi/public-v1.yaml", "changeType": "modified", "purpose": "声明 Public list/get 500 strict responses。", "symbols": ["listPois", "getPoi"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"]},
+      {"path": "db/migrations/00009_poi_publication_idempotency.sql", "changeType": "added", "purpose": "增加全局 nullable key、Unicode 字符约束和 public listing index，无外键。", "symbols": ["poi_publication_versions_idempotency_key_uidx", "poi_publication_versions_public_listing_idx"], "requirementIds": ["REQ-003", "REQ-004", "REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/createPoiHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["CreatePoiHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/createPoiImportHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["CreatePoiImportHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/deletePoiHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["DeletePoiHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/offlinePoiHeaders.ts", "changeType": "modified", "purpose": "生成 Offline action header 类型。", "symbols": ["OfflinePoiHeaders"], "requirementIds": ["REQ-003", "REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/publishPoiHeaders.ts", "changeType": "modified", "purpose": "生成 Publish action header 类型。", "symbols": ["PublishPoiHeaders"], "requirementIds": ["REQ-003", "REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/replacePoiFacilitiesHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["ReplacePoiFacilitiesHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/replacePoiMediaHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["ReplacePoiMediaHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/replacePoiTranslationsHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["ReplacePoiTranslationsHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/resolvePoiImportRecordHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["ResolvePoiImportRecordHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/admin/model/updatePoiHeaders.ts", "changeType": "modified", "purpose": "生成 200 字符幂等 header schema。", "symbols": ["UpdatePoiHeaders"], "requirementIds": ["REQ-006"]},
+      {"path": "packages/api-client/src/generated/public/index.ts", "changeType": "modified", "purpose": "重新生成 Public fetch client 与 500 response types。", "symbols": ["listPois", "getPoi"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006"]},
+      {"path": "scripts/generate-api-preflight.test.sh", "changeType": "added", "purpose": "证明缺 runtime 时生成目录零漂移。", "symbols": ["generated_paths"], "requirementIds": ["REQ-006"]},
+      {"path": "scripts/generate-api.sh", "changeType": "modified", "purpose": "在删除/写生成目录前 preflight 全部所需工具。", "symbols": ["require_command"], "requirementIds": ["REQ-006"]}
+    ],
+    "commits": [
+      {"sha": "ce720fcb40053c9be58ab434491418ccec75ae77", "subject": "chore(trace): claim publish and public POI task", "role": "implementation"},
+      {"sha": "28aa95cc75e14570111d74815382827f185615c4", "subject": "feat(poi): publish immutable POI snapshots", "role": "implementation"},
+      {"sha": "0df601894c0d9bf6e3dd8d24e60900111daeb57d", "subject": "chore(trace): record POI publication evidence", "role": "implementation"},
+      {"sha": "679eca9dc80be2d891865d692c221b497debc3e9", "subject": "fix(poi): harden publication replay and public reads", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Publication policy and snapshot race", "command": "cd backend\ngo test -race ./internal/content/poi -run 'TestPublish|TestOffline|TestSnapshot'", "status": "passed", "exitCode": 0, "actual": "STEP-007 记录 POI publication/snapshot race 门通过；控制器最终 POI race 复跑为 2.727s，review repair 的 Embassy 与 Snapshot integrity focused tests 亦为绿色。", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-005", "EVID-006"]},
+      {"id": "CHECK-002", "name": "PostgreSQL publication concurrency and idempotency", "command": "cd backend\ngo test -race ./internal/content/postgres -run '^TestPublicationRepository'", "status": "passed", "exitCode": 0, "actual": "完整 publication race suite 通过 86.776s，控制器 fresh rerun 88.785s；repair 后最终同 key/全局 key relevant race 通过 30.220s。", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-005", "EVID-006"]},
+      {"id": "CHECK-003", "name": "Migration and no-foreign-key exercise", "command": "cd backend\ngo test ./tests/integration -run TestMigrations\ncd ..\nmake check-no-foreign-keys", "status": "passed", "exitCode": 0, "actual": "PostGIS migration up/down/up 与 no-FK 门通过；repair 后 Unicode 200/201 migration 复跑 14.402s，扫描 9 个 migration 无禁用语法。", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-005", "EVID-006"]},
+      {"id": "CHECK-004", "name": "Admin and Public HTTP vertical race", "command": "cd backend\ngo test -race ./internal/transport/http/adminapi ./internal/transport/http/publicapi", "status": "passed", "exitCode": 0, "actual": "STEP-007 fresh race 记录 Admin 31.262s、Public 2.615s；repair 后 Admin migrated HTTP vertical slice 27.226s 通过。", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-005", "EVID-006"]},
+      {"id": "CHECK-005", "name": "Public filters, isolation and fallback", "command": "cd backend\ngo test -race ./internal/transport/http/publicapi -run 'TestList|TestGet|TestFallback|TestIsolation'", "status": "passed", "exitCode": 0, "actual": "Public mapping/filter/isolation/fallback focused gate通过；repair 后六项 whitespace bundle/observer/500 与真实 PostGIS typed corruption/filter tests 通过 28.376s。", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-005", "EVID-006"]},
+      {"id": "CHECK-006", "name": "Backend and generated drift quality gates", "command": "make backend-check\nmake api-check\nmake sqlc-compile\ngit diff --check", "status": "passed", "exitCode": 0, "actual": "STEP-007 backend-check 完整 race/build 通过，API/sqlc 生成无漂移且 diff clean；repair 后 api-check、sqlc compile、生成 preflight、no-FK 与 diff 均再次以 0 退出。", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-005", "EVID-006"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "SnapshotV1 的 JSON 与 typed publication columns 是双重表示，未来字段演进若只修改一侧会被 public integrity validator 拒绝。", "severity": "low", "mitigation": "通过新 schema version、sqlc typed projection、ValidateSnapshotV1 和真实 PostGIS corruption tests 成套演进。"}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Task 08 关闭后，由 Task 09 接通 Worker/Outbox/Jobs 与样例端到端；不得提前伪实现搜索或 CDN 消费器。", "disposition": "required", "sourceRef": ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:28aa95cc75e14570111d74815382827f185615c4", "summary": "主要运行时实现提交：事务发布、SnapshotV1、Public read、Admin/Public strict HTTP、migration 与生成物。", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:679eca9dc80be2d891865d692c221b497debc3e9", "summary": "复审修复实现提交：immutable Offline replay、全局 key 顺序、Embassy 校验、public integrity、Unicode key、locale whitespace 与生成 preflight。", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:0df601894c0d9bf6e3dd8d24e60900111daeb57d", "summary": "首轮实现验证和复审移交的 trace evidence commit。", "redacted": false},
+    {"id": "EVID-004", "type": "git-commit", "ref": "git:12c12231bd97bd6821a45bd93a66f614ba972717", "summary": "四个 Important、两个 Minor 复审修复的 trace evidence commit。", "redacted": false},
+    {"id": "EVID-005", "type": "inspection", "ref": "inspection:task-06-step-007-validation", "summary": "Task report 记录完整 backend-check、publication/public PostGIS race、Admin/Public HTTP、migration、API/sqlc drift、no-FK、vet 和 diff 均通过。", "redacted": false},
+    {"id": "EVID-006", "type": "inspection", "ref": "inspection:task-06-review-repair-validation", "summary": "Review repair 的 domain/Admin/Public focused suites、真实 HTTP 27.226s、PostGIS integrity 28.376s、migration 14.402s、最终 relevant race 30.220s 与静态门均通过。", "redacted": false},
+    {"id": "EVID-007", "type": "inspection", "ref": "inspection:task-06-generated-boundary", "summary": "Go/sqlc/TypeScript 仅由生成命令更新；api-check 无漂移，缺 Node 的失败路径在任何删除前退出且零生成树漂移。", "redacted": false},
+    {"id": "EVID-008", "type": "inspection", "ref": "inspection:task-06-spec-rereview-approved", "summary": "独立 scoped spec rereview 对 Task06 交付与获批需求/验收的一致性结论为 APPROVED。", "redacted": false},
+    {"id": "EVID-009", "type": "inspection", "ref": "inspection:task-06-quality-rereview-approved", "summary": "独立 scoped quality rereview 在四个 Important、两个 Minor 修复后结论为 APPROVED。", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "36c2a31c02907901ee7011682040f66b6b26bdf7",
+    "implementationHead": "679eca9dc80be2d891865d692c221b497debc3e9",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T17:31:31Z"
+  }
+}

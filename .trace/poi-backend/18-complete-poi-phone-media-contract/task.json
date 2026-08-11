@@ -1,0 +1,621 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/18-complete-poi-phone-media-contract",
+  "effortId": "poi-backend",
+  "taskId": "18-complete-poi-phone-media-contract",
+  "title": "补全 POI 公开电话与媒体本地化契约",
+  "summary": "以测试驱动方式交付单一公开主要电话、非公开规范化匹配值和显式 locale 媒体元数据契约。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": [
+    "api",
+    "backend",
+    "database",
+    "poi"
+  ],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md",
+      "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+      ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-brief.md",
+      ".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "通用 POI 缺少可公开的主要电话和用于候选匹配的私有规范值，媒体 HTTP 契约也无法表达已有的按 locale 标题与替代文本。",
+    "objective": "交付可逆电话 migration、OpenAPI/生成契约、电话领域和 PostgreSQL round-trip，以及不猜测默认 locale 的媒体元数据映射。",
+    "userValue": "运营可提供经核验的公开联系方式并可靠识别候选，游客和各语言内容不会获得错误的媒体语言事实。"
+  },
+  "scope": {
+    "inScope": [
+      "单一公开 POI 电话和私有、非唯一 E.164 规范值",
+      "电话创建、更新、清除、导入 seam、候选查询、可比较字段和审计快照",
+      "电话和本地化媒体 OpenAPI 及生成的 Go/TypeScript 客户端",
+      "PostgreSQL SQL/sqlc 映射、迁移和 media/phone round-trip 测试"
+    ],
+    "outOfScope": [
+      "多个电话、电话类型、poi_contacts 表或电话唯一约束",
+      "handlers、发布实现、真实媒体上传或导入自动匹配评分",
+      "修改已关闭 Task 2、3、4、15、16、17 trace",
+      "暴露或接受 phone_normalized"
+    ],
+    "assumptions": [
+      "Task 17 已关闭且本 ticket 为 ready-for-agent",
+      "生成目录只通过 make api-generate 和 make sqlc-generate 更新",
+      "数据库继续严格无外键并使用本地 Docker 测试环境"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "正式 POI 必须支持一个可公开的主要电话和一个后端派生、非唯一、私有的 E.164 规范值。",
+      "acceptanceIds": [
+        "AC-001",
+        "AC-003",
+        "AC-004"
+      ],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md",
+        "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Admin/Public POI 详情、Admin 写入和生成客户端必须表达公开电话，但任何 HTTP schema 都不能暴露 phoneNormalized。",
+      "acceptanceIds": [
+        "AC-002",
+        "AC-005"
+      ],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md",
+        "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "媒体标题和替代文本必须以显式 locale 翻译数组表达，保留 crop focus，并拒绝重复 locale 而不猜测默认语言。",
+      "acceptanceIds": [
+        "AC-002",
+        "AC-005"
+      ],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md",
+        "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "所有 migration、生成、SQL 映射和质量门必须可重复通过且不新增数据库外键。",
+      "acceptanceIds": [
+        "AC-001",
+        "AC-004",
+        "AC-006"
+      ],
+      "sourceRefs": [
+        ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md",
+        "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md"
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Migration 升至 7，电话列、配对/格式约束、非唯一部分索引和 down/up cycle 受 PostgreSQL 测试覆盖。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test ./tests/integration -run TestMigrations -count=1",
+        "expected": "migration test passes at Goose version 7 including non-unique shared phone assertions."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "OpenAPI 和生成客户端公开 public phone 及 locale media metadata，不含 phoneNormalized。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "make api-generate\ncd backend && go test ./tests/contract -count=1\ncd .. && make api-check\npnpm --filter @travel-china/api-client typecheck",
+        "expected": "contract generation, contract tests, API drift check and client typecheck pass."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "电话校验、创建、更新、清除、导入、候选规范化、可比较字段和审计快照均由领域测试证明。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test ./internal/content/poi -count=1",
+        "expected": "POI domain suite passes."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "PostgreSQL phone round-trip、共享总机、候选去重和可比较字段均由 adapter 测试证明。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test ./internal/content/postgres -run 'Test.*Phone|Test.*Candidates|Test.*Comparable' -count=1",
+        "expected": "focused PostgreSQL phone tests pass."
+      }
+    },
+    {
+      "id": "AC-005",
+      "statement": "媒体多 locale 标题和替代文本 round-trip，重复 locale 拒绝且不产生默认 locale。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test ./internal/content/poi ./internal/content/postgres -run 'Test.*Media|TestCreateDraftRejectsInvalidMedia' -count=1",
+        "expected": "media focused suites pass."
+      }
+    },
+    {
+      "id": "AC-006",
+      "statement": "Task 18 所有最终质量门、无外键扫描和 diff 检查通过。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "make api-check\nmake check-no-foreign-keys\nmake db-test\nmake backend-check\npnpm --filter @travel-china/api-client test\ngit diff --check",
+        "expected": "all commands exit 0."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "建立并认领 trace",
+        "description": "创建获批执行契约、验证并认领 ticket。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/poi-backend/18-complete-poi-phone-media-contract/task.json",
+          ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001",
+          "AC-002",
+          "AC-003",
+          "AC-004",
+          "AC-005",
+          "AC-006"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "编写 migration RED",
+        "description": "为电话列、约束、共享号码和索引增加失败的 migration 断言。",
+        "dependsOn": [
+          "STEP-001"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/tests/integration/migrations_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "运行 migration RED",
+        "description": "运行计划指定 migration 测试并记录真实失败。",
+        "dependsOn": [
+          "STEP-002"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-report.md"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "实施 migration GREEN",
+        "description": "创建可逆 migration 00007 并验证 migration 测试。",
+        "dependsOn": [
+          "STEP-003"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "db/migrations/00007_poi_primary_phone.sql",
+          "backend/tests/integration/migrations_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "编写 OpenAPI RED",
+        "description": "覆盖电话和显式 locale 媒体 schema 的失败契约测试。",
+        "dependsOn": [
+          "STEP-004"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/tests/contract/openapi_test.go"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-003"
+        ],
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "运行 OpenAPI RED",
+        "description": "运行计划指定 focused contract tests 并记录真实失败。",
+        "dependsOn": [
+          "STEP-005"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-report.md"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-003"
+        ],
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-007",
+        "title": "实施 OpenAPI schemas",
+        "description": "增加 Phone、电话字段和本地化媒体 schema。",
+        "dependsOn": [
+          "STEP-006"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "contracts/openapi/common.yaml",
+          "contracts/openapi/admin-v1.yaml"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-003"
+        ],
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-008",
+        "title": "生成并验证 clients",
+        "description": "只使用生成命令更新 OpenAPI 产物并验证生成。",
+        "dependsOn": [
+          "STEP-007"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/gen",
+          "packages/api-client/src/generated"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-009",
+        "title": "编写 domain RED",
+        "description": "增加电话规范化、服务、导入和审计失败测试。",
+        "dependsOn": [
+          "STEP-008"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/poi"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-010",
+        "title": "运行 domain RED",
+        "description": "运行计划指定 focused domain tests 并记录真实失败。",
+        "dependsOn": [
+          "STEP-009"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-report.md"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-011",
+        "title": "实施最小领域电话模型",
+        "description": "实现无国家推断的电话规范化和领域映射。",
+        "dependsOn": [
+          "STEP-010"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/poi"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-012",
+        "title": "验证 domain GREEN",
+        "description": "运行完整 POI domain suite。",
+        "dependsOn": [
+          "STEP-011"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/poi"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-013",
+        "title": "编写 PostgreSQL RED",
+        "description": "为 SQL phone round-trip、候选和可比较字段增加失败测试。",
+        "dependsOn": [
+          "STEP-012"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/postgres/poi_repository_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-014",
+        "title": "运行 PostgreSQL RED",
+        "description": "运行计划指定 focused PostgreSQL tests 并记录真实失败。",
+        "dependsOn": [
+          "STEP-013"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-report.md"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-015",
+        "title": "实施 SQL 与 adapter GREEN",
+        "description": "更新 POI SQL、adapter mappings 并只运行 sqlc generator。",
+        "dependsOn": [
+          "STEP-014"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/queries/pois.sql",
+          "backend/internal/content/postgres/poi_repository.go",
+          "backend/internal/content/postgres/dbgen"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-016",
+        "title": "验证 PostgreSQL GREEN",
+        "description": "重新运行 focused PostgreSQL phone tests。",
+        "dependsOn": [
+          "STEP-015"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/postgres"
+        ],
+        "requirementIds": [
+          "REQ-001"
+        ],
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-017",
+        "title": "扩展媒体 round-trip",
+        "description": "验证两条明确 locale translation、crop focus 和重复 locale 错误。",
+        "dependsOn": [
+          "STEP-016"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/poi",
+          "backend/internal/content/postgres/poi_repository_test.go"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ],
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-018",
+        "title": "验证媒体",
+        "description": "运行计划指定 media focused tests。",
+        "dependsOn": [
+          "STEP-017"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/content/poi",
+          "backend/internal/content/postgres"
+        ],
+        "requirementIds": [
+          "REQ-003"
+        ],
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-019",
+        "title": "运行验收 gates",
+        "description": "运行 Task 18 所有最终 acceptance commands。",
+        "dependsOn": [
+          "STEP-018"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "."
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001",
+          "AC-002",
+          "AC-003",
+          "AC-004",
+          "AC-005",
+          "AC-006"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-020",
+        "title": "提交 implementation 并交接独立复审",
+        "description": "提交实现、生成 open result 和报告；保持 trace/ticket open，等待控制器独立复审与关闭。",
+        "dependsOn": [
+          "STEP-019"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/poi-backend/18-complete-poi-phone-media-contract",
+          ".superpowers/sdd/2026-08-10-poi-domain-contract-audit-repairs/task-2-report.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001",
+          "AC-002",
+          "AC-003",
+          "AC-004",
+          "AC-005",
+          "AC-006"
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "所有运行时代码在先观察到失败测试后才修改",
+    "生成目录只能通过 make api-generate 或 make sqlc-generate 更新",
+    "不得添加数据库外键",
+    "phone_normalized 私有、后端派生且非唯一",
+    "媒体标题和替代文本必须显式 locale，不猜测默认 locale",
+    "不实现 handlers、publish 或 import scoring",
+    "每个实现提交都带 Task-ID: poi-backend/18-complete-poi-phone-media-contract"
+  ],
+  "dependencies": {
+    "tasks": [
+      "poi-backend/17-repair-poi-audit-opening-read-consistency"
+    ]
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "Task 18 ticket 为 ready-for-agent，Task 17 已关闭，契约逐项遵循已批准设计与计划。",
+    "approvedAt": "2026-08-10T04:52:13Z"
+  },
+  "execution": {
+    "baseCommit": "273080a28f5b4227ae224256b0f62467c927aded",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-10T04:52:13Z",
+    "updatedAt": "2026-08-10T05:57:49Z",
+    "startedAt": "2026-08-10T04:52:13Z",
+    "closedAt": "2026-08-10T05:57:49Z"
+  }
+}

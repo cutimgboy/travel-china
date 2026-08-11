@@ -1,0 +1,236 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/04-implement-poi-domain-and-persistence",
+  "effortId": "poi-backend",
+  "taskId": "04-implement-poi-domain-and-persistence",
+  "title": "实现 POI 领域与持久化",
+  "summary": "实现六类 POI 的强类型领域服务、无外键引用一致性、乐观锁与 pgx/sqlc 持久化，并向采集模块仅暴露受限导入能力。",
+  "taskType": "feature",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "database", "domain", "poi", "postgresql", "testing"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/04-implement-poi-domain-and-persistence.md",
+    "references": [
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      "docs/product/product-requirements.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      ".trace/poi-backend/14-repair-poi-schema-review/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "数据库表已经建立，但尚无保护六类 POI 不变量、引用完整性、乐观锁和原子副作用的领域与持久化用例。",
+    "objective": "提供一个由 Service 统一拥有验证、事务、审计和 Outbox 的 POI 深模块，以及唯一导入受限能力和 pgx/sqlc Adapter。",
+    "userValue": "后续 Admin、发布和采集能力可通过同一受控 POI Interface 安全维护草稿，而不能绕过领域规则或制造新孤儿。"
+  },
+  "scope": {
+    "inScope": [
+      "六类 POI 强类型值、命令、验证、稳定领域错误和乐观锁",
+      "POI 创建、读取、更新、软删除、翻译、媒体、设施、状态日志、审计和 Outbox 的原子用例",
+      "城市、字典和媒体引用的事务共享锁及软删除并发保护",
+      "sqlc 查询、生成代码和唯一 dbgen 导入的 PostgreSQL Adapter",
+      "MoneyCNY 整数分与 PostgreSQL numeric(12,2) 的显式转换",
+      "只允许创建新草稿与比较候选的 ImportTarget"
+    ],
+    "outOfScope": [
+      "发布快照、上线或下线业务实现",
+      "Admin/Public HTTP Handler 和 HTTP 错误映射",
+      "Excel 解析、采集复核状态机或覆盖现有 POI",
+      "酒店、交通枢纽、评论、真实交易或新增基础设施"
+    ],
+    "assumptions": [
+      "Task 14 已补齐 Task 3 schema 审查修复且其五个 migration 是本任务的数据库基线。",
+      "production baseline 字典保持 inactive，Repository 集成测试使用 active dev fixtures。",
+      "既有 sqlc v1.31.1 和 pgx/v5 版本满足本任务查询与生成要求。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "领域模块必须以强类型表达固定六类 POI、坐标、CNY 整数分、状态、操作者和命令，并拒绝 hotel/transport、主类型变更、越界坐标、类型字段误用以及直接 rating/review/cashback 写入。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md", "docs/product/product-requirements.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "一个 Service 必须统一拥有验证、事务边界、版本冲突、状态日志、审计和必要 Outbox；领域包不依赖 pgx、sqlc 或 OpenAPI，调用方不能获得 TxStore 绕过用例。",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-004"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md", "docs/architecture/system-architecture.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "PostgreSQL Adapter 必须实现 POI 创建/读取/乐观锁更新/软删除及翻译、媒体、设施替换，先以 FOR SHARE 锁定并验证全部引用，再在同一事务只改拥有的关系行。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/04-implement-poi-domain-and-persistence.md", "docs/adr/0001-no-database-foreign-keys.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "并发关系创建与城市、字典或媒体软删除必须互斥且不产生新孤儿；状态日志保持 append-only，所有删除使用显式 UPDATE 而非级联。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md", "docs/adr/0001-no-database-foreign-keys.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "MoneyCNY 在领域中使用整数分，Adapter 显式转换 PostgreSQL numeric(12,2)；sqlc 生成保持 content/outbox/jobs 包边界且生成代码不手改。",
+      "acceptanceIds": ["AC-002", "AC-003", "AC-004"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md", "docs/architecture/project-bootstrap.md"]
+    },
+    {
+      "id": "REQ-006",
+      "statement": "ImportTarget 只允许查询候选、读取可比较字段和从已审核证据创建新草稿，不得发布、覆盖或直接更新现有 POI。",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-4-brief.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "领域矩阵覆盖六类创建、非法类别、类别锁定、类型专属字段、字典 kind/status、坐标、派生字段、embassy 评分归零和版本冲突。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/content/poi", "expected": "全部领域单元测试以 0 退出且 race detector 无报告。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "迁移后的真实 PostgreSQL 上证明 POI CRUD/软删除、翻译/媒体/设施替换、append-only 状态日志、显式金额转换和引用共享锁行为。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test -race ./internal/content/postgres", "expected": "Repository 与并发集成测试以 0 退出且不产生新孤儿。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "既有 migration、无外键协议和全库 PostgreSQL 集成回归保持通过。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test ./tests/integration", "expected": "全部 PostgreSQL 集成测试以 0 退出。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "sqlc 可重复生成且生成后无漂移，backend race/build 与 diff check 通过，并保持领域/Adapter/导入 seam 的依赖边界。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go tool sqlc generate && go tool sqlc generate && go test -race ./... && go build ./cmd/api ./cmd/worker ./cmd/migrate && cd .. && git diff --check", "expected": "生成幂等、race tests、三命令构建和 diff check 全部以 0 退出。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "建立并认领 Task 4 trace",
+        "description": "从 ready-for-agent ticket 和已满足依赖创建、验证、自动批准并认领执行合同。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".scratch/poi-backend/issues/04-implement-poi-domain-and-persistence.md", ".trace/poi-backend/04-implement-poi-domain-and-persistence/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写领域不变量 RED",
+        "description": "仅增加领域测试，覆盖固定六类、类型字段、引用、派生字段、坐标和版本冲突，并观察因模块缺失产生的预期失败。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["backend/internal/content/poi/validation_test.go", "backend/internal/content/poi/service_test.go"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-006"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "实现 POI 深模块",
+        "description": "实现强类型模型、命令、稳定错误、验证、Service、事务 Store seam 和受限 ImportTarget，使领域测试转绿。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["backend/internal/content/poi/model.go", "backend/internal/content/poi/commands.go", "backend/internal/content/poi/errors.go", "backend/internal/content/poi/validation.go", "backend/internal/content/poi/service.go", "backend/internal/content/poi/store.go", "backend/internal/content/poi/import_target.go", "backend/internal/platform/audit/writer.go"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-006"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "先写 Repository 与并发 RED",
+        "description": "在迁移后的真实 PostgreSQL 上增加 CRUD、关系替换、append-only、锁引用、金额和无孤儿并发测试并观察缺失 Adapter 的预期失败。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["backend/internal/content/postgres/poi_repository_test.go"],
+        "requirementIds": ["REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "实现 sqlc 查询与 PostgreSQL Adapter",
+        "description": "增加强类型查询、生成 content dbgen，并实现唯一 dbgen Adapter、引用共享锁、显式金额转换和原子关系替换。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["backend/internal/content/queries/pois.sql", "backend/internal/content/queries/poi_relations.sql", "backend/internal/content/queries/poi_references.sql", "backend/internal/content/queries/poi_audit.sql", "backend/internal/content/postgres/dbgen", "backend/internal/content/postgres/poi_repository.go", "backend/sqlc.yaml", "Makefile"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "完成导入 seam 与边界自审",
+        "description": "确认 ImportTarget 只暴露候选、草稿创建和可比较字段，并检查领域包无基础设施依赖、Adapter 无 HTTP 决策。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": ["backend/internal/content/poi/import_target.go", "backend/internal/content/poi/service.go", "backend/internal/content/postgres/poi_repository.go"],
+        "requirementIds": ["REQ-002", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-007",
+        "title": "运行全量验收并提交实现",
+        "description": "执行全部声明验收、sqlc 幂等生成、race、integration、backend build、diff check 和需求自审后提交实现。",
+        "dependsOn": ["STEP-006"],
+        "parallelizable": false,
+        "targetPaths": ["."],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-008",
+        "title": "压缩结果并独立关闭 trace",
+        "description": "生成 result、解决 ticket、完成 task 生命周期、Git 验证并以独立 trace-close 提交记录。",
+        "dependsOn": ["STEP-007"],
+        "parallelizable": false,
+        "targetPaths": [".trace/poi-backend/04-implement-poi-domain-and-persistence/result.json", ".trace/poi-backend/04-implement-poi-domain-and-persistence/task.json", ".scratch/poi-backend/issues/04-implement-poi-domain-and-persistence.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "领域包不得 import pgx、sqlc、dbgen 或 OpenAPI；PostgreSQL Adapter 不决定 HTTP 错误。",
+    "Service 统一拥有验证、事务、audit 和 outbox；调用方不能绕过 TxStore。",
+    "全库禁止 FOREIGN KEY、REFERENCES 和 ON DELETE；关系写入必须在同一事务 FOR SHARE 锁定引用。",
+    "MoneyCNY 在领域使用整数分并由 Adapter 显式转换 numeric(12,2)。",
+    "生成代码只能由 go tool sqlc generate 产生，三包继续 omit_unused_structs 并保持边界。",
+    "导入 seam 不能发布或覆盖现有 POI，采集结果只能创建新草稿或供比较。",
+    "机器专用 Docker socket 和代理变量只能在命令级设置，不能提交仓库。"
+  ],
+  "dependencies": {"tasks": ["poi-backend/14-repair-poi-schema-review"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "源 ticket 为 ready-for-agent，Task 14 已 resolved；合同逐项复述 ticket、稳定设计和 Task 4 brief，未扩展到发布、HTTP 或导入实现。",
+    "approvedAt": "2026-08-09T22:09:54Z"
+  },
+  "execution": {
+    "baseCommit": "c3c4367c4aa7cf44b758683d1dcbc3a509e90a71",
+    "branch": "codex/poi-backend-vertical-slice"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T22:09:54Z",
+    "updatedAt": "2026-08-09T23:01:58Z",
+    "startedAt": "2026-08-09T22:09:54Z",
+    "closedAt": "2026-08-09T23:01:58Z"
+  }
+}

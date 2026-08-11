@@ -1,0 +1,133 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/05-expose-admin-poi-http",
+  "effortId": "poi-backend",
+  "taskId": "05-expose-admin-poi-http",
+  "title": "开放 Admin POI HTTP Interface",
+  "summary": "以生成的 strict Admin Interface 暴露 POI 草稿写入、关系替换和查询，保持生产默认拒绝的身份边界。",
+  "taskType": "feature",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["api", "backend", "http", "poi"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/05-expose-admin-poi-http.md",
+    "references": [
+      "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-brief.md",
+      "docs/superpowers/specs/2026-08-10-poi-domain-contract-audit-repair-design.md",
+      ".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/result.json",
+      ".trace/poi-backend/18-complete-poi-phone-media-contract/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "POI 草稿领域能力尚未通过生成的 Admin HTTP 契约、安全边界和稳定错误语义提供给运营端。",
+    "objective": "实现带显式授权 seam、请求元数据、HTTP/领域映射和 PostgreSQL 集成验证的 Admin POI strict handler。",
+    "userValue": "运营端可安全、可审计地维护 POI 草稿、翻译和关系，并获得稳定的可恢复错误。"
+  },
+  "scope": {
+    "inScope": [
+      "生成 Admin strict Interface 的 POI CRUD、翻译、媒体、设施、字典和状态日志操作",
+      "AdminAuthorizer seam、生产拒绝 Adapter 与测试显式允许 Adapter",
+      "请求 ID、可信客户端 IP 元数据、版本和可实现的幂等边界",
+      "HTTP update 对完整领域聚合的 merge，含 phone omitted/null/value 三态",
+      "最小 POI read/query/store seam 扩展和 migrated PostgreSQL HTTP 集成测试"
+    ],
+    "outOfScope": [
+      "真实 identity 或 Session 实现",
+      "发布、下线、导入业务实现或前端页面",
+      "手改 OpenAPI、oapi-codegen 或 sqlc 生成物",
+      "X-Admin-ID 或其他开发 header 授权后门"
+    ],
+    "assumptions": [
+      "Task 04、11、12、17、18 已关闭，ticket 为 ready-for-agent",
+      "OpenAPI 和 Task 18 Nullable phone 契约是已批准的 transport contract",
+      "生成物仅通过 make api-generate 或 make sqlc-generate 更新",
+      "本机 Docker/Testcontainers 环境可用于 PostgreSQL 集成测试"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Handler 必须仅使用生成的 Admin 请求/响应类型，并对已纳入 Task 5 的 POI 操作真实委托领域 Module。",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".scratch/poi-backend/issues/05-expose-admin-poi-http.md", "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "生产装配必须默认拒绝 Admin 操作；测试允许身份只能经显式依赖注入，不能使用请求 header 后门。",
+      "acceptanceIds": ["AC-002", "AC-004"],
+      "sourceRefs": [".scratch/poi-backend/spec.md", ".scratch/poi-backend/issues/05-expose-admin-poi-http.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "HTTP 映射必须保留 RequestMetadata 可信边界、完整错误语义、版本控制，且 Update 的 omitted/null/value phone 三态通过 current aggregate merge 保持正确。",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".trace/poi-backend/17-repair-poi-audit-opening-read-consistency/result.json", ".trace/poi-backend/18-complete-poi-phone-media-contract/result.json"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "Admin Handler 的 PostgreSQL 集成链路必须覆盖创建、更新、读取/列表、关系替换、状态日志和软删除，质量门可重复通过。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": ["docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "generated strict handler 的 Handler/错误映射测试覆盖成功、UUID、422、404、category/version 409 和 500，且所有错误带 X-Request-ID。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test ./internal/transport/http/adminapi", "expected": "Admin handler unit tests pass."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "生产 BuildAPI 注入默认拒绝 authorizer，测试中的明确 allow authorizer 才能访问 Admin API。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test ./internal/bootstrap ./internal/transport/http/adminapi", "expected": "Production deny and explicit test allow coverage pass."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Update HTTP merge 保留未提供字段、JSON null 清除 phone、值替换 phone，并保持领域 full aggregate UpdateDraft 不变量。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test -race ./internal/transport/http/adminapi", "expected": "Race-enabled handler tests pass, including phone three-state mapping."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "migrated Postgres 上的 strict HTTP 集成覆盖 Task 5 Admin 纵向链路。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend\ngo test ./tests/integration", "expected": "Integration suite passes."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "计划质量门、契约漂移和 diff 检查通过。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make backend-check\nmake api-check\ngit diff --check", "expected": "All commands exit 0."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并验证 trace", "description": "创建获批执行契约、验证并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/05-expose-admin-poi-http/task.json", ".scratch/poi-backend/issues/05-expose-admin-poi-http.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-002", "title": "写 Handler RED", "description": "用 generated types 写失败的 handler、授权和错误映射测试。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi/handler_test.go", "backend/internal/transport/http/adminapi/errors_test.go"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "验证 Handler RED", "description": "运行计划指定的 Admin handler 测试并记录缺失实现失败。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-004", "title": "实现 Handler GREEN", "description": "实现 auth、mapper、errors、strict handler 和必要的深模块 query seam。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi", "backend/internal/content/poi", "backend/internal/content/postgres"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-005", "title": "接入 bootstrap 与 HTTP 集成", "description": "挂载 strict Router，使用迁移 Postgres 验证完整 Admin 链路。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["backend/internal/bootstrap/api.go", "backend/internal/transport/http/adminapi/integration_test.go", "backend/tests/integration"], "requirementIds": ["REQ-002", "REQ-004"], "acceptanceIds": ["AC-002", "AC-004"], "status": "completed"},
+      {"id": "STEP-006", "title": "提交实现", "description": "运行实现前验证并提交含 Task-ID 的可审查实现。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["backend", ".scratch/poi-backend/issues/05-expose-admin-poi-http.md", ".trace/poi-backend/05-expose-admin-poi-http/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-007", "title": "验收、记录 open result 并移交复审", "description": "运行全部任务质量门，记录结果与 provenance；保持 ticket/trace 等待独立复审和控制器关闭。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/05-expose-admin-poi-http", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-5-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "所有运行时代码必须先观察到失败测试后才修改",
+    "Transport 只使用生成 HTTP DTO，不重定义 HTTP DTO",
+    "生成目录只能由 make api-generate 或 make sqlc-generate 更新",
+    "生产不得读取 X-Admin-ID 或其他开发授权 header",
+    "UpdateDraft 保持完整聚合替换；HTTP layer 负责 merge",
+    "每个实现提交必须包含 Task-ID: poi-backend/05-expose-admin-poi-http"
+  ],
+  "dependencies": {"tasks": ["poi-backend/04-implement-poi-domain-and-persistence", "poi-backend/11-repair-poi-openapi-review", "poi-backend/12-complete-poi-openapi-review-repair", "poi-backend/17-repair-poi-audit-opening-read-consistency", "poi-backend/18-complete-poi-phone-media-contract"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 05 is ready-for-agent; its map dependencies 04, 11, 12, 17 and 18 are closed, and this contract stays within the approved Task 5 plan and repair design.", "approvedAt": "2026-08-10T06:05:14Z"},
+  "execution": {"baseCommit": "dac812ba584811a8e8dda6bad205b9aa79d7a975", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-10T06:05:14Z", "updatedAt": "2026-08-10T13:52:34Z", "startedAt": "2026-08-10T06:05:14Z", "closedAt": "2026-08-10T13:52:34Z"}
+}

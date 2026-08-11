@@ -1,6 +1,6 @@
 # 建立 Go 运行与测试基础
 
-Status: ready-for-agent
+Status: resolved
 
 Type: build
 
@@ -29,3 +29,7 @@ Blocked by: none
 ## Comments
 
 - 2026-08-10：用户确认开始实施计划；`du-rc` 的集中 bootstrap、配置校验、context、中间件和优雅停机作为参考，但不采用其全局资源单例和厂内框架。
+
+## Answer
+
+已建立单一 Go Module、API/Worker/migrate 入口、显式 bootstrap、配置验证、HTTP middleware、内部健康端点和 PostGIS Testcontainers Harness。`make backend-check` 与 `git diff --check` 均已通过。

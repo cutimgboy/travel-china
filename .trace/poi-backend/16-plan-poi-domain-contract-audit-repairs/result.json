@@ -1,0 +1,174 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/16-plan-poi-domain-contract-audit-repairs",
+  "effortId": "poi-backend",
+  "taskId": "16-plan-poi-domain-contract-audit-repairs",
+  "title": "编写 POI 领域、契约与审计修复实施计划",
+  "outcome": "completed",
+  "summary": "已把获批设计展开为 Task 17、18 两个带完整 RED/GREEN、验证和复审边界的实施计划，并更新下游依赖。",
+  "contextCapsule": {
+    "originalIntent": "在不修改运行时行为的前提下，把已批准修复设计转成可以连续、测试驱动、独立复审的实施计划和 tickets。",
+    "deliveredBehavior": [
+      "Task 17 计划以 26 步覆盖审计快照、可信 IP、营业日期和 REPEATABLE READ 聚合读取。",
+      "Task 18 计划以 20 步覆盖单一公开电话、E.164 规范化、候选查询和 locale 化媒体契约。",
+      "任务地图现在表达 15 -> 16 -> 17 -> 18，并由 17、18 共同阻塞 05、06、08。",
+      "每个运行时阶段都有明确 RED/GREEN 命令、完整验收门和独立复审/trace-close 步骤。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Task 17、18 顺序执行而不并行。",
+        "reason": "Task 18 的电话字段必须扩展 Task 17 建立的审计快照和请求元数据边界。",
+        "alternativesConsidered": ["并行修改同一领域和 Repository 文件", "把两个 repair 合并成一个不可独立复审的大任务"]
+      },
+      {
+        "decision": "电话结构校验不增加第三方依赖。",
+        "reason": "正式输入必须携带国际区号，V1 只需确定性移除受控分隔符并验证 E.164 结构，不做国家号码规划推断。",
+        "alternativesConsidered": ["引入 libphonenumber", "按城市隐式推断国家区号"]
+      },
+      {
+        "decision": "使用 pgx QueryTracer 构造确定性并发读取测试。",
+        "reason": "可以在主记录查询结束后精确暂停聚合读取，无需把测试 hook 加入生产 Repository。",
+        "alternativesConsidered": ["依赖 sleep 的竞态测试", "给 Repository 增加生产测试回调"]
+      }
+    ],
+    "invariants": [
+      "Task 17、18 分别使用独立 ticket/trace 和独立复审。",
+      "无外键、OpenAPI 单一事实源、generated 目录不可手改。",
+      "Task 18 完成前 Task 5、6、8 不应开始。"
+    ],
+    "futureChangeGuidance": [
+      "Task 17 按计划先写 migration/contract/domain/PostgreSQL RED，再实现最小 GREEN。",
+      "Task 17 关闭并复审通过后才 claim Task 18。",
+      "执行时沿用用户此前选择的 Subagent-Driven 模式。"
+    ],
+    "unresolved": [
+      "Task 17、18 尚未执行运行时代码修改。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "计划逐文件定义接口和 46 个 RED/GREEN/验证/提交步骤，覆盖全部获批设计。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Task 17、18 tickets 已创建，顺序与 05/06/08 阻塞已写入 map。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "计划包含 required header、全局约束、文件、接口和每个阶段的失败/通过命令。",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "trace validator 确认 spec/map/ticket/plan 来源完整，map 人工检查确认依赖正确。",
+      "evidenceRefs": ["EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "占位扫描无匹配，接口签名、字段名和跨任务依赖完成一致性自检。",
+      "evidenceRefs": ["EVID-002"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+        "changeType": "added",
+        "purpose": "记录两个 POI repair tickets 的完整测试驱动实施计划。",
+        "symbols": ["Task 1", "Task 2", "Global Constraints"],
+        "requirementIds": ["REQ-001", "REQ-002"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "8c307bd9e50853203325302ce37b946eaad00df4",
+        "subject": "docs(poi): plan domain contract audit repairs",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "计划结构与设计覆盖自检",
+        "command": "sed -n '1,700p' docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "574 行计划包含 2 个任务、46 个 checkbox 步骤和所有获批设计主题。",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-001"]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "计划占位扫描",
+        "command": "! rg -n 'TBD|TODO|implement later|fill in|similar to Task' docs/superpowers/plans/2026-08-10-poi-domain-contract-audit-repairs.md",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "命令无输出；人工类型一致性检查通过。",
+        "acceptanceIds": ["AC-003"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "Task 16 trace validation",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/poi-backend/16-plan-poi-domain-contract-audit-repairs --repo-root .",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "validator 返回 OK poi-backend/16-plan-poi-domain-contract-audit-repairs。",
+        "acceptanceIds": ["AC-002"],
+        "evidenceRefs": ["EVID-002"]
+      }
+    ]
+  },
+  "risks": [],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "执行并独立复审 Task 17。",
+      "disposition": "required",
+      "sourceRef": ".scratch/poi-backend/issues/17-repair-poi-audit-opening-read-consistency.md"
+    },
+    {
+      "id": "FOLLOW-002",
+      "description": "Task 17 关闭后执行并独立复审 Task 18。",
+      "disposition": "required",
+      "sourceRef": ".scratch/poi-backend/issues/18-complete-poi-phone-media-contract.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:8c307bd9e50853203325302ce37b946eaad00df4",
+      "summary": "实施计划、Task 17/18 tickets、地图依赖和 Task 16 trace 的实现提交。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:task-16-plan-self-review",
+      "summary": "计划结构、占位、类型一致性、diff 和 trace validation 均通过。",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "1391065d4d7294db9ffa92dbcde16838ac8021c8",
+    "implementationHead": "8c307bd9e50853203325302ce37b946eaad00df4",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-10T03:36:26Z"
+  }
+}

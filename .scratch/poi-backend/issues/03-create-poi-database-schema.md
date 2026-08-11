@@ -1,6 +1,6 @@
 # 建立 POI 数据库 Schema
 
-Status: ready-for-agent
+Status: resolved
 
 Type: data
 
@@ -28,3 +28,7 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-10：全库无外键是明确约束；JSONB 仅用于采集证据、字段差异、审计和发布快照。
+
+## Answer
+
+已交付五个可逆 Goose migration、完整 PRD 第 29 节字典 baseline、幂等合成开发 seed、三套 sqlc pgx/v5 生成包及 Go/shell 双无外键门。Pinned PostGIS up-down-up、精确 schema/约束/索引/seed 断言、sqlc 重复生成与 backend race/build 门全部通过；生产 migrate CLI 继续只允许 `up`、`status`、`version`。

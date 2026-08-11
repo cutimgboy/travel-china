@@ -1,0 +1,37 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/10-fix-bootstrap-lifecycle-and-routing",
+  "effortId": "poi-backend",
+  "taskId": "10-fix-bootstrap-lifecycle-and-routing",
+  "title": "修复 Go bootstrap 生命周期与路由边界",
+  "outcome": "completed",
+  "summary": "已修复 API listener cleanup、配置 shutdown timeout、内部 Router problem JSON 与 Chi route telemetry。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 1 review 确认的 bootstrap 生命周期和 HTTP 路由边界缺陷。",
+    "deliveredBehavior": ["任一 API listener result 都会触发两个 HTTP server shutdown 和 DB pool close。", "API 与 Worker cancellation 都由 Config.ShutdownTimeout 派生关停 context。", "内部 Router 与业务 Router 一样返回统一 problem JSON 404/405。", "Chi Router 内部捕获匹配 route pattern 并交给外部 access-log/metrics middleware。"],
+    "keyDecisions": [{"decision": "以小 httpServer seam 执行 API runtime。", "reason": "允许精确验证 listener failure cleanup，同时保留公开 API struct 的 *http.Server 字段。", "alternativesConsidered": ["真实端口竞争集成测试", "全局 server container"]}, {"decision": "在 Chi Router 内捕获 route pattern 并通过 ResponseWriter 传递。", "reason": "外部 Chain middleware 恢复控制时 Chi 已清除 RouteContext。", "alternativesConsidered": ["读取 r.Pattern", "在外部 middleware 直接读取 Chi RouteContext"]}],
+    "invariants": ["listener failure 不得遗留 peer server 或 DB pool。", "关停 context 必须有 Config.ShutdownTimeout deadline。", "路由 telemetry 不得使用 raw URL。"],
+    "futureChangeGuidance": ["新增 Chi Router 必须 Use(middleware.CaptureRoutePattern) 后才交给外部 Chain。", "新增 API runtime resource 必须加入 listener-failure shutdown path。"],
+    "unresolved": []
+  },
+  "requirementResults": [{"requirementId": "REQ-001", "status": "satisfied", "summary": "API/Worker 使用 timeout-aware shutdown，listener failure 清理 peer 与 pool。", "evidenceRefs": ["EVID-001", "EVID-002"]}, {"requirementId": "REQ-002", "status": "satisfied", "summary": "内部 Router 注册统一 404/405 writer。", "evidenceRefs": ["EVID-001", "EVID-002"]}, {"requirementId": "REQ-003", "status": "satisfied", "summary": "Chi matched route pattern 被 capture 并用于日志/指标。", "evidenceRefs": ["EVID-001", "EVID-002"]}],
+  "acceptanceResults": [{"acceptanceId": "AC-001", "status": "passed", "summary": "listener failure regression test passed.", "evidenceRefs": ["EVID-002"]}, {"acceptanceId": "AC-002", "status": "passed", "summary": "timeout regression tests passed.", "evidenceRefs": ["EVID-002"]}, {"acceptanceId": "AC-003", "status": "passed", "summary": "internal Router problem JSON regression test passed.", "evidenceRefs": ["EVID-002"]}, {"acceptanceId": "AC-004", "status": "passed", "summary": "Chi route pattern access log regression test passed.", "evidenceRefs": ["EVID-002"]}],
+  "changes": {"files": [
+    {"path": "backend/internal/bootstrap/api.go", "changeType": "modified", "purpose": "执行 listener cleanup、timeout-aware shutdown 与内部 Router boundary。", "symbols": ["runHTTPServers", "shutdownHTTPServers", "newInternalRouter"], "requirementIds": ["REQ-001", "REQ-002"]},
+    {"path": "backend/internal/bootstrap/api_test.go", "changeType": "added", "purpose": "覆盖 listener cleanup、shutdown deadline 和内部 problem JSON。", "symbols": ["TestRunHTTPServersStopsPeerAndClosesPoolOnListenerFailure"], "requirementIds": ["REQ-001", "REQ-002"]},
+    {"path": "backend/internal/bootstrap/worker.go", "changeType": "modified", "purpose": "使用 configured shutdown timeout 关闭 Worker。", "symbols": ["runUntilCancelled"], "requirementIds": ["REQ-001"]},
+    {"path": "backend/internal/bootstrap/worker_test.go", "changeType": "added", "purpose": "覆盖 Worker shutdown deadline。", "symbols": ["TestRunUntilCancelledUsesConfiguredShutdownTimeout"], "requirementIds": ["REQ-001"]},
+    {"path": "backend/internal/transport/http/middleware/access_log.go", "changeType": "modified", "purpose": "捕获 Chi route pattern 并用于 telemetry。", "symbols": ["CaptureRoutePattern"], "requirementIds": ["REQ-003"]},
+    {"path": "backend/internal/transport/http/middleware/timeout.go", "changeType": "modified", "purpose": "转发内部 route pattern 到 access logger。", "symbols": ["SetRoutePattern"], "requirementIds": ["REQ-003"]},
+    {"path": "backend/internal/transport/http/middleware/chain_test.go", "changeType": "modified", "purpose": "验证 matched Chi route pattern 进入 access log。", "symbols": ["TestAccessLogUsesChiMatchedRoutePattern"], "requirementIds": ["REQ-003"]}
+  ], "commits": [{"sha": "e50eeb940f2734bfcb15e6d7d2c2b9bffe1dce08", "subject": "fix(backend): harden bootstrap lifecycle", "role": "implementation"}]},
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "bootstrap review regressions", "command": "cd backend && go test ./internal/bootstrap", "status": "passed", "exitCode": 0, "actual": "API/Worker lifecycle and internal Router regressions passed.", "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-002", "name": "middleware route regression", "command": "cd backend && go test ./internal/transport/http/middleware", "status": "passed", "exitCode": 0, "actual": "Chi matched route pattern regression passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]}
+  ]},
+  "risks": [], "followUps": [],
+  "evidence": [{"id": "EVID-001", "type": "git-commit", "ref": "git:e50eeb940f2734bfcb15e6d7d2c2b9bffe1dce08", "summary": "Implementation commit with the required Task-ID trailer.", "redacted": false}, {"id": "EVID-002", "type": "inspection", "ref": "inspection:review-fix-validation", "summary": "Focused regression suites and fresh make backend-check exited 0.", "redacted": false}],
+  "provenance": {"baseCommit": "9a88f684ea8a5b774b86f10f0fbdd7810ee523d1", "implementationHead": "e50eeb940f2734bfcb15e6d7d2c2b9bffe1dce08", "generatedBy": "Codex", "completedAt": "2026-08-09T18:50:32Z"}
+}

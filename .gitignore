@@ -12,3 +12,6 @@ test-results/
 .env.local
 .env.*.local
 !.env.example
+backend/api
+backend/worker
+backend/migrate

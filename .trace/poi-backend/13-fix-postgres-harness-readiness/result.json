@@ -1,0 +1,71 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/13-fix-postgres-harness-readiness",
+  "effortId": "poi-backend",
+  "taskId": "13-fix-postgres-harness-readiness",
+  "title": "修复 PostGIS 测试 Harness 就绪竞态",
+  "outcome": "completed",
+  "summary": "共享 PostGIS Testcontainers Harness 现在使用官方 PostgreSQL 基础等待策略，并由返回后立即查询的真实容器回归测试覆盖。",
+  "contextCapsule": {
+    "originalIntent": "消除 StartPostgres 在 PostgreSQL 接受连接前返回的竞态，让所有当前和后续数据库集成测试获得已就绪的固定 PostGIS 实例。",
+    "deliveredBehavior": [
+      "StartPostgres 保持 postgis/postgis:16-3.4、travel 连接信息、Pool 返回值和 cleanup 契约不变，并等待标准 PostgreSQL 就绪条件。",
+      "真实集成回归调用共享 Harness 后立即执行 SELECT 1，禁止调用方用重复轮询掩盖 Harness 缺陷。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "在共享 Harness 的 postgres.Run 上增加 postgres.BasicWaitStrategies()。",
+        "reason": "testcontainers postgres v0.44.0 的 Run 没有默认等待，官方 module 测试和示例也要求显式安装该策略；源头修复覆盖所有调用方。",
+        "alternativesConsidered": ["每个集成测试自行轮询 Ping", "固定睡眠", "升级或替换 pinned PostGIS 镜像"]
+      }
+    ],
+    "invariants": [
+      "PostGIS 集成测试镜像保持 postgis/postgis:16-3.4。",
+      "StartPostgres 返回的 Pool 必须可立即执行 SQL，并由 testing cleanup 关闭 Pool 和容器。",
+      "调用方不得复制数据库就绪轮询或固定睡眠。"
+    ],
+    "futureChangeGuidance": [
+      "升级 testcontainers postgres module 时先运行立即查询回归，确认 BasicWaitStrategies 的日志次数与端口等待仍匹配新版本。",
+      "若替换 PostGIS 镜像，必须保留标准 PostgreSQL 就绪日志或采用同等真实 SQL readiness strategy。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "共享 Harness 使用官方基础等待策略，固定镜像、连接和 cleanup 行为未改变。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "真实容器回归在 Harness 返回后立即执行 SELECT 1 并通过。", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "立即查询回归在 pinned PostGIS 容器上以 0 退出。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "make backend-check 的 race 测试与三命令构建以 0 退出。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "backend/tests/integration/postgres.go", "changeType": "modified", "purpose": "让共享 PostGIS Harness 等待数据库真正就绪。", "symbols": ["StartPostgres", "postgres.BasicWaitStrategies"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/tests/integration/postgres_test.go", "changeType": "added", "purpose": "用返回后立即 SELECT 1 的真实容器回归锁定就绪契约。", "symbols": ["TestStartPostgresReturnsReadyDatabase"], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "c8f0610f11a7833b79c6440506649ffe1b5c4cbd", "subject": "fix(testing): wait for PostGIS readiness", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "PostGIS Harness immediate readiness regression", "command": "cd backend && go test ./tests/integration -run TestStartPostgresReturnsReadyDatabase", "status": "passed", "exitCode": 0, "actual": "Pinned PostGIS container became ready and the immediate SELECT 1 regression exited 0.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "backend quality gate", "command": "make backend-check", "status": "passed", "exitCode": 0, "actual": "go test -race ./... and API/Worker/migrate builds exited 0.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:c8f0610f11a7833b79c6440506649ffe1b5c4cbd", "summary": "Implementation commit carries the exact bugfix Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:postgis-harness-readiness-final-validation", "summary": "Fresh focused real-container regression, backend race/build gate and git diff check all exited 0.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "7e7bd4bca72e69a2e989d0137f5ba3d1dfb692a0",
+    "implementationHead": "c8f0610f11a7833b79c6440506649ffe1b5c4cbd",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-09T20:59:02Z"
+  }
+}

@@ -1,10 +1,10 @@
 # 开放 Admin POI HTTP Interface
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
-Blocked by: 02, 04
+Blocked by: resolved 02, 04, 11, 12, 17, 18
 
 ## 目标
 
@@ -28,3 +28,7 @@ Blocked by: 02, 04
 ## Comments
 
 - 2026-08-10：真实 identity 不在本 effort 中，但生产装配不能以开发 Header 绕过授权。
+
+## Answer
+
+已交付并通过三轮独立复审：Admin POI strict HTTP 支持草稿创建、详情、完整聚合更新、软删除、翻译/媒体/设施替换、筛选分页、五类字典与状态日志；生产授权默认拒绝，路由仅覆盖 `/api/admin/v1/*`。OpenAPI、Go/TypeScript 生成物和内嵌运行时契约保持一致，真实 PostgreSQL、读取审计、类型化游标、非负排序、类型专属本地化字段、历史脏数据兼容清理和 timeout exact-route telemetry 均有 race/集成回归。8 个 migration 保持无外键；控制器最终验收、生成漂移和 trace Git provenance 校验全部通过。

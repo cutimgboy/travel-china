@@ -1,10 +1,10 @@
 # 实现发布与 Public POI 读取
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
-Blocked by: 02, 04
+Blocked by: resolved 02, 04, 11, 12, 17, 18
 
 ## 目标
 
@@ -29,3 +29,7 @@ Blocked by: 02, 04
 ## Comments
 
 - 2026-08-10：`status=online` 表示存在有效当前快照，不要求正在编辑的工作数据始终完整。
+
+## Answer
+
+已交付并通过独立 spec 与 quality 复审：发布和下线在单事务中追加不可变版本、切换公开指针并写状态、审计与 Outbox；持久化全局幂等绑定支持精确重放和并发冲突。Public list/detail 只读取在线且未删除对象的当前发布快照，完整实现 locale、城市、类型、菜系、设施、PostGIS 半径和 typed cursor。发布政策覆盖 13 语种、公开媒体、字典、坐标及 Embassy 公开联系方式；历史损坏快照通过 typed metadata 与统一 SnapshotV1 校验阻断，locale 异常仅整包回退英语并可观测。OpenAPI、Go/sqlc/TypeScript 生成物、9 个无外键 migration、真实 PostGIS/HTTP、race、构建和漂移质量门全部通过。
