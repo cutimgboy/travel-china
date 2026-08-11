@@ -67,7 +67,10 @@ export function checkLifecycle(effortDirectory) {
       !mappedTickets.has(`${row.ticketId}.md`),
       `duplicate ticket ID ${row.ticketId}`,
     );
-    assert.ok(!mapNumbers.has(row.number), `duplicate map number ${row.number}`);
+    assert.ok(
+      !mapNumbers.has(row.number),
+      `duplicate map number ${row.number}`,
+    );
     assert.match(
       row.ticketId,
       new RegExp(`^${row.number}-`),
