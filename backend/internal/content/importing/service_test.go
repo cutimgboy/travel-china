@@ -1,0 +1,213 @@
+package importing
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/google/uuid"
+)
+
+var (
+	testBatchID       = uuid.MustParse("81000000-0000-5000-8000-000000000001")
+	testReplayBatchID = uuid.MustParse("81000000-0000-5000-8000-000000000002")
+	testActor         = poi.Actor{ID: uuid.MustParse("81000000-0000-5000-8000-000000000003"), Name: "import operator"}
+	testNow           = time.Date(2026, time.August, 11, 3, 30, 0, 0, time.UTC)
+)
+
+// This catches duplicate SHA/parser uploads allocating a second batch or
+// enqueueing a second process request instead of returning the persisted batch.
+func TestCreateBatchIsIdempotentForDigestAndParserVersion(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	objects := newMemoryObjectStore()
+	parser := acceptingWorkbookParser()
+	service := NewService(store, objects, parser, unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+
+	first, err := service.CreateBatch(context.Background(), testActor, batchCommand("parser-v1", []byte("synthetic workbook")))
+	if err != nil {
+		t.Fatalf("first CreateBatch: %v", err)
+	}
+	second, err := service.CreateBatch(context.Background(), testActor, batchCommand("parser-v1", []byte("synthetic workbook")))
+	if err != nil {
+		t.Fatalf("duplicate CreateBatch: %v", err)
+	}
+
+	if first.ID != testBatchID || second.ID != first.ID {
+		t.Fatalf("duplicate IDs = (%s, %s), want %s", first.ID, second.ID, testBatchID)
+	}
+	if store.batchInsertions != 1 || store.outboxInsertions != 1 {
+		t.Fatalf("persisted batches/outbox = %d/%d, want 1/1", store.batchInsertions, store.outboxInsertions)
+	}
+	if objects.putCalls != 2 || len(objects.values) != 1 {
+		t.Fatalf("object puts/keys = %d/%d, want 2 calls to one deterministic key", objects.putCalls, len(objects.values))
+	}
+	wantKey := "poi-imports/sha256/9d047837f8dc3703bd3b717b82f69d437429605c466a5864a76af01589fb7447.xlsx"
+	if first.StorageKey != wantKey {
+		t.Fatalf("storage key = %q, want %q", first.StorageKey, wantKey)
+	}
+}
+
+// This catches an explicit parser-version replay being collapsed into the old
+// batch or losing the source-batch lineage needed for audit and cleanup.
+func TestCreateBatchWithNewParserVersionCreatesLinkedReplay(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+	ctx := context.Background()
+
+	original, err := service.CreateBatch(ctx, testActor, batchCommand("parser-v1", []byte("synthetic workbook")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, err := service.CreateBatch(ctx, testActor, batchCommand("parser-v2", []byte("synthetic workbook")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if replay.ID != testReplayBatchID || replay.SourceBatchID == nil || *replay.SourceBatchID != original.ID {
+		t.Fatalf("replay lineage = %#v, want ID %s sourced from %s", replay, testReplayBatchID, original.ID)
+	}
+	if store.batchInsertions != 2 || store.outboxInsertions != 2 {
+		t.Fatalf("persisted batches/outbox = %d/%d, want 2/2", store.batchInsertions, store.outboxInsertions)
+	}
+}
+
+// This catches backward/skipped batch transitions and a resolved record being
+// decided twice, which would make later retries create duplicate formal work.
+func TestImportStateMachinesRejectIllegalTransitionsAndSecondFinalDecision(t *testing.T) {
+	if err := ValidateBatchTransition(BatchStatusUploaded, BatchStatusReadyForReview); !HasCode(err, CodeStateConflict) {
+		t.Fatalf("uploaded -> ready_for_review error = %v, want %s", err, CodeStateConflict)
+	}
+	if err := ValidateBatchTransition(BatchStatusFailed, BatchStatusProcessing); err != nil {
+		t.Fatalf("failed retry transition: %v", err)
+	}
+	record := Record{ID: uuid.New(), BatchID: testBatchID, RowNumber: 2, Status: RecordStatusUnmatched, Version: 1}
+	resolved, err := DecideRecord(record, testActor, DecisionIgnore, nil, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Status != RecordStatusIgnored || resolved.FinalDecision != DecisionIgnore || resolved.Version != 2 {
+		t.Fatalf("resolved record = %#v", resolved)
+	}
+	if _, err := DecideRecord(resolved, testActor, DecisionCreateDraft, nil, testNow.Add(time.Second)); !HasCode(err, CodeAlreadyResolved) {
+		t.Fatalf("second decision error = %v, want %s", err, CodeAlreadyResolved)
+	}
+}
+
+// This catches stale review pages overwriting a newer decision.
+func TestResolveRecordRejectsVersionConflict(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	record.Version = 4
+	store.records[record.ID] = record
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+
+	_, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: 3, Decision: DecisionIgnore, IdempotencyKey: "stale-page"})
+	if !HasCode(err, CodeVersionConflict) {
+		t.Fatalf("ResolveRecord error = %v, want %s", err, CodeVersionConflict)
+	}
+	if store.resolutionCommits != 0 {
+		t.Fatalf("resolution commits = %d, want 0", store.resolutionCommits)
+	}
+}
+
+// This catches a failed downstream POI operation marking an import record final;
+// the same command must remain retryable and commit exactly once after recovery.
+func TestResolveRecordRetriesAfterTargetFailureWithoutDuplicateCommit(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	target := &recordingImportTarget{createErrors: []error{errors.New("temporary target failure"), nil}}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	command := ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionCreateDraft, IdempotencyKey: "retry-create"}
+
+	if _, err := service.ResolveRecord(context.Background(), testActor, command); err == nil {
+		t.Fatal("first ResolveRecord succeeded, want target failure")
+	}
+	if store.records[record.ID].FinalDecision != "" || store.resolutionCommits != 0 {
+		t.Fatalf("failed attempt persisted decision: %#v", store.records[record.ID])
+	}
+	resolved, err := service.ResolveRecord(context.Background(), testActor, command)
+	if err != nil {
+		t.Fatalf("retry ResolveRecord: %v", err)
+	}
+	if resolved.FinalDecision != DecisionCreateDraft || store.resolutionCommits != 1 || target.createCalls != 2 {
+		t.Fatalf("retry result/commits/calls = %#v/%d/%d", resolved, store.resolutionCommits, target.createCalls)
+	}
+}
+
+// This catches a successful formal draft being created again when persisting
+// the importing decision fails after the POI seam returns. A retry must finish
+// the original decision without allocating a second formal POI.
+func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutSecondPOICall(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	store.commitErrors = []error{errors.New("temporary importing persistence failure")}
+	target := &recordingImportTarget{}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	command := ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionCreateDraft, IdempotencyKey: "retry-after-commit-failure"}
+
+	if _, err := service.ResolveRecord(context.Background(), testActor, command); err == nil {
+		t.Fatal("first ResolveRecord succeeded, want resolution commit failure")
+	}
+	if target.createCalls != 1 || store.resolutionCommits != 0 {
+		t.Fatalf("first result create calls/commits = %d/%d, want 1/0", target.createCalls, store.resolutionCommits)
+	}
+	if store.records[record.ID].FinalDecision != "" {
+		t.Fatalf("failed commit persisted decision: %#v", store.records[record.ID])
+	}
+
+	resolved, err := service.ResolveRecord(context.Background(), testActor, command)
+	if err != nil {
+		t.Fatalf("retry ResolveRecord: %v", err)
+	}
+	createdID := uuid.MustParse("83000000-0000-5000-8000-000000000030")
+	if target.createCalls != 1 || store.resolutionCommits != 1 || resolved.LinkedPOIID == nil || *resolved.LinkedPOIID != createdID {
+		t.Fatalf("retry calls/commits/record = %d/%d/%#v, want 1/1 linked %s", target.createCalls, store.resolutionCommits, resolved, createdID)
+	}
+}
+
+// This catches parser/storage errors interpolating a filename, cell value, or
+// other private evidence into the returned error.
+func TestCreateBatchErrorsNeverLeakRawEvidence(t *testing.T) {
+	const privateValue = "private-cell-do-not-log"
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	service := NewService(store, newMemoryObjectStore(), rejectingWorkbookParser{err: errors.New(privateValue)}, unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+
+	_, err := service.CreateBatch(context.Background(), testActor, batchCommand("parser-v1", []byte(privateValue)))
+	if !HasCode(err, CodeFileInvalid) {
+		t.Fatalf("CreateBatch error = %v, want %s", err, CodeFileInvalid)
+	}
+	if strings.Contains(err.Error(), privateValue) {
+		t.Fatalf("error leaked raw evidence: %q", err)
+	}
+}
+
+func batchCommand(parserVersion string, body []byte) CreateBatch {
+	return CreateBatch{
+		Filename: "synthetic.xlsx", ContentType: XLSXContentType, Body: bytes.NewReader(body), Size: int64(len(body)),
+		ParserVersion: parserVersion, NormalizerVersion: "normalizer-v1", MatcherVersion: "matcher-v1",
+		Scope: "synthetic scope", SourceTimezone: "Asia/Shanghai", MaxFileBytes: 1 << 20,
+		ParserOptions: ParserOptions{SchemaVersion: SchemaVersionV1, Timezone: time.FixedZone("CST", 8*60*60), MaxFileBytes: 1 << 20, MaxRows: 100, MaxUnzippedBytes: 1 << 20},
+	}
+}
+
+type fakeWorkbookParser struct{ result ParsedWorkbook }
+
+func acceptingWorkbookParser() WorkbookParser {
+	return fakeWorkbookParser{result: ParsedWorkbook{ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1}}
+}
+func (p fakeWorkbookParser) Parse(context.Context, io.ReaderAt, int64, ParserOptions) (ParsedWorkbook, error) {
+	return p.result, nil
+}
+
+type rejectingWorkbookParser struct{ err error }
+
+func (p rejectingWorkbookParser) Parse(context.Context, io.ReaderAt, int64, ParserOptions) (ParsedWorkbook, error) {
+	return ParsedWorkbook{}, p.err
+}

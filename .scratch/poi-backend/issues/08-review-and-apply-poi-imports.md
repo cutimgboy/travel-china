@@ -1,6 +1,6 @@
 # 实现采集复核与应用
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

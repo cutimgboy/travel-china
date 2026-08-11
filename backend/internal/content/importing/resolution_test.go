@@ -1,0 +1,268 @@
+package importing
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	platformaudit "github.com/cutimgboy/travel-china/backend/internal/platform/audit"
+	"github.com/google/uuid"
+)
+
+// This catches create_draft copying private ratings/ranks/comments or invoking
+// the POI seam more than once for an idempotent final decision.
+func TestResolveCreateDraftMapsOnlyReviewedCanonicalFieldsAndCallsImportTargetOnce(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	target := &recordingImportTarget{}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	command := ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionCreateDraft, IdempotencyKey: "create-reviewed"}
+
+	first, err := service.ResolveRecord(context.Background(), testActor, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := service.ResolveRecord(context.Background(), testActor, command)
+	if err != nil {
+		t.Fatalf("idempotent replay: %v", err)
+	}
+	if first.ID != second.ID || target.createCalls != 1 {
+		t.Fatalf("replay IDs/calls = %s/%s/%d", first.ID, second.ID, target.createCalls)
+	}
+	if target.lastDraft.CityID != record.Canonical.CityID || target.lastDraft.Category != poi.CategoryRestaurant || len(target.lastDraft.Translations) != 2 {
+		t.Fatalf("reviewed draft = %#v", target.lastDraft)
+	}
+	for _, translation := range target.lastDraft.Translations {
+		if translation.FieldCode != "name" && translation.FieldCode != "address" {
+			t.Fatalf("unreviewed/private field mapped into draft: %#v", translation)
+		}
+	}
+	if target.lastDraft.SortOrder != 0 {
+		t.Fatalf("external ranking leaked into sort order: %d", target.lastDraft.SortOrder)
+	}
+}
+
+// This catches link_existing mutating a formal draft instead of persisting only
+// pending field suggestions against the observed POI version.
+func TestResolveLinkExistingCreatesFieldSuggestionsWithoutUpdatingPOI(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	targetID := uuid.MustParse("83000000-0000-5000-8000-000000000001")
+	oldPhone := "+8675500000000"
+	target := &recordingImportTarget{comparable: poi.ComparableFields{ID: targetID, CityID: record.Canonical.CityID, Category: poi.CategoryRestaurant, Version: 7, Phone: &oldPhone}}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+
+	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionLinkExisting, TargetPOIID: &targetID, IdempotencyKey: "link-reviewed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.LinkedPOIID == nil || *resolved.LinkedPOIID != targetID || target.createCalls != 0 {
+		t.Fatalf("linked result/create calls = %#v/%d", resolved, target.createCalls)
+	}
+	if target.comparableCalls != 1 || len(store.fieldChanges) == 0 {
+		t.Fatalf("comparable calls/field changes = %d/%#v", target.comparableCalls, store.fieldChanges)
+	}
+	for _, change := range store.fieldChanges {
+		if change.Decision != FieldChangePending || change.SourcePOIVersion != 7 {
+			t.Fatalf("field suggestion = %#v", change)
+		}
+		if change.FieldCode == FieldRating || change.FieldCode == FieldRanking || change.FieldCode == FieldReviews {
+			t.Fatalf("private evidence became a canonical suggestion: %#v", change)
+		}
+	}
+}
+
+// This catches ignore performing any POI read/write while omitting the import
+// decision audit required for operator accountability.
+func TestResolveIgnoreWritesAuditWithoutPOICall(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	target := &recordingImportTarget{}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+
+	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-reviewed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Status != RecordStatusIgnored || target.totalCalls() != 0 {
+		t.Fatalf("ignore result/POI calls = %#v/%d", resolved, target.totalCalls())
+	}
+	if len(store.audits) != 1 || store.audits[0].Action != "poi_import.record.ignored" || store.audits[0].ObjectID != record.ID {
+		t.Fatalf("ignore audits = %#v", store.audits)
+	}
+}
+
+func reviewedRecord() Record {
+	phone := "+8675512345678"
+	price := poi.MoneyCNY(12800)
+	return Record{
+		ID: uuid.MustParse("83000000-0000-5000-8000-000000000010"), BatchID: testBatchID, RowNumber: 2,
+		Status: RecordStatusSuggestedMatch, Version: 1,
+		Canonical: ReviewedFields{
+			CityID: uuid.MustParse("83000000-0000-5000-8000-000000000020"), Category: poi.CategoryRestaurant,
+			Name: "Synthetic Harbour", NormalizedName: "synthetic harbour", Address: "1 Test Road", NormalizedAddress: "1 test road",
+			Phone: &phone, PriceCNY: &price,
+		},
+		PrivateEvidence: PrivateEvidence{ExternalRating: "4.9", ExternalRanking: "#1", ExternalReviewCount: "999", CommentReferenceCount: 12},
+	}
+}
+
+type recordingImportTarget struct {
+	candidates      []poi.CandidateSummary
+	comparable      poi.ComparableFields
+	createErrors    []error
+	createCalls     int
+	findCalls       int
+	comparableCalls int
+	lastDraft       poi.ImportDraft
+}
+
+func (t *recordingImportTarget) FindCandidates(context.Context, poi.CandidateQuery) ([]poi.CandidateSummary, error) {
+	t.findCalls++
+	return append([]poi.CandidateSummary(nil), t.candidates...), nil
+}
+func (t *recordingImportTarget) CreateDraftFromImport(_ context.Context, _ poi.Actor, cmd poi.ImportDraft) (poi.POI, error) {
+	t.createCalls++
+	t.lastDraft = cmd
+	if len(t.createErrors) >= t.createCalls && t.createErrors[t.createCalls-1] != nil {
+		return poi.POI{}, t.createErrors[t.createCalls-1]
+	}
+	return poi.POI{ID: uuid.MustParse("83000000-0000-5000-8000-000000000030")}, nil
+}
+func (t *recordingImportTarget) CurrentComparableFields(context.Context, uuid.UUID) (poi.ComparableFields, error) {
+	t.comparableCalls++
+	return t.comparable, nil
+}
+func (t *recordingImportTarget) totalCalls() int {
+	return t.findCalls + t.createCalls + t.comparableCalls
+}
+
+type unusedImportTarget struct{}
+
+func (unusedImportTarget) FindCandidates(context.Context, poi.CandidateQuery) ([]poi.CandidateSummary, error) {
+	return nil, errors.New("unexpected FindCandidates")
+}
+func (unusedImportTarget) CreateDraftFromImport(context.Context, poi.Actor, poi.ImportDraft) (poi.POI, error) {
+	return poi.POI{}, errors.New("unexpected CreateDraftFromImport")
+}
+func (unusedImportTarget) CurrentComparableFields(context.Context, uuid.UUID) (poi.ComparableFields, error) {
+	return poi.ComparableFields{}, errors.New("unexpected CurrentComparableFields")
+}
+
+type memoryImportStore struct {
+	ids               []uuid.UUID
+	batches           map[string]Batch
+	records           map[uuid.UUID]Record
+	fieldChanges      []FieldChange
+	audits            []platformaudit.Entry
+	commitErrors      []error
+	batchInsertions   int
+	outboxInsertions  int
+	resolutionCommits int
+}
+
+func newMemoryImportStore(ids ...uuid.UUID) *memoryImportStore {
+	return &memoryImportStore{ids: append([]uuid.UUID(nil), ids...), batches: map[string]Batch{}, records: map[uuid.UUID]Record{}}
+}
+func (s *memoryImportStore) nextID() uuid.UUID {
+	if len(s.ids) == 0 {
+		return uuid.New()
+	}
+	id := s.ids[0]
+	s.ids = s.ids[1:]
+	return id
+}
+func (s *memoryImportStore) UpsertBatch(_ context.Context, batch Batch, event ProcessRequested) (Batch, bool, error) {
+	key := batch.FileSHA256 + "/" + batch.ParserVersion
+	if existing, ok := s.batches[key]; ok {
+		return existing, false, nil
+	}
+	for _, existing := range s.batches {
+		if existing.FileSHA256 == batch.FileSHA256 {
+			id := existing.ID
+			batch.SourceBatchID = &id
+			break
+		}
+	}
+	s.batches[key] = batch
+	s.batchInsertions++
+	s.outboxInsertions++
+	return batch, true, nil
+}
+func (s *memoryImportStore) GetBatch(_ context.Context, id uuid.UUID) (Batch, error) {
+	for _, batch := range s.batches {
+		if batch.ID == id {
+			return batch, nil
+		}
+	}
+	return Batch{}, &DomainError{Code: CodeNotFound}
+}
+func (s *memoryImportStore) ListRecords(_ context.Context, query RecordQuery) (RecordPage, error) {
+	page := RecordPage{Limit: query.Limit}
+	for _, record := range s.records {
+		if record.BatchID == query.BatchID && (query.Status == nil || record.Status == *query.Status) {
+			page.Items = append(page.Items, record)
+		}
+	}
+	return page, nil
+}
+func (s *memoryImportStore) GetRecord(_ context.Context, id uuid.UUID) (Record, error) {
+	record, ok := s.records[id]
+	if !ok {
+		return Record{}, &DomainError{Code: CodeNotFound}
+	}
+	return record, nil
+}
+func (s *memoryImportStore) CommitResolution(_ context.Context, commit ResolutionCommit) (Record, error) {
+	if len(s.commitErrors) > 0 {
+		err := s.commitErrors[0]
+		s.commitErrors = s.commitErrors[1:]
+		return Record{}, err
+	}
+	current := s.records[commit.Record.ID]
+	if current.Version != commit.ExpectedVersion {
+		return Record{}, &DomainError{Code: CodeVersionConflict}
+	}
+	s.records[commit.Record.ID] = commit.Record
+	s.fieldChanges = append(s.fieldChanges, commit.FieldChanges...)
+	s.audits = append(s.audits, commit.Audit)
+	s.resolutionCommits++
+	return commit.Record, nil
+}
+
+type memoryObject struct {
+	body        []byte
+	contentType string
+}
+type memoryObjectStore struct {
+	values   map[string]memoryObject
+	putCalls int
+}
+
+func newMemoryObjectStore() *memoryObjectStore {
+	return &memoryObjectStore{values: map[string]memoryObject{}}
+}
+func (s *memoryObjectStore) PutPrivate(_ context.Context, key string, body io.Reader, size int64, contentType string) error {
+	s.putCalls++
+	value, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+	if int64(len(value)) != size {
+		return errors.New("size mismatch")
+	}
+	s.values[key] = memoryObject{body: append([]byte(nil), value...), contentType: contentType}
+	return nil
+}
+func (s *memoryObjectStore) OpenPrivate(_ context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
+	value, ok := s.values[key]
+	if !ok {
+		return nil, ObjectInfo{}, errors.New("not found")
+	}
+	return io.NopCloser(bytes.NewReader(value.body)), ObjectInfo{Key: key, Size: int64(len(value.body)), ContentType: value.contentType}, nil
+}
