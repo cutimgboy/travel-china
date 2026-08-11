@@ -106,3 +106,29 @@ Status: in-progress (implementation only; trace closure remains pending controll
 - The E2E test uploads the privacy-safe 14-row/229-comment workbook through the generated Admin handler and injected authorizer; runs the production PostgreSQL dispatcher, runner, stores, handlers, and in-memory private-object adapter; proves incomplete publication is rejected with missing location/translation/media errors without advancing version; resolves a restaurant draft; supplies cuisine, 13 approved locales, 13 cover alt texts, media, and location; publishes; proves immutable Public snapshot isolation; offlines; and proves Public get/list exclusion.
 - The existing 28-family orphan SQL fixture was extracted into `tests/fixtures` and reused by both the store test and E2E. The completed normal flow first reports exactly zero orphans; after injection E2E requires exactly one count and the exact sample UUID for all 28 families.
 - GREEN with the Colima Docker environment: `cd backend && go test ./internal/content/postgres -run TestReferenceStore -count=1` exited 0 in 12.563s after fixture extraction; `cd backend && go test ./tests/integration -run TestPOIEndToEnd -count=1` exited 0 in 15.949s with one PostGIS container.
+
+### Non-mutating generation drift gates
+
+- API RED: after adding a handwritten file under `backend/gen/adminapi`, the previous verifier detected drift but deleted the caller's pre-check file/state. That made the quality gate mutating on failure.
+- API GREEN: `PATH=/Users/zhengwei/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH bash ./scripts/verify-generated.test.sh` exited 0 in 13.36s. The verifier snapshots only the four approved API generated trees, reports drift, and restores their exact pre-check existence and contents; a sentinel outside those trees remains untouched.
+- sqlc RED: there was no sqlc drift verifier. The first regression therefore failed because `scripts/verify-sqlc.sh` did not exist. After the comment-drift case was implemented, a second RED moved the entire Outbox `dbgen` tree away: the initial snapshot attempted to copy the missing tree and the check recreated an empty directory instead of preserving the missing state.
+- sqlc GREEN: `bash ./scripts/verify-sqlc.test.sh` exited 0 after the snapshot was made existence-aware. The test proves both deliberate file drift and a wholly missing generated directory are rejected while all three sqlc trees return byte-for-byte to their pre-check state.
+
+### Local Compose, runbook, and CI
+
+- `deploy/compose/backend.yaml` pins PostGIS and MinIO images, health checks both services, idempotently creates the private import bucket, and names exactly `travel_china_postgis_data` and `travel_china_minio_data`.
+- The host Docker CLI did not include the Compose v2 plugin, so validation used the official Docker CLI image with the repository mounted: `docker run --rm -v <worktree>:/work -w /work docker:29-cli docker compose -f deploy/compose/backend.yaml config` exited 0.
+- A real Compose smoke using the same CLI image and the Colima socket reached `pg_isready`, passed MinIO health, and reported `private-imports` with anonymous access disabled. Cleanup used `docker compose ... down --volumes` and removed only the smoke containers, network, and the two explicitly named empty test volumes.
+- The local runbook documents migration, idempotent synthetic seed, API/Worker startup, deny-all Admin bootstrap, non-mutating verification, private-sample opt-in, common failures, and the exact destructive scope of `backend-reset`.
+- `.github/workflows/backend.yml` preserves the separate UI workflow and runs `make backend-check` against healthy PostGIS/MinIO for backend, contract, database, API-client, Compose, script, and root quality-gate path changes.
+
+### Private sample privacy gate
+
+- `POI_IMPORT_SAMPLE_PATH=<private-file> ./scripts/verify-poi-sample.sh` exited 0 when explicitly pointed at the local workbook outside the repository.
+- Its only sample-specific log was `aggregate summary: locations=14 comment_refs=229 shops_with_comments=13 recent_suffix_removed=11 missing_coordinates=14 missing_media=14 invalid_phone=1 cross_midnight=9`; it did not print the source path, shop names, comment text, or raw fields.
+
+### Complete backend quality gate
+
+- With bundled Node on `PATH` and the Colima Docker variables set, `make backend-check` exited 0. It passed no-foreign-key scanning, API/sqlc compile and non-mutating drift checks (including their deliberate-drift tests), migration integration in 16.607s, gofmt check, `go vet`, the complete race suite, and builds for API, Worker, and migrate.
+- Representative race timings were content/PostgreSQL 531.643s, jobs/PostgreSQL 43.199s, outbox/PostgreSQL 44.916s, Admin HTTP 66.430s, and integration 77.893s; every package exited 0. Because content/PostgreSQL completed only about 68 seconds below Go's default ten-minute timeout on this machine, the committed `backend-test` target now explicitly uses `-timeout=20m` for repeatable local and CI headroom. The already-completed full run used the default timeout and was not rerun solely for that timeout increase.
+- A final lighter non-mutation gate ran `make check-no-foreign-keys api-check sqlc-check generated-check-tests backend-format-check backend-vet backend-build`; it exited 0 and a programmatic before/after comparison of `git status --porcelain=v1` returned `unchanged:true`.

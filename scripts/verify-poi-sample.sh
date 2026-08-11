@@ -13,5 +13,5 @@ fi
 
 (
   cd backend
-  go test ./internal/content/importing -run '^TestPrivateSampleWorkbook$' -count=1
+  go test -v ./internal/content/importing -run '^TestPrivateSampleWorkbook$' -count=1
 )
