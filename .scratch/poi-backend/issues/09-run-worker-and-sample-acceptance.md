@@ -1,6 +1,6 @@
 # 接通 Worker 与样例端到端验收
 
-Status: claimed
+Status: resolved
 
 Type: test
 
@@ -29,3 +29,7 @@ Blocked by: 05, 06, 08
 ## Comments
 
 - 2026-08-10：进程内队列不能提供持久性；Worker 只消费 PostgreSQL Jobs/Outbox。
+
+## Answer
+
+已接通 PostgreSQL Outbox/Jobs 驱动的 Go Worker，完成多 Worker 租约/CAS/退避/dead/replay、幂等导入、全引用族只读对账、停机补偿一致性和有界运维指标。合成样例已贯通 Admin 上传、Worker 导入、餐厅草稿、发布/Public 快照与下线；固定 PostGIS/MinIO Compose、runbook、CI 和完整 `backend-check` 已通过。私有工作簿仅本地 opt-in 验收并只输出聚合计数，未进入 Git。
