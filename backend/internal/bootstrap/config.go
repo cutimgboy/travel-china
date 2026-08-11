@@ -19,33 +19,35 @@ const (
 )
 
 type Config struct {
-	APIAddr           string
-	InternalAddr      string
-	DatabaseURL       string
-	MigrationDir      string
-	S3Endpoint        string
-	S3Region          string
-	S3Bucket          string
-	TrustedProxyCIDRs []netip.Prefix
-	ShutdownTimeout   time.Duration
-	RequestTimeout    time.Duration
-	JobTimeout        time.Duration
-	Environment       string
+	APIAddr            string
+	InternalAddr       string
+	DatabaseURL        string
+	MigrationDir       string
+	S3Endpoint         string
+	S3Region           string
+	S3Bucket           string
+	PublicMediaBaseURL string
+	TrustedProxyCIDRs  []netip.Prefix
+	ShutdownTimeout    time.Duration
+	RequestTimeout     time.Duration
+	JobTimeout         time.Duration
+	Environment        string
 }
 
 func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
-		APIAddr:         valueOrDefault(lookup, "API_ADDR", defaultAPIAddr),
-		InternalAddr:    valueOrDefault(lookup, "INTERNAL_ADDR", defaultInternalAddr),
-		DatabaseURL:     value(lookup, "DATABASE_URL"),
-		MigrationDir:    value(lookup, "MIGRATION_DIR"),
-		S3Endpoint:      value(lookup, "S3_ENDPOINT"),
-		S3Region:        value(lookup, "S3_REGION"),
-		S3Bucket:        value(lookup, "S3_BUCKET"),
-		ShutdownTimeout: durationOrDefault(lookup, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
-		RequestTimeout:  durationOrDefault(lookup, "REQUEST_TIMEOUT", defaultRequestTimeout),
-		JobTimeout:      durationOrDefault(lookup, "JOB_TIMEOUT", defaultJobTimeout),
-		Environment:     valueOrDefault(lookup, "ENVIRONMENT", defaultEnvironment),
+		APIAddr:            valueOrDefault(lookup, "API_ADDR", defaultAPIAddr),
+		InternalAddr:       valueOrDefault(lookup, "INTERNAL_ADDR", defaultInternalAddr),
+		DatabaseURL:        value(lookup, "DATABASE_URL"),
+		MigrationDir:       value(lookup, "MIGRATION_DIR"),
+		S3Endpoint:         value(lookup, "S3_ENDPOINT"),
+		S3Region:           value(lookup, "S3_REGION"),
+		S3Bucket:           value(lookup, "S3_BUCKET"),
+		PublicMediaBaseURL: value(lookup, "PUBLIC_MEDIA_BASE_URL"),
+		ShutdownTimeout:    durationOrDefault(lookup, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
+		RequestTimeout:     durationOrDefault(lookup, "REQUEST_TIMEOUT", defaultRequestTimeout),
+		JobTimeout:         durationOrDefault(lookup, "JOB_TIMEOUT", defaultJobTimeout),
+		Environment:        valueOrDefault(lookup, "ENVIRONMENT", defaultEnvironment),
 	}
 
 	var errs []error
@@ -83,6 +85,11 @@ func (c Config) Validate() error {
 	}
 	if c.S3Bucket == "" {
 		errs = append(errs, errors.New("S3_BUCKET is required"))
+	}
+	if c.PublicMediaBaseURL == "" {
+		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL is required"))
+	} else if base, err := url.Parse(c.PublicMediaBaseURL); err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL must be an http(s) URL without credentials, query, or fragment"))
 	}
 	if c.APIAddr == "" {
 		errs = append(errs, errors.New("API_ADDR is required"))

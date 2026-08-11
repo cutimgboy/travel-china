@@ -7,143 +7,103 @@ import (
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/publicapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
-	"github.com/google/uuid"
 )
 
-func TestPublicMapperSelectsRequestedLocaleAndReturnsActualLocale(t *testing.T) {
+func TestPublicMapperDeliversOneCoherentLocalizedBundle(t *testing.T) {
 	record := publicTransportRecord()
-
-	summary, summaryLocale, err := summaryFromPublicPOI(record, poi.Locale("zh"))
+	summary, actual, err := summaryFromPublicPOI(record, "zh", fakePublicMediaURLResolver{})
 	if err != nil {
-		t.Fatalf("summaryFromPublicPOI: %v", err)
+		t.Fatal(err)
 	}
-	if summaryLocale != poi.Locale("zh") || summary.Translation.Locale != generated.Zh || summary.Translation.Name != "中文名称" {
-		t.Fatalf("localized summary/locale = %#v/%q", summary, summaryLocale)
+	if actual != "zh" || summary.Locale != generated.Zh || summary.Name != "中文名称" || summary.City.Name != "深圳" || summary.Cover == nil || summary.Cover.Url != "https://media.example.test/poi/cover.webp" {
+		t.Fatalf("summary = %#v, actual=%q", summary, actual)
 	}
-	detail, detailLocale, err := detailFromPublicPOI(record, poi.Locale("zh"))
+	detail, actual, err := detailFromPublicPOI(record, "zh", fakePublicMediaURLResolver{})
 	if err != nil {
-		t.Fatalf("detailFromPublicPOI: %v", err)
+		t.Fatal(err)
 	}
-	if detailLocale != poi.Locale("zh") || detail.Translation.Locale != generated.Zh || detail.Translation.Name != "中文名称" || len(detail.Translations) != 1 || detail.Translations[0].Locale != generated.Zh {
-		t.Fatalf("localized detail/locale = %#v/%q", detail, detailLocale)
+	if actual != "zh" || detail.Locale != generated.Zh || detail.City.Name != "深圳" || len(detail.Facilities) != 1 || detail.Facilities[0].Name != "中文设施" || len(detail.Media) != 2 {
+		t.Fatalf("detail = %#v, actual=%q", detail, actual)
 	}
-	if len(detail.Media) != 1 || len(detail.Media[0].Translations) != 1 || detail.Media[0].Translations[0].Locale != generated.Zh {
-		t.Fatalf("detail media translations are not restricted to actual locale: %#v", detail.Media)
+	if detail.Media[0].Url != "https://media.example.test/poi/cover.webp" || detail.Media[1].Url != "https://media.example.test/poi/gallery.webp" || detail.Media[1].AltText != "中文图库" {
+		t.Fatalf("media = %#v", detail.Media)
 	}
-	restaurant, err := detail.CategoryDetails.AsRestaurantPoiDetails()
-	if err != nil || restaurant.CuisineId == nil || uuid.UUID(*restaurant.CuisineId) != record.Snapshot.Restaurant.CuisineID {
-		t.Fatalf("restaurant projection = %#v, %v", restaurant, err)
+	restaurant, err := detail.CategoryDetails.AsPublicRestaurantPoiDetails()
+	if err != nil || restaurant.Cuisine.Name != "中文菜系" {
+		t.Fatalf("restaurant = %#v, err=%v", restaurant, err)
 	}
 }
 
-func TestPublicMapperFallsBackOnlyToEnglishForHistoricCorruption(t *testing.T) {
-	translations := append(publicLocaleBundle("en", "English fallback"), poi.SnapshotTranslation{Locale: "zh", FieldCode: "name", Content: "Incomplete Chinese"})
-	record := publicTransportRecord(translations...)
+func TestPublicMapperFallsBackEveryDeliveredNameToEnglish(t *testing.T) {
+	record := publicTransportRecord()
+	delete(record.City.Names, "zh")
+	// The POI itself has Chinese content, but missing supporting published copy
+	// makes it corrupt rather than allowing a mixed-language response.
+	if _, _, err := detailFromPublicPOI(record, "zh", fakePublicMediaURLResolver{}); err == nil {
+		t.Fatal("mixed locale supporting copy mapped successfully")
+	}
 
-	summary, actual, err := summaryFromPublicPOI(record, poi.Locale("zh"))
+	record = publicTransportRecord()
+	for _, field := range []string{"name", "description", "address", "seo_title", "seo_description"} {
+		setLocalizedBundleField(t, &record, "zh", field, " ")
+	}
+	detail, actual, err := detailFromPublicPOI(record, "zh", fakePublicMediaURLResolver{})
 	if err != nil {
-		t.Fatalf("summary fallback: %v", err)
+		t.Fatal(err)
 	}
-	if actual != poi.Locale("en") || summary.Translation.Locale != generated.En || summary.Translation.Name != "English fallback" {
-		t.Fatalf("summary fallback/locale = %#v/%q", summary, actual)
+	if actual != "en" || detail.Locale != generated.En || detail.Name != "English name" || detail.City.Name != "Shenzhen" || detail.Facilities[0].Name != "English facility" {
+		t.Fatalf("fallback detail = %#v actual=%q", detail, actual)
 	}
-
-	corruptWithoutEnglish := publicTransportRecord(
-		poi.SnapshotTranslation{Locale: "fr", FieldCode: "name", Content: "Nom seulement"},
-	)
-	if _, _, err := detailFromPublicPOI(corruptWithoutEnglish, poi.Locale("zh")); err == nil {
-		t.Fatal("corrupt snapshot without requested locale or English mapped successfully")
+	restaurant, err := detail.CategoryDetails.AsPublicRestaurantPoiDetails()
+	if err != nil || restaurant.Cuisine.Name != "English cuisine" {
+		t.Fatalf("fallback cuisine = %#v, %v", restaurant, err)
 	}
 }
 
-func TestPublicMapperRequiresCompleteTextAndCoverBundleForLocaleHit(t *testing.T) {
-	textCorrupt := publicTransportRecord(append(
-		publicLocaleBundle("en", "Complete English"),
-		poi.SnapshotTranslation{Locale: "zh", FieldCode: "name", Content: "Only Chinese name"},
-	)...)
-	_, actual, err := detailFromPublicPOI(textCorrupt, poi.Locale("zh"))
-	if err != nil || actual != poi.Locale("en") {
-		t.Fatalf("incomplete text bundle fallback = %q, %v; want en", actual, err)
+func TestPublicMapperOmitsUnavailableMediaWithoutDroppingText(t *testing.T) {
+	record := publicTransportRecord()
+	delete(record.MediaAssets, record.Snapshot.Media[0].MediaAssetID)
+	record.Snapshot.Media[1].Translations = nil
+	detail, _, err := detailFromPublicPOI(record, "en", fakePublicMediaURLResolver{})
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	coverCorrupt := publicTransportRecord()
-	coverCorrupt.Snapshot.Media[0].Translations = []poi.SnapshotMediaTranslation{{Locale: "en", AltText: "English cover"}}
-	detail, actual, err := detailFromPublicPOI(coverCorrupt, poi.Locale("zh"))
-	if err != nil || actual != poi.Locale("en") || detail.Translation.Locale != generated.En || len(detail.Media[0].Translations) != 1 || detail.Media[0].Translations[0].Locale != generated.En {
-		t.Fatalf("missing target cover fallback = detail:%#v actual:%q err:%v", detail, actual, err)
+	if detail.Cover != nil || len(detail.Media) != 0 || detail.Name != "English name" {
+		t.Fatalf("detail = %#v", detail)
 	}
 }
 
-func TestPublicMapperTreatsWhitespaceAsMissingAcrossTheWholeLocalizedBundle(t *testing.T) {
-	for _, field := range []string{"name", "description", "address", "seo_title", "seo_description", "cover_alt"} {
-		t.Run(field+" falls back as a whole bundle", func(t *testing.T) {
-			record := publicTransportRecord()
-			setLocalizedBundleField(t, &record, "zh", field, " \t\n ")
-
-			detail, actual, err := detailFromPublicPOI(record, poi.Locale("zh"))
+func TestPublicMapperDeliversEveryCategoryVariant(t *testing.T) {
+	for _, category := range []poi.Category{poi.CategoryAttraction, poi.CategoryRestaurant, poi.CategoryMuseum, poi.CategoryShopping, poi.CategoryExperience, poi.CategoryEmbassy} {
+		t.Run(string(category), func(t *testing.T) {
+			record := publicTransportRecordForCategory(category)
+			detail, _, err := detailFromPublicPOI(record, "en", fakePublicMediaURLResolver{})
 			if err != nil {
-				t.Fatalf("detailFromPublicPOI: %v", err)
+				t.Fatal(err)
 			}
-			if actual != poi.Locale("en") || detail.Translation.Locale != generated.En || detail.Translation.Name != "English name" {
-				t.Fatalf("whitespace %s mapped locale/detail = %q/%#v, want complete English bundle", field, actual, detail)
+			if detail.PoiCategory != generated.PoiCategory(category) {
+				t.Fatalf("poi category = %q", detail.PoiCategory)
 			}
-			if len(detail.Media) != 1 || len(detail.Media[0].Translations) != 1 || detail.Media[0].Translations[0].Locale != generated.En {
-				t.Fatalf("whitespace %s mixed media locales: %#v", field, detail.Media)
-			}
-		})
-
-		t.Run(field+" rejects whitespace English fallback", func(t *testing.T) {
-			record := publicTransportRecord()
-			setLocalizedBundleField(t, &record, "zh", field, " \t\n ")
-			setLocalizedBundleField(t, &record, "en", field, " \t\n ")
-
-			if _, _, err := detailFromPublicPOI(record, poi.Locale("zh")); err == nil {
-				t.Fatalf("whitespace English %s mapped successfully", field)
+			got, err := detail.CategoryDetails.Discriminator()
+			if err != nil || got != string(category) {
+				t.Fatalf("category discriminator = %q, %v", got, err)
 			}
 		})
 	}
 }
 
-func TestPublicMapperReturnsOnlyPublishedPublicFields(t *testing.T) {
-	record := publicTransportRecord()
-	summary, _, err := summaryFromPublicPOI(record, poi.Locale("en"))
+func TestPublicMapperNeverLeaksInternalStorageFactsOrTranslations(t *testing.T) {
+	detail, _, err := detailFromPublicPOI(publicTransportRecord(), "en", fakePublicMediaURLResolver{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	detail, _, err := detailFromPublicPOI(record, poi.Locale("en"))
+	raw, err := json.Marshal(detail)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.Status != generated.Online || detail.Status != generated.Online || summary.ObjectKind != generated.PoiSummaryObjectKindPoi || detail.ObjectKind != generated.PoiDetailObjectKindPoi {
-		t.Fatalf("public status/object kind summary=%#v detail=%#v", summary, detail)
-	}
-	for name, value := range map[string]any{"summary": summary, "detail": detail} {
-		raw, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
+	for _, forbidden := range []string{"storageKey", "translations", "status", "publicationId", "publicationNumber"} {
+		if strings.Contains(string(raw), forbidden) {
+			t.Fatalf("delivery JSON leaked %q: %s", forbidden, raw)
 		}
-		jsonText := string(raw)
-		for _, forbidden := range []string{
-			`"draft"`, `"currentPublicationId"`, `"publicationId"`, `"publicationNumber"`,
-			`"createdById"`, `"updatedById"`, `"deletedById"`, `"deletedAt"`,
-			`"phoneNormalized"`, `"sourceKind"`, `"translationStatus"`, `"idempotencyKey"`,
-		} {
-			if strings.Contains(jsonText, forbidden) {
-				t.Fatalf("%s leaked governance field/value %s: %s", name, forbidden, jsonText)
-			}
-		}
-	}
-}
-
-func TestPublicMapperKeepsRequiredEmptyCollectionsAsJSONArrays(t *testing.T) {
-	record := publicTransportRecord()
-	record.Snapshot.FacilityIDs = nil
-
-	detail, _, err := detailFromPublicPOI(record, poi.Locale("en"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if detail.FacilityIds == nil {
-		t.Fatal("facilityIds is nil, want an empty required JSON array")
 	}
 }

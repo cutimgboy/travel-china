@@ -8,99 +8,171 @@ import (
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/publicapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
-	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-func summaryFromPublicPOI(value poi.PublicPOI, requested poi.Locale) (generated.PoiSummary, poi.Locale, error) {
-	translation, actual, err := localizedTranslation(value.Snapshot, requested)
-	if err != nil {
-		return generated.PoiSummary{}, "", err
+func localizedName(names map[poi.Locale]string, actual poi.Locale) (string, error) {
+	name := strings.TrimSpace(names[actual])
+	if name == "" {
+		return "", fmt.Errorf("published localized name is missing for locale %q", actual)
 	}
-	snapshot := value.Snapshot
-	return generated.PoiSummary{
-		Id: snapshot.POIID, CityId: snapshot.CityID, Category: generated.PoiCategory(snapshot.Category),
-		Status: generated.Online, Version: snapshot.Version, SortOrder: snapshot.SortOrder,
-		ObjectKind: generated.PoiSummaryObjectKindPoi, Translation: translation,
-		Location:       &generated.GeoPoint{Latitude: snapshot.Location.Latitude, Longitude: snapshot.Location.Longitude},
-		ReferencePrice: publicMoney(snapshot.PriceCNY), CreatedAt: snapshot.CreatedAt, UpdatedAt: snapshot.UpdatedAt,
-	}, actual, nil
+	return name, nil
 }
 
-func detailFromPublicPOI(value poi.PublicPOI, requested poi.Locale) (generated.PoiDetail, poi.Locale, error) {
-	translation, actual, err := localizedTranslation(value.Snapshot, requested)
+func publicCity(value poi.PublicCityReference, actual poi.Locale) (generated.PublicCityReference, error) {
+	name, err := localizedName(value.Names, actual)
 	if err != nil {
-		return generated.PoiDetail{}, "", err
+		return generated.PublicCityReference{}, fmt.Errorf("published city: %w", err)
 	}
-	snapshot := value.Snapshot
-	opening, err := publicOpening(snapshot.OpeningPeriods)
+	return generated.PublicCityReference{Id: value.ID, Name: name}, nil
+}
+
+func publicNamedReference(value poi.PublicNamedReference, actual poi.Locale) (generated.PublicNamedReference, error) {
+	name, err := localizedName(value.Names, actual)
 	if err != nil {
-		return generated.PoiDetail{}, "", err
+		return generated.PublicNamedReference{}, fmt.Errorf("published reference %q: %w", value.Code, err)
 	}
-	detail := generated.PoiDetail{
-		Id: snapshot.POIID, CityId: snapshot.CityID, Category: generated.PoiCategory(snapshot.Category),
-		Status: generated.Online, Version: snapshot.Version, SortOrder: snapshot.SortOrder,
-		ObjectKind: generated.PoiDetailObjectKindPoi, Translation: translation,
-		Translations: []generated.PoiTranslation{translation},
-		Location:     &generated.GeoPoint{Latitude: snapshot.Location.Latitude, Longitude: snapshot.Location.Longitude},
-		Phone:        snapshot.Phone, ReferencePrice: publicMoney(snapshot.PriceCNY),
-		OpeningPeriods: opening, Media: publicMedia(snapshot.Media, actual),
-		FacilityIds: append([]uuid.UUID{}, snapshot.FacilityIDs...),
-		CreatedAt:   snapshot.CreatedAt, UpdatedAt: snapshot.UpdatedAt,
+	if value.Code == "" {
+		return generated.PublicNamedReference{}, fmt.Errorf("published reference code is missing")
 	}
-	if err := publicCategoryDetails(&detail, snapshot); err != nil {
-		return generated.PoiDetail{}, "", err
+	return generated.PublicNamedReference{Id: value.ID, Code: value.Code, Name: name}, nil
+}
+
+func publicMedia(value poi.PublicPOI, actual poi.Locale, resolver PublicMediaURLResolver) ([]generated.PublicPoiMedia, error) {
+	result := make([]generated.PublicPoiMedia, 0, len(value.Snapshot.Media))
+	for _, link := range value.Snapshot.Media {
+		if link.Purpose != "cover" && link.Purpose != "gallery" {
+			continue
+		}
+		asset, exists := value.MediaAssets[link.MediaAssetID]
+		if !exists || asset.StorageKey == "" {
+			continue
+		}
+		altText := ""
+		for _, translation := range link.Translations {
+			if translation.Locale == actual {
+				altText = strings.TrimSpace(translation.AltText)
+				break
+			}
+		}
+		if altText == "" {
+			continue
+		}
+		url, err := resolver.Resolve(asset.StorageKey)
+		if err != nil {
+			return nil, fmt.Errorf("resolve public media %s: %w", asset.ID, err)
+		}
+		item := generated.PublicPoiMedia{MediaAssetId: asset.ID, Purpose: generated.PublicPoiMediaPurpose(link.Purpose), SortOrder: link.SortOrder, Url: url, AltText: altText}
+		item.Width, item.Height = publicInt32(asset.Width), publicInt32(asset.Height)
+		result = append(result, item)
+	}
+	return result, nil
+}
+
+func summaryFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver PublicMediaURLResolver) (generated.PublicPoiSummary, poi.Locale, error) {
+	content, actual, err := localizedPublicContent(value.Snapshot, requested)
+	if err != nil {
+		return generated.PublicPoiSummary{}, "", err
+	}
+	city, err := publicCity(value.City, actual)
+	if err != nil {
+		return generated.PublicPoiSummary{}, "", err
+	}
+	media, err := publicMedia(value, actual, resolver)
+	if err != nil {
+		return generated.PublicPoiSummary{}, "", err
+	}
+	summary := generated.PublicPoiSummary{Id: value.Snapshot.POIID, ObjectKind: generated.PublicPoiSummaryObjectKindPoi, PoiCategory: generated.PoiCategory(value.Snapshot.Category), Locale: generated.Locale(actual), Name: content.name, City: city, SortOrder: value.Snapshot.SortOrder, UpdatedAt: value.Snapshot.UpdatedAt, Address: optionalString(content.address), Summary: optionalString(content.summary), Location: publicLocation(value.Snapshot), ReferencePrice: publicMoney(value.Snapshot.PriceCNY)}
+	for index := range media {
+		if media[index].Purpose == generated.PublicPoiMediaPurposeCover {
+			summary.Cover = &media[index]
+			break
+		}
+	}
+	return summary, actual, nil
+}
+
+func detailFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver PublicMediaURLResolver) (generated.PublicPoiDetail, poi.Locale, error) {
+	content, actual, err := localizedPublicContent(value.Snapshot, requested)
+	if err != nil {
+		return generated.PublicPoiDetail{}, "", err
+	}
+	city, err := publicCity(value.City, actual)
+	if err != nil {
+		return generated.PublicPoiDetail{}, "", err
+	}
+	opening, err := publicOpening(value.Snapshot.OpeningPeriods)
+	if err != nil {
+		return generated.PublicPoiDetail{}, "", err
+	}
+	media, err := publicMedia(value, actual, resolver)
+	if err != nil {
+		return generated.PublicPoiDetail{}, "", err
+	}
+	facilities := make([]generated.PublicNamedReference, 0, len(value.Facilities))
+	for _, facility := range value.Facilities {
+		item, err := publicNamedReference(facility, actual)
+		if err != nil {
+			return generated.PublicPoiDetail{}, "", err
+		}
+		facilities = append(facilities, item)
+	}
+	detail := generated.PublicPoiDetail{Id: value.Snapshot.POIID, ObjectKind: generated.PublicPoiDetailObjectKindPoi, PoiCategory: generated.PoiCategory(value.Snapshot.Category), Locale: generated.Locale(actual), Name: content.name, City: city, SortOrder: value.Snapshot.SortOrder, UpdatedAt: value.Snapshot.UpdatedAt, Description: content.description, SeoTitle: content.seoTitle, SeoDescription: content.seoDescription, Address: optionalString(content.address), Summary: optionalString(content.summary), Location: publicLocation(value.Snapshot), ReferencePrice: publicMoney(value.Snapshot.PriceCNY), Phone: value.Snapshot.Phone, OpeningPeriods: opening, Media: media, Facilities: facilities, BestTimeToVisit: optionalString(content.bestTimeToVisit), Tips: optionalString(content.tips), FreePolicy: optionalString(content.freePolicy), CollectionHighlights: optionalString(content.collectionHighlights)}
+	for index := range media {
+		if media[index].Purpose == generated.PublicPoiMediaPurposeCover {
+			detail.Cover = &media[index]
+			break
+		}
+	}
+	if err := publicCategoryDetails(&detail, value.Snapshot, value.CategoryReference, actual); err != nil {
+		return generated.PublicPoiDetail{}, "", err
 	}
 	return detail, actual, nil
 }
 
-func localizedTranslation(snapshot poi.SnapshotV1, requested poi.Locale) (generated.PoiTranslation, poi.Locale, error) {
+type localizedContent struct{ name, description, address, summary, seoTitle, seoDescription, bestTimeToVisit, tips, freePolicy, collectionHighlights string }
+
+func localizedPublicContent(snapshot poi.SnapshotV1, requested poi.Locale) (localizedContent, poi.Locale, error) {
 	actual := requested
-	if !snapshotHasLocalizedBundle(snapshot, requested) {
-		actual = poi.Locale("en")
+	if !snapshotHasLocalizedBundle(snapshot, actual) {
+		actual = "en"
 		if !snapshotHasLocalizedBundle(snapshot, actual) {
-			return generated.PoiTranslation{}, "", fmt.Errorf("public POI snapshot has neither requested nor English locale")
+			return localizedContent{}, "", fmt.Errorf("public POI snapshot has neither requested nor English locale")
 		}
 	}
-	translation := generated.PoiTranslation{Locale: generated.Locale(actual)}
-	for _, field := range snapshot.Translations {
-		if field.Locale != actual {
+	result := localizedContent{}
+	for _, translation := range snapshot.Translations {
+		if translation.Locale != actual {
 			continue
 		}
-		content := field.Content
-		switch field.FieldCode {
+		switch translation.FieldCode {
 		case "name":
-			translation.Name = content
-		case "address":
-			translation.Address = &content
-		case "summary":
-			translation.Summary = &content
+			result.name = translation.Content
 		case "description":
-			translation.Description = &content
-		case "opening_notes":
-			translation.OpeningNotes = &content
+			result.description = translation.Content
+		case "address":
+			result.address = translation.Content
+		case "summary":
+			result.summary = translation.Content
 		case "seo_title":
-			translation.SeoTitle = &content
+			result.seoTitle = translation.Content
 		case "seo_description":
-			translation.SeoDescription = &content
+			result.seoDescription = translation.Content
 		case "best_time_to_visit":
-			translation.BestTimeToVisit = &content
+			result.bestTimeToVisit = translation.Content
 		case "tips":
-			translation.Tips = &content
+			result.tips = translation.Content
 		case "free_policy":
-			translation.FreePolicy = &content
+			result.freePolicy = translation.Content
 		case "collection_highlights":
-			translation.CollectionHighlights = &content
+			result.collectionHighlights = translation.Content
 		}
 	}
-	return translation, actual, nil
+	return result, actual, nil
 }
 
 func snapshotHasLocalizedBundle(snapshot poi.SnapshotV1, locale poi.Locale) bool {
-	required := map[string]bool{
-		"name": false, "description": false, "address": false,
-		"seo_title": false, "seo_description": false,
-	}
+	required := map[string]bool{"name": false, "description": false, "address": false, "seo_title": false, "seo_description": false}
 	for _, translation := range snapshot.Translations {
 		if translation.Locale == locale && strings.TrimSpace(translation.Content) != "" {
 			if _, exists := required[translation.FieldCode]; exists {
@@ -113,27 +185,87 @@ func snapshotHasLocalizedBundle(snapshot poi.SnapshotV1, locale poi.Locale) bool
 			return false
 		}
 	}
-	for _, media := range snapshot.Media {
-		if media.Purpose != "cover" {
-			continue
+	return true
+}
+
+func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.SnapshotV1, reference *poi.PublicNamedReference, actual poi.Locale) error {
+	publicReference := func() (generated.PublicNamedReference, error) {
+		if reference == nil {
+			return generated.PublicNamedReference{}, fmt.Errorf("public %s snapshot is missing named reference", snapshot.Category)
 		}
-		for _, translation := range media.Translations {
-			if translation.Locale == locale && strings.TrimSpace(translation.AltText) != "" {
-				return true
-			}
-		}
-		return false
+		return publicNamedReference(*reference, actual)
 	}
-	return false
+	switch snapshot.Category {
+	case poi.CategoryAttraction:
+		if snapshot.Attraction == nil {
+			return fmt.Errorf("public attraction snapshot is missing category details")
+		}
+		ref, err := publicReference()
+		if err != nil {
+			return err
+		}
+		return detail.CategoryDetails.FromPublicAttractionPoiDetails(generated.PublicAttractionPoiDetails{Category: generated.Attraction, Type: ref, RecommendedDurationMinutes: publicInt32(snapshot.Attraction.RecommendedDurationMinutes)})
+	case poi.CategoryRestaurant:
+		if snapshot.Restaurant == nil {
+			return fmt.Errorf("public restaurant snapshot is missing category details")
+		}
+		ref, err := publicReference()
+		if err != nil {
+			return err
+		}
+		value := generated.PublicRestaurantPoiDetails{Category: generated.Restaurant, Cuisine: ref, IsHalal: snapshot.Restaurant.IsHalal, IsVegetarian: snapshot.Restaurant.IsVegetarian}
+		if snapshot.Restaurant.PriceRange != nil {
+			priceRange := generated.PriceRange(*snapshot.Restaurant.PriceRange)
+			value.PriceRange = &priceRange
+		}
+		return detail.CategoryDetails.FromPublicRestaurantPoiDetails(value)
+	case poi.CategoryMuseum:
+		if snapshot.Museum == nil {
+			return fmt.Errorf("public museum snapshot is missing category details")
+		}
+		ref, err := publicReference()
+		if err != nil {
+			return err
+		}
+		return detail.CategoryDetails.FromPublicMuseumPoiDetails(generated.PublicMuseumPoiDetails{Category: generated.Museum, Type: ref, IsFree: snapshot.Museum.IsFree})
+	case poi.CategoryShopping:
+		if snapshot.Shopping == nil {
+			return fmt.Errorf("public shopping snapshot is missing category details")
+		}
+		ref, err := publicReference()
+		if err != nil {
+			return err
+		}
+		return detail.CategoryDetails.FromPublicShoppingPoiDetails(generated.PublicShoppingPoiDetails{Category: generated.Shopping, ShoppingType: ref, RepresentativeBrands: append([]string{}, snapshot.Shopping.RepresentativeBrands...), HasDiningArea: snapshot.Shopping.HasDiningArea, HasParking: snapshot.Shopping.HasParking})
+	case poi.CategoryExperience:
+		if snapshot.Experience == nil {
+			return fmt.Errorf("public experience snapshot is missing category details")
+		}
+		ref, err := publicReference()
+		if err != nil {
+			return err
+		}
+		return detail.CategoryDetails.FromPublicExperiencePoiDetails(generated.PublicExperiencePoiDetails{Category: generated.Experience, ExperienceCategory: ref, DurationMinutes: publicInt32(snapshot.Experience.DurationMinutes)})
+	case poi.CategoryEmbassy:
+		if snapshot.Embassy == nil {
+			return fmt.Errorf("public embassy snapshot is missing category details")
+		}
+		embassy := snapshot.Embassy
+		value := generated.PublicEmbassyPoiDetails{Category: generated.Embassy, CountryCode: embassy.CountryCode, MissionType: generated.MissionType(embassy.MissionType), VisaService: embassy.VisaService, Phone: optionalString(embassy.Phone), EmergencyPhone: optionalString(embassy.EmergencyPhone), Website: optionalString(embassy.Website), ConsularHours: optionalString(embassy.ConsularHours), VisaAppointmentUrl: optionalString(embassy.VisaAppointmentURL)}
+		if embassy.Email != "" {
+			email := openapi_types.Email(embassy.Email)
+			value.Email = &email
+		}
+		return detail.CategoryDetails.FromPublicEmbassyPoiDetails(value)
+	default:
+		return fmt.Errorf("unsupported public POI category %q", snapshot.Category)
+	}
 }
 
 func publicOpening(values []poi.SnapshotOpening) ([]generated.PoiOpeningPeriod, error) {
 	result := make([]generated.PoiOpeningPeriod, len(values))
 	for index, value := range values {
-		result[index] = generated.PoiOpeningPeriod{
-			Weekday: int(value.Weekday), OpensAt: value.OpensAt, ClosesAt: value.ClosesAt,
-			CrossesMidnight: value.CrossesMidnight,
-		}
+		result[index] = generated.PoiOpeningPeriod{Weekday: int(value.Weekday), OpensAt: value.OpensAt, ClosesAt: value.ClosesAt, CrossesMidnight: value.CrossesMidnight}
 		var err error
 		result[index].ValidFrom, err = publicDate(value.ValidFrom)
 		if err != nil {
@@ -146,7 +278,6 @@ func publicOpening(values []poi.SnapshotOpening) ([]generated.PoiOpeningPeriod, 
 	}
 	return result, nil
 }
-
 func publicDate(value *string) (*openapi_types.Date, error) {
 	if value == nil {
 		return nil, nil
@@ -157,33 +288,6 @@ func publicDate(value *string) (*openapi_types.Date, error) {
 	}
 	return &openapi_types.Date{Time: parsed}, nil
 }
-
-func publicMedia(values []poi.SnapshotMedia, locale poi.Locale) []generated.PoiMedia {
-	result := make([]generated.PoiMedia, len(values))
-	for index, value := range values {
-		translations := []generated.PoiMediaTranslation{}
-		for _, translation := range value.Translations {
-			if translation.Locale != locale {
-				continue
-			}
-			var title *string
-			if translation.Title != "" {
-				copy := translation.Title
-				title = &copy
-			}
-			translations = append(translations, generated.PoiMediaTranslation{
-				Locale: generated.Locale(locale), Title: title, AltText: translation.AltText,
-			})
-		}
-		result[index] = generated.PoiMedia{
-			MediaAssetId: value.MediaAssetID, Purpose: generated.PoiMediaPurpose(value.Purpose),
-			SortOrder: int(value.SortOrder), CropFocusX: value.CropFocusX, CropFocusY: value.CropFocusY,
-			Translations: translations,
-		}
-	}
-	return result
-}
-
 func publicMoney(value *poi.MoneyCNY) *generated.MoneyCNY {
 	if value == nil {
 		return nil
@@ -198,73 +302,6 @@ func publicMoney(value *poi.MoneyCNY) *generated.MoneyCNY {
 	yuan.QuoRem(absolute, big.NewInt(100), fen)
 	return &generated.MoneyCNY{Amount: fmt.Sprintf("%s%s.%02d", sign, yuan.String(), fen.Int64()), Currency: generated.CNY}
 }
-
-func publicCategoryDetails(detail *generated.PoiDetail, snapshot poi.SnapshotV1) error {
-	switch snapshot.Category {
-	case poi.CategoryAttraction:
-		if snapshot.Attraction == nil {
-			return fmt.Errorf("public attraction snapshot is missing category details")
-		}
-		value := generated.AttractionPoiDetails{Category: generated.AttractionPoiDetailsCategoryAttraction, TypeId: publicUUID(snapshot.Attraction.TypeID), RecommendedDurationMinutes: publicInt32(snapshot.Attraction.RecommendedDurationMinutes)}
-		return detail.CategoryDetails.FromAttractionPoiDetails(value)
-	case poi.CategoryRestaurant:
-		if snapshot.Restaurant == nil {
-			return fmt.Errorf("public restaurant snapshot is missing category details")
-		}
-		value := generated.RestaurantPoiDetails{Category: generated.RestaurantPoiDetailsCategoryRestaurant, CuisineId: publicUUID(snapshot.Restaurant.CuisineID), PriceRange: publicInt16(snapshot.Restaurant.PriceRange), IsHalal: snapshot.Restaurant.IsHalal, IsVegetarian: snapshot.Restaurant.IsVegetarian}
-		return detail.CategoryDetails.FromRestaurantPoiDetails(value)
-	case poi.CategoryMuseum:
-		if snapshot.Museum == nil {
-			return fmt.Errorf("public museum snapshot is missing category details")
-		}
-		isFree := snapshot.Museum.IsFree
-		value := generated.MuseumPoiDetails{Category: generated.MuseumPoiDetailsCategoryMuseum, TypeId: publicUUID(snapshot.Museum.TypeID), IsFree: &isFree}
-		return detail.CategoryDetails.FromMuseumPoiDetails(value)
-	case poi.CategoryShopping:
-		if snapshot.Shopping == nil {
-			return fmt.Errorf("public shopping snapshot is missing category details")
-		}
-		brands := append([]string(nil), snapshot.Shopping.RepresentativeBrands...)
-		value := generated.ShoppingPoiDetails{Category: generated.ShoppingPoiDetailsCategoryShopping, ShoppingTypeId: publicUUID(snapshot.Shopping.ShoppingTypeID), RepresentativeBrands: &brands, HasDiningArea: snapshot.Shopping.HasDiningArea, HasParking: snapshot.Shopping.HasParking}
-		return detail.CategoryDetails.FromShoppingPoiDetails(value)
-	case poi.CategoryExperience:
-		if snapshot.Experience == nil {
-			return fmt.Errorf("public experience snapshot is missing category details")
-		}
-		value := generated.ExperiencePoiDetails{Category: generated.ExperiencePoiDetailsCategoryExperience, CategoryId: publicUUID(snapshot.Experience.CategoryID), DurationMinutes: publicInt32(snapshot.Experience.DurationMinutes)}
-		return detail.CategoryDetails.FromExperiencePoiDetails(value)
-	case poi.CategoryEmbassy:
-		if snapshot.Embassy == nil {
-			return fmt.Errorf("public embassy snapshot is missing category details")
-		}
-		value := generated.EmbassyPoiDetails{Category: generated.EmbassyPoiDetailsCategoryEmbassy}
-		value.CountryCode = publicString(snapshot.Embassy.CountryCode)
-		if snapshot.Embassy.MissionType != "" {
-			mission := generated.MissionType(snapshot.Embassy.MissionType)
-			value.MissionType = &mission
-		}
-		value.Phone = publicString(snapshot.Embassy.Phone)
-		value.EmergencyPhone = publicString(snapshot.Embassy.EmergencyPhone)
-		value.Website = publicString(snapshot.Embassy.Website)
-		if snapshot.Embassy.Email != "" {
-			email := openapi_types.Email(snapshot.Embassy.Email)
-			value.Email = &email
-		}
-		value.ConsularHours = publicString(snapshot.Embassy.ConsularHours)
-		visaService := snapshot.Embassy.VisaService
-		value.VisaService = &visaService
-		value.VisaAppointmentUrl = publicString(snapshot.Embassy.VisaAppointmentURL)
-		return detail.CategoryDetails.FromEmbassyPoiDetails(value)
-	default:
-		return fmt.Errorf("unsupported public POI category %q", snapshot.Category)
-	}
-}
-
-func publicUUID(value uuid.UUID) *openapi_types.UUID {
-	result := openapi_types.UUID(value)
-	return &result
-}
-
 func publicInt32(value *int32) *int {
 	if value == nil {
 		return nil
@@ -272,18 +309,12 @@ func publicInt32(value *int32) *int {
 	result := int(*value)
 	return &result
 }
-
-func publicInt16(value *int16) *int {
-	if value == nil {
-		return nil
-	}
-	result := int(*value)
-	return &result
-}
-
-func publicString(value string) *string {
+func optionalString(value string) *string {
 	if value == "" {
 		return nil
 	}
 	return &value
+}
+func publicLocation(snapshot poi.SnapshotV1) *generated.GeoPoint {
+	return &generated.GeoPoint{Latitude: snapshot.Location.Latitude, Longitude: snapshot.Location.Longitude}
 }
