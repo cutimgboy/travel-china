@@ -34,6 +34,8 @@ type workerLoop interface {
 	Run(context.Context) error
 }
 
+var ErrWorkerShutdownTimeout = errors.New("worker shutdown timed out")
+
 type Worker struct {
 	DB              *pgxpool.Pool
 	dispatcher      workerLoop
@@ -41,6 +43,7 @@ type Worker struct {
 	shutdownTimeout time.Duration
 	closeDB         func()
 	closeOnce       sync.Once
+	closeDone       chan struct{}
 }
 
 func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker, error) {
@@ -158,30 +161,65 @@ func (w *Worker) Run(ctx context.Context) error {
 	go func() { results <- w.dispatcher.Run(runCtx) }()
 	go func() { results <- w.runner.Run(runCtx) }()
 
-	first := <-results
+	loopErrors := make([]error, 0, 2)
+	select {
+	case err := <-results:
+		loopErrors = append(loopErrors, err)
+	case <-ctx.Done():
+	}
 	cancel()
-	second := <-results
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
 	defer shutdownCancel()
+	for len(loopErrors) < 2 {
+		select {
+		case err := <-results:
+			loopErrors = append(loopErrors, err)
+		case <-shutdownCtx.Done():
+			loopErrors = append(loopErrors, errors.Join(ErrWorkerShutdownTimeout, shutdownCtx.Err()))
+			goto closeWorker
+		}
+	}
+
+closeWorker:
 	closeErr := w.Close(shutdownCtx)
-	if ctx.Err() != nil && isCancellation(first) && isCancellation(second) {
+	if ctx.Err() != nil && allCancellation(loopErrors) {
 		return closeErr
 	}
-	return errors.Join(nonCancellation(first), nonCancellation(second), closeErr)
+	joined := make([]error, 0, len(loopErrors)+1)
+	for _, err := range loopErrors {
+		joined = append(joined, nonCancellation(err))
+	}
+	joined = append(joined, closeErr)
+	return errors.Join(joined...)
 }
 
-func (w *Worker) Close(context.Context) error {
+func (w *Worker) Close(ctx context.Context) error {
 	w.closeOnce.Do(func() {
-		if w.closeDB != nil {
-			w.closeDB()
-		} else if w.DB != nil {
-			w.DB.Close()
-		}
+		w.closeDone = make(chan struct{})
+		go func() {
+			defer close(w.closeDone)
+			if w.closeDB != nil {
+				w.closeDB()
+			} else if w.DB != nil {
+				w.DB.Close()
+			}
+		}()
 	})
-	return nil
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("close worker database: %w", err)
+	}
+	select {
+	case <-w.closeDone:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("close worker database: %w", ctx.Err())
+	}
 }
 
 func isCancellation(err error) bool {
+	if errors.Is(err, ErrWorkerShutdownTimeout) {
+		return false
+	}
 	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
@@ -192,11 +230,13 @@ func nonCancellation(err error) error {
 	return err
 }
 
-func runUntilCancelled(ctx context.Context, shutdownTimeout time.Duration, close func(context.Context) error) error {
-	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	return close(shutdownCtx)
+func allCancellation(errs []error) bool {
+	for _, err := range errs {
+		if !isCancellation(err) {
+			return false
+		}
+	}
+	return true
 }
 
 type slogReferenceObserver struct{ logger *slog.Logger }

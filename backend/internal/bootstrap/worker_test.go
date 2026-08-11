@@ -18,25 +18,6 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestRunUntilCancelledUsesConfiguredShutdownTimeout(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	var deadline time.Time
-	err := runUntilCancelled(ctx, 25*time.Millisecond, func(shutdownCtx context.Context) error {
-		deadline, _ = shutdownCtx.Deadline()
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("runUntilCancelled() error = %v", err)
-	}
-	remaining := time.Until(deadline)
-	if deadline.IsZero() || remaining <= 0 || remaining > 25*time.Millisecond {
-		t.Fatalf("shutdown deadline remaining = %s, want configured timeout", remaining)
-	}
-}
-
 func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan string, 2)
@@ -59,6 +40,82 @@ func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
 	}
 	if closed != 1 {
 		t.Fatalf("database closes = %d, want 1", closed)
+	}
+}
+
+func TestWorkerBoundsShutdownWhenPeerIgnoresCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := workerLoopFunc(func(context.Context) error {
+		close(started)
+		<-release
+		return nil
+	})
+	closeStarted := make(chan struct{}, 1)
+	worker := &Worker{
+		dispatcher: &workerComponentStub{name: "dispatcher", started: make(chan string, 1), runErr: errors.New("dispatch failed")},
+		runner:     runner, shutdownTimeout: 25 * time.Millisecond, closeDB: func() { closeStarted <- struct{}{} },
+	}
+	done := make(chan error, 1)
+	startedAt := time.Now()
+	go func() { done <- worker.Run(context.Background()) }()
+	<-started
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrWorkerShutdownTimeout) || !strings.Contains(err.Error(), "dispatch failed") {
+			t.Fatalf("Run error = %v, want dispatch failure and shutdown timeout", err)
+		}
+		if elapsed := time.Since(startedAt); elapsed > 200*time.Millisecond {
+			t.Fatalf("bounded shutdown took %s", elapsed)
+		}
+	case <-time.After(200 * time.Millisecond):
+		close(release)
+		<-done
+		t.Fatal("Run did not honor shutdown timeout while peer ignored cancellation")
+	}
+	close(release)
+	select {
+	case <-closeStarted:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("database close was not started")
+	}
+}
+
+func TestWorkerCloseHonorsContextAndClosesExactlyOnce(t *testing.T) {
+	release := make(chan struct{})
+	var mu sync.Mutex
+	closeCalls := 0
+	worker := &Worker{closeDB: func() {
+		mu.Lock()
+		closeCalls++
+		mu.Unlock()
+		<-release
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- worker.Close(ctx) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Close error = %v, want deadline exceeded", err)
+		}
+	case <-time.After(150 * time.Millisecond):
+		close(release)
+		<-done
+		t.Fatal("Close blocked past its context deadline")
+	}
+	close(release)
+	if err := worker.Close(context.Background()); err != nil {
+		t.Fatalf("Close after release: %v", err)
+	}
+	if err := worker.Close(context.Background()); err != nil {
+		t.Fatalf("repeated Close: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if closeCalls != 1 {
+		t.Fatalf("database closes = %d, want exactly 1", closeCalls)
 	}
 }
 
@@ -150,6 +207,10 @@ type workerComponentStub struct {
 	stops   int
 	runErr  error
 }
+
+type workerLoopFunc func(context.Context) error
+
+func (run workerLoopFunc) Run(ctx context.Context) error { return run(ctx) }
 
 func (c *workerComponentStub) Run(ctx context.Context) error {
 	c.started <- c.name
