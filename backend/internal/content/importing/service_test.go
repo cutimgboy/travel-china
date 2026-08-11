@@ -46,7 +46,7 @@ func TestCreateBatchIsIdempotentForDigestAndParserVersion(t *testing.T) {
 	if objects.putCalls != 2 || len(objects.values) != 1 {
 		t.Fatalf("object puts/keys = %d/%d, want 2 calls to one deterministic key", objects.putCalls, len(objects.values))
 	}
-	wantKey := "poi-imports/sha256/9d047837f8dc3703bd3b717b82f69d437429605c466a5864a76af01589fb7447.xlsx"
+	wantKey := "poi-imports/sha256/3c474369d94aef3abcf97117fea3356317ed76d63b21c9950604e5835f779fc5.xlsx"
 	if first.StorageKey != wantKey {
 		t.Fatalf("storage key = %q, want %q", first.StorageKey, wantKey)
 	}
@@ -73,6 +73,28 @@ func TestCreateBatchWithNewParserVersionCreatesLinkedReplay(t *testing.T) {
 	}
 	if store.batchInsertions != 2 || store.outboxInsertions != 2 {
 		t.Fatalf("persisted batches/outbox = %d/%d, want 2/2", store.batchInsertions, store.outboxInsertions)
+	}
+}
+
+// This catches an upload path trusting the declared Content-Length or retaining
+// an over-limit workbook long enough to parse or persist it.
+func TestCreateBatchRejectsDeclaredSizeMismatchAndOverLimitBeforePersistence(t *testing.T) {
+	store := newMemoryImportStore(testBatchID)
+	objects := newMemoryObjectStore()
+	service := NewService(store, objects, acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+
+	short := batchCommand("parser-v1", []byte("short"))
+	short.Size++
+	if _, err := service.CreateBatch(context.Background(), testActor, short); !HasCode(err, CodeFileInvalid) {
+		t.Fatalf("declared-size mismatch error = %v, want %s", err, CodeFileInvalid)
+	}
+	over := batchCommand("parser-v1", []byte("six-bytes"))
+	over.MaxFileBytes = 5
+	if _, err := service.CreateBatch(context.Background(), testActor, over); !HasCode(err, CodeFileInvalid) {
+		t.Fatalf("over-limit error = %v, want %s", err, CodeFileInvalid)
+	}
+	if store.batchInsertions != 0 || objects.putCalls != 0 {
+		t.Fatalf("invalid uploads persisted batch/object = %d/%d", store.batchInsertions, objects.putCalls)
 	}
 }
 
@@ -140,10 +162,10 @@ func TestResolveRecordRetriesAfterTargetFailureWithoutDuplicateCommit(t *testing
 	}
 }
 
-// This catches a successful formal draft being created again when persisting
-// the importing decision fails after the POI seam returns. A retry must finish
-// the original decision without allocating a second formal POI.
-func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutSecondPOICall(t *testing.T) {
+// This catches a successful formal draft being duplicated when persisting the
+// importing decision fails after the POI seam returns. Retrying the seam is
+// allowed; it must return one durable POI outcome for this import record.
+func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutDuplicatePOI(t *testing.T) {
 	store := newMemoryImportStore(testBatchID, testReplayBatchID)
 	record := reviewedRecord()
 	store.records[record.ID] = record
@@ -155,8 +177,8 @@ func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutSecondPOICa
 	if _, err := service.ResolveRecord(context.Background(), testActor, command); err == nil {
 		t.Fatal("first ResolveRecord succeeded, want resolution commit failure")
 	}
-	if target.createCalls != 1 || store.resolutionCommits != 0 {
-		t.Fatalf("first result create calls/commits = %d/%d, want 1/0", target.createCalls, store.resolutionCommits)
+	if target.createCalls != 1 || target.createdPOISideEffects != 1 || store.resolutionCommits != 0 {
+		t.Fatalf("first result calls/POIs/commits = %d/%d/%d, want 1/1/0", target.createCalls, target.createdPOISideEffects, store.resolutionCommits)
 	}
 	if store.records[record.ID].FinalDecision != "" {
 		t.Fatalf("failed commit persisted decision: %#v", store.records[record.ID])
@@ -167,8 +189,8 @@ func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutSecondPOICa
 		t.Fatalf("retry ResolveRecord: %v", err)
 	}
 	createdID := uuid.MustParse("83000000-0000-5000-8000-000000000030")
-	if target.createCalls != 1 || store.resolutionCommits != 1 || resolved.LinkedPOIID == nil || *resolved.LinkedPOIID != createdID {
-		t.Fatalf("retry calls/commits/record = %d/%d/%#v, want 1/1 linked %s", target.createCalls, store.resolutionCommits, resolved, createdID)
+	if target.createCalls != 2 || target.createdPOISideEffects != 1 || store.resolutionCommits != 1 || resolved.LinkedPOIID == nil || *resolved.LinkedPOIID != createdID {
+		t.Fatalf("retry calls/POIs/commits/record = %d/%d/%d/%#v, want 2/1/1 linked %s", target.createCalls, target.createdPOISideEffects, store.resolutionCommits, resolved, createdID)
 	}
 }
 

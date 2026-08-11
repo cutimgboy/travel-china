@@ -1,8 +1,10 @@
 package importing
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -53,7 +55,7 @@ func TestResolveLinkExistingCreatesFieldSuggestionsWithoutUpdatingPOI(t *testing
 	store.records[record.ID] = record
 	targetID := uuid.MustParse("83000000-0000-5000-8000-000000000001")
 	oldPhone := "+8675500000000"
-	target := &recordingImportTarget{comparable: poi.ComparableFields{ID: targetID, CityID: record.Canonical.CityID, Category: poi.CategoryRestaurant, Version: 7, Phone: &oldPhone}}
+	target := &recordingImportTarget{comparable: poi.ComparableFields{ID: targetID, CityID: record.Canonical.CityID, Category: poi.CategoryRestaurant, Version: 7, ChineseName: "旧名称", ChineseAddress: "旧地址", Phone: &oldPhone}}
 	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
 
 	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionLinkExisting, TargetPOIID: &targetID, IdempotencyKey: "link-reviewed"})
@@ -74,6 +76,18 @@ func TestResolveLinkExistingCreatesFieldSuggestionsWithoutUpdatingPOI(t *testing
 			t.Fatalf("private evidence became a canonical suggestion: %#v", change)
 		}
 	}
+	if !hasFieldChange(store.fieldChanges, FieldName) || !hasFieldChange(store.fieldChanges, FieldAddress) {
+		t.Fatalf("link suggestions omitted reviewed Chinese name/address comparison: %#v", store.fieldChanges)
+	}
+}
+
+func hasFieldChange(changes []FieldChange, field FieldCode) bool {
+	for _, change := range changes {
+		if change.FieldCode == field {
+			return true
+		}
+	}
+	return false
 }
 
 // This catches ignore performing any POI read/write while omitting the import
@@ -113,13 +127,15 @@ func reviewedRecord() Record {
 }
 
 type recordingImportTarget struct {
-	candidates      []poi.CandidateSummary
-	comparable      poi.ComparableFields
-	createErrors    []error
-	createCalls     int
-	findCalls       int
-	comparableCalls int
-	lastDraft       poi.ImportDraft
+	candidates            []poi.CandidateSummary
+	comparable            poi.ComparableFields
+	createErrors          []error
+	createCalls           int
+	createdPOISideEffects int
+	createdByRecord       map[uuid.UUID]poi.POI
+	findCalls             int
+	comparableCalls       int
+	lastDraft             poi.ImportDraft
 }
 
 func (t *recordingImportTarget) FindCandidates(context.Context, poi.CandidateQuery) ([]poi.CandidateSummary, error) {
@@ -132,7 +148,16 @@ func (t *recordingImportTarget) CreateDraftFromImport(_ context.Context, _ poi.A
 	if len(t.createErrors) >= t.createCalls && t.createErrors[t.createCalls-1] != nil {
 		return poi.POI{}, t.createErrors[t.createCalls-1]
 	}
-	return poi.POI{ID: uuid.MustParse("83000000-0000-5000-8000-000000000030")}, nil
+	if t.createdByRecord == nil {
+		t.createdByRecord = make(map[uuid.UUID]poi.POI)
+	}
+	if created, ok := t.createdByRecord[cmd.ImportRecordID]; ok {
+		return created, nil
+	}
+	created := poi.POI{ID: uuid.MustParse("83000000-0000-5000-8000-000000000030")}
+	t.createdByRecord[cmd.ImportRecordID] = created
+	t.createdPOISideEffects++
+	return created, nil
 }
 func (t *recordingImportTarget) CurrentComparableFields(context.Context, uuid.UUID) (poi.ComparableFields, error) {
 	t.comparableCalls++

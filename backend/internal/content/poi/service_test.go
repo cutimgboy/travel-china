@@ -404,6 +404,78 @@ func TestImportAndCandidatePhoneUsePublicAndNormalizedValues(t *testing.T) {
 	}
 }
 
+// This catches import-decision retries creating a second formal POI after the
+// caller failed to persist its own resolution. The idempotency must survive
+// process restarts in the POI aggregate identity, not an importing cache.
+func TestCreateDraftFromImportReturnsOneDurablePOIForTheSameImportRecord(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	service := NewService(&memoryStore{tx: tx}, uuid.New, func() time.Time { return testNow }, nil)
+	importRecordID := uuid.MustParse("84000000-0000-5000-8000-000000000001")
+	command := ImportDraft{
+		ImportRecordID: importRecordID,
+		CityID:         testCityID,
+		Category:       CategoryRestaurant,
+		CuisineID:      id(testCuisineID),
+		Translations:   []TranslationInput{{Locale: "zh", FieldCode: "name", Content: "已核验名称"}},
+	}
+
+	first, err := service.CreateDraftFromImport(context.Background(), testActor(), command)
+	if err != nil {
+		t.Fatalf("first CreateDraftFromImport: %v", err)
+	}
+	// A fresh service instance models the importing caller retrying after its
+	// own commit failed; no process-local result cache may participate.
+	retryService := NewService(&memoryStore{tx: tx}, uuid.New, func() time.Time { return testNow }, nil)
+	second, err := retryService.CreateDraftFromImport(context.Background(), testActor(), command)
+	if err != nil {
+		t.Fatalf("caller retry CreateDraftFromImport: %v", err)
+	}
+	wantID := uuid.MustParse("b0113d2b-230d-5f5a-9351-06f1e40515fa")
+	if first.ID != wantID || second.ID != wantID {
+		t.Fatalf("POI identities = %s/%s, want stable %s", first.ID, second.ID, wantID)
+	}
+	if len(tx.pois) != 1 || len(tx.statusLogs) != 1 || len(tx.audits) != 1 || len(tx.outbox) != 1 {
+		t.Fatalf("retry created duplicate aggregate side effects: pois=%d logs=%d audits=%d outbox=%d", len(tx.pois), len(tx.statusLogs), len(tx.audits), len(tx.outbox))
+	}
+}
+
+// This catches link_existing comparisons silently omitting Chinese reviewed
+// text or structured hours, causing operators to miss differences or suggest
+// only a partial canonical POI update.
+func TestCurrentComparableFieldsExposeChineseTextAndOpeningPeriods(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	phone := "+86 (755) 1234-5678"
+	price := MoneyCNY(12800)
+	created, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{
+		CityID: testCityID, Category: CategoryRestaurant, CuisineID: id(testCuisineID), Phone: &phone, PriceCNY: &price,
+		Translations: []TranslationInput{
+			{Locale: "zh", FieldCode: "name", Content: "海港餐厅"},
+			{Locale: "zh", FieldCode: "address", Content: "测试路 1 号"},
+			{Locale: "zh", FieldCode: "summary", Content: "已核验摘要"},
+		},
+		OpeningPeriods: []OpeningPeriodInput{{Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0)}},
+	})
+	if err != nil {
+		t.Fatalf("CreateDraft: %v", err)
+	}
+
+	fields, err := service.CurrentComparableFields(context.Background(), created.ID)
+	if err != nil {
+		t.Fatalf("CurrentComparableFields: %v", err)
+	}
+	if fields.ChineseName != "海港餐厅" || fields.ChineseAddress != "测试路 1 号" || fields.ChineseSummary != "已核验摘要" {
+		t.Fatalf("Chinese comparable text = %#v", fields)
+	}
+	if len(fields.OpeningPeriods) != 1 || fields.OpeningPeriods[0].Weekday != 1 || fields.Phone == nil || *fields.Phone != phone || fields.PriceCNY == nil || *fields.PriceCNY != price || fields.CuisineID == nil || *fields.CuisineID != testCuisineID {
+		t.Fatalf("comparable operational fields = %#v", fields)
+	}
+}
+
 func newTestService(tx *memoryTx) *Service {
 	return NewService(
 		&memoryStore{tx: tx},
@@ -489,6 +561,8 @@ type memoryTx struct {
 	dictionaries   map[uuid.UUID]DictionaryRef
 	media          map[uuid.UUID]MediaReferenceState
 	pois           map[uuid.UUID]POI
+	translations   map[uuid.UUID][]Translation
+	openingPeriods map[uuid.UUID][]OpeningPeriod
 	statusLogs     []StatusLog
 	audits         []AuditEntry
 	outbox         []OutboxEvent
@@ -504,8 +578,10 @@ func newMemoryTx() *memoryTx {
 			testShoppingID:   {ID: testShoppingID, Kind: DictionaryShoppingType, Active: true},
 			testExperienceID: {ID: testExperienceID, Kind: DictionaryExperienceCategory, Active: true},
 		},
-		media: make(map[uuid.UUID]MediaReferenceState),
-		pois:  make(map[uuid.UUID]POI),
+		media:          make(map[uuid.UUID]MediaReferenceState),
+		pois:           make(map[uuid.UUID]POI),
+		translations:   make(map[uuid.UUID][]Translation),
+		openingPeriods: make(map[uuid.UUID][]OpeningPeriod),
 	}
 }
 
@@ -526,6 +602,12 @@ func (tx *memoryTx) GetPOI(_ context.Context, id uuid.UUID) (POI, error) {
 	if !ok {
 		return POI{}, &DomainError{Code: CodeReferenceNotFound, Field: "id"}
 	}
+	if values, exists := tx.translations[id]; exists {
+		poi.Translations = append([]Translation(nil), values...)
+	}
+	if values, exists := tx.openingPeriods[id]; exists {
+		poi.OpeningPeriods = append([]OpeningPeriod(nil), values...)
+	}
 	return poi, nil
 }
 
@@ -544,11 +626,13 @@ func (tx *memoryTx) UpdatePOI(_ context.Context, value POI, expectedVersion int6
 	return true, nil
 }
 
-func (tx *memoryTx) ReplaceTranslations(context.Context, uuid.UUID, []Translation) error {
+func (tx *memoryTx) ReplaceTranslations(_ context.Context, poiID uuid.UUID, values []Translation) error {
+	tx.translations[poiID] = append([]Translation(nil), values...)
 	return nil
 }
 
-func (tx *memoryTx) ReplaceOpeningPeriods(context.Context, uuid.UUID, []OpeningPeriod) error {
+func (tx *memoryTx) ReplaceOpeningPeriods(_ context.Context, poiID uuid.UUID, values []OpeningPeriod) error {
+	tx.openingPeriods[poiID] = append([]OpeningPeriod(nil), values...)
 	return nil
 }
 

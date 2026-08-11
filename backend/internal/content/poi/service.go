@@ -150,6 +150,10 @@ func (s *Service) appendReadAudit(ctx context.Context, actor Actor, action, obje
 }
 
 func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft) (POI, error) {
+	return s.createDraft(ctx, actor, cmd, s.newID())
+}
+
+func (s *Service) createDraft(ctx context.Context, actor Actor, cmd CreateDraft, poiID uuid.UUID) (POI, error) {
 	if err := validateActor(actor); err != nil {
 		return POI{}, err
 	}
@@ -164,7 +168,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, cmd CreateDraft)
 		}
 		now := s.now().UTC()
 		actorID := actor.ID
-		created = poiFromCreate(s.newID(), actorID, now, cmd, cmd.Phone, normalizedPhone)
+		created = poiFromCreate(poiID, actorID, now, cmd, cmd.Phone, normalizedPhone)
 		if err := tx.CreatePOI(ctx, created); err != nil {
 			return err
 		}

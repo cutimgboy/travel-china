@@ -7,6 +7,52 @@ import (
 	"testing"
 )
 
+// This catches the S3-compatible adapter changing bucket/key/content metadata
+// or treating uploads as public; it uses only the injected client seam.
+func TestS3StoreKeepsObjectsPrivateThroughInjectedClient(t *testing.T) {
+	client := &recordingS3Client{}
+	store := NewS3Store(client, "private-imports")
+	if err := store.PutPrivate(context.Background(), "poi-imports/sha256/test.xlsx", bytes.NewReader([]byte("workbook")), 8, XLSXContentType); err != nil {
+		t.Fatal(err)
+	}
+	reader, info, err := store.OpenPrivate(context.Background(), "poi-imports/sha256/test.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if got, _ := io.ReadAll(reader); string(got) != "workbook" || client.putBucket != "private-imports" || client.putKey != "poi-imports/sha256/test.xlsx" || client.putContentType != XLSXContentType || !info.Private {
+		t.Fatalf("S3 private result = body:%q client:%#v info:%#v", got, client, info)
+	}
+}
+
+type recordingS3Client struct {
+	putBucket, putKey, putContentType string
+	values                            map[string][]byte
+}
+
+func (c *recordingS3Client) PutObject(_ context.Context, bucket, key, contentType string, body io.Reader, size int64) error {
+	value, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+	if int64(len(value)) != size {
+		return &Error{Code: CodeSizeMismatch}
+	}
+	if c.values == nil {
+		c.values = map[string][]byte{}
+	}
+	c.putBucket, c.putKey, c.putContentType = bucket, key, contentType
+	c.values[key] = append([]byte(nil), value...)
+	return nil
+}
+func (c *recordingS3Client) GetObject(_ context.Context, _ string, key string) (io.ReadCloser, int64, string, error) {
+	value, ok := c.values[key]
+	if !ok {
+		return nil, 0, "", &Error{Code: CodeNotFound}
+	}
+	return io.NopCloser(bytes.NewReader(value)), int64(len(value)), XLSXContentType, nil
+}
+
 // This catches the private in-memory adapter retaining a caller-owned buffer or
 // returning metadata/body different from what was uploaded. It performs no I/O.
 func TestMemoryStorePutAndOpenPrivateCopiesBytesAndMetadata(t *testing.T) {
