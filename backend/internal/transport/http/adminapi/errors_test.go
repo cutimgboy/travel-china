@@ -23,6 +23,29 @@ func TestGetAdminPoiAuthorizationUsesGenerated401Variant(t *testing.T) {
 	}
 }
 
+func TestGetAdminPoiAuthorizationUsesGenerated403Variant(t *testing.T) {
+	handler := NewHandler(failingApplication{}, forbiddenAdminAuthorizer{})
+
+	response, err := handler.GetAdminPoi(context.Background(), generated.GetAdminPoiRequestObject{PoiId: uuid.New()})
+
+	if err != nil {
+		t.Fatalf("GetAdminPoi: %v", err)
+	}
+	problem, ok := response.(generated.GetAdminPoi403ApplicationProblemPlusJSONResponse)
+	if !ok {
+		t.Fatalf("response = %T, want generated 403", response)
+	}
+	if problem.Code != "FORBIDDEN" || problem.MessageKey != "errors.forbidden" {
+		t.Fatalf("problem = %#v", problem)
+	}
+}
+
+type forbiddenAdminAuthorizer struct{}
+
+func (forbiddenAdminAuthorizer) Authorize(context.Context, AdminAction) (poi.Actor, error) {
+	return poi.Actor{}, ErrForbidden
+}
+
 func TestStatusLogMapsMissingPOIToGenerated404Variant(t *testing.T) {
 	handler := NewHandler(failingApplication{err: &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "id"}}, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
 

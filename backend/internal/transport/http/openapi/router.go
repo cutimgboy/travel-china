@@ -18,6 +18,7 @@ import (
 )
 
 var ErrUnauthorized = errors.New("admin authorization required")
+var ErrForbidden = errors.New("admin action forbidden")
 
 const maxAdminImportRequestBytes int64 = 33 << 20
 
@@ -133,6 +134,10 @@ func requireAdmin(authorizer AdminAuthorizer, next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if err := authorizer.AuthorizeAdmin(request.Context(), request); err != nil {
+			if errors.Is(err, ErrForbidden) {
+				middleware.ErrorWriter(writer, request, http.StatusForbidden, "FORBIDDEN", "errors.forbidden")
+				return
+			}
 			middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 			return
 		}

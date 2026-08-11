@@ -278,13 +278,17 @@ func cursor(value *string) string {
 func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRequestObject) (generated.ListAdminPoisResponseObject, error) {
 	actor, err := h.actor(ctx, ActionRead)
 	if err != nil {
-		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return listAdminProblem(ctx, err), nil
 	}
-	after, err := decodeAdminPOICursor(cursor(r.Params.Cursor))
+	listSort := poi.AdminSortOrder
+	if r.Params.Sort != nil {
+		listSort = poi.AdminListSort(*r.Params.Sort)
+	}
+	after, err := decodeAdminPOICursorForSort(cursor(r.Params.Cursor), listSort)
 	if err != nil {
 		return listAdminProblem(ctx, err), nil
 	}
-	filter := poi.AdminListFilter{Limit: limit(r.Params.Limit), After: after}
+	filter := poi.AdminListFilter{Sort: listSort, Limit: limit(r.Params.Limit), After: after}
 	if r.Params.CityId != nil {
 		id := uuid.UUID(*r.Params.CityId)
 		filter.CityID = &id
@@ -296,6 +300,17 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 	if r.Params.Status != nil {
 		x := poi.Status(*r.Params.Status)
 		filter.Status = &x
+	}
+	if r.Params.Keyword != nil {
+		filter.Keyword = strings.TrimSpace(*r.Params.Keyword)
+	}
+	if r.Params.DictionaryId != nil {
+		id := uuid.UUID(*r.Params.DictionaryId)
+		filter.DictionaryID = &id
+	}
+	if r.Params.FacilityId != nil {
+		id := uuid.UUID(*r.Params.FacilityId)
+		filter.FacilityID = &id
 	}
 	page, err := h.app.ListDrafts(ctx, actor, filter)
 	if err != nil {
@@ -310,7 +325,14 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 		items[i] = generated.PoiSummary{Id: detail.Id, CityId: detail.CityId, Category: detail.Category, Status: detail.Status, Version: detail.Version, SortOrder: detail.SortOrder, ObjectKind: generated.PoiSummaryObjectKindPoi, Translation: detail.Translation, Location: detail.Location, ReferencePrice: detail.ReferencePrice, CreatedAt: detail.CreatedAt, UpdatedAt: detail.UpdatedAt}
 	}
 	next := encodeAdminPOICursor(page.Next)
-	response := generated.PoiSummaryPage{Limit: filter.Limit, Items: items}
+	response := generated.AdminPoiSummaryPage{
+		Limit: filter.Limit,
+		Total: page.Total,
+		Overview: generated.AdminPoiListOverview{
+			All: page.Overview.All, Draft: page.Overview.Draft, Online: page.Overview.Online, Offline: page.Overview.Offline, TranslationMissing: page.Overview.TranslationMissing,
+		},
+		Items: items,
+	}
 	if next != "" {
 		response.NextCursor = &next
 	}
@@ -319,7 +341,7 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDictionariesRequestObject) (generated.ListPoiDictionariesResponseObject, error) {
 	actor, err := h.actor(ctx, ActionRead)
 	if err != nil {
-		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return listDictionariesProblem(ctx, err), nil
 	}
 	after, err := decodeDictionaryCursor(cursor(r.Params.Cursor))
 	if err != nil {
@@ -345,7 +367,7 @@ func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDi
 func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatusLogRequestObject) (generated.ListPoiStatusLogResponseObject, error) {
 	actor, err := h.actor(ctx, ActionRead)
 	if err != nil {
-		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return statusLogProblem(ctx, err), nil
 	}
 	after, err := decodeStatusLogCursor(cursor(r.Params.Cursor))
 	if err != nil {

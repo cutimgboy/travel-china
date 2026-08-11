@@ -37,20 +37,45 @@ const cursorVersion = 1
 type cursorEnvelope struct {
 	Version    int    `json:"v"`
 	Kind       string `json:"k"`
+	Sort       string `json:"o,omitempty"`
 	SortOrder  int32  `json:"s,omitempty"`
+	UpdatedAt  string `json:"u,omitempty"`
 	Dictionary string `json:"d,omitempty"`
 	OccurredAt string `json:"t,omitempty"`
 	ID         string `json:"id"`
 }
 
 func encodeAdminPOICursor(value *poi.AdminPOICursor) string {
-	if value == nil || value.SortOrder < 0 || value.ID == uuid.Nil {
+	if value == nil || value.ID == uuid.Nil {
 		return ""
 	}
-	return encodeCursor(cursorEnvelope{Version: cursorVersion, Kind: "poi", SortOrder: value.SortOrder, ID: value.ID.String()})
+	sort := value.Sort
+	if sort == "" {
+		sort = poi.AdminSortOrder
+	}
+	envelope := cursorEnvelope{Version: cursorVersion, Kind: "poi", Sort: string(sort), ID: value.ID.String()}
+	switch sort {
+	case poi.AdminSortOrder:
+		if value.SortOrder < 0 {
+			return ""
+		}
+		envelope.SortOrder = value.SortOrder
+	case poi.AdminSortUpdatedAt:
+		if value.UpdatedAt.IsZero() {
+			return ""
+		}
+		envelope.UpdatedAt = value.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	default:
+		return ""
+	}
+	return encodeCursor(envelope)
 }
 
 func decodeAdminPOICursor(value string) (*poi.AdminPOICursor, error) {
+	return decodeAdminPOICursorForSort(value, poi.AdminSortOrder)
+}
+
+func decodeAdminPOICursorForSort(value string, sort poi.AdminListSort) (*poi.AdminPOICursor, error) {
 	if value == "" {
 		return nil, nil
 	}
@@ -58,14 +83,33 @@ func decodeAdminPOICursor(value string) (*poi.AdminPOICursor, error) {
 	if err != nil {
 		return nil, err
 	}
-	if envelope.SortOrder < 0 {
+	if sort == "" {
+		sort = poi.AdminSortOrder
+	}
+	if envelope.Sort != string(sort) {
 		return nil, cursorError()
 	}
 	id, err := uuid.Parse(envelope.ID)
 	if err != nil || id == uuid.Nil {
 		return nil, cursorError()
 	}
-	return &poi.AdminPOICursor{SortOrder: envelope.SortOrder, ID: id}, nil
+	cursor := &poi.AdminPOICursor{Sort: sort, ID: id}
+	switch sort {
+	case poi.AdminSortOrder:
+		if envelope.SortOrder < 0 {
+			return nil, cursorError()
+		}
+		cursor.SortOrder = envelope.SortOrder
+	case poi.AdminSortUpdatedAt:
+		updatedAt, err := time.Parse(time.RFC3339Nano, envelope.UpdatedAt)
+		if err != nil || updatedAt.IsZero() {
+			return nil, cursorError()
+		}
+		cursor.UpdatedAt = updatedAt.UTC()
+	default:
+		return nil, cursorError()
+	}
+	return cursor, nil
 }
 
 func encodeDictionaryCursor(value *poi.DictionaryCursor) string {

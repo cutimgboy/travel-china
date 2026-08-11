@@ -126,6 +126,35 @@ func TestAdminReadsAppendActorAndRequestMetadataAudit(t *testing.T) {
 	}
 }
 
+func TestListDraftsNormalizesManagementFilterBeforeStore(t *testing.T) {
+	t.Parallel()
+
+	tx := newMemoryTx()
+	store := &memoryStore{tx: tx}
+	service := NewService(store, nil, nil, nil)
+	dictionaryID := uuid.New()
+	facilityID := uuid.New()
+
+	if _, err := service.ListDrafts(context.Background(), testActor(), AdminListFilter{
+		Keyword:      "  FoRbIdDeN City  ",
+		DictionaryID: &dictionaryID,
+		FacilityID:   &facilityID,
+		Limit:        25,
+	}); err != nil {
+		t.Fatalf("ListDrafts() error = %v", err)
+	}
+
+	if store.listFilter.Keyword != "FoRbIdDeN City" {
+		t.Fatalf("stored keyword = %q, want trimmed keyword", store.listFilter.Keyword)
+	}
+	if store.listFilter.Sort != AdminSortOrder {
+		t.Fatalf("stored sort = %q, want %q", store.listFilter.Sort, AdminSortOrder)
+	}
+	if store.listFilter.DictionaryID == nil || *store.listFilter.DictionaryID != dictionaryID || store.listFilter.FacilityID == nil || *store.listFilter.FacilityID != facilityID {
+		t.Fatalf("stored management IDs = %#v", store.listFilter)
+	}
+}
+
 func TestAdminReadFailsClosedWhenAuditAppendFails(t *testing.T) {
 	t.Parallel()
 
@@ -536,6 +565,7 @@ type memoryStore struct {
 	candidateQuery CandidateQuery
 	readAuditErr   error
 	readAudits     []AuditEntry
+	listFilter     AdminListFilter
 }
 
 func (s *memoryStore) InTx(ctx context.Context, fn func(context.Context, TxStore) error) error {
@@ -569,7 +599,8 @@ func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (
 	}
 	return ComparableFieldsFromPOI(value), nil
 }
-func (s *memoryStore) ListDrafts(context.Context, AdminListFilter) (POIPage, error) {
+func (s *memoryStore) ListDrafts(_ context.Context, filter AdminListFilter) (POIPage, error) {
+	s.listFilter = filter
 	values := make([]POI, 0, len(s.tx.pois))
 	for _, v := range s.tx.pois {
 		values = append(values, v)

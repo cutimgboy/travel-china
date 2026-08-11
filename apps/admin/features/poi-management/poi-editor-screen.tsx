@@ -9,6 +9,7 @@ import {
   Dialog,
   Select,
 } from "@travel-china/ui";
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
@@ -403,12 +404,12 @@ export function PoiEditorScreen({
       <section aria-labelledby="poi-editor-heading" className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <a
+            <Link
               className="text-action-primary text-sm font-medium"
               href="/admin/pois"
             >
               返回 POI 列表
-            </a>
+            </Link>
             <h1
               className="mt-2 text-3xl font-semibold text-[var(--color-text)]"
               id="poi-editor-heading"
@@ -572,11 +573,8 @@ export function PoiEditorScreen({
         ) : null}
 
         <div
-          className={`grid items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)] ${
-            previewVisible
-              ? "min-[1200px]:grid-cols-[224px_minmax(0,1fr)_384px]"
-              : ""
-          }`}
+          className="poi-editor-layout grid items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)]"
+          data-preview-visible={previewVisible}
         >
           <Card className="lg:sticky lg:top-4">
             <CardContent className="p-2">

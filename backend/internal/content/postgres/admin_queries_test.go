@@ -72,6 +72,76 @@ func TestAdminPOIQueriesFilterAndAdvancePages(t *testing.T) {
 	}
 }
 
+func TestAdminPOIManagementFiltersOverviewAndUpdatedAtCursor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "admin-management-query"}
+	})
+	actor := poi.Actor{ID: uuid.New(), Name: "admin"}
+	city := insertCity(t, ctx, pool, "admin-management-city")
+	cuisine := insertCuisine(t, ctx, pool, "admin_management_cuisine")
+	facility := insertFacility(t, ctx, pool, "admin_management")
+
+	completeTranslations := make([]poi.TranslationInput, 0, len(poi.RequiredLocales)*5)
+	for _, locale := range poi.RequiredLocales {
+		for _, field := range []string{"name", "description", "address", "seo_title", "seo_description"} {
+			content := string(locale) + " " + field
+			if locale == "en" && field == "name" {
+				content = "Forbidden City Complete"
+			}
+			completeTranslations = append(completeTranslations, poi.TranslationInput{Locale: string(locale), FieldCode: field, Content: content})
+		}
+	}
+	complete, err := service.CreateDraft(ctx, actor, poi.CreateDraft{CityID: city, Category: poi.CategoryRestaurant, CuisineID: &cuisine, FacilityIDs: []uuid.UUID{facility}, SortOrder: 20, Translations: completeTranslations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing, err := service.CreateDraft(ctx, actor, poi.CreateDraft{CityID: city, Category: poi.CategoryRestaurant, CuisineID: &cuisine, FacilityIDs: []uuid.UUID{facility}, SortOrder: 10, Translations: []poi.TranslationInput{{Locale: "en", FieldCode: "name", Content: "forbidden city incomplete"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET status='offline', updated_at='2026-08-11T10:00:00Z' WHERE id=$1`, missing.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET updated_at='2026-08-11T09:00:00Z' WHERE id=$1`, complete.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	status := poi.StatusDraft
+	page, err := service.ListDrafts(ctx, actor, poi.AdminListFilter{Keyword: "  FoRbIdDeN  ", DictionaryID: &cuisine, FacilityID: &facility, Status: &status, Sort: poi.AdminSortUpdatedAt, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != complete.ID {
+		t.Fatalf("status-filtered page = %#v", page)
+	}
+	if page.Overview.All != 2 || page.Overview.Draft != 1 || page.Overview.Online != 0 || page.Overview.Offline != 1 || page.Overview.TranslationMissing != 1 {
+		t.Fatalf("overview = %#v", page.Overview)
+	}
+
+	first, err := service.ListDrafts(ctx, actor, poi.AdminListFilter{Keyword: "forbidden", DictionaryID: &cuisine, FacilityID: &facility, Sort: poi.AdminSortUpdatedAt, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Items) != 1 || first.Items[0].ID != missing.ID || first.Next == nil || first.Next.Sort != poi.AdminSortUpdatedAt {
+		t.Fatalf("updatedAt first page = %#v", first)
+	}
+	second, err := service.ListDrafts(ctx, actor, poi.AdminListFilter{Keyword: "forbidden", DictionaryID: &cuisine, FacilityID: &facility, Sort: poi.AdminSortUpdatedAt, Limit: 1, After: first.Next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Items) != 1 || second.Items[0].ID != complete.ID || second.Next != nil {
+		t.Fatalf("updatedAt second page = %#v", second)
+	}
+
+	byID, err := service.ListDrafts(ctx, actor, poi.AdminListFilter{Keyword: complete.ID.String()[0:12], Limit: 10})
+	if err != nil || len(byID.Items) != 1 || byID.Items[0].ID != complete.ID {
+		t.Fatalf("ID keyword page/error = %#v/%v", byID, err)
+	}
+}
+
 func TestAdminDictionaryAndStatusLogQueriesPage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

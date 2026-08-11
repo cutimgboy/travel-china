@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./admin": "./src/generated/admin/index.ts",
+    "./admin-model": "./src/generated/admin/model/index.ts",
     "./browser-client": "./src/browser-client.ts",
     "./server-client": "./src/server-client.ts",
     "./errors": "./src/errors.ts"

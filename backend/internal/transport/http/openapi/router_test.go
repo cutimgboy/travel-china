@@ -45,6 +45,19 @@ func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
 	assertProblem(t, recorder, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 }
 
+func TestAdminRouterMapsAuthoritativeForbiddenDecision(t *testing.T) {
+	t.Parallel()
+
+	handler := mustAdminRouter(t, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error {
+		return transportopenapi.ErrForbidden
+	}))
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil))
+
+	assertProblem(t, recorder, http.StatusForbidden, "FORBIDDEN", "errors.forbidden")
+}
+
 func TestAdminRouterAllowsDeclaredRequestBodyToReachStrictHandler(t *testing.T) {
 	t.Parallel()
 

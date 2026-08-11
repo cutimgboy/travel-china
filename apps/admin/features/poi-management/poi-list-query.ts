@@ -41,7 +41,9 @@ function statusValue(value: SearchParam): PoiStatusView | undefined {
     : undefined;
 }
 
-export function parsePoiListQuery(searchParams: PoiListSearchParams): PoiListQuery {
+export function parsePoiListQuery(
+  searchParams: PoiListSearchParams,
+): PoiListQuery {
   const category = categoryValue(searchParams.category);
   const cityId = singleValue(searchParams.cityId);
   const cursor = singleValue(searchParams.cursor);

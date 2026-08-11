@@ -4,6 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
+import type { AdminPoiSort } from "./adminPoiSort.ts";
 import type { CursorParameter } from "./cursorParameter.ts";
 import type { LimitParameter } from "./limitParameter.ts";
 import type { PoiCategory } from "./poiCategory.ts";
@@ -22,4 +23,17 @@ export type ListAdminPoisParams = {
   cityId?: string;
   category?: PoiCategory;
   status?: PoiStatus;
+  /**
+   * Case-insensitive POI ID or translated-name substring. Whitespace-only input is ignored.
+   */
+  keyword?: string;
+  /**
+   * Category-applicable POI type, cuisine, shopping type, or experience category UUID.
+   */
+  dictionaryId?: string;
+  /**
+   * UUID of a facility linked to the POI.
+   */
+  facilityId?: string;
+  sort?: AdminPoiSort;
 };

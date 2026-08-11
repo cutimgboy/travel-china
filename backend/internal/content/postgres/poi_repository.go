@@ -94,26 +94,52 @@ func (r *poiRepository) ListDrafts(ctx context.Context, filter poi.AdminListFilt
 	if limit < 1 || limit > 100 {
 		limit = 20
 	}
+	listSort := filter.Sort
+	if listSort == "" {
+		listSort = poi.AdminSortOrder
+	}
 	var afterSortOrder *int32
+	var afterUpdatedAt *time.Time
 	var afterID *uuid.UUID
 	if filter.After != nil {
-		afterSortOrder = &filter.After.SortOrder
+		if listSort == poi.AdminSortUpdatedAt {
+			afterUpdatedAt = &filter.After.UpdatedAt
+		} else {
+			afterSortOrder = &filter.After.SortOrder
+		}
 		afterID = &filter.After.ID
 	}
-	params := dbgen.ListAdminPOIIDsParams{CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)), Status: pgTextPointer(statusString(filter.Status)), AfterSortOrder: pgInt4Pointer(afterSortOrder), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1)}
+	params := dbgen.ListAdminPOIIDsParams{
+		CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)), Status: pgTextPointer(statusString(filter.Status)),
+		Keyword: filter.Keyword, DictionaryID: pgUUIDPointer(filter.DictionaryID), FacilityID: pgUUIDPointer(filter.FacilityID), ListSort: string(listSort),
+		AfterSortOrder: pgInt4Pointer(afterSortOrder), AfterUpdatedAt: pgTimePointer(afterUpdatedAt), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1),
+	}
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return poi.POIPage{}, err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := r.queries.WithTx(tx)
+	counts, err := queries.CountAdminPOIs(ctx, dbgen.CountAdminPOIsParams{
+		Status: pgTextPointer(statusString(filter.Status)), CityID: pgUUIDPointer(filter.CityID), PoiCategory: pgTextPointer(categoryString(filter.Category)),
+		Keyword: filter.Keyword, DictionaryID: pgUUIDPointer(filter.DictionaryID), FacilityID: pgUUIDPointer(filter.FacilityID),
+	})
+	if err != nil {
+		return poi.POIPage{}, err
+	}
 	rows, err := queries.ListAdminPOIIDs(ctx, params)
 	if err != nil {
 		return poi.POIPage{}, err
 	}
-	page := poi.POIPage{}
+	page := poi.POIPage{
+		Total: counts.Total,
+		Overview: poi.AdminPOIOverview{
+			All: counts.AllCount, Draft: counts.DraftCount, Online: counts.OnlineCount, Offline: counts.OfflineCount, TranslationMissing: counts.TranslationMissingCount,
+		},
+	}
 	if len(rows) > limit {
-		page.Next = &poi.AdminPOICursor{SortOrder: rows[limit-1].SortOrder, ID: uuidValue(rows[limit-1].ID)}
+		row := rows[limit-1]
+		page.Next = &poi.AdminPOICursor{Sort: listSort, SortOrder: row.SortOrder, UpdatedAt: row.UpdatedAt.Time.UTC(), ID: uuidValue(row.ID)}
 		rows = rows[:limit]
 	}
 	for _, row := range rows {

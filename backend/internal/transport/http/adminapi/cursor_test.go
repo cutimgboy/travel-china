@@ -9,7 +9,7 @@ import (
 )
 
 func TestCursorCodecRoundTripsTypedKeysets(t *testing.T) {
-	poiCursor := poi.AdminPOICursor{SortOrder: 7, ID: uuid.MustParse("00000000-0000-4000-8000-000000000007")}
+	poiCursor := poi.AdminPOICursor{Sort: poi.AdminSortOrder, SortOrder: 7, ID: uuid.MustParse("00000000-0000-4000-8000-000000000007")}
 	dictionaryCursor := poi.DictionaryCursor{Kind: poi.DictionaryShoppingType, ID: uuid.MustParse("00000000-0000-4000-8000-000000000008")}
 	statusCursor := poi.StatusLogCursor{OccurredAt: time.Date(2026, 8, 10, 8, 0, 0, 123, time.UTC), ID: uuid.MustParse("00000000-0000-4000-8000-000000000009")}
 
@@ -91,5 +91,28 @@ func TestAdminPOICursorEncoderNeverEmitsUndecodableNegativeSortOrder(t *testing.
 	encoded := encodeAdminPOICursor(&poi.AdminPOICursor{SortOrder: -1, ID: uuid.New()})
 	if encoded != "" {
 		t.Fatalf("encoded negative sort-order cursor = %q, want omitted cursor", encoded)
+	}
+}
+
+func TestAdminPOICursorIsBoundToSelectedSort(t *testing.T) {
+	t.Parallel()
+
+	updatedAtCursor := &poi.AdminPOICursor{
+		Sort:      poi.AdminSortUpdatedAt,
+		UpdatedAt: time.Date(2026, 8, 11, 10, 0, 0, 0, time.UTC),
+		ID:        uuid.New(),
+	}
+	encoded := encodeAdminPOICursor(updatedAtCursor)
+	if encoded == "" {
+		t.Fatal("updatedAt cursor was omitted")
+	}
+	got, err := decodeAdminPOICursorForSort(encoded, poi.AdminSortUpdatedAt)
+	if err != nil || got == nil || *got != *updatedAtCursor {
+		t.Fatalf("updatedAt cursor round trip = %#v, %v", got, err)
+	}
+	if _, err := decodeAdminPOICursorForSort(encoded, poi.AdminSortOrder); err == nil {
+		t.Fatal("updatedAt cursor was accepted for sortOrder")
+	} else {
+		assertAdminDomainError(t, err, poi.CodeFieldInvalid, "cursor")
 	}
 }

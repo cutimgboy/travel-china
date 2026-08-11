@@ -18,6 +18,16 @@ Travel China 已完成 Admin 前端基础组件与静态城市验证切片，并
 - 组件库中确实缺少的通用 Tabs、Textarea 和 Checkbox，以一个集中批次补齐。
 - 三张 Admin Playwright 视觉基线和一条后端可用后的纵向 Smoke。
 
+### STEP-007 已批准的契约补充（2026-08-11）
+
+- Admin POI 列表契约增加 `keyword`、`dictionaryId`、`facilityId` 和稳定 `sort`；`sort` 只能取 `sortOrder` 或 `updatedAt`，游标必须绑定排序方式并拒绝跨排序复用。
+- 服务端返回完整当前筛选（含状态）的 `total`，以及忽略状态、游标和页大小的 `overview: { all, draft, online, offline, translationMissing }`。
+- `overview` 保留关键词、城市、主类型、类型字典和设施筛选；`translationMissing` 表示精确 13 语种中任一语种缺少发布必需的 `name`、`description`、`address`、`seo_title` 或 `seo_description`。
+- `dictionaryId` 匹配当前类型可用的 `type_id`、`cuisine_id`、`shopping_type_id` 或 `experience_category_id`；`facilityId` 匹配现有 POI 设施关系，两者均为 UUID 且不放宽类型有效性。
+- `keyword` 先去除首尾空白，空值视为未传；对 POI ID 文本和翻译名称做不区分大小写的匹配，不允许前端仅过滤当前页。
+- `sortOrder` 使用稳定升序 `(sort_order, id)`；`updatedAt` 使用稳定降序 `(updated_at, id)`。
+- 权威授权边界可拒绝的 Admin 操作在 OpenAPI 声明并在 Go/Adapter 稳定映射 `403`；不增加角色、令牌、登录流程或 Header 绕过。
+
 ## 非目标
 
 - 不实现真实管理员登录、Session 或 RBAC；不增加开发 Header 绕过生产授权。
@@ -43,6 +53,7 @@ Travel China 已完成 Admin 前端基础组件与静态城市验证切片，并
 - 草稿预览只读本地表单，不伪装发布成功或写入公开数据。
 - 基础控件来自组件库，生成 DTO 不在应用内重复定义，测试内存数据不进入生产路径。
 - 三张视觉基线、Module 测试、边界、lint、类型、构建和后端可用后的最终 Smoke 均通过。
+- 新增 Admin 列表参数、统计语义、排序专用游标和 `403` 契约均由 OpenAPI-first 生成链与 Go 契约/领域/PostgreSQL/HTTP 测试验证；无容器或无显式测试身份的环境须如实记录未满足的条件门。
 
 ## 设计与计划
 

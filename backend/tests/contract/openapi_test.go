@@ -207,6 +207,57 @@ func TestAdminSecurityPaginationAndErrorResponse(t *testing.T) {
 	}
 }
 
+func TestAdminPOIListContractSupportsServerSideManagementFilters(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	operation := admin.Paths.Value("/api/admin/v1/pois").Get
+	parameters := make(map[string]*openapi3.Parameter)
+	for _, reference := range operation.Parameters {
+		if reference != nil && reference.Value != nil {
+			parameters[reference.Value.Name] = reference.Value
+		}
+	}
+	for _, name := range []string{"keyword", "dictionaryId", "facilityId", "sort"} {
+		if parameters[name] == nil {
+			t.Fatalf("listAdminPois is missing %q query parameter", name)
+		}
+	}
+	for _, name := range []string{"dictionaryId", "facilityId"} {
+		if schema := parameters[name].Schema.Value; schema.Type == nil || !schema.Type.Is("string") || schema.Format != "uuid" {
+			t.Fatalf("listAdminPois %s schema = %#v, want UUID string", name, schema)
+		}
+	}
+	if got, want := stringEnum(parameters["sort"].Schema.Value.Enum), []string{"sortOrder", "updatedAt"}; !slices.Equal(got, want) {
+		t.Fatalf("listAdminPois sort enum = %v, want %v", got, want)
+	}
+
+	response := schemaValue(t, admin, "AdminPoiSummaryPage")
+	if got, want := response.Required, []string{"limit", "total", "overview", "items"}; !slices.Equal(got, want) {
+		t.Fatalf("AdminPoiSummaryPage required = %v, want %v", got, want)
+	}
+	if response.Properties["nextCursor"] == nil || response.Properties["total"] == nil || response.Properties["overview"] == nil {
+		t.Fatal("AdminPoiSummaryPage must expose nextCursor, total, and overview")
+	}
+	overview := schemaValue(t, admin, "AdminPoiListOverview")
+	if got, want := overview.Required, []string{"all", "draft", "online", "offline", "translationMissing"}; !slices.Equal(got, want) {
+		t.Fatalf("AdminPoiListOverview required = %v, want %v", got, want)
+	}
+}
+
+func TestEveryAdminOperationDeclaresForbiddenResponse(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for path, item := range admin.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.Responses.Value("403") == nil {
+				t.Errorf("%s %s (%s) is missing declared 403 response", method, path, operation.OperationID)
+			}
+		}
+	}
+}
+
 func TestPoiContractsModelSEOAndTypedCategoryDetails(t *testing.T) {
 	t.Parallel()
 
@@ -507,6 +558,16 @@ func sortedKeys(values map[string]*openapi3.SchemaRef) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+func stringEnum(values []any) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if text, ok := value.(string); ok {
+			result = append(result, text)
+		}
+	}
+	return result
 }
 
 func schemaValue(t *testing.T, contract *openapi3.T, name string) *openapi3.Schema {

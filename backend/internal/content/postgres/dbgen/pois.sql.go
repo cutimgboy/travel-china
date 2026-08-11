@@ -11,6 +11,105 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAdminPOIs = `-- name: CountAdminPOIs :one
+WITH filtered AS (
+  SELECT
+    p.id,
+    p.status,
+    NOT EXISTS (
+      SELECT 1
+      FROM unnest(ARRAY['en', 'zh', 'zh-TW', 'ja', 'ko', 'vi', 'th', 'ms', 'fr', 'it', 'id', 'ru', 'pt']::text[]) required_locale
+      CROSS JOIN unnest(ARRAY['name', 'description', 'address', 'seo_title', 'seo_description']::text[]) required_field
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM content.poi_translations translation
+        WHERE translation.poi_id = p.id
+          AND translation.locale = required_locale
+          AND translation.field_code = required_field
+          AND btrim(translation.content) <> ''
+      )
+    ) AS translations_complete
+  FROM content.pois p
+  WHERE p.deleted_at IS NULL
+    AND ($2::uuid IS NULL OR p.city_id = $2::uuid)
+    AND ($3::text IS NULL OR p.poi_category = $3::text)
+    AND (
+      btrim($4::text) = ''
+      OR strpos(lower(p.id::text), lower(btrim($4::text))) > 0
+      OR EXISTS (
+        SELECT 1
+        FROM content.poi_translations translation
+        WHERE translation.poi_id = p.id
+          AND translation.field_code = 'name'
+          AND strpos(lower(translation.content), lower(btrim($4::text))) > 0
+      )
+    )
+    AND (
+      $5::uuid IS NULL
+      OR (p.poi_category IN ('attraction', 'museum') AND p.sub_type_id = $5::uuid)
+      OR (p.poi_category = 'restaurant' AND p.cuisine_id = $5::uuid)
+      OR (p.poi_category = 'shopping' AND p.shopping_type_id = $5::uuid)
+      OR (p.poi_category = 'experience' AND p.experience_category_id = $5::uuid)
+    )
+    AND (
+      $6::uuid IS NULL
+      OR EXISTS (
+        SELECT 1
+        FROM content.poi_facility_links facility
+        WHERE facility.poi_id = p.id
+          AND facility.facility_id = $6::uuid
+      )
+    )
+)
+SELECT
+  count(*) FILTER (WHERE $1::text IS NULL OR status = $1::text)::bigint AS total,
+  count(*)::bigint AS all_count,
+  count(*) FILTER (WHERE status = 'draft')::bigint AS draft_count,
+  count(*) FILTER (WHERE status = 'online')::bigint AS online_count,
+  count(*) FILTER (WHERE status = 'offline')::bigint AS offline_count,
+  count(*) FILTER (WHERE NOT translations_complete)::bigint AS translation_missing_count
+FROM filtered
+`
+
+type CountAdminPOIsParams struct {
+	Status       pgtype.Text `json:"status"`
+	CityID       pgtype.UUID `json:"city_id"`
+	PoiCategory  pgtype.Text `json:"poi_category"`
+	Keyword      string      `json:"keyword"`
+	DictionaryID pgtype.UUID `json:"dictionary_id"`
+	FacilityID   pgtype.UUID `json:"facility_id"`
+}
+
+type CountAdminPOIsRow struct {
+	Total                   int64 `json:"total"`
+	AllCount                int64 `json:"all_count"`
+	DraftCount              int64 `json:"draft_count"`
+	OnlineCount             int64 `json:"online_count"`
+	OfflineCount            int64 `json:"offline_count"`
+	TranslationMissingCount int64 `json:"translation_missing_count"`
+}
+
+func (q *Queries) CountAdminPOIs(ctx context.Context, arg CountAdminPOIsParams) (CountAdminPOIsRow, error) {
+	row := q.db.QueryRow(ctx, countAdminPOIs,
+		arg.Status,
+		arg.CityID,
+		arg.PoiCategory,
+		arg.Keyword,
+		arg.DictionaryID,
+		arg.FacilityID,
+	)
+	var i CountAdminPOIsRow
+	err := row.Scan(
+		&i.Total,
+		&i.AllCount,
+		&i.DraftCount,
+		&i.OnlineCount,
+		&i.OfflineCount,
+		&i.TranslationMissingCount,
+	)
+	return i, err
+}
+
 const createPOI = `-- name: CreatePOI :exec
 INSERT INTO content.pois (
     id, city_id, poi_category, status, version, location, phone, phone_normalized, price_cny,
@@ -290,30 +389,76 @@ func (q *Queries) GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 }
 
 const listAdminPOIIDs = `-- name: ListAdminPOIIDs :many
-SELECT id, sort_order
-FROM content.pois
-WHERE deleted_at IS NULL
-  AND ($1::uuid IS NULL OR city_id = $1::uuid)
-  AND ($2::text IS NULL OR poi_category = $2::text)
-  AND ($3::text IS NULL OR status = $3::text)
-  AND ($4::integer IS NULL
-       OR (sort_order, id) > ($4::integer, $5::uuid))
-ORDER BY sort_order, id
-LIMIT $6
+SELECT p.id, p.sort_order, p.updated_at
+FROM content.pois p
+WHERE p.deleted_at IS NULL
+  AND ($1::uuid IS NULL OR p.city_id = $1::uuid)
+  AND ($2::text IS NULL OR p.poi_category = $2::text)
+  AND ($3::text IS NULL OR p.status = $3::text)
+  AND (
+    btrim($4::text) = ''
+    OR strpos(lower(p.id::text), lower(btrim($4::text))) > 0
+    OR EXISTS (
+      SELECT 1
+      FROM content.poi_translations translation
+      WHERE translation.poi_id = p.id
+        AND translation.field_code = 'name'
+        AND strpos(lower(translation.content), lower(btrim($4::text))) > 0
+    )
+  )
+  AND (
+    $5::uuid IS NULL
+    OR (p.poi_category IN ('attraction', 'museum') AND p.sub_type_id = $5::uuid)
+    OR (p.poi_category = 'restaurant' AND p.cuisine_id = $5::uuid)
+    OR (p.poi_category = 'shopping' AND p.shopping_type_id = $5::uuid)
+    OR (p.poi_category = 'experience' AND p.experience_category_id = $5::uuid)
+  )
+  AND (
+    $6::uuid IS NULL
+    OR EXISTS (
+      SELECT 1
+      FROM content.poi_facility_links facility
+      WHERE facility.poi_id = p.id
+        AND facility.facility_id = $6::uuid
+    )
+  )
+  AND (
+    $7::uuid IS NULL
+    OR (
+      $8::text = 'sortOrder'
+      AND (p.sort_order, p.id) > ($9::integer, $7::uuid)
+    )
+    OR (
+      $8::text = 'updatedAt'
+      AND (p.updated_at, p.id) < ($10::timestamptz, $7::uuid)
+    )
+  )
+ORDER BY
+  CASE WHEN $8::text = 'sortOrder' THEN p.sort_order END ASC,
+  CASE WHEN $8::text = 'sortOrder' THEN p.id END ASC,
+  CASE WHEN $8::text = 'updatedAt' THEN p.updated_at END DESC,
+  CASE WHEN $8::text = 'updatedAt' THEN p.id END DESC
+LIMIT $11
 `
 
 type ListAdminPOIIDsParams struct {
-	CityID         pgtype.UUID `json:"city_id"`
-	PoiCategory    pgtype.Text `json:"poi_category"`
-	Status         pgtype.Text `json:"status"`
-	AfterSortOrder pgtype.Int4 `json:"after_sort_order"`
-	AfterID        pgtype.UUID `json:"after_id"`
-	RowLimit       int32       `json:"row_limit"`
+	CityID         pgtype.UUID        `json:"city_id"`
+	PoiCategory    pgtype.Text        `json:"poi_category"`
+	Status         pgtype.Text        `json:"status"`
+	Keyword        string             `json:"keyword"`
+	DictionaryID   pgtype.UUID        `json:"dictionary_id"`
+	FacilityID     pgtype.UUID        `json:"facility_id"`
+	AfterID        pgtype.UUID        `json:"after_id"`
+	ListSort       string             `json:"list_sort"`
+	AfterSortOrder pgtype.Int4        `json:"after_sort_order"`
+	AfterUpdatedAt pgtype.Timestamptz `json:"after_updated_at"`
+	RowLimit       int32              `json:"row_limit"`
 }
 
 type ListAdminPOIIDsRow struct {
-	ID        pgtype.UUID `json:"id"`
-	SortOrder int32       `json:"sort_order"`
+	ID        pgtype.UUID        `json:"id"`
+	SortOrder int32              `json:"sort_order"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]ListAdminPOIIDsRow, error) {
@@ -321,8 +466,13 @@ func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams
 		arg.CityID,
 		arg.PoiCategory,
 		arg.Status,
-		arg.AfterSortOrder,
+		arg.Keyword,
+		arg.DictionaryID,
+		arg.FacilityID,
 		arg.AfterID,
+		arg.ListSort,
+		arg.AfterSortOrder,
+		arg.AfterUpdatedAt,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -332,7 +482,7 @@ func (q *Queries) ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams
 	items := []ListAdminPOIIDsRow{}
 	for rows.Next() {
 		var i ListAdminPOIIDsRow
-		if err := rows.Scan(&i.ID, &i.SortOrder); err != nil {
+		if err := rows.Scan(&i.ID, &i.SortOrder, &i.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

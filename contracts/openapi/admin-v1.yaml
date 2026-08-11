@@ -22,15 +22,30 @@ paths:
         - name: status
           in: query
           schema: { $ref: "./common.yaml#/components/schemas/PoiStatus" }
+        - name: keyword
+          in: query
+          description: Case-insensitive POI ID or translated-name substring. Whitespace-only input is ignored.
+          schema: { type: string }
+        - name: dictionaryId
+          in: query
+          description: Category-applicable POI type, cuisine, shopping type, or experience category UUID.
+          schema: { type: string, format: uuid }
+        - name: facilityId
+          in: query
+          description: UUID of a facility linked to the POI.
+          schema: { type: string, format: uuid }
+        - name: sort
+          in: query
+          schema: { $ref: "#/components/schemas/AdminPoiSort" }
       responses:
         "200":
           description: POI drafts and online records.
           content:
             application/json:
-              schema:
-                { $ref: "./common.yaml#/components/schemas/PoiSummaryPage" }
+              schema: { $ref: "#/components/schemas/AdminPoiSummaryPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
     post:
       operationId: createPoi
@@ -49,6 +64,7 @@ paths:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -64,6 +80,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
     put:
@@ -83,6 +100,7 @@ paths:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -95,6 +113,7 @@ paths:
       responses:
         "204": { description: POI soft deleted. }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -117,6 +136,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -140,6 +160,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -163,6 +184,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -184,6 +206,7 @@ paths:
                 { $ref: "./common.yaml#/components/schemas/PoiStatusLogPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-dictionaries:
@@ -204,6 +227,7 @@ paths:
               schema: { $ref: "#/components/schemas/PoiDictionaryPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
@@ -224,6 +248,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -247,6 +272,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -269,6 +295,7 @@ paths:
                 { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -285,6 +312,7 @@ paths:
               schema:
                 { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-imports/{batchId}/records:
@@ -307,6 +335,7 @@ paths:
               schema:
                 { $ref: "./common.yaml#/components/schemas/ImportRecordPage" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-import-records/{recordId}/resolve:
@@ -332,6 +361,7 @@ paths:
                   $ref: "./common.yaml#/components/schemas/ImportRecordSummary",
                 }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -385,6 +415,58 @@ components:
         application/problem+json:
           schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }
   schemas:
+    AdminPoiSort:
+      type: string
+      enum: [sortOrder, updatedAt]
+      default: sortOrder
+    AdminPoiListOverview:
+      type: object
+      additionalProperties: false
+      required: [all, draft, online, offline, translationMissing]
+      properties:
+        all:
+          type: integer
+          format: int64
+          minimum: 0
+        draft:
+          type: integer
+          format: int64
+          minimum: 0
+        online:
+          type: integer
+          format: int64
+          minimum: 0
+        offline:
+          type: integer
+          format: int64
+          minimum: 0
+        translationMissing:
+          type: integer
+          format: int64
+          minimum: 0
+          description: POIs missing at least one required publication field in any required locale.
+    AdminPoiSummaryPage:
+      type: object
+      additionalProperties: false
+      required: [limit, total, overview, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque sort-specific cursor; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Count for the complete current filter, including status and excluding cursor and limit.
+        overview:
+          $ref: "#/components/schemas/AdminPoiListOverview"
+        items:
+          type: array
+          items: { $ref: "./common.yaml#/components/schemas/PoiSummary" }
     CreatePoiRequest:
       type: object
       additionalProperties: false

@@ -85,7 +85,52 @@ func TestMutationHandlersPropagateGeneratedIdempotencyKeys(t *testing.T) {
 	}
 }
 
+func TestListAdminPoisMapsManagementFilterAndServerCounts(t *testing.T) {
+	t.Parallel()
+
+	dictionaryID := uuid.New()
+	facilityID := uuid.New()
+	keyword := "  FoRbIdDeN  "
+	sort := generated.UpdatedAt
+	value := transportTestPOI()
+	app := &managementListApplication{page: poi.POIPage{
+		Items: []poi.POI{value},
+		Total: 7,
+		Overview: poi.AdminPOIOverview{
+			All: 12, Draft: 7, Online: 3, Offline: 2, TranslationMissing: 4,
+		},
+	}}
+	handler := NewHandler(app, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
+	response, err := handler.ListAdminPois(context.Background(), generated.ListAdminPoisRequestObject{Params: generated.ListAdminPoisParams{
+		Keyword: &keyword, DictionaryId: &dictionaryID, FacilityId: &facilityID, Sort: &sort,
+	}})
+	if err != nil {
+		t.Fatalf("ListAdminPois() error = %v", err)
+	}
+	page, ok := response.(generated.ListAdminPois200JSONResponse)
+	if !ok {
+		t.Fatalf("response = %T, want generated 200", response)
+	}
+	if app.filter.Keyword != "FoRbIdDeN" || app.filter.DictionaryID == nil || *app.filter.DictionaryID != dictionaryID || app.filter.FacilityID == nil || *app.filter.FacilityID != facilityID || app.filter.Sort != poi.AdminSortUpdatedAt {
+		t.Fatalf("application filter = %#v", app.filter)
+	}
+	if page.Total != 7 || page.Overview.All != 12 || page.Overview.Draft != 7 || page.Overview.Online != 3 || page.Overview.Offline != 2 || page.Overview.TranslationMissing != 4 {
+		t.Fatalf("generated page counts = %#v", page)
+	}
+}
+
 type failingApplication struct{ err error }
+
+type managementListApplication struct {
+	failingApplication
+	filter poi.AdminListFilter
+	page   poi.POIPage
+}
+
+func (a *managementListApplication) ListDrafts(_ context.Context, _ poi.Actor, filter poi.AdminListFilter) (poi.POIPage, error) {
+	a.filter = filter
+	return a.page, nil
+}
 
 func (f failingApplication) CreateDraft(context.Context, poi.Actor, poi.CreateDraft) (poi.POI, error) {
 	return poi.POI{}, f.err

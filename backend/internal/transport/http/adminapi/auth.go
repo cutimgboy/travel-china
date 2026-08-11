@@ -15,6 +15,7 @@ const (
 )
 
 var ErrUnauthorized = errors.New("admin authorization required")
+var ErrForbidden = errors.New("admin action forbidden")
 
 // AdminAuthorizer is deliberately independent of HTTP request parsing. Identity
 // may later supply an adapter without turning headers into credentials.

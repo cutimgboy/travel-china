@@ -43,16 +43,115 @@ FROM content.pois
 WHERE id = sqlc.arg(id);
 
 -- name: ListAdminPOIIDs :many
-SELECT id, sort_order
-FROM content.pois
-WHERE deleted_at IS NULL
-  AND (sqlc.narg(city_id)::uuid IS NULL OR city_id = sqlc.narg(city_id)::uuid)
-  AND (sqlc.narg(poi_category)::text IS NULL OR poi_category = sqlc.narg(poi_category)::text)
-  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.narg(after_sort_order)::integer IS NULL
-       OR (sort_order, id) > (sqlc.narg(after_sort_order)::integer, sqlc.narg(after_id)::uuid))
-ORDER BY sort_order, id
+SELECT p.id, p.sort_order, p.updated_at
+FROM content.pois p
+WHERE p.deleted_at IS NULL
+  AND (sqlc.narg(city_id)::uuid IS NULL OR p.city_id = sqlc.narg(city_id)::uuid)
+  AND (sqlc.narg(poi_category)::text IS NULL OR p.poi_category = sqlc.narg(poi_category)::text)
+  AND (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status)::text)
+  AND (
+    btrim(sqlc.arg(keyword)::text) = ''
+    OR strpos(lower(p.id::text), lower(btrim(sqlc.arg(keyword)::text))) > 0
+    OR EXISTS (
+      SELECT 1
+      FROM content.poi_translations translation
+      WHERE translation.poi_id = p.id
+        AND translation.field_code = 'name'
+        AND strpos(lower(translation.content), lower(btrim(sqlc.arg(keyword)::text))) > 0
+    )
+  )
+  AND (
+    sqlc.narg(dictionary_id)::uuid IS NULL
+    OR (p.poi_category IN ('attraction', 'museum') AND p.sub_type_id = sqlc.narg(dictionary_id)::uuid)
+    OR (p.poi_category = 'restaurant' AND p.cuisine_id = sqlc.narg(dictionary_id)::uuid)
+    OR (p.poi_category = 'shopping' AND p.shopping_type_id = sqlc.narg(dictionary_id)::uuid)
+    OR (p.poi_category = 'experience' AND p.experience_category_id = sqlc.narg(dictionary_id)::uuid)
+  )
+  AND (
+    sqlc.narg(facility_id)::uuid IS NULL
+    OR EXISTS (
+      SELECT 1
+      FROM content.poi_facility_links facility
+      WHERE facility.poi_id = p.id
+        AND facility.facility_id = sqlc.narg(facility_id)::uuid
+    )
+  )
+  AND (
+    sqlc.narg(after_id)::uuid IS NULL
+    OR (
+      sqlc.arg(list_sort)::text = 'sortOrder'
+      AND (p.sort_order, p.id) > (sqlc.narg(after_sort_order)::integer, sqlc.narg(after_id)::uuid)
+    )
+    OR (
+      sqlc.arg(list_sort)::text = 'updatedAt'
+      AND (p.updated_at, p.id) < (sqlc.narg(after_updated_at)::timestamptz, sqlc.narg(after_id)::uuid)
+    )
+  )
+ORDER BY
+  CASE WHEN sqlc.arg(list_sort)::text = 'sortOrder' THEN p.sort_order END ASC,
+  CASE WHEN sqlc.arg(list_sort)::text = 'sortOrder' THEN p.id END ASC,
+  CASE WHEN sqlc.arg(list_sort)::text = 'updatedAt' THEN p.updated_at END DESC,
+  CASE WHEN sqlc.arg(list_sort)::text = 'updatedAt' THEN p.id END DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: CountAdminPOIs :one
+WITH filtered AS (
+  SELECT
+    p.id,
+    p.status,
+    NOT EXISTS (
+      SELECT 1
+      FROM unnest(ARRAY['en', 'zh', 'zh-TW', 'ja', 'ko', 'vi', 'th', 'ms', 'fr', 'it', 'id', 'ru', 'pt']::text[]) required_locale
+      CROSS JOIN unnest(ARRAY['name', 'description', 'address', 'seo_title', 'seo_description']::text[]) required_field
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM content.poi_translations translation
+        WHERE translation.poi_id = p.id
+          AND translation.locale = required_locale
+          AND translation.field_code = required_field
+          AND btrim(translation.content) <> ''
+      )
+    ) AS translations_complete
+  FROM content.pois p
+  WHERE p.deleted_at IS NULL
+    AND (sqlc.narg(city_id)::uuid IS NULL OR p.city_id = sqlc.narg(city_id)::uuid)
+    AND (sqlc.narg(poi_category)::text IS NULL OR p.poi_category = sqlc.narg(poi_category)::text)
+    AND (
+      btrim(sqlc.arg(keyword)::text) = ''
+      OR strpos(lower(p.id::text), lower(btrim(sqlc.arg(keyword)::text))) > 0
+      OR EXISTS (
+        SELECT 1
+        FROM content.poi_translations translation
+        WHERE translation.poi_id = p.id
+          AND translation.field_code = 'name'
+          AND strpos(lower(translation.content), lower(btrim(sqlc.arg(keyword)::text))) > 0
+      )
+    )
+    AND (
+      sqlc.narg(dictionary_id)::uuid IS NULL
+      OR (p.poi_category IN ('attraction', 'museum') AND p.sub_type_id = sqlc.narg(dictionary_id)::uuid)
+      OR (p.poi_category = 'restaurant' AND p.cuisine_id = sqlc.narg(dictionary_id)::uuid)
+      OR (p.poi_category = 'shopping' AND p.shopping_type_id = sqlc.narg(dictionary_id)::uuid)
+      OR (p.poi_category = 'experience' AND p.experience_category_id = sqlc.narg(dictionary_id)::uuid)
+    )
+    AND (
+      sqlc.narg(facility_id)::uuid IS NULL
+      OR EXISTS (
+        SELECT 1
+        FROM content.poi_facility_links facility
+        WHERE facility.poi_id = p.id
+          AND facility.facility_id = sqlc.narg(facility_id)::uuid
+      )
+    )
+)
+SELECT
+  count(*) FILTER (WHERE sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)::bigint AS total,
+  count(*)::bigint AS all_count,
+  count(*) FILTER (WHERE status = 'draft')::bigint AS draft_count,
+  count(*) FILTER (WHERE status = 'online')::bigint AS online_count,
+  count(*) FILTER (WHERE status = 'offline')::bigint AS offline_count,
+  count(*) FILTER (WHERE NOT translations_complete)::bigint AS translation_missing_count
+FROM filtered;
 
 -- name: UpdatePOI :execrows
 UPDATE content.pois

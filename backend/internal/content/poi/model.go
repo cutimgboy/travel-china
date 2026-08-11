@@ -124,22 +124,45 @@ type DictionaryRef struct {
 
 // AdminListFilter and the page types deliberately belong to the POI module so
 // transport does not acquire SQL or database row knowledge.
+type AdminListSort string
+
+const (
+	AdminSortOrder     AdminListSort = "sortOrder"
+	AdminSortUpdatedAt AdminListSort = "updatedAt"
+)
+
 type AdminListFilter struct {
-	CityID   *uuid.UUID
-	Category *Category
-	Status   *Status
-	Limit    int
-	After    *AdminPOICursor
+	CityID       *uuid.UUID
+	Category     *Category
+	Status       *Status
+	Keyword      string
+	DictionaryID *uuid.UUID
+	FacilityID   *uuid.UUID
+	Sort         AdminListSort
+	Limit        int
+	After        *AdminPOICursor
 }
 
 type AdminPOICursor struct {
+	Sort      AdminListSort
 	SortOrder int32
+	UpdatedAt time.Time
 	ID        uuid.UUID
 }
 
+type AdminPOIOverview struct {
+	All                int64
+	Draft              int64
+	Online             int64
+	Offline            int64
+	TranslationMissing int64
+}
+
 type POIPage struct {
-	Items []POI
-	Next  *AdminPOICursor
+	Items    []POI
+	Next     *AdminPOICursor
+	Total    int64
+	Overview AdminPOIOverview
 }
 
 // PublicPOI is the immutable publication fact returned by the public-read

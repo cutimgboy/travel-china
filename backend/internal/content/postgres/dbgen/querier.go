@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	ClaimImportRecordCAS(ctx context.Context, arg ClaimImportRecordCASParams) (ContentPoiImportRecord, error)
 	ContentSchemaProbe(ctx context.Context) (int64, error)
+	CountAdminPOIs(ctx context.Context, arg CountAdminPOIsParams) (CountAdminPOIsRow, error)
 	CountCityPOIReferences(ctx context.Context, id pgtype.UUID) (int64, error)
 	CountCuisineReferences(ctx context.Context, id pgtype.UUID) (int64, error)
 	CountExperienceCategoryReferences(ctx context.Context, id pgtype.UUID) (int64, error)

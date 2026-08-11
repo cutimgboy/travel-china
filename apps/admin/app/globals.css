@@ -12,3 +12,9 @@
 body {
   margin: 0;
 }
+
+@media (min-width: 1200px) {
+  .poi-editor-layout[data-preview-visible="true"] {
+    grid-template-columns: 224px minmax(0, 1fr) 384px;
+  }
+}

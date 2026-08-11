@@ -50,6 +50,7 @@ export interface PoiListPage {
   items: readonly PoiListItem[];
   nextCursor?: string;
   overview?: PoiListOverview;
+  total: number;
 }
 
 export interface PoiEditorOption {

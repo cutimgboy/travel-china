@@ -16,6 +16,7 @@ Blocked by: none
 - 测试内存 Gateway 与正式生成客户端 Gateway 使用相同 Feature Interface。
 - 集中补齐 Tabs、Textarea、Checkbox 三个通用组件缺口。
 - 三张视觉基线和一条最终纵向 Smoke。
+- STEP-007 按用户已批准补充扩展 Admin POI 列表 OpenAPI/Go：服务端关键词、类型字典、设施、稳定排序与排序专用游标，完整筛选 `total`，忽略状态的五项 `overview`，以及权威授权可拒绝操作的 `403` 契约/错误映射。
 
 不实现真实身份体系、采集复核 UI、其他 Admin 业务域或原型运行时代码迁移。
 
@@ -24,9 +25,12 @@ Blocked by: none
 - 获批设计中的架构、视觉、数据流、错误状态和测试要求全部满足。
 - 所有规定质量门有本轮实际通过证据。
 - 最终实现提交保持一个 ticket 的可审查 Git/trace 边界。
+- STEP-007 列表契约严格遵守补充语义：`keyword` 去空白后对 ID/翻译名称不区分大小写匹配；`dictionaryId` 只匹配类型适用字典关系；`facilityId` 只匹配现有设施关系；`sortOrder` 升序、`updatedAt` 降序，两者游标不能混用；`translationMissing` 覆盖精确 13 语种的五个发布必需翻译字段。
 
 ## Comments
 
 - 2026-08-11：用户选择“视觉等价重建”方案 A；确认契约优先 + 测试内存 Adapter、无假登录、右侧本地草稿预览。
 - 2026-08-11：用户要求控制执行边界，不为每个小功能重复完整闭环；本 ticket 统一覆盖四个内部里程碑。
 - 2026-08-11：正式 API Adapter 与纵向 Smoke 必须等待 POI 后端分支整合；此前里程碑可基于 Gateway 与测试内存 Adapter 独立推进。
+- 2026-08-11：后端整合点 `9fec159` 已提供，准备门确认原契约仍缺列表关键词/字典/设施/排序、服务端 total/overview 和部分 `403`；用户已批准在本 ticket/trace 内以 OpenAPI-first 的最小 Go 增量继续。
+- 2026-08-11：STEP-007 已完成 OpenAPI-first 契约补充、Go/SQL 实现与正式 Admin 路由接线；生成漂移、Admin 单测/类型/lint/build、边界和三张视觉基线通过。真实 PostGIS 测试因当前主机缺少 rootless Docker 而保留为条件门，真实身份 Smoke 因未提供显式测试 Session 而跳过；ticket 保持 claimed，等待 STEP-008。

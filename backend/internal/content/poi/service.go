@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,20 +72,34 @@ func (s *Service) ListDrafts(ctx context.Context, actor Actor, filter AdminListF
 	if err := validateActor(actor); err != nil {
 		return POIPage{}, err
 	}
+	filter.Keyword = strings.TrimSpace(filter.Keyword)
+	if filter.Sort == "" {
+		filter.Sort = AdminSortOrder
+	}
+	if filter.Sort != AdminSortOrder && filter.Sort != AdminSortUpdatedAt {
+		return POIPage{}, domainError(CodeFieldInvalid, "sort", string(filter.Sort))
+	}
+	if filter.After != nil && filter.After.Sort != filter.Sort {
+		return POIPage{}, domainError(CodeFieldInvalid, "cursor", "cursor sort does not match requested sort")
+	}
 	page, err := s.store.ListDrafts(ctx, filter)
 	if err != nil {
 		return POIPage{}, err
 	}
 	state := struct {
-		CityID        *uuid.UUID `json:"cityId,omitempty"`
-		Category      *Category  `json:"category,omitempty"`
-		Status        *Status    `json:"status,omitempty"`
-		Limit         int        `json:"limit"`
-		CursorPresent bool       `json:"cursorPresent"`
-		ResultCount   int        `json:"resultCount"`
-	}{filter.CityID, filter.Category, filter.Status, filter.Limit, filter.After != nil, len(page.Items)}
+		CityID        *uuid.UUID    `json:"cityId,omitempty"`
+		Category      *Category     `json:"category,omitempty"`
+		Status        *Status       `json:"status,omitempty"`
+		Keyword       string        `json:"keyword,omitempty"`
+		DictionaryID  *uuid.UUID    `json:"dictionaryId,omitempty"`
+		FacilityID    *uuid.UUID    `json:"facilityId,omitempty"`
+		Sort          AdminListSort `json:"sort"`
+		Limit         int           `json:"limit"`
+		CursorPresent bool          `json:"cursorPresent"`
+		ResultCount   int           `json:"resultCount"`
+	}{filter.CityID, filter.Category, filter.Status, filter.Keyword, filter.DictionaryID, filter.FacilityID, filter.Sort, filter.Limit, filter.After != nil, len(page.Items)}
 	action := "poi.listed"
-	if filter.CityID != nil || filter.Category != nil || filter.Status != nil {
+	if filter.CityID != nil || filter.Category != nil || filter.Status != nil || filter.Keyword != "" || filter.DictionaryID != nil || filter.FacilityID != nil {
 		action = "poi.searched"
 	}
 	if err := s.appendReadAudit(ctx, actor, action, "poi_collection", uuid.Nil, state); err != nil {

@@ -5,6 +5,9 @@
  * OpenAPI spec version: 1.0.0
  */
 
+export * from "./adminPoiListOverview.ts";
+export * from "./adminPoiSort.ts";
+export * from "./adminPoiSummaryPage.ts";
 export * from "./apiErrorResponse.ts";
 export * from "./attractionPoiDetails.ts";
 export * from "./attractionPoiDetailsCategory.ts";

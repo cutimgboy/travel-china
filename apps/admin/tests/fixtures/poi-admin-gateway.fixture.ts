@@ -35,6 +35,7 @@ export const fixturePoiListPage: PoiListPage = {
   ],
   nextCursor: "cursor-next",
   overview: fixturePoiListOverview,
+  total: 42,
 };
 
 export const fixturePoiListPageWithoutOverview: PoiListPage = {
@@ -42,6 +43,7 @@ export const fixturePoiListPageWithoutOverview: PoiListPage = {
   ...(fixturePoiListPage.nextCursor === undefined
     ? {}
     : { nextCursor: fixturePoiListPage.nextCursor }),
+  total: fixturePoiListPage.total,
 };
 
 export const poiAdminGatewayFixture: PoiAdminGateway = {

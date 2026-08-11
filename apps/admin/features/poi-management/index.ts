@@ -57,3 +57,4 @@ export {
   type PoiEditorScreenProps,
   type PoiEditorSection,
 } from "./poi-editor-screen";
+export { PoiEditorRoute, PoiListRoute } from "./poi-route-entry";

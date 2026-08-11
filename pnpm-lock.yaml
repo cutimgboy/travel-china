@@ -31,6 +31,9 @@ importers:
       "@hookform/resolvers":
         specifier: 5.7.1
         version: 5.7.1(@standard-schema/spec@1.1.0)(react-hook-form@7.85.0(react@19.2.8))(zod@4.4.3)
+      "@travel-china/api-client":
+        specifier: workspace:*
+        version: link:../../packages/api-client
       "@travel-china/ui":
         specifier: workspace:*
         version: link:../../packages/ui

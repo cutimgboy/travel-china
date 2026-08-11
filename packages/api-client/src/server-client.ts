@@ -55,7 +55,7 @@ export function serverRequestOptions(
     apiRequestContext: {
       baseURL: options.baseURL,
       headers: requestHeaders(options),
-      fetch: options.fetch,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     },
   };
 }
