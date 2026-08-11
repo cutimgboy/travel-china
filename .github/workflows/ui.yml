@@ -70,6 +70,9 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - run: pnpm install --frozen-lockfile
+      - run: make backend-check
+      - run: make api-check
+      - run: make db-test
       - run: pnpm --filter @travel-china/testing exec playwright install --with-deps chromium
       - run: pnpm ui:check
       - if: failure()

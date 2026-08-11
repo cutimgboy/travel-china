@@ -18,6 +18,8 @@
       "embassy": "Embassies"
     },
     "list": {
+      "categoryLabel": "Category",
+      "applyFilters": "Apply filters",
       "eyebrow": "Places of interest",
       "title": "Discover China, one place at a time",
       "intro": "Find remarkable places, practical details, and local stories for your journey.",

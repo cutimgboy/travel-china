@@ -16,7 +16,7 @@ test("Web POI list matches the approved public-site composition", async ({
 
   await expect(page.getByRole("banner")).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(6);
-  await expect(page.getByRole("combobox", { name: "全部地点" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "分类" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await removeNextDevTools(page);
 
@@ -56,7 +56,7 @@ test("POI navigation and detail remain operable without overflow at 1024px", asy
   await settleVisualPage(page);
 
   await expect(page.getByRole("navigation", { name: "主导航" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "全部地点" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "分类" })).toBeVisible();
   const nextLink = page.getByRole("link", { name: "下一页" });
   await expect(nextLink).toBeVisible();
   await assertNoHorizontalOverflow(page);
@@ -70,9 +70,9 @@ test("POI navigation and detail remain operable without overflow at 1024px", asy
   await primaryNavigation.getByRole("link", { name: "景点" }).click();
   await expect(page).toHaveURL(`${webBaseURL}/zh-CN/pois`);
 
-  const categorySelector = page.getByRole("combobox", { name: "全部地点" });
+  const categorySelector = page.getByRole("combobox", { name: "分类" });
   await categorySelector.selectOption("attraction");
-  await page.getByRole("button", { name: "全部地点" }).click();
+  await page.getByRole("button", { name: "应用筛选" }).click();
   await expect(page).toHaveURL(/\/zh-CN\/pois\?.*category=attraction/);
   await expect(page.getByRole("article")).toHaveCount(1);
 

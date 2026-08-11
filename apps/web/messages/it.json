@@ -18,6 +18,8 @@
       "embassy": "Ambasciate"
     },
     "list": {
+      "categoryLabel": "Categoria",
+      "applyFilters": "Applica filtri",
       "eyebrow": "Luoghi di interesse",
       "title": "Scopri la Cina, un luogo alla volta",
       "intro": "Trova luoghi notevoli, dettagli pratici e storie locali per il tuo viaggio.",

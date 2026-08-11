@@ -18,6 +18,8 @@
       "embassy": "使領館"
     },
     "list": {
+      "categoryLabel": "分類",
+      "applyFilters": "套用篩選",
       "eyebrow": "興趣地點",
       "title": "一處一處，發現中國",
       "intro": "為旅程尋找值得停留的地點、實用資訊與在地故事。",

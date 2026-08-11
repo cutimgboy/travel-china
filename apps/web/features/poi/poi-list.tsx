@@ -117,7 +117,7 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
           <input name="limit" type="hidden" value={query.limit} />
           <HiddenFilters query={query} />
           <label className="text-text grid gap-1 text-sm font-medium">
-            <span className="sr-only">{t("category.all")}</span>
+            <span className="sr-only">{list.categoryLabel}</span>
             <select
               className="rounded-control border-border bg-surface text-text min-h-10 border px-3 shadow-[var(--shadow-raised)] focus:ring-2 focus:ring-[var(--color-focus-ring)] focus:ring-offset-2 focus:outline-none"
               defaultValue={query.category ?? ""}
@@ -132,6 +132,7 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
             </select>
           </label>
           <button
+            aria-label={list.applyFilters}
             className="rounded-control bg-action-primary text-surface hover:bg-action-primary/90 min-h-10 px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
             type="submit"
           >

@@ -188,6 +188,25 @@ test("installs the Go toolchain declared by the backend before the UI gate", () 
   );
 });
 
+test("gates backend, generated API, and database changes before the UI gate", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/ui.yml", import.meta.url),
+    "utf8",
+  );
+  const uiGate = workflow.indexOf("      - run: pnpm ui:check\n");
+  assert.notEqual(uiGate, -1, "ui-check workflow step is missing");
+
+  for (const command of [
+    "make backend-check",
+    "make api-check",
+    "make db-test",
+  ]) {
+    const gate = workflow.indexOf(`      - run: ${command}\n`);
+    assert.notEqual(gate, -1, `${command} workflow step is missing`);
+    assert.ok(gate < uiGate, `${command} must run before pnpm ui:check`);
+  }
+});
+
 test("keeps durable trace sources tracked while standard SDD artifacts stay ignored", () => {
   const sddIgnore = readFileSync(
     new URL("../.superpowers/sdd/.gitignore", import.meta.url),

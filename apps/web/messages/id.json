@@ -18,6 +18,8 @@
       "embassy": "Kedutaan"
     },
     "list": {
+      "categoryLabel": "Kategori",
+      "applyFilters": "Terapkan filter",
       "eyebrow": "Tempat menarik",
       "title": "Jelajahi Tiongkok, satu tempat demi satu",
       "intro": "Temukan tempat istimewa, informasi praktis, dan kisah lokal untuk perjalanan Anda.",

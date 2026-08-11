@@ -129,9 +129,14 @@ describe("PoiList", () => {
   it("offers only the six fixed POI categories as visible filters", () => {
     renderList(ready);
 
-    expect(screen.getByRole("combobox")).toHaveTextContent(
+    expect(
+      screen.getByRole("combobox", { name: "Category" }),
+    ).toHaveTextContent(
       "All placesAttractionsRestaurantsMuseumsShoppingExperiencesEmbassies",
     );
+    expect(
+      screen.getByRole("button", { name: "Apply filters" }),
+    ).toHaveTextContent("All places");
     expect(
       screen.queryByLabelText(/city|cuisine|facility/i),
     ).not.toBeInTheDocument();

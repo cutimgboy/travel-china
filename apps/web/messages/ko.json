@@ -18,6 +18,8 @@
       "embassy": "대사관·영사관"
     },
     "list": {
+      "categoryLabel": "카테고리",
+      "applyFilters": "필터 적용",
       "eyebrow": "관심 장소",
       "title": "한 곳씩 중국을 발견하세요",
       "intro": "여행을 위한 특별한 장소, 실용 정보와 현지 이야기를 찾아보세요.",

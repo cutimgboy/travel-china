@@ -18,6 +18,8 @@
       "embassy": "使领馆"
     },
     "list": {
+      "categoryLabel": "分类",
+      "applyFilters": "应用筛选",
       "eyebrow": "兴趣地点",
       "title": "一处一处，发现中国",
       "intro": "为您的旅程寻找值得驻足的地方、实用信息与本地故事。",
