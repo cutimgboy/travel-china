@@ -4,9 +4,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   fixturePoiListPage,
+  fixturePoiListOverview,
+  fixturePoiListPageWithoutOverview,
   poiAdminGatewayFixture,
 } from "../../tests/fixtures/poi-admin-gateway.fixture";
-import type { PoiListCapabilities, PoiListQuery } from "./poi-admin-model";
+import type {
+  PoiListCapabilities,
+  PoiListQuery,
+} from "./poi-admin-model";
 import { PoiListScreen, type PoiListScreenState } from "./poi-list-screen";
 
 const query: PoiListQuery = {
@@ -152,6 +157,31 @@ describe("PoiListScreen", () => {
       screen.getByText("当前服务尚不支持此筛选条件。"),
     ).toBeVisible();
     expect(screen.getAllByText("—")).toHaveLength(5);
+  });
+
+  it("does not require manufactured overview totals when ready data has none", () => {
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPageWithoutOverview },
+      {
+        capabilities: {
+          ...poiAdminGatewayFixture.listCapabilities,
+          overview: false,
+        },
+      },
+    );
+
+    expect(fixturePoiListPageWithoutOverview).not.toHaveProperty("overview");
+    expect(screen.getAllByText("—")).toHaveLength(5);
+  });
+
+  it("retains available server overview for an empty result", () => {
+    renderScreen({
+      kind: "empty",
+      overview: fixturePoiListOverview,
+    });
+
+    expect(screen.getByText("42")).toBeVisible();
+    expect(screen.queryByText("海鲜四季")).not.toBeInTheDocument();
   });
 
   it("navigates through the row action and confirms destructive deletion", async () => {

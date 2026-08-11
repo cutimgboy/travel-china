@@ -1,6 +1,14 @@
 import type { PoiAdminGateway } from "../../features/poi-management/poi-admin-gateway";
 import type { PoiListPage } from "../../features/poi-management/poi-admin-model";
 
+export const fixturePoiListOverview = {
+  all: 42,
+  draft: 9,
+  offline: 4,
+  online: 25,
+  translationMissing: 4,
+} as const;
+
 export const fixturePoiListPage: PoiListPage = {
   items: [
     {
@@ -25,13 +33,14 @@ export const fixturePoiListPage: PoiListPage = {
     },
   ],
   nextCursor: "cursor-next",
-  overview: {
-    all: 42,
-    draft: 9,
-    offline: 4,
-    online: 25,
-    translationMissing: 4,
-  },
+  overview: fixturePoiListOverview,
+};
+
+export const fixturePoiListPageWithoutOverview: PoiListPage = {
+  items: fixturePoiListPage.items,
+  ...(fixturePoiListPage.nextCursor === undefined
+    ? {}
+    : { nextCursor: fixturePoiListPage.nextCursor }),
 };
 
 export const poiAdminGatewayFixture: PoiAdminGateway = {

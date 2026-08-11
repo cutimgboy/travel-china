@@ -19,6 +19,7 @@ import type {
   PoiCategoryView,
   PoiListCapabilities,
   PoiListItem,
+  PoiListOverview,
   PoiListPage,
   PoiListQuery,
   PoiStatusView,
@@ -27,7 +28,7 @@ import { withPoiListPatch, type PoiListPatch } from "./poi-list-query";
 
 export type PoiListScreenState =
   | { kind: "loading" }
-  | { kind: "empty" }
+  | { kind: "empty"; overview?: PoiListOverview }
   | { kind: "error"; message: string }
   | { kind: "unauthorized" }
   | { kind: "ready"; page: PoiListPage };
@@ -72,6 +73,16 @@ const unsupportedFilterMessage = "当前服务尚不支持此筛选条件。";
 
 function listData(state: PoiListScreenState): readonly PoiListItem[] {
   return state.kind === "ready" ? state.page.items : [];
+}
+
+function availableOverview(
+  state: PoiListScreenState,
+  supported: boolean,
+): PoiListOverview | undefined {
+  if (!supported) return undefined;
+  if (state.kind === "ready") return state.page.overview;
+  if (state.kind === "empty") return state.overview;
+  return undefined;
 }
 
 export function PoiListScreen({
@@ -152,7 +163,7 @@ export function PoiListScreen({
   );
   const page = state.kind === "ready" ? state.page : undefined;
   const nextCursor = page?.nextCursor;
-  const overview = capabilities.overview ? page?.overview : undefined;
+  const overview = availableOverview(state, capabilities.overview);
   const disabledDescriptionId = "poi-list-unsupported-filter";
   const errorContent =
     state.kind === "error" ? <p role="alert">{state.message}</p> : undefined;

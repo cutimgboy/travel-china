@@ -49,5 +49,5 @@ export interface PoiListOverview {
 export interface PoiListPage {
   items: readonly PoiListItem[];
   nextCursor?: string;
-  overview: PoiListOverview;
+  overview?: PoiListOverview;
 }
