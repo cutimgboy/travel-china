@@ -9,7 +9,15 @@ export type {
   PoiStatusView,
   PoiStatusLogEntry,
 } from "./poi-admin-model";
-export type { PoiAdminGateway } from "./poi-admin-gateway";
+export {
+  isPoiAdminFailure,
+  type PoiAdminFailure,
+  type PoiAdminGateway,
+  type PoiEditorRecord,
+  type PoiFieldError,
+  type SavePoiDraftCommand,
+  type VersionedPoiAction,
+} from "./poi-admin-gateway";
 export {
   parsePoiListQuery,
   serializePoiListQuery,

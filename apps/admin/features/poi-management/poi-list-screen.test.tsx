@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   fixturePoiListPage,
@@ -8,8 +8,10 @@ import {
   fixturePoiListPageWithoutOverview,
   poiAdminGatewayFixture,
 } from "../../tests/fixtures/poi-admin-gateway.fixture";
+import type { VersionedPoiAction } from "./poi-admin-gateway";
 import type {
   PoiListCapabilities,
+  PoiListItem,
   PoiListQuery,
 } from "./poi-admin-model";
 import { PoiListScreen, type PoiListScreenState } from "./poi-list-screen";
@@ -144,18 +146,13 @@ describe("PoiListScreen", () => {
       overview: false,
       stableSort: false,
     };
-    renderScreen(
-      { kind: "ready", page: fixturePoiListPage },
-      { capabilities },
-    );
+    renderScreen({ kind: "ready", page: fixturePoiListPage }, { capabilities });
 
     expect(screen.getByRole("textbox", { name: "关键词" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "字典 ID" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "设施 ID" })).toBeDisabled();
     expect(screen.getByRole("combobox", { name: "排序" })).toBeDisabled();
-    expect(
-      screen.getByText("当前服务尚不支持此筛选条件。"),
-    ).toBeVisible();
+    expect(screen.getByText("当前服务尚不支持此筛选条件。")).toBeVisible();
     expect(screen.getAllByText("—")).toHaveLength(5);
   });
 
@@ -191,7 +188,9 @@ describe("PoiListScreen", () => {
     renderScreen(
       { kind: "ready", page: fixturePoiListPage },
       {
-        onDeleteConfirm: (poi) => deleted.push(poi.id),
+        onDeleteConfirm: (poi) => {
+          deleted.push(poi.id);
+        },
         onPoiNavigate: (poi) => navigated.push(poi.id),
       },
     );
@@ -201,15 +200,70 @@ describe("PoiListScreen", () => {
 
     await user.click(screen.getByRole("button", { name: "删除 海鲜四季" }));
     expect(screen.getByRole("dialog", { name: "删除 POI" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "删除 POI" })).toHaveTextContent(
+      "海鲜四季",
+    );
     await user.click(screen.getByRole("button", { name: "确认删除" }));
     expect(deleted).toEqual(["poi-haixian"]);
   });
+
+  it("submits deletion once with the row version and a non-empty idempotency key", async () => {
+    const user = userEvent.setup();
+    let resolveDelete!: () => void;
+    const onDeleteConfirm = vi.fn(
+      (poi: PoiListItem, command: VersionedPoiAction) => {
+        void poi;
+        void command;
+        return new Promise<void>((resolve) => {
+          resolveDelete = resolve;
+        });
+      },
+    );
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPage },
+      { onDeleteConfirm },
+    );
+
+    await user.click(screen.getByRole("button", { name: "删除 海鲜四季" }));
+    const confirm = screen.getByRole("button", { name: "确认删除" });
+    await user.click(confirm);
+    await user.click(confirm);
+
+    expect(onDeleteConfirm).toHaveBeenCalledOnce();
+    expect(onDeleteConfirm).toHaveBeenCalledWith(fixturePoiListPage.items[0], {
+      idempotencyKey: expect.any(String),
+      poiId: "poi-haixian",
+      version: 3,
+    });
+    expect(onDeleteConfirm.mock.calls[0]?.[1].idempotencyKey).not.toHaveLength(
+      0,
+    );
+    expect(confirm).toBeDisabled();
+    resolveDelete();
+  });
+
+  it.each([
+    ["unauthorized", "管理员会话已失效", "返回管理后台入口"],
+    ["forbidden", "当前管理员无权访问 POI 数据中心", "返回管理后台首页"],
+  ] as const)(
+    "renders dedicated %s instructions and an explicit action",
+    async (kind, instruction, actionLabel) => {
+      const user = userEvent.setup();
+      const onSessionAction = vi.fn();
+      renderScreen({ kind }, { onSessionAction });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(instruction);
+      await user.click(screen.getByRole("button", { name: actionLabel }));
+      expect(onSessionAction).toHaveBeenCalledWith({ kind });
+    },
+  );
 
   it.each<PoiListScreenState>([
     { kind: "loading" },
     { kind: "empty" },
     { kind: "error", message: "POI 数据暂时不可用" },
     { kind: "unauthorized" },
+    { kind: "forbidden" },
   ])("renders the %s state without stale rows", (state) => {
     renderScreen(state);
 
@@ -219,8 +273,10 @@ describe("PoiListScreen", () => {
       expect(screen.getByText("暂无 POI")).toBeVisible();
     } else if (state.kind === "error") {
       expect(screen.getByRole("alert")).toHaveTextContent(state.message);
+    } else if (state.kind === "unauthorized") {
+      expect(screen.getByText("管理员会话已失效")).toBeVisible();
     } else {
-      expect(screen.getByText("无权访问 POI 数据中心")).toBeVisible();
+      expect(screen.getByText("当前管理员无权访问 POI 数据中心")).toBeVisible();
     }
     expect(screen.queryByText("海鲜四季")).not.toBeInTheDocument();
   });

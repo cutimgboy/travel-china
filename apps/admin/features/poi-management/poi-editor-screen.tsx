@@ -1,10 +1,24 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Badge, Button, Card, CardContent, Select } from "@travel-china/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  Select,
+} from "@travel-china/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
+import type { AdminSessionState } from "../../lib/admin-session";
+import {
+  isPoiAdminFailure,
+  type PoiAdminFailure,
+  type PoiAdminGateway,
+  type PoiEditorRecord,
+} from "./poi-admin-gateway";
 import type {
   PoiEditorOption,
   PoiStatusLogEntry,
@@ -39,10 +53,15 @@ export type PoiEditorSection =
 export interface PoiEditorScreenProps {
   categoryLocked: boolean;
   confirmNavigation?: (destination: string) => boolean;
+  confirmReload?: () => boolean;
+  createIdempotencyKey?: () => string;
   dictionaries: PoiEditorDictionaries;
+  gateway: Pick<PoiAdminGateway, "offline" | "publish" | "saveDraft">;
   initialDraft: PoiEditorDraft;
   onDraftChange?: (draft: PoiEditorDraft) => void;
   onNavigate: (destination: string) => void;
+  onReload: () => void;
+  poiId: string;
   status: PoiStatusView;
   statusLog: readonly PoiStatusLogEntry[];
   version: number;
@@ -87,6 +106,33 @@ function defaultConfirmation(destination: string): boolean {
   return window.confirm(`有未保存的更改，确定离开并前往 ${destination} 吗？`);
 }
 
+function defaultReloadConfirmation(): boolean {
+  return window.confirm("重新加载将丢失当前未保存的本地草稿，确定继续吗？");
+}
+
+function defaultIdempotencyKey(): string {
+  const generated = globalThis.crypto?.randomUUID?.();
+  return (
+    generated ?? `poi-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function nonEmptyIdempotencyKey(createKey: () => string): string {
+  const key = createKey().trim();
+  return key.length > 0 ? key : defaultIdempotencyKey();
+}
+
+function fieldErrorMessage(field: string, code: string): string {
+  const knownMessages: Record<string, string> = {
+    "categoryDetails.cuisineId": "请选择菜系",
+    facilityIds: "请选择设施",
+    "location.latitude": "请补充有效纬度",
+    "media.0.altText": "请补充媒体替代文本",
+    "translations.zh.name": "请补充简体中文名称",
+  };
+  return knownMessages[field] ?? `${field}：${code}`;
+}
+
 const narrowEditorQuery = "(max-width: 1199px)";
 
 function subscribeToNarrowEditor(onStoreChange: () => void): () => void {
@@ -114,17 +160,32 @@ function useNarrowEditor(): boolean {
 export function PoiEditorScreen({
   categoryLocked,
   confirmNavigation = defaultConfirmation,
+  confirmReload = defaultReloadConfirmation,
+  createIdempotencyKey = defaultIdempotencyKey,
   dictionaries,
+  gateway,
   initialDraft,
   onDraftChange,
   onNavigate,
+  onReload,
+  poiId,
   status,
   statusLog,
   version,
 }: PoiEditorScreenProps) {
   const [activeSection, setActiveSection] = useState<PoiEditorSection>("basic");
+  const [actionFailure, setActionFailure] = useState<PoiAdminFailure>();
+  const [confirmation, setConfirmation] = useState<"offline" | "publish">();
+  const [currentStatus, setCurrentStatus] = useState(status);
+  const [currentVersion, setCurrentVersion] = useState(version);
   const [previewLocale, setPreviewLocale] = useState<PoiLocale>("en");
   const [previewOverride, setPreviewOverride] = useState<boolean>();
+  const [saveMayBePartial, setSaveMayBePartial] = useState(false);
+  const [session, setSession] = useState<AdminSessionState>({ kind: "ready" });
+  const [submitting, setSubmitting] = useState<
+    "offline" | "publish" | "save" | undefined
+  >();
+  const submissionInFlight = useRef(false);
   const narrowEditor = useNarrowEditor();
   const previewVisible = previewOverride ?? !narrowEditor;
   const form = useForm<PoiEditorDraft>({
@@ -153,14 +214,74 @@ export function PoiEditorScreen({
   useEffect(() => {
     if (authoritativeVersion.current === version) return;
     authoritativeVersion.current = version;
+    setCurrentStatus(status);
+    setCurrentVersion(version);
+    setActionFailure(undefined);
+    setSaveMayBePartial(false);
+    setSession({ kind: "ready" });
     form.reset(initialDraft);
-  }, [form, initialDraft, version]);
+  }, [form, initialDraft, status, version]);
 
   useDirtyNavigationBoundary({
     confirmNavigation,
     dirty: isDirty,
     onNavigate,
   });
+
+  const poiName = draft.translations.zh.name.trim() || "未命名 POI";
+
+  function applyRecord(record: PoiEditorRecord): void {
+    authoritativeVersion.current = record.version;
+    setCurrentStatus(record.status);
+    setCurrentVersion(record.version);
+    setActionFailure(undefined);
+    setSaveMayBePartial(false);
+    setSession({ kind: "ready" });
+    setConfirmation(undefined);
+    form.reset(record.draft);
+  }
+
+  async function runAction(action: "offline" | "publish" | "save") {
+    if (submissionInFlight.current) return;
+    submissionInFlight.current = true;
+    setSubmitting(action);
+    setActionFailure(undefined);
+    setSaveMayBePartial(false);
+    setSession({ kind: "ready" });
+    try {
+      const idempotencyKey = nonEmptyIdempotencyKey(createIdempotencyKey);
+      const record =
+        action === "save"
+          ? await gateway.saveDraft({
+              draft,
+              idempotencyKey,
+              poiId,
+              version: currentVersion,
+            })
+          : await gateway[action]({
+              idempotencyKey,
+              poiId,
+              version: currentVersion,
+            });
+      applyRecord(record);
+    } catch (error) {
+      const failure: PoiAdminFailure = isPoiAdminFailure(error)
+        ? error
+        : { kind: "service", requestId: "unknown", retryable: false };
+      setActionFailure(failure);
+      setSaveMayBePartial(action === "save");
+      if (failure.kind === "unauthorized" || failure.kind === "forbidden") {
+        setSession({ kind: failure.kind });
+      }
+    } finally {
+      submissionInFlight.current = false;
+      setSubmitting(undefined);
+    }
+  }
+
+  function reloadAfterConfirmation(): void {
+    if (confirmReload()) onReload();
+  }
 
   return (
     <FormProvider {...form}>
@@ -180,14 +301,35 @@ export function PoiEditorScreen({
               POI 编辑器
             </h1>
             <div className="mt-2 flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-              <Badge variant="warning">{status}</Badge>
-              <span>版本 {version}</span>
+              <Badge variant="warning">{currentStatus}</Badge>
+              <span>版本 {currentVersion}</span>
               <span aria-live="polite">
                 {isDirty ? "有未保存的更改" : "所有更改已保存"}
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              disabled={submitting !== undefined}
+              loading={submitting === "save"}
+              onClick={() => void runAction("save")}
+              type="button"
+              variant="secondary"
+            >
+              保存草稿
+            </Button>
+            <Button
+              disabled={submitting !== undefined}
+              onClick={() =>
+                setConfirmation(
+                  currentStatus === "online" ? "offline" : "publish",
+                )
+              }
+              type="button"
+              variant={currentStatus === "online" ? "outline" : "primary"}
+            >
+              {currentStatus === "online" ? "下线" : "发布"}
+            </Button>
             <Select
               aria-label="预览语言"
               onValueChange={(value) => setPreviewLocale(value as PoiLocale)}
@@ -208,6 +350,111 @@ export function PoiEditorScreen({
             </Button>
           </div>
         </div>
+
+        {session.kind === "unauthorized" ? (
+          <div
+            className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+            role="alert"
+          >
+            <strong>管理员会话已失效</strong>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+              请通过正式管理员入口重新认证后再试。请求 ID：
+              {actionFailure?.requestId}
+            </p>
+            <Button
+              className="mt-3"
+              onClick={() => onNavigate("/admin")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              返回管理后台入口
+            </Button>
+          </div>
+        ) : null}
+        {session.kind === "forbidden" ? (
+          <div
+            className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+            role="alert"
+          >
+            <strong>当前管理员无权执行此操作</strong>
+            <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+              请联系系统管理员申请权限。请求 ID：{actionFailure?.requestId}
+            </p>
+            <Button
+              className="mt-3"
+              onClick={() => onNavigate("/admin/pois")}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              返回 POI 列表
+            </Button>
+          </div>
+        ) : null}
+        {actionFailure?.kind === "notFound" ? (
+          <p role="alert">
+            POI 不存在或已被删除。请求 ID：{actionFailure.requestId}
+          </p>
+        ) : null}
+        {actionFailure?.kind === "service" ? (
+          <p role="alert">
+            {actionFailure.retryable
+              ? "服务暂时不可用，请稍后重试"
+              : "操作未完成，请联系支持人员"}
+            。请求 ID：{actionFailure.requestId}
+          </p>
+        ) : null}
+        {actionFailure?.kind === "validation" ? (
+          <div className="space-y-2" role="alert">
+            <strong>请修正以下字段后重试</strong>
+            <ul className="space-y-1">
+              {actionFailure.fieldErrors.map((fieldError, index) => {
+                const section = toPoiEditorSection(fieldError.field);
+                const message = fieldErrorMessage(
+                  fieldError.field,
+                  fieldError.code,
+                );
+                return (
+                  <li key={`${fieldError.field}-${fieldError.code}-${index}`}>
+                    {section === undefined ? (
+                      <span>
+                        {message}（{fieldError.field}）
+                      </span>
+                    ) : (
+                      <button
+                        className="text-left text-[var(--color-action-primary)] underline"
+                        onClick={() => setActiveSection(section)}
+                        type="button"
+                      >
+                        {message}（{fieldError.field}）
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <small>请求 ID：{actionFailure.requestId}</small>
+          </div>
+        ) : null}
+        {saveMayBePartial &&
+        actionFailure !== undefined &&
+        submitting === undefined ? (
+          <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4">
+            <p>
+              保存包含多个服务端步骤，服务器可能已经保存了较早的部分内容；当前本地草稿仍被保留。
+            </p>
+            <Button
+              className="mt-3"
+              onClick={reloadAfterConfirmation}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              重新加载服务端内容
+            </Button>
+          </div>
+        ) : null}
 
         <div
           className={`grid items-start gap-4 lg:grid-cols-[224px_minmax(0,1fr)] ${
@@ -264,9 +511,9 @@ export function PoiEditorScreen({
                 ) : null}
                 {activeSection === "status-log" ? (
                   <StatusLogPanel
-                    currentStatus={status}
+                    currentStatus={currentStatus}
                     entries={statusLog}
-                    version={version}
+                    version={currentVersion}
                   />
                 ) : null}
               </form>
@@ -279,6 +526,80 @@ export function PoiEditorScreen({
             </div>
           ) : null}
         </div>
+
+        <Dialog
+          closeLabel="关闭"
+          description="服务端内容不会自动与本地草稿合并。"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button
+                onClick={() => setActionFailure(undefined)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                继续编辑
+              </Button>
+              <Button
+                onClick={reloadAfterConfirmation}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                重新加载服务端内容
+              </Button>
+            </div>
+          }
+          onOpenChange={(open) => {
+            if (!open) setActionFailure(undefined);
+          }}
+          open={actionFailure?.kind === "conflict"}
+          title="内容版本已变化"
+        >
+          <p>
+            其他管理员已更新此
+            POI。当前本地草稿已保留，请重新加载后人工处理差异。
+          </p>
+        </Dialog>
+
+        <Dialog
+          closeLabel="关闭"
+          description="操作将由服务端校验当前版本。"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button
+                disabled={submitting !== undefined}
+                onClick={() => setConfirmation(undefined)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                取消
+              </Button>
+              <Button
+                disabled={submitting !== undefined}
+                loading={submitting === confirmation}
+                onClick={() => {
+                  if (confirmation !== undefined) void runAction(confirmation);
+                }}
+                size="sm"
+                type="button"
+                variant={confirmation === "offline" ? "destructive" : "primary"}
+              >
+                确认{confirmation === "offline" ? "下线" : "发布"}
+              </Button>
+            </div>
+          }
+          onOpenChange={(open) => {
+            if (!open && submitting === undefined) setConfirmation(undefined);
+          }}
+          open={confirmation !== undefined}
+          title={confirmation === "offline" ? "下线 POI" : "发布 POI"}
+        >
+          <p>
+            确认{confirmation === "offline" ? "下线" : "发布"}“{poiName}”吗？
+          </p>
+        </Dialog>
       </section>
     </FormProvider>
   );

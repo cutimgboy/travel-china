@@ -13,8 +13,14 @@ import {
   TabsTrigger,
   type DataTableColumn,
 } from "@travel-china/ui";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
+import type { AdminSessionState } from "../../lib/admin-session";
+import {
+  isPoiAdminFailure,
+  type PoiAdminFailure,
+  type VersionedPoiAction,
+} from "./poi-admin-gateway";
 import type {
   PoiCategoryView,
   PoiListCapabilities,
@@ -31,14 +37,22 @@ export type PoiListScreenState =
   | { kind: "empty"; overview?: PoiListOverview }
   | { kind: "error"; message: string }
   | { kind: "unauthorized" }
+  | { kind: "forbidden" }
   | { kind: "ready"; page: PoiListPage };
+
+type FailedAdminSessionState = Exclude<AdminSessionState, { kind: "ready" }>;
 
 export interface PoiListScreenProps {
   capabilities: PoiListCapabilities;
+  createIdempotencyKey?: () => string;
   onCreate?: () => void;
-  onDeleteConfirm: (poi: PoiListItem) => void;
+  onDeleteConfirm: (
+    poi: PoiListItem,
+    command: VersionedPoiAction,
+  ) => Promise<void> | void;
   onPoiNavigate: (poi: PoiListItem) => void;
   onQueryChange: (query: PoiListQuery) => void;
+  onSessionAction?: (session: FailedAdminSessionState) => void;
   query: PoiListQuery;
   state: PoiListScreenState;
 }
@@ -71,6 +85,18 @@ const overviewCards = [
 
 const unsupportedFilterMessage = "当前服务尚不支持此筛选条件。";
 
+function defaultIdempotencyKey(): string {
+  const generated = globalThis.crypto?.randomUUID?.();
+  return (
+    generated ?? `poi-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function nonEmptyIdempotencyKey(createKey: () => string): string {
+  const key = createKey().trim();
+  return key.length > 0 ? key : defaultIdempotencyKey();
+}
+
 function listData(state: PoiListScreenState): readonly PoiListItem[] {
   return state.kind === "ready" ? state.page.items : [];
 }
@@ -87,14 +113,20 @@ function availableOverview(
 
 export function PoiListScreen({
   capabilities,
+  createIdempotencyKey = defaultIdempotencyKey,
   onCreate,
   onDeleteConfirm,
   onPoiNavigate,
   onQueryChange,
+  onSessionAction,
   query,
   state,
 }: PoiListScreenProps) {
+  const [deleteFailure, setDeleteFailure] = useState<PoiAdminFailure>();
   const [deleteCandidate, setDeleteCandidate] = useState<PoiListItem>();
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [failedSession, setFailedSession] = useState<FailedAdminSessionState>();
+  const deleteInFlight = useRef(false);
   const changeQuery = useCallback(
     (patch: PoiListPatch) => {
       onQueryChange(withPoiListPatch(query, patch));
@@ -167,6 +199,38 @@ export function PoiListScreen({
   const disabledDescriptionId = "poi-list-unsupported-filter";
   const errorContent =
     state.kind === "error" ? <p role="alert">{state.message}</p> : undefined;
+  const visibleSession: FailedAdminSessionState | undefined =
+    state.kind === "unauthorized" || state.kind === "forbidden"
+      ? { kind: state.kind }
+      : failedSession;
+
+  async function confirmDelete(): Promise<void> {
+    if (deleteCandidate === undefined || deleteInFlight.current) return;
+    deleteInFlight.current = true;
+    setDeleteSubmitting(true);
+    setDeleteFailure(undefined);
+    setFailedSession(undefined);
+    try {
+      await onDeleteConfirm(deleteCandidate, {
+        idempotencyKey: nonEmptyIdempotencyKey(createIdempotencyKey),
+        poiId: deleteCandidate.id,
+        version: deleteCandidate.version,
+      });
+      setDeleteCandidate(undefined);
+    } catch (error) {
+      const failure: PoiAdminFailure = isPoiAdminFailure(error)
+        ? error
+        : { kind: "service", requestId: "unknown", retryable: false };
+      setDeleteFailure(failure);
+      if (failure.kind === "unauthorized" || failure.kind === "forbidden") {
+        setFailedSession({ kind: failure.kind });
+        setDeleteCandidate(undefined);
+      }
+    } finally {
+      deleteInFlight.current = false;
+      setDeleteSubmitting(false);
+    }
+  }
 
   return (
     <section aria-labelledby="poi-list-heading" className="space-y-5">
@@ -211,19 +275,20 @@ export function PoiListScreen({
       <Tabs
         onValueChange={(value) =>
           changeQuery({
-            category:
-              value === "all" ? undefined : (value as PoiCategoryView),
+            category: value === "all" ? undefined : (value as PoiCategoryView),
           })
         }
         value={query.category ?? "all"}
       >
         <TabsList aria-label="POI 类型">
           <TabsTrigger value="all">全部 POI</TabsTrigger>
-          {(Object.keys(categoryLabels) as PoiCategoryView[]).map((category) => (
-            <TabsTrigger key={category} value={category}>
-              {categoryLabels[category]}
-            </TabsTrigger>
-          ))}
+          {(Object.keys(categoryLabels) as PoiCategoryView[]).map(
+            (category) => (
+              <TabsTrigger key={category} value={category}>
+                {categoryLabels[category]}
+              </TabsTrigger>
+            ),
+          )}
         </TabsList>
         <TabsPanel value={query.category ?? "all"}>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
@@ -247,7 +312,8 @@ export function PoiListScreen({
               aria-label="状态"
               onValueChange={(value) =>
                 changeQuery({
-                  status: value === "all" ? undefined : (value as PoiStatusView),
+                  status:
+                    value === "all" ? undefined : (value as PoiStatusView),
                 })
               }
               options={[
@@ -261,7 +327,9 @@ export function PoiListScreen({
             />
             <Input
               aria-describedby={
-                capabilities.dictionaryFilter ? undefined : disabledDescriptionId
+                capabilities.dictionaryFilter
+                  ? undefined
+                  : disabledDescriptionId
               }
               aria-label="字典 ID"
               disabled={!capabilities.dictionaryFilter}
@@ -314,8 +382,34 @@ export function PoiListScreen({
         </TabsPanel>
       </Tabs>
 
-      {state.kind === "unauthorized" ? (
-        <p role="alert">无权访问 POI 数据中心</p>
+      {visibleSession?.kind === "unauthorized" ? (
+        <div role="alert">
+          <strong>管理员会话已失效</strong>
+          <p>请通过正式管理员入口重新认证后再试。</p>
+          <Button
+            className="mt-3"
+            onClick={() => onSessionAction?.({ kind: "unauthorized" })}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            返回管理后台入口
+          </Button>
+        </div>
+      ) : visibleSession?.kind === "forbidden" ? (
+        <div role="alert">
+          <strong>当前管理员无权访问 POI 数据中心</strong>
+          <p>请联系系统管理员申请所需权限。</p>
+          <Button
+            className="mt-3"
+            onClick={() => onSessionAction?.({ kind: "forbidden" })}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            返回管理后台首页
+          </Button>
+        </div>
       ) : (
         <DataTable
           columns={columns}
@@ -337,6 +431,21 @@ export function PoiListScreen({
           tableLabel="POI 列表"
         />
       )}
+
+      {deleteFailure !== undefined && failedSession === undefined ? (
+        <p role="alert">
+          {deleteFailure.kind === "notFound"
+            ? "POI 不存在或已被删除"
+            : deleteFailure.kind === "conflict"
+              ? "内容版本已变化，请刷新列表后重试"
+              : deleteFailure.kind === "validation"
+                ? "删除请求未通过服务端校验"
+                : deleteFailure.kind === "service" && deleteFailure.retryable
+                  ? "服务暂时不可用，请稍后重试"
+                  : "操作未完成，请联系支持人员"}
+          。请求 ID：{deleteFailure.requestId}
+        </p>
+      ) : null}
 
       {nextCursor === undefined ? null : (
         <footer className="flex justify-end border-t border-[var(--color-border)] pt-3">
@@ -365,12 +474,9 @@ export function PoiListScreen({
               取消
             </Button>
             <Button
-              onClick={() => {
-                if (deleteCandidate !== undefined) {
-                  onDeleteConfirm(deleteCandidate);
-                  setDeleteCandidate(undefined);
-                }
-              }}
+              disabled={deleteSubmitting}
+              loading={deleteSubmitting}
+              onClick={() => void confirmDelete()}
               size="sm"
               type="button"
               variant="destructive"
@@ -380,7 +486,7 @@ export function PoiListScreen({
           </div>
         }
         onOpenChange={(open) => {
-          if (!open) setDeleteCandidate(undefined);
+          if (!open && !deleteSubmitting) setDeleteCandidate(undefined);
         }}
         open={deleteCandidate !== undefined}
         title="删除 POI"

@@ -1,5 +1,6 @@
 import type { PoiAdminGateway } from "../../features/poi-management/poi-admin-gateway";
 import type { PoiListPage } from "../../features/poi-management/poi-admin-model";
+import { createEmptyPoiEditorDraft } from "../../features/poi-management/poi-editor-draft";
 
 export const fixturePoiListOverview = {
   all: 42,
@@ -53,5 +54,32 @@ export const poiAdminGatewayFixture: PoiAdminGateway = {
   },
   async list() {
     return fixturePoiListPage;
+  },
+  async offline(command) {
+    return {
+      draft: createEmptyPoiEditorDraft("attraction"),
+      id: command.poiId,
+      status: "offline",
+      version: command.version + 1,
+    };
+  },
+  async publish(command) {
+    return {
+      draft: createEmptyPoiEditorDraft("attraction"),
+      id: command.poiId,
+      status: "online",
+      version: command.version + 1,
+    };
+  },
+  async saveDraft(command) {
+    return {
+      draft: command.draft,
+      id: command.poiId,
+      status: "draft",
+      version: command.version + 1,
+    };
+  },
+  async softDelete() {
+    return undefined;
   },
 };

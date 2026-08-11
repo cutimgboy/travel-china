@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type {
+  PoiAdminGateway,
+  SavePoiDraftCommand,
+  VersionedPoiAction,
+} from "./poi-admin-gateway";
 import {
   createEmptyPoiEditorDraft,
   poiLocales,
@@ -52,8 +57,11 @@ function editorProps(
   return {
     categoryLocked: true,
     dictionaries,
+    gateway: createActionGateway(),
     initialDraft: draftFor(),
     onNavigate: () => undefined,
+    onReload: () => undefined,
+    poiId: "poi-forbidden-city",
     status: "draft",
     statusLog: [
       {
@@ -66,6 +74,43 @@ function editorProps(
     ],
     version: 7,
     ...options,
+  };
+}
+
+type EditorActionGateway = Pick<
+  PoiAdminGateway,
+  "offline" | "publish" | "saveDraft"
+>;
+
+function createActionGateway(
+  overrides: Partial<EditorActionGateway> = {},
+): EditorActionGateway {
+  return {
+    async offline(command: { version: number }) {
+      return {
+        draft: draftFor(),
+        id: "poi-forbidden-city",
+        status: "offline",
+        version: command.version + 1,
+      };
+    },
+    async publish(command: { version: number }) {
+      return {
+        draft: draftFor(),
+        id: "poi-forbidden-city",
+        status: "online",
+        version: command.version + 1,
+      };
+    },
+    async saveDraft(command: { draft: PoiEditorDraft; version: number }) {
+      return {
+        draft: command.draft,
+        id: "poi-forbidden-city",
+        status: "draft",
+        version: command.version + 1,
+      };
+    },
+    ...overrides,
   };
 }
 
@@ -580,5 +625,236 @@ describe("PoiEditorScreen", () => {
     expect(toPoiEditorSection("facilityIds")).toBe("facilities");
     expect(toPoiEditorSection("categoryDetails.cuisineId")).toBe("basic");
     expect(toPoiEditorSection("unexpected.field")).toBeUndefined();
+  });
+
+  it("saves one local draft with the current version and one non-empty idempotency key while blocking repeats", async () => {
+    const user = userEvent.setup();
+    let resolveSave!: (record: {
+      draft: PoiEditorDraft;
+      id: string;
+      status: "draft";
+      version: number;
+    }) => void;
+    const saveDraft = vi.fn((command: SavePoiDraftCommand) => {
+      void command;
+      return new Promise<{
+        draft: PoiEditorDraft;
+        id: string;
+        status: "draft";
+        version: number;
+      }>((resolve) => {
+        resolveSave = resolve;
+      });
+    });
+    renderEditor({ gateway: createActionGateway({ saveDraft }) });
+
+    await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
+    const save = screen.getByRole("button", { name: "保存草稿" });
+    await user.click(save);
+    await user.click(save);
+
+    expect(saveDraft).toHaveBeenCalledOnce();
+    expect(saveDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        draft: expect.objectContaining({ referencePrice: "120" }),
+        idempotencyKey: expect.any(String),
+        poiId: "poi-forbidden-city",
+        version: 7,
+      }),
+    );
+    expect(saveDraft.mock.calls[0]?.[0].idempotencyKey).not.toHaveLength(0);
+    expect(save).toBeDisabled();
+
+    const savedDraft = draftFor();
+    savedDraft.referencePrice = "120";
+    resolveSave({
+      draft: savedDraft,
+      id: "poi-forbidden-city",
+      status: "draft",
+      version: 8,
+    });
+    await waitFor(() => expect(screen.getByText("版本 8")).toBeVisible());
+    expect(screen.getByText("所有更改已保存")).toBeVisible();
+  });
+
+  it.each([
+    ["draft", "发布", "发布 POI", "publish", "online"],
+    ["online", "下线", "下线 POI", "offline", "offline"],
+  ] as const)(
+    "requires an exact-name confirmation and blocks repeat %s submissions",
+    async (status, actionLabel, dialogTitle, method, nextStatus) => {
+      const user = userEvent.setup();
+      let resolveAction!: (record: {
+        draft: PoiEditorDraft;
+        id: string;
+        status: "online" | "offline";
+        version: number;
+      }) => void;
+      const action = vi.fn((command: VersionedPoiAction) => {
+        void command;
+        return new Promise<{
+          draft: PoiEditorDraft;
+          id: string;
+          status: "online" | "offline";
+          version: number;
+        }>((resolve) => {
+          resolveAction = resolve;
+        });
+      });
+      renderEditor({
+        gateway: createActionGateway({ [method]: action }),
+        status,
+      });
+
+      await user.click(screen.getByRole("button", { name: actionLabel }));
+      const dialog = screen.getByRole("dialog", { name: dialogTitle });
+      expect(dialog).toHaveTextContent("故宫博物院");
+      const confirm = within(dialog).getByRole("button", {
+        name: `确认${actionLabel}`,
+      });
+      await user.click(confirm);
+      await user.click(confirm);
+
+      expect(action).toHaveBeenCalledOnce();
+      expect(action).toHaveBeenCalledWith({
+        idempotencyKey: expect.any(String),
+        poiId: "poi-forbidden-city",
+        version: 7,
+      });
+      expect(action.mock.calls[0]?.[0].idempotencyKey).not.toHaveLength(0);
+      expect(confirm).toBeDisabled();
+
+      resolveAction({
+        draft: draftFor(),
+        id: "poi-forbidden-city",
+        status: nextStatus,
+        version: 8,
+      });
+      await waitFor(() => expect(screen.getByText("版本 8")).toBeVisible());
+    },
+  );
+
+  it.each([
+    [{ kind: "unauthorized", requestId: "req-401" }, "管理员会话已失效"],
+    [{ kind: "forbidden", requestId: "req-403" }, "当前管理员无权执行此操作"],
+    [{ kind: "notFound", requestId: "req-404" }, "POI 不存在或已被删除"],
+    [{ kind: "conflict", requestId: "req-409" }, "内容版本已变化"],
+    [
+      {
+        fieldErrors: [{ code: "required", field: "translations.zh.name" }],
+        kind: "validation",
+        requestId: "req-422",
+      },
+      "请补充简体中文名称",
+    ],
+    [
+      { kind: "service", requestId: "req-503", retryable: true },
+      "服务暂时不可用，请稍后重试",
+    ],
+    [
+      { kind: "service", requestId: "req-500", retryable: false },
+      "操作未完成，请联系支持人员",
+    ],
+  ] as const)(
+    "preserves the dirty local name for the $kind action failure",
+    async (failure, expectedMessage) => {
+      const user = userEvent.setup();
+      renderEditor({
+        gateway: createActionGateway({
+          saveDraft: vi.fn().mockRejectedValue(failure),
+        }),
+      });
+      await user.click(screen.getByRole("button", { name: "多语言内容" }));
+      await user.click(screen.getByRole("tab", { name: "简体中文" }));
+      const name = screen.getByRole("textbox", { name: "名称" });
+      await user.clear(name);
+      await user.type(name, "尚未保存的本地名称");
+
+      await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+      if (failure.kind === "conflict") {
+        expect(
+          await screen.findByRole("dialog", { name: "内容版本已变化" }),
+        ).toBeVisible();
+      } else {
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          expectedMessage,
+        );
+      }
+      expect(name).toHaveValue("尚未保存的本地名称");
+      expect(screen.getByText("有未保存的更改")).toBeVisible();
+    },
+  );
+
+  it("maps known validation paths to sections and keeps an unknown path only in the summary", async () => {
+    const user = userEvent.setup();
+    renderEditor({
+      gateway: createActionGateway({
+        saveDraft: vi.fn().mockRejectedValue({
+          fieldErrors: [
+            { code: "required", field: "translations.zh.name" },
+            { code: "required", field: "media.0.altText" },
+            { code: "required", field: "location.latitude" },
+            { code: "required", field: "facilityIds" },
+            { code: "required", field: "categoryDetails.cuisineId" },
+            { code: "unsupported", field: "futureSection.unknown" },
+          ],
+          kind: "validation",
+          requestId: "req-validation",
+        }),
+      }),
+    });
+    await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    const summary = await screen.findByRole("alert");
+    expect(summary).toHaveTextContent("translations.zh.name");
+    expect(summary).toHaveTextContent("media.0.altText");
+    expect(summary).toHaveTextContent("location.latitude");
+    expect(summary).toHaveTextContent("facilityIds");
+    expect(summary).toHaveTextContent("categoryDetails.cuisineId");
+    expect(summary).toHaveTextContent("futureSection.unknown");
+    expect(
+      within(summary).queryByRole("button", { name: /futureSection\.unknown/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(summary).getByRole("button", { name: /media\.0\.altText/ }),
+    );
+    expect(screen.getByRole("heading", { name: "媒体" })).toBeVisible();
+  });
+
+  it("warns that a failed save may be partial and reloads only after confirmation", async () => {
+    const user = userEvent.setup();
+    const confirmReload = vi.fn(() => false);
+    const onReload = vi.fn();
+    renderEditor({
+      confirmReload,
+      gateway: createActionGateway({
+        saveDraft: vi.fn().mockRejectedValue({
+          kind: "service",
+          requestId: "req-partial",
+          retryable: true,
+        }),
+      }),
+      onReload,
+    });
+    await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    expect(
+      await screen.findByText(/服务器可能已经保存了较早的部分内容/),
+    ).toBeVisible();
+    const reload = screen.getByRole("button", { name: "重新加载服务端内容" });
+    await user.click(reload);
+    expect(confirmReload).toHaveBeenCalledOnce();
+    expect(onReload).not.toHaveBeenCalled();
+
+    confirmReload.mockReturnValue(true);
+    await user.click(reload);
+    expect(onReload).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+      "120",
+    );
   });
 });
