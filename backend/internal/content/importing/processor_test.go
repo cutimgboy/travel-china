@@ -21,9 +21,11 @@ func TestProcessorReadsPrivateObjectParsesAndCommitsIdempotently(t *testing.T) {
 		SourceTimezone: "Asia/Shanghai", Status: BatchStatusUploaded,
 	}}
 	objects := &processorObjectStore{body: workbook, info: ObjectInfo{Key: store.batch.StorageKey, Size: int64(len(workbook)), ContentType: XLSXContentType, Private: true}}
-	processor := NewProcessor(store, objects, NewWorkbookParser(), ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+	target := &recordingImportTarget{}
+	processor := NewProcessor(store, objects, NewWorkbookParser(), target, ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+	attempt := ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-a"}
 
-	if err := processor.ProcessBatch(context.Background(), batchID, jobID); err != nil {
+	if err := processor.ProcessBatch(context.Background(), batchID, attempt); err != nil {
 		t.Fatalf("ProcessBatch: %v", err)
 	}
 	if store.batch.Status != BatchStatusReadyForReview || len(store.parsed.Records) != 14 || store.parsed.CommentReferenceCount != 229 {
@@ -32,7 +34,10 @@ func TestProcessorReadsPrivateObjectParsesAndCommitsIdempotently(t *testing.T) {
 	if objects.opens != 1 || store.commits != 1 {
 		t.Fatalf("first processing = opens:%d commits:%d", objects.opens, store.commits)
 	}
-	if err := processor.ProcessBatch(context.Background(), batchID, uuid.New()); err != nil {
+	if target.findCalls != 14 {
+		t.Fatalf("valid records matched outside commit = %d calls, want 14", target.findCalls)
+	}
+	if err := processor.ProcessBatch(context.Background(), batchID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-b"}); err != nil {
 		t.Fatalf("idempotent ProcessBatch: %v", err)
 	}
 	if objects.opens != 1 || store.commits != 1 {
@@ -53,9 +58,9 @@ func TestProcessorRejectsNonPrivateOrInvalidWorkbookAndMarksBatchFailed(t *testi
 			batchID := uuid.New()
 			store := &memoryProcessingStore{batch: Batch{ID: batchID, StorageKey: "private.xlsx", ContentType: XLSXContentType, Size: int64(len(test.body)), ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1, SourceTimezone: "UTC", Status: BatchStatusUploaded}}
 			objects := &processorObjectStore{body: test.body, info: ObjectInfo{Key: "private.xlsx", Size: int64(len(test.body)), ContentType: XLSXContentType, Private: test.private}}
-			processor := NewProcessor(store, objects, NewWorkbookParser(), ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+			processor := NewProcessor(store, objects, NewWorkbookParser(), &recordingImportTarget{}, ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
 
-			err := processor.ProcessBatch(context.Background(), batchID, uuid.New())
+			err := processor.ProcessBatch(context.Background(), batchID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-a"})
 			if err == nil || !jobs.IsPermanent(err) {
 				t.Fatalf("ProcessBatch error = %v, want permanent", err)
 			}
@@ -73,28 +78,28 @@ type memoryProcessingStore struct {
 	failures int
 }
 
-func (s *memoryProcessingStore) ClaimProcess(_ context.Context, batchID, _ uuid.UUID, now time.Time) (Batch, bool, error) {
+func (s *memoryProcessingStore) ClaimProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, now time.Time) (ProcessClaim, bool, error) {
 	if s.batch.ID != batchID {
-		return Batch{}, false, &DomainError{Code: CodeNotFound}
+		return ProcessClaim{}, false, &DomainError{Code: CodeNotFound}
 	}
 	if s.batch.Status == BatchStatusReadyForReview || s.batch.Status == BatchStatusCompleted {
-		return s.batch, false, nil
+		return ProcessClaim{Batch: s.batch}, false, nil
 	}
 	s.batch.Status, s.batch.UpdatedAt = BatchStatusProcessing, now
-	return s.batch, true, nil
+	return ProcessClaim{Batch: s.batch, CityID: uuid.MustParse("83000000-0000-5000-8000-000000000020")}, true, nil
 }
 
-func (s *memoryProcessingStore) CommitProcess(_ context.Context, batchID, _ uuid.UUID, parsed ParsedWorkbook, now time.Time) error {
+func (s *memoryProcessingStore) CommitProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, prepared PreparedImport, now time.Time) error {
 	if s.batch.ID != batchID || s.batch.Status != BatchStatusProcessing {
 		return &DomainError{Code: CodeStateConflict}
 	}
-	s.parsed, s.commits = parsed, s.commits+1
-	s.batch.Status, s.batch.TotalRecords, s.batch.ValidRecords = BatchStatusReadyForReview, len(parsed.Records), len(parsed.Records)
+	s.parsed, s.commits = prepared.Parsed, s.commits+1
+	s.batch.Status, s.batch.TotalRecords, s.batch.ValidRecords = BatchStatusReadyForReview, len(prepared.Records), len(prepared.Records)
 	s.batch.UpdatedAt = now
 	return nil
 }
 
-func (s *memoryProcessingStore) FailProcess(_ context.Context, batchID, _ uuid.UUID, _ string, now time.Time) error {
+func (s *memoryProcessingStore) FailProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, _ string, now time.Time) error {
 	if s.batch.ID != batchID {
 		return &DomainError{Code: CodeNotFound}
 	}

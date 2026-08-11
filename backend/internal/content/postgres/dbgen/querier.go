@@ -83,6 +83,7 @@ type Querier interface {
 	LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockImportBatchForProcessing(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error)
 	LockImportBatchSHA(ctx context.Context, fileSha256 string) error
+	LockImportProcessAttempt(ctx context.Context, id pgtype.UUID) (LockImportProcessAttemptRow, error)
 	LockImportRecordForMatchReplacement(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockImportRecordForResolution(ctx context.Context, id pgtype.UUID) (ContentPoiImportRecord, error)
 	LockMedia(ctx context.Context, id pgtype.UUID) (LockMediaRow, error)

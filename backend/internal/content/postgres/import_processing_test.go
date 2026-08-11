@@ -3,30 +3,35 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestImportProcessingStoreUsesJobCASAndAtomicallyPersistsParsedRecords(t *testing.T) {
+func TestImportProcessingStoreAtomicallyPersistsPreparedRecordsAndMatches(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	pool := migratedPOIPool(t, ctx)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	batchID, firstJobID, reclaimJobID := uuid.New(), uuid.New(), uuid.New()
+	batchID, jobID, candidateID := uuid.New(), uuid.New(), uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
 		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
 		VALUES ($1,'poi-imports/synthetic.xlsx','synthetic.xlsx','9191919191919191919191919191919191919191919191919191919191919191',100,$2,'crawler_spreadsheet','unverified','shenzhen/food/seafood','Asia/Shanghai','v1','v1','v1','uploaded',1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
 		t.Fatal(err)
 	}
-	store := NewImportProcessingStore(pool)
-	if _, proceed, err := store.ClaimProcess(ctx, batchID, firstJobID, now.Add(time.Second)); err != nil || !proceed {
-		t.Fatalf("first claim = %v, %v", proceed, err)
+	insertRunningImportJob(t, ctx, pool, jobID, batchID, 1, "worker-a", now)
+	if _, err := pool.Exec(ctx, `INSERT INTO content.pois (id,city_id,poi_category,status,version,created_at,updated_at) VALUES ($1,$2,'restaurant','draft',1,$3,$3)`, candidateID, testShenzhenID, now); err != nil {
+		t.Fatal(err)
 	}
-	if _, proceed, err := store.ClaimProcess(ctx, batchID, reclaimJobID, now.Add(2*time.Second)); err != nil || !proceed {
-		t.Fatalf("reclaim = %v, %v", proceed, err)
+	store := NewImportProcessingStore(pool)
+	attempt := importing.ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-a"}
+	claim, proceed, err := store.ClaimProcess(ctx, batchID, attempt, now.Add(time.Second))
+	if err != nil || !proceed || claim.CityID != testShenzhenID {
+		t.Fatalf("claim = %#v, %v, %v", claim, proceed, err)
 	}
 	parsed := importing.ParsedWorkbook{
 		ParserVersion: importing.SchemaVersionV1, NormalizerVersion: importing.NormalizerVersionV1, CommentReferenceCount: 12,
@@ -37,11 +42,16 @@ func TestImportProcessingStoreUsesJobCASAndAtomicallyPersistsParsedRecords(t *te
 			QualityCodes: []importing.QualityCode{importing.QualityMissingCoordinates, importing.QualityMissingMedia}, CommentReferenceCount: 12,
 		}},
 	}
-	if err := store.CommitProcess(ctx, batchID, firstJobID, parsed, now.Add(3*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
-		t.Fatalf("stale job commit error = %v, want state conflict", err)
-	}
-	if err := store.CommitProcess(ctx, batchID, reclaimJobID, parsed, now.Add(3*time.Second)); err != nil {
+	prepared := importing.PreparedImport{Parsed: parsed, Records: []importing.PreparedRecord{{Source: parsed.Records[0], Record: importing.Record{
+		ID: importProcessingRecordID(batchID, 2), BatchID: batchID, RowNumber: 2, Status: importing.RecordStatusSuggestedMatch, Version: 1,
+		Canonical: importing.ReviewedFields{CityID: testShenzhenID, NormalizedName: "合成海鲜店"},
+		Matches:   []importing.Match{{POIID: candidateID, MatcherVersion: "v1", Score: .6, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1}},
+	}}}}
+	if err := store.CommitProcess(ctx, batchID, attempt, prepared, now.Add(3*time.Second)); err != nil {
 		t.Fatalf("current job commit: %v", err)
+	}
+	if err := store.CommitProcess(ctx, batchID, attempt, prepared, now.Add(4*time.Second)); err != nil {
+		t.Fatalf("same terminal attempt replay: %v", err)
 	}
 
 	var status string
@@ -53,7 +63,7 @@ func TestImportProcessingStoreUsesJobCASAndAtomicallyPersistsParsedRecords(t *te
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_import_records WHERE batch_id=$1`, batchID).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if status != "ready_for_review" || total != 1 || valid != 1 || pending != 1 || rows != 1 || persistedJob != reclaimJobID {
+	if status != "ready_for_review" || total != 1 || valid != 1 || pending != 1 || rows != 1 || persistedJob != jobID {
 		t.Fatalf("batch result = status:%s total:%d valid:%d pending:%d rows:%d job:%s", status, total, valid, pending, rows, persistedJob)
 	}
 	var rawPayload json.RawMessage
@@ -66,8 +76,72 @@ func TestImportProcessingStoreUsesJobCASAndAtomicallyPersistsParsedRecords(t *te
 	if rawName != "合成海鲜店" || normalizedName != "合成海鲜店" || category != "restaurant" || explore != "food" || subcategory != "seafood" || openingPeriods != 7 || len(quality) != 2 || !json.Valid(rawPayload) {
 		t.Fatalf("record result = raw:%s normalized:%s category:%s/%s/%s periods:%d quality:%v payload:%s", rawName, normalizedName, category, explore, subcategory, openingPeriods, quality, rawPayload)
 	}
-	if _, proceed, err := store.ClaimProcess(ctx, batchID, uuid.New(), now.Add(4*time.Second)); err != nil || proceed {
+	var matchPOI uuid.UUID
+	var matchRank int
+	var matchReasons []string
+	if err := pool.QueryRow(ctx, `SELECT poi_id,candidate_rank,reason_codes FROM content.poi_import_matches WHERE record_id=$1`, prepared.Records[0].Record.ID).Scan(&matchPOI, &matchRank, &matchReasons); err != nil || matchPOI != candidateID || matchRank != 1 || len(matchReasons) != 1 || matchReasons[0] != "NAME_EXACT" {
+		t.Fatalf("persisted match = %s/%d/%v, %v", matchPOI, matchRank, matchReasons, err)
+	}
+	if _, proceed, err := store.ClaimProcess(ctx, batchID, attempt, now.Add(5*time.Second)); err != nil || proceed {
 		t.Fatalf("completed replay claim = %v, %v; want false, nil", proceed, err)
+	}
+}
+
+func TestImportProcessingStoreFencesReclaimedAttemptForSameJobID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	batchID, jobID := uuid.New(), uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
+		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
+		VALUES ($1,'poi-imports/fenced.xlsx','fenced.xlsx','9393939393939393939393939393939393939393939393939393939393939393',100,$2,'crawler_spreadsheet','unverified','shenzhen/food/seafood','Asia/Shanghai','v1','v1','v1','uploaded',1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs
+		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
+		VALUES ($1,'poi_import.process',$2,'{}','running',1,5,$3,'worker-a',$4,$3,$3)`, jobID, batchID.String()+":v1", now, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	store := NewImportProcessingStore(pool)
+	first := importing.ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-a"}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET kind='reference.reconcile' WHERE id=$1`, jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.ClaimProcess(ctx, batchID, first, now.Add(time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+		t.Fatalf("wrong-kind attempt claim error = %v, want state conflict", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET kind='poi_import.process',dedupe_key='wrong-batch:v1' WHERE id=$1`, jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.ClaimProcess(ctx, batchID, first, now.Add(time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+		t.Fatalf("wrong-dedupe attempt claim error = %v, want state conflict", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET dedupe_key=$2 WHERE id=$1`, jobID, batchID.String()+":v1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, proceed, err := store.ClaimProcess(ctx, batchID, first, now.Add(time.Second)); err != nil || !proceed {
+		t.Fatalf("first attempt claim = %v, %v", proceed, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET attempts=2,lease_owner='worker-b',lease_expires_at=$2,updated_at=$3 WHERE id=$1`, jobID, now.Add(2*time.Minute), now.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	second := importing.ProcessAttempt{JobID: jobID, Attempt: 2, LeaseOwner: "worker-b"}
+	if _, proceed, err := store.ClaimProcess(ctx, batchID, second, now.Add(3*time.Second)); err != nil || !proceed {
+		t.Fatalf("reclaimed attempt claim = %v, %v", proceed, err)
+	}
+	prepared := importing.PreparedImport{Parsed: importing.ParsedWorkbook{ParserVersion: "v1", NormalizerVersion: "v1"}}
+	if err := store.CommitProcess(ctx, batchID, first, prepared, now.Add(4*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+		t.Fatalf("stale attempt commit error = %v, want state conflict", err)
+	}
+	if err := store.FailProcess(ctx, batchID, first, "STALE_FAILURE", now.Add(4*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+		t.Fatalf("stale attempt failure error = %v, want state conflict", err)
+	}
+	if err := store.CommitProcess(ctx, batchID, second, prepared, now.Add(5*time.Second)); err != nil {
+		t.Fatalf("current attempt commit: %v", err)
+	}
+	if err := store.CommitProcess(ctx, batchID, second, prepared, now.Add(6*time.Second)); err != nil {
+		t.Fatalf("same terminal attempt replay: %v", err)
 	}
 }
 
@@ -78,22 +152,40 @@ func TestImportProcessingStoreMarksOnlyCurrentJobFailed(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	batchID, jobID := uuid.New(), uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
-		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
-		VALUES ($1,'k','f','9292929292929292929292929292929292929292929292929292929292929292',1,$2,'crawler_spreadsheet','unverified','UTC','v1','v1','v1','uploaded',1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
+		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
+		VALUES ($1,'k','f','9292929292929292929292929292929292929292929292929292929292929292',1,$2,'crawler_spreadsheet','unverified','shenzhen/food/seafood','UTC','v1','v1','v1','uploaded',1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
 		t.Fatal(err)
 	}
+	insertRunningImportJob(t, ctx, pool, jobID, batchID, 1, "worker-a", now)
 	store := NewImportProcessingStore(pool)
-	if _, proceed, err := store.ClaimProcess(ctx, batchID, jobID, now.Add(time.Second)); err != nil || !proceed {
+	attempt := importing.ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-a"}
+	if _, proceed, err := store.ClaimProcess(ctx, batchID, attempt, now.Add(time.Second)); err != nil || !proceed {
 		t.Fatalf("claim = %v, %v", proceed, err)
 	}
-	if err := store.FailProcess(ctx, batchID, uuid.New(), "WRONG_OWNER", now.Add(2*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+	if err := store.FailProcess(ctx, batchID, importing.ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-b"}, "WRONG_OWNER", now.Add(2*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
 		t.Fatalf("stale fail error = %v", err)
 	}
-	if err := store.FailProcess(ctx, batchID, jobID, "IMPORT_FILE_INVALID", now.Add(2*time.Second)); err != nil {
+	if err := store.FailProcess(ctx, batchID, attempt, "IMPORT_FILE_INVALID", now.Add(2*time.Second)); err != nil {
 		t.Fatalf("current fail: %v", err)
+	}
+	if err := store.FailProcess(ctx, batchID, attempt, "IMPORT_FILE_INVALID", now.Add(3*time.Second)); err != nil {
+		t.Fatalf("same terminal failure replay: %v", err)
 	}
 	var status, code string
 	if err := pool.QueryRow(ctx, `SELECT status,error_code FROM content.poi_import_batches WHERE id=$1`, batchID).Scan(&status, &code); err != nil || status != "failed" || code != "IMPORT_FILE_INVALID" {
 		t.Fatalf("failed batch = %s/%s, %v", status, code, err)
 	}
+}
+
+func insertRunningImportJob(t *testing.T, ctx context.Context, pool *pgxpool.Pool, jobID, batchID uuid.UUID, attempt int, owner string, now time.Time) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs
+		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
+		VALUES ($1,'poi_import.process',$2,'{}','running',$3,5,$4,$5,$6,$4,$4)`, jobID, batchID.String()+":v1", attempt, now, owner, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func importProcessingRecordID(batchID uuid.UUID, row int) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("travel-china:poi-import-record:"+batchID.String()+":"+strconv.Itoa(row)))
 }

@@ -11,7 +11,7 @@ import (
 )
 
 type BatchProcessor interface {
-	ProcessBatch(ctx context.Context, batchID, jobID uuid.UUID) error
+	ProcessBatch(ctx context.Context, batchID uuid.UUID, attempt ProcessAttempt) error
 }
 
 type JobHandler struct{ processor BatchProcessor }
@@ -34,7 +34,10 @@ func (h *JobHandler) Handle(ctx context.Context, job jobs.Job) error {
 	if err != nil || batchID == uuid.Nil {
 		return jobs.Permanent(errors.New("import job batchId must be a UUID"))
 	}
-	return h.processor.ProcessBatch(ctx, batchID, job.ID)
+	if job.Attempts < 1 || job.LeaseOwner == "" {
+		return jobs.Permanent(errors.New("import job requires a claimed attempt and lease owner"))
+	}
+	return h.processor.ProcessBatch(ctx, batchID, ProcessAttempt{JobID: job.ID, Attempt: job.Attempts, LeaseOwner: job.LeaseOwner})
 }
 
 var _ jobs.Handler = (*JobHandler)(nil)

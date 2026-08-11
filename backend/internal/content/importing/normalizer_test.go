@@ -34,3 +34,15 @@ func TestParserMarksInvalidCandidateValuesWithoutDroppingRawEvidence(t *testing.
 		t.Fatal("invalid values must not become canonical candidates")
 	}
 }
+
+func TestParserNormalizesChinaLandlineForPOICandidateMatching(t *testing.T) {
+	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
+	parsed, err := importing.NewWorkbookParser().Parse(context.Background(), bytes.NewReader(workbook), int64(len(workbook)), parserOptions(importing.SchemaVersionV1))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	phone := parsed.Records[1].Candidate.Phone
+	if phone == nil || *phone != "+8675512345678" {
+		t.Fatalf("normalized Shenzhen landline = %v, want +8675512345678", phone)
+	}
+}

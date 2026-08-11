@@ -49,6 +49,17 @@ func TestPOIEndToEnd(t *testing.T) {
 	poiService := contentpostgres.NewPOIService(info.Pool, uuid.New, time.Now, metadata)
 	importService := importing.NewService(contentpostgres.NewImportStore(info.Pool), objects, importing.NewWorkbookParser(), poiService, uuid.New, time.Now, metadata)
 	server := newPOIE2EServer(t, info.Pool, poiService, importService, actor)
+	matchingPhone := "+8675512345678"
+	existingCandidate, err := poiService.CreateDraft(ctx, actor, poi.CreateDraft{
+		CityID: uuid.MustParse(e2eCityID), Category: poi.CategoryRestaurant, Phone: &matchingPhone,
+		Translations: []poi.TranslationInput{
+			{Locale: "zh", FieldCode: "name", Content: "合成海鲜店02"},
+			{Locale: "zh", FieldCode: "address", Content: "合成路2号"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create existing import candidate: %v", err)
+	}
 
 	worker, err := bootstrap.NewWorker(info.Pool, objects, 30*time.Second, time.Second, slog.Default())
 	if err != nil {
@@ -83,14 +94,26 @@ func TestPOIEndToEnd(t *testing.T) {
 	if len(page.Items) != 14 {
 		t.Fatalf("import records = %d, want 14", len(page.Items))
 	}
-	resolve := e2eRequest(server, http.MethodPost, "/api/admin/v1/poi-import-records/"+page.Items[0].Id.String()+"/resolve", strings.NewReader(`{"version":1,"decision":"create_draft"}`), map[string]string{
+	matched := e2eRecordAtRow(t, page.Items, 3)
+	if matched.Status != generatedadmin.ImportRecordStatus("suggested_match") || matched.Candidates == nil || len(*matched.Candidates) != 1 {
+		t.Fatalf("matched import record = %#v, want one suggested candidate", matched)
+	}
+	candidate := (*matched.Candidates)[0]
+	if candidate.PoiId != existingCandidate.ID || candidate.Score != 1 || strings.Join(candidate.ReasonCodes, ",") != "NAME_EXACT,PHONE_EXACT,ADDRESS_EXACT" {
+		t.Fatalf("persisted import candidate = %#v, want exact existing POI with ordered reason codes", candidate)
+	}
+	unmatched := e2eRecordAtRow(t, page.Items, 2)
+	if unmatched.Status != generatedadmin.ImportRecordStatus("unmatched") || (unmatched.Candidates != nil && len(*unmatched.Candidates) != 0) {
+		t.Fatalf("unmatched import record = %#v", unmatched)
+	}
+	resolve := e2eRequest(server, http.MethodPost, "/api/admin/v1/poi-import-records/"+unmatched.Id.String()+"/resolve", strings.NewReader(`{"version":1,"decision":"create_draft"}`), map[string]string{
 		"Content-Type": "application/json", "Idempotency-Key": "synthetic-create-draft",
 	})
 	if resolve.Code != http.StatusOK {
 		t.Fatalf("resolve = %d %s", resolve.Code, resolve.Body.String())
 	}
 	var poiID uuid.UUID
-	if err := info.Pool.QueryRow(ctx, `SELECT linked_poi_id FROM content.poi_import_records WHERE id=$1`, page.Items[0].Id).Scan(&poiID); err != nil {
+	if err := info.Pool.QueryRow(ctx, `SELECT linked_poi_id FROM content.poi_import_records WHERE id=$1`, unmatched.Id).Scan(&poiID); err != nil {
 		t.Fatalf("read resolved linked POI: %v", err)
 	}
 	blockedPublish := e2eRequest(server, http.MethodPost, "/api/admin/v1/pois/"+poiID.String()+"/publish", strings.NewReader(`{"version":1}`), e2eJSONHeaders("synthetic-blocked-publish"))
@@ -147,6 +170,17 @@ func TestPOIEndToEnd(t *testing.T) {
 	}
 
 	assertE2EReferenceFamilies(t, ctx, info.Pool)
+}
+
+func e2eRecordAtRow(t *testing.T, records []generatedadmin.ImportRecordSummary, rowNumber int) generatedadmin.ImportRecordSummary {
+	t.Helper()
+	for _, record := range records {
+		if record.RowNumber == rowNumber {
+			return record
+		}
+	}
+	t.Fatalf("import record row %d not found", rowNumber)
+	return generatedadmin.ImportRecordSummary{}
 }
 
 func migratedAndSeededPOIPool(t *testing.T, ctx context.Context) PoolInfo {
@@ -273,7 +307,11 @@ func waitForBatchReady(t *testing.T, server http.Handler, batchID uuid.UUID) {
 				return
 			}
 			if string(batch.Status) == string(importing.BatchStatusFailed) {
-				t.Fatalf("batch processing failed: %#v", batch)
+				code := ""
+				if batch.ErrorCode != nil {
+					code = *batch.ErrorCode
+				}
+				t.Fatalf("batch processing failed with %s: %#v", code, batch)
 			}
 		}
 		time.Sleep(10 * time.Millisecond)

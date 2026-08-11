@@ -59,6 +59,12 @@ WHERE batch_id = sqlc.arg(batch_id)
 ORDER BY row_number, id
 LIMIT sqlc.arg(row_limit);
 
+-- name: LockImportProcessAttempt :one
+SELECT id,kind,dedupe_key,status,attempts,lease_owner
+FROM platform.jobs
+WHERE id = sqlc.arg(id)
+FOR SHARE;
+
 -- name: LockImportBatchForProcessing :one
 SELECT * FROM content.poi_import_batches WHERE id = sqlc.arg(id) FOR UPDATE;
 

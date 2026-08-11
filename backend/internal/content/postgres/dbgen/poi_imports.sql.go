@@ -575,6 +575,36 @@ func (q *Queries) LockImportBatchSHA(ctx context.Context, fileSha256 string) err
 	return err
 }
 
+const lockImportProcessAttempt = `-- name: LockImportProcessAttempt :one
+SELECT id,kind,dedupe_key,status,attempts,lease_owner
+FROM platform.jobs
+WHERE id = $1
+FOR SHARE
+`
+
+type LockImportProcessAttemptRow struct {
+	ID         pgtype.UUID `json:"id"`
+	Kind       string      `json:"kind"`
+	DedupeKey  string      `json:"dedupe_key"`
+	Status     string      `json:"status"`
+	Attempts   int32       `json:"attempts"`
+	LeaseOwner pgtype.Text `json:"lease_owner"`
+}
+
+func (q *Queries) LockImportProcessAttempt(ctx context.Context, id pgtype.UUID) (LockImportProcessAttemptRow, error) {
+	row := q.db.QueryRow(ctx, lockImportProcessAttempt, id)
+	var i LockImportProcessAttemptRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DedupeKey,
+		&i.Status,
+		&i.Attempts,
+		&i.LeaseOwner,
+	)
+	return i, err
+}
+
 const lockImportRecordForResolution = `-- name: LockImportRecordForResolution :one
 SELECT id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at FROM content.poi_import_records WHERE id = $1 FOR UPDATE
 `

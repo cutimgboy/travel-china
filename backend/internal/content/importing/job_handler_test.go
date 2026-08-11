@@ -14,12 +14,14 @@ func TestJobHandlerProcessesBatchIdentityFromDurablePayload(t *testing.T) {
 	processor := &recordingBatchProcessor{}
 	handler := NewJobHandler(processor)
 	payload, _ := json.Marshal(map[string]string{"batchId": batchID.String()})
+	job := jobs.Job{ID: jobID, Kind: "poi_import.process", Payload: payload, Attempts: 2, LeaseOwner: "worker-b"}
 
-	if err := handler.Handle(context.Background(), jobs.Job{ID: jobID, Kind: "poi_import.process", Payload: payload}); err != nil {
+	if err := handler.Handle(context.Background(), job); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
-	if processor.batchID != batchID || processor.jobID != jobID || processor.calls != 1 {
-		t.Fatalf("processor call = batch:%s job:%s calls:%d", processor.batchID, processor.jobID, processor.calls)
+	wantAttempt := ProcessAttempt{JobID: jobID, Attempt: 2, LeaseOwner: "worker-b"}
+	if processor.batchID != batchID || processor.attempt != wantAttempt || processor.calls != 1 {
+		t.Fatalf("processor call = batch:%s attempt:%#v calls:%d", processor.batchID, processor.attempt, processor.calls)
 	}
 }
 
@@ -35,12 +37,12 @@ func TestJobHandlerTreatsInvalidPayloadAsPermanent(t *testing.T) {
 
 type recordingBatchProcessor struct {
 	batchID uuid.UUID
-	jobID   uuid.UUID
+	attempt ProcessAttempt
 	calls   int
 }
 
-func (p *recordingBatchProcessor) ProcessBatch(_ context.Context, batchID, jobID uuid.UUID) error {
-	p.batchID, p.jobID = batchID, jobID
+func (p *recordingBatchProcessor) ProcessBatch(_ context.Context, batchID uuid.UUID, attempt ProcessAttempt) error {
+	p.batchID, p.attempt = batchID, attempt
 	p.calls++
 	return nil
 }

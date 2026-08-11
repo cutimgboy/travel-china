@@ -84,7 +84,7 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 		t.Fatal(err)
 	}
 	batchID := uuid.New()
-	if err := registry.Handlers()["poi_import.process"].Handle(context.Background(), jobs.Job{ID: uuid.New(), Payload: []byte(`{"batchId":"` + batchID.String() + `"}`)}); err != nil {
+	if err := registry.Handlers()["poi_import.process"].Handle(context.Background(), jobs.Job{ID: uuid.New(), Attempts: 1, LeaseOwner: "worker-a", Payload: []byte(`{"batchId":"` + batchID.String() + `"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := registry.Handlers()["reference.reconcile"].Handle(context.Background(), jobs.Job{ID: uuid.New()}); err != nil {
@@ -146,7 +146,7 @@ type workerProcessorStub struct {
 	calls   int
 }
 
-func (p *workerProcessorStub) ProcessBatch(_ context.Context, batchID, _ uuid.UUID) error {
+func (p *workerProcessorStub) ProcessBatch(_ context.Context, batchID uuid.UUID, _ importing.ProcessAttempt) error {
 	p.batchID, p.calls = batchID, p.calls+1
 	return nil
 }

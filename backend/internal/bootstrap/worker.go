@@ -79,6 +79,7 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 		contentpostgres.NewImportProcessingStore(pool),
 		objects,
 		importing.NewWorkbookParser(),
+		contentpostgres.NewPOIService(pool, nil, nil, nil),
 		importing.ProcessLimits{MaxFileBytes: importMaxFileBytes, MaxRows: importMaxRows, MaxUnzippedBytes: importMaxUnzippedBytes},
 		nil,
 	)

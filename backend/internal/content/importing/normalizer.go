@@ -93,7 +93,18 @@ func normalizePhone(value string) (string, bool) {
 	if !regexp.MustCompile(`^\+?[0-9]{7,15}$`).MatchString(phone) || strings.HasPrefix(phone, "0000000") {
 		return "", false
 	}
-	return phone, true
+	switch {
+	case strings.HasPrefix(phone, "+"):
+		return phone, true
+	case strings.HasPrefix(phone, "86"):
+		return "+" + phone, true
+	case strings.HasPrefix(phone, "0"):
+		return "+86" + strings.TrimPrefix(phone, "0"), true
+	case len(phone) == 11 && strings.HasPrefix(phone, "1"):
+		return "+86" + phone, true
+	default:
+		return "", false
+	}
 }
 
 func normalizePrice(value string) (string, bool) {
