@@ -135,7 +135,7 @@ describe("PoiList", () => {
       "All placesAttractionsRestaurantsMuseumsShoppingExperiencesEmbassies",
     );
     expect(
-      screen.getByRole("button", { name: "Apply filters" }),
+      screen.getByRole("button", { name: "Apply filters: All places" }),
     ).toHaveTextContent("All places");
     expect(
       screen.queryByLabelText(/city|cuisine|facility/i),

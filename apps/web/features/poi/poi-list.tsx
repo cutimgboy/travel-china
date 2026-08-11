@@ -132,7 +132,7 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
             </select>
           </label>
           <button
-            aria-label={list.applyFilters}
+            aria-label={`${list.applyFilters}: ${t("category.all")}`}
             className="rounded-control bg-action-primary text-surface hover:bg-action-primary/90 min-h-10 px-4 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
             type="submit"
           >
