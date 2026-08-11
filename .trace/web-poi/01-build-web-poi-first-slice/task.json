@@ -8,7 +8,7 @@
   "title": "构建 Web POI 首期纵向切片",
   "summary": "补深专用公开 POI 读模型，并交付 13 种 locale 下的 Web Shell、POI 列表、详情、Canonical、正式 Adapter 与集中验证。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "web", "poi", "openapi", "seo", "accessibility"],
   "source": {
@@ -213,7 +213,7 @@
         "targetPaths": ["apps/web/features/poi", "apps/web/lib/i18n", "apps/web/lib/api", "apps/web/package.json", "pnpm-lock.yaml"],
         "requirementIds": ["REQ-002", "REQ-003", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-002", "AC-003", "AC-007"],
-        "status": "in-progress"
+        "status": "completed"
       },
       {
         "id": "STEP-005",
@@ -224,7 +224,7 @@
         "targetPaths": ["apps/web/app", "apps/web/features/poi", "apps/web/components"],
         "requirementIds": ["REQ-004", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-004", "AC-006", "AC-007"],
-        "status": "pending"
+        "status": "completed"
       },
       {
         "id": "STEP-006",
@@ -235,7 +235,7 @@
         "targetPaths": ["apps/web/app/[locale]/pois", "apps/web/features/poi", "apps/web/components"],
         "requirementIds": ["REQ-002", "REQ-005", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-002", "AC-005", "AC-006", "AC-007"],
-        "status": "pending"
+        "status": "completed"
       },
       {
         "id": "STEP-007",
@@ -246,7 +246,7 @@
         "targetPaths": ["apps/web/tests", "apps/web/features/poi", "packages/testing", "playwright.config.ts"],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
-        "status": "pending"
+        "status": "completed"
       },
       {
         "id": "STEP-008",
@@ -257,7 +257,7 @@
         "targetPaths": ["apps/web", "contracts/openapi", "backend/internal/transport/http/publicapi", ".trace/web-poi/01-build-web-poi-first-slice", ".scratch/web-poi"],
         "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
         "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -285,8 +285,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-11T09:41:13Z",
-    "updatedAt": "2026-08-11T12:48:04Z",
+    "updatedAt": "2026-08-11T19:10:34Z",
     "startedAt": "2026-08-11T09:41:13Z",
-    "closedAt": null
+    "closedAt": "2026-08-11T19:10:34Z"
   }
 }
