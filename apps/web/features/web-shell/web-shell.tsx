@@ -2,28 +2,11 @@
 
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 import type { WebLocale } from "../../lib/i18n/locales";
-import { webLocales } from "../../lib/i18n/locales";
-import { Link, usePathname } from "../../lib/i18n/routing";
-
-const localeNames: Record<WebLocale, string> = {
-  en: "English",
-  "zh-CN": "简体中文",
-  "zh-TW": "繁體中文",
-  ja: "日本語",
-  ko: "한국어",
-  vi: "Tiếng Việt",
-  th: "ไทย",
-  ms: "Bahasa Melayu",
-  fr: "Français",
-  it: "Italiano",
-  id: "Bahasa Indonesia",
-  ru: "Русский",
-  pt: "Português",
-};
+import { Link } from "../../lib/i18n/routing";
+import { LocaleSwitcher, LocaleSwitcherFallback } from "./locale-switcher";
 
 export interface WebShellProps extends Readonly<React.PropsWithChildren> {
   locale: WebLocale;
@@ -31,11 +14,7 @@ export interface WebShellProps extends Readonly<React.PropsWithChildren> {
 
 export function WebShell({ children, locale }: WebShellProps) {
   const t = useTranslations("Shell");
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const query = searchParams.toString();
-  const currentHref = query ? `${pathname}?${query}` : pathname;
 
   return (
     <>
@@ -68,37 +47,17 @@ export function WebShell({ children, locale }: WebShellProps) {
           </nav>
 
           <div className="relative flex items-center gap-2">
-            <details className="group">
-              <summary
-                aria-label={t("language")}
-                className="hover:text-action-primary cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)] [&::-webkit-details-marker]:hidden"
-              >
-                <span>{localeNames[locale]}</span>
-                <span aria-hidden="true" className="ml-1">
-                  ⌄
-                </span>
-              </summary>
-              <ul
-                aria-label={t("language")}
-                className="border-border shadow-overlay absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-lg border bg-[var(--color-surface-raised)] py-1"
-              >
-                {webLocales.map((targetLocale) => (
-                  <li key={targetLocale}>
-                    <Link
-                      aria-current={
-                        targetLocale === locale ? "page" : undefined
-                      }
-                      className={`hover:text-action-primary block px-4 py-2 text-sm transition-colors hover:bg-[var(--color-surface-subtle)] ${targetLocale === locale ? "text-action-primary font-medium" : "text-[var(--color-text-secondary)]"}`}
-                      href={currentHref}
-                      locale={targetLocale}
-                      onClick={() => setIsMenuOpen(false)}
-                    >
-                      {localeNames[targetLocale]}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <Suspense
+              fallback={
+                <LocaleSwitcherFallback label={t("language")} locale={locale} />
+              }
+            >
+              <LocaleSwitcher
+                label={t("language")}
+                locale={locale}
+                onNavigate={() => setIsMenuOpen(false)}
+              />
+            </Suspense>
             <button
               aria-controls="web-menu"
               aria-expanded={isMenuOpen}

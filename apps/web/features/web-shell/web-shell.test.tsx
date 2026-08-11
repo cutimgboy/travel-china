@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import messages from "../../messages/en.json";
 import zhMessages from "../../messages/zh-CN.json";
 
+const navigationMock = vi.hoisted(() => ({
+  pending: new Promise<never>(() => undefined),
+  suspendSearchParams: false,
+}));
+
 vi.mock("../../lib/i18n/routing", () => ({
   Link: ({
     children,
@@ -24,7 +29,10 @@ vi.mock("../../lib/i18n/routing", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("city=shenzhen&category=museum"),
+  useSearchParams: () => {
+    if (navigationMock.suspendSearchParams) throw navigationMock.pending;
+    return new URLSearchParams("city=shenzhen&category=museum");
+  },
 }));
 
 import { WebShell } from "./web-shell";
@@ -68,5 +76,26 @@ describe("WebShell", () => {
 
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeVisible();
     expect(screen.getByRole("button", { name: "切换导航" })).toBeVisible();
+  });
+
+  it("keeps the static header visible while query-dependent locale links suspend", () => {
+    navigationMock.suspendSearchParams = true;
+
+    try {
+      render(
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <WebShell locale="en">
+            <main>Content</main>
+          </WebShell>
+        </NextIntlClientProvider>,
+      );
+
+      expect(screen.getByRole("banner")).toBeVisible();
+      expect(screen.getByRole("link", { name: "Travel China" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Language" })).toBeDisabled();
+      expect(screen.getByRole("main")).toHaveTextContent("Content");
+    } finally {
+      navigationMock.suspendSearchParams = false;
+    }
   });
 });
