@@ -35,7 +35,7 @@ func TestMigrations(t *testing.T) {
 
 	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 9)
+	assertMigrationVersion(t, ctx, db, 10)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
@@ -45,6 +45,7 @@ func TestMigrations(t *testing.T) {
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
+	assertCityTranslationSchema(t, ctx, db, postgres.Pool)
 
 	if err := goose.DownToContext(ctx, db, migrationDir(t), 0); err != nil {
 		t.Fatalf("migrate down to zero in disposable container: %v", err)
@@ -57,12 +58,53 @@ func TestMigrations(t *testing.T) {
 	if contentSchemaExists {
 		t.Fatal("content schema still exists after migrating down to zero")
 	}
+	var cityTranslationsExist bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('content.city_translations') IS NOT NULL`).Scan(&cityTranslationsExist); err != nil {
+		t.Fatalf("inspect city translations after down: %v", err)
+	}
+	if cityTranslationsExist {
+		t.Fatal("city translations table still exists after migrating down to zero")
+	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 9)
+	assertMigrationVersion(t, ctx, db, 10)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertPOIPublicationIdempotencySchema(t, ctx, db)
+}
+
+func assertCityTranslationSchema(t *testing.T, ctx context.Context, db *sql.DB, pool *pgxpool.Pool) {
+	t.Helper()
+	var names int
+	err := pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM content.city_translations
+		WHERE city_id = '60000000-0000-5000-8000-000000000001'
+		  AND publication_status = 'published'
+	`).Scan(&names)
+	if err != nil || names != 13 {
+		t.Fatalf("published Shenzhen names = %d, err = %v", names, err)
+	}
+
+	for _, test := range []struct {
+		name  string
+		query string
+	}{
+		{
+			name:  "duplicate city locale",
+			query: `INSERT INTO content.city_translations (id, city_id, locale, name) VALUES ('6a000000-0000-5000-8000-000000000001', '60000000-0000-5000-8000-000000000001', 'en', 'Duplicate Shenzhen')`,
+		},
+		{
+			name:  "unsupported locale",
+			query: `INSERT INTO content.city_translations (id, city_id, locale, name) VALUES ('6a000000-0000-5000-8000-000000000002', '60000000-0000-5000-8000-000000000001', 'de', 'Shenzhen')`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := db.ExecContext(ctx, test.query); err == nil {
+				t.Fatal("insert succeeded, want city translation constraint failure")
+			}
+		})
+	}
 }
 
 func assertPOIPublicationIdempotencySchema(t testing.TB, ctx context.Context, db *sql.DB) {
@@ -291,7 +333,7 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 
 	expectedTables := map[string][]string{
 		"content": {
-			"cities", "dictionary_translations", "poi_cuisines", "poi_embassies",
+			"cities", "city_translations", "dictionary_translations", "poi_cuisines", "poi_embassies",
 			"poi_experience_categories", "poi_facilities", "poi_facility_links",
 			"poi_import_batches", "poi_import_field_changes", "poi_import_matches",
 			"poi_import_records", "poi_media", "poi_media_translations",
@@ -361,6 +403,7 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 		  AND NOT a.attisdropped
 		  AND a.atttypid = 'uuid'::regtype
 		  AND a.attname LIKE '%\_id' ESCAPE '\'
+		  AND NOT (c.relname = 'city_translations' AND a.attname IN ('created_by_id', 'updated_by_id'))
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM pg_index i
