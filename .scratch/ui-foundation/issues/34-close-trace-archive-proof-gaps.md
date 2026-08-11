@@ -1,6 +1,6 @@
 # 关闭 trace archive proof gaps
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -30,3 +30,9 @@ Blocked by: 33
 
 - 2026-08-11：re-review 发现 Task33 roundtrip 没有先追踪 ignore 文件，且 durable clone/validator 证据只存在 prose summary；Task34 在不改 closed history 的前提下补齐。
 - 2026-08-11：ticket 原状态为 ready-for-agent；Task34 contract 已验证，范围与明确授权 finding 一致，自动批准并 claim。
+
+## Answer
+
+- The isolated real helper roundtrip now first force-tracks exact-star SDD ignore and proves unchanged bytes/blob/status; a mutant helper writing different bytes is detected.
+- Source collection recognizes only exact `.superpowers/sdd` candidates, retains malformed-SDD rejection, and ignores legitimate non-SDD `.superpowers` names.
+- Durable Task34 evidence files retain the independent local all-34 and no-hardlinks detached-clone commands, exit codes, counts, gates, and clean status from the verified evidence revision.
