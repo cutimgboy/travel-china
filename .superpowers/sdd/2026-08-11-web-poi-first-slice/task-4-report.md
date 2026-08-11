@@ -14,7 +14,7 @@
 
 - `apps/web/app/[locale]/layout.tsx`, `apps/web/proxy.ts`, and `apps/web/lib/i18n/*`
 - `apps/web/features/web-shell/*`, `apps/web/messages/*.json`, and `apps/web/public/icons/{logo,logo-white}.svg`
-- `apps/web/package.json`, `apps/web/next.config.ts`, `pnpm-lock.yaml`, and `pnpm-workspace.yaml`
+- `apps/web/package.json`, `apps/web/next.config.ts`, and `pnpm-lock.yaml`
 - Removed the listed city fixture application/test/assets from the task brief.
 
 ## Verification
@@ -59,3 +59,14 @@ GREEN evidence:
 `93216b9 feat(web): establish localized public shell`
 
 Fix round 1 commit: `7f11851 fix(web): preserve localized shell state`
+
+## Fix round 2 review evidence
+
+- Moved `useSearchParams()` and locale-free pathname handling into the focused `LocaleSwitcher` client component.
+- Wrapped only that query-dependent component in `Suspense`; the fallback keeps the current locale and accessible language label visible while the stable header, navigation, and page content remain renderable.
+- Added a regression test that makes the search-parameter hook suspend indefinitely and proves the banner, brand, fallback language control, and page content still render outside the boundary.
+- Next 16 production build succeeds and statically prerenders its currently available route without a missing-Suspense CSR bailout. Future static POI pages inherit the same locale layout boundary.
+- All 6 Web tests, typecheck, lint, production build, scoped Prettier validation, and `git diff --check` pass.
+- Corrected the stale file list: the final Task 4 implementation restores `pnpm-workspace.yaml` to its pre-task content.
+
+Fix round 2 commit: `7e98827 fix(web): bound query-aware locale switcher`
