@@ -293,3 +293,60 @@ test("does not treat checker fixture strings as application imports", async (t) 
 
   assert.equal(result.status, 0);
 });
+
+test("rejects test fixture imports from Admin production modules", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/app/admin/pois/page.tsx",
+    'import "../../../tests/fixtures/poi-admin-gateway.fixture";\n',
+  );
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/features/poi-management/poi-list-screen.tsx",
+    'import "../../tests/fixtures/poi-admin-gateway.fixture";\n',
+  );
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/lib/admin-session.ts",
+    'import "../tests/fixtures/poi-admin-gateway.fixture";\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Admin fixture isolation \(3\)/);
+  assert.match(
+    result.stderr,
+    /apps\/admin\/app\/admin\/pois\/page\.tsx: \.\.\/\.\.\/\.\.\/tests\/fixtures\/poi-admin-gateway\.fixture/,
+  );
+  assert.match(
+    result.stderr,
+    /apps\/admin\/features\/poi-management\/poi-list-screen\.tsx: \.\.\/\.\.\/tests\/fixtures\/poi-admin-gateway\.fixture/,
+  );
+  assert.match(
+    result.stderr,
+    /apps\/admin\/lib\/admin-session\.ts: \.\.\/tests\/fixtures\/poi-admin-gateway\.fixture/,
+  );
+});
+
+test("allows Admin test files to use the in-memory gateway fixture", async (t) => {
+  const workspaceRoot = await createValidWorkspace();
+  t.after(() => rm(workspaceRoot, { force: true, recursive: true }));
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/features/poi-management/poi-list-screen.test.tsx",
+    'import "../../tests/fixtures/poi-admin-gateway.fixture";\n',
+  );
+  await writeWorkspaceFile(
+    workspaceRoot,
+    "apps/admin/tests/poi-visual.spec.ts",
+    'import "./fixtures/poi-admin-gateway.fixture";\n',
+  );
+
+  const result = runBoundaryCheck(workspaceRoot);
+
+  assert.equal(result.status, 0);
+});

@@ -1,0 +1,48 @@
+import type { PoiAdminGateway } from "../../features/poi-management/poi-admin-gateway";
+import type { PoiListPage } from "../../features/poi-management/poi-admin-model";
+
+export const fixturePoiListPage: PoiListPage = {
+  items: [
+    {
+      category: "restaurant",
+      cityId: "beijing",
+      id: "poi-haixian",
+      name: "海鲜四季",
+      sortOrder: 10,
+      status: "online",
+      updatedAt: "2026-08-11T07:00:00Z",
+      version: 3,
+    },
+    {
+      category: "museum",
+      cityId: "shanghai",
+      id: "poi-museum",
+      name: "海派博物馆",
+      sortOrder: 20,
+      status: "draft",
+      updatedAt: "2026-08-10T07:00:00Z",
+      version: 2,
+    },
+  ],
+  nextCursor: "cursor-next",
+  overview: {
+    all: 42,
+    draft: 9,
+    offline: 4,
+    online: 25,
+    translationMissing: 4,
+  },
+};
+
+export const poiAdminGatewayFixture: PoiAdminGateway = {
+  listCapabilities: {
+    dictionaryFilter: true,
+    facilityFilter: true,
+    keywordFilter: true,
+    overview: true,
+    stableSort: true,
+  },
+  async list() {
+    return fixturePoiListPage;
+  },
+};

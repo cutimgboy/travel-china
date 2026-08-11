@@ -272,6 +272,30 @@ function findUiApplicationImports() {
   });
 }
 
+function isVitestFile(path) {
+  return /\.test\.[cm]?[jt]sx?$/.test(path);
+}
+
+function findAdminFixtureImports() {
+  const directories = [
+    ["apps/admin/app", false],
+    ["apps/admin/features", true],
+    ["apps/admin/lib", true],
+  ];
+
+  return directories.flatMap(([directory, allowVitestFiles]) => {
+    if (!existsSync(directory)) return [];
+
+    return collectSourceFiles(directory).flatMap((path) => {
+      if (allowVitestFiles && isVitestFile(path)) return [];
+
+      return importSpecifiers(readFileSync(path, "utf8"))
+        .filter((specifier) => specifier.includes("/tests/fixtures/"))
+        .map((specifier) => formatViolation(path, specifier));
+    });
+  });
+}
+
 function findViteArtifacts() {
   const isViteArtifact = (name) => {
     const lowerName = name.toLowerCase();
@@ -323,6 +347,7 @@ const boundaries = [
   ["hardcoded UI tokens", findHardcodedComponentTokens()],
   ["UI domain leaks", findUiDomainLeaks()],
   ["UI application imports", findUiApplicationImports()],
+  ["Admin fixture isolation", findAdminFixtureImports()],
   ["Vite artifacts", findViteArtifacts()],
 ];
 
