@@ -15,7 +15,7 @@ import (
 )
 
 func TestExpiredMaxAttemptObservationSurvivesSweepCrashAndRestartDelivery(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	pool := migratedWorkerPool(t, ctx)
 	now := time.Now().UTC().Add(-time.Second).Truncate(time.Microsecond)

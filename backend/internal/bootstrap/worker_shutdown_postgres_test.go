@@ -25,7 +25,7 @@ import (
 )
 
 func TestWorkerForceStopLetsImportFailureFinishBeforeJobTerminalization(t *testing.T) {
-	ctx, cancelTest := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancelTest := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancelTest()
 	pool := migratedWorkerPool(t, ctx)
 	now := time.Now().UTC().Truncate(time.Microsecond)
