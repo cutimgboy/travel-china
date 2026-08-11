@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
@@ -23,6 +24,193 @@ const importMatchIdentityPrefix = "travel-china:poi-import-match:"
 type importRepository struct{ pool *pgxpool.Pool }
 
 func NewImportStore(pool *pgxpool.Pool) importing.Store { return &importRepository{pool: pool} }
+
+func NewImportProcessingStore(pool *pgxpool.Pool) importing.ProcessingStore {
+	return &importRepository{pool: pool}
+}
+
+func (r *importRepository) ClaimProcess(ctx context.Context, batchID, jobID uuid.UUID, now time.Time) (importing.Batch, bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	current, err := queries.LockImportBatchForProcessing(ctx, pgUUID(batchID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Batch{}, false, importNotFound()
+	}
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	switch importing.BatchStatus(current.Status) {
+	case importing.BatchStatusReadyForReview, importing.BatchStatusApplying, importing.BatchStatusCompleted:
+		if err := tx.Commit(ctx); err != nil {
+			return importing.Batch{}, false, err
+		}
+		return importBatch(current), false, nil
+	case importing.BatchStatusUploaded, importing.BatchStatusProcessing, importing.BatchStatusFailed:
+	default:
+		return importing.Batch{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	claimed, err := queries.ClaimImportBatchProcessing(ctx, dbgen.ClaimImportBatchProcessingParams{JobID: pgUUID(jobID), Now: pgTime(now), ID: pgUUID(batchID)})
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return importing.Batch{}, false, err
+	}
+	return importBatch(claimed), true, nil
+}
+
+func (r *importRepository) CommitProcess(ctx context.Context, batchID, jobID uuid.UUID, parsed importing.ParsedWorkbook, now time.Time) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	batch, err := queries.LockImportBatchForProcessing(ctx, pgUUID(batchID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importNotFound()
+	}
+	if err != nil {
+		return err
+	}
+	if batch.Status != string(importing.BatchStatusProcessing) || !batch.JobID.Valid || uuidValue(batch.JobID) != jobID || batch.ParserVersion != parsed.ParserVersion || batch.NormalizerVersion != parsed.NormalizerVersion {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	cityID, err := queries.ResolveImportScopeCity(ctx, textValue(batch.ScopeCity))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if err != nil {
+		return err
+	}
+	valid := 0
+	for _, record := range parsed.Records {
+		params, recordValid, err := processedImportRecordParams(batchID, uuidValue(cityID), batch.NormalizerVersion, record, now)
+		if err != nil {
+			return err
+		}
+		if recordValid {
+			valid++
+		}
+		if err := queries.UpsertProcessedImportRecord(ctx, params); err != nil {
+			return err
+		}
+	}
+	if _, err := queries.CompleteImportBatchProcessing(ctx, dbgen.CompleteImportBatchProcessingParams{
+		TotalRecords: int32(len(parsed.Records)), ValidRecords: int32(valid), PendingReviewRecords: int32(valid),
+		FailedRecords: int32(len(parsed.Records) - valid), Now: pgTime(now), ID: pgUUID(batchID), JobID: pgUUID(jobID),
+	}); errors.Is(err, pgx.ErrNoRows) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	} else if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *importRepository) FailProcess(ctx context.Context, batchID, jobID uuid.UUID, errorCode string, now time.Time) error {
+	_, err := dbgen.New(r.pool).FailImportBatchProcessing(ctx, dbgen.FailImportBatchProcessingParams{ErrorCode: pgText(errorCode), Now: pgTime(now), ID: pgUUID(batchID), JobID: pgUUID(jobID)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	return err
+}
+
+func processedImportRecordParams(batchID, cityID uuid.UUID, normalizerVersion string, record importing.ParsedRecord, now time.Time) (dbgen.UpsertProcessedImportRecordParams, bool, error) {
+	location := (*poi.GeoPoint)(nil)
+	if record.Candidate.Location != nil {
+		location = &poi.GeoPoint{Longitude: record.Candidate.Location.Longitude, Latitude: record.Candidate.Location.Latitude}
+	}
+	payload, err := json.Marshal(map[string]any{
+		"raw":             record.Raw,
+		"reviewed":        map[string]any{"cityId": cityID, "location": location},
+		"privateEvidence": map[string]any{"commentReferenceCount": record.CommentReferenceCount},
+	})
+	if err != nil {
+		return dbgen.UpsertProcessedImportRecordParams{}, false, err
+	}
+	periods, err := json.Marshal(processedOpeningPeriods(record.Candidate.OpeningPeriods))
+	if err != nil {
+		return dbgen.UpsertProcessedImportRecordParams{}, false, err
+	}
+	price, err := pgOptionalNumeric(record.Candidate.AveragePriceCNY)
+	if err != nil {
+		return dbgen.UpsertProcessedImportRecordParams{}, false, err
+	}
+	quality := make([]string, len(record.QualityCodes))
+	for index, code := range record.QualityCodes {
+		quality[index] = string(code)
+	}
+	status := string(importing.RecordStatusUnmatched)
+	valid := record.Candidate.PoiCategory != ""
+	if !valid {
+		status = string(importing.RecordStatusInvalid)
+	}
+	return dbgen.UpsertProcessedImportRecordParams{
+		ID: pgUUID(processedImportRecordID(batchID, record.RowNumber)), BatchID: pgUUID(batchID), RowNumber: int32(record.RowNumber),
+		SourceRecordID: pgOptionalText(record.Raw.SourceRecordID), RawPayload: payload,
+		RawName: pgOptionalText(record.Raw.Name), NormalizedName: pgOptionalText(record.Candidate.NormalizedName), NormalizationVersion: normalizerVersion,
+		RawAddress: pgOptionalText(record.Raw.Address), NormalizedAddress: pgOptionalText(record.Candidate.NormalizedAddress),
+		RawPhone: pgOptionalText(record.Raw.Phone), NormalizedPhone: pgOptionalTextValue(record.Candidate.Phone),
+		RawCity: pgOptionalText(record.Raw.City), RawPrimaryCategory: pgOptionalText(record.Raw.MainCategory), RawSecondaryCategory: pgOptionalText(record.Raw.Subcategory),
+		RawTags: splitImportTags(record.Raw.Tags), RawOpeningHours: pgOptionalText(record.Raw.OpeningHours), RawPrice: pgOptionalText(record.Raw.Price),
+		RawRating: pgOptionalText(record.Raw.Rating), RawRanking: pgOptionalText(record.Raw.Rank), RawReviewCount: pgOptionalText(record.Raw.ReviewCount), RawSummary: pgOptionalText(record.Raw.Summary),
+		CollectedAt: pgOptionalTime(record.Candidate.CollectedAt), ParsedPoiCategory: pgOptionalText(record.Candidate.PoiCategory),
+		ParsedExploreCategory: pgOptionalText(record.Candidate.ExploreCategory), ParsedExploreSubcategory: pgOptionalText(record.Candidate.ExploreSubcategory),
+		ParsedPriceCny: price, ParsedOpeningPeriods: periods, QualityCodes: quality, Status: status, Now: pgTime(now),
+	}, valid, nil
+}
+
+func processedImportRecordID(batchID uuid.UUID, row int) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("travel-china:poi-import-record:"+batchID.String()+":"+strconv.Itoa(row)))
+}
+
+func pgOptionalTextValue(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgOptionalText(*value)
+}
+
+func pgOptionalTime(value *time.Time) pgtype.Timestamptz {
+	if value == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgTime(*value)
+}
+
+func pgOptionalNumeric(value *string) (pgtype.Numeric, error) {
+	if value == nil || *value == "" {
+		return pgtype.Numeric{}, nil
+	}
+	var result pgtype.Numeric
+	if err := result.Scan(*value); err != nil {
+		return pgtype.Numeric{}, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	return result, nil
+}
+
+func splitImportTags(value string) []string {
+	return strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '，' || r == '、' || r == ';' })
+}
+
+func processedOpeningPeriods(values []importing.OpeningPeriod) []poi.OpeningPeriodInput {
+	result := make([]poi.OpeningPeriodInput, 0, len(values)*7)
+	for _, value := range values {
+		start, startErr := time.Parse("15:04", value.Start)
+		end, endErr := time.Parse("15:04", value.End)
+		if startErr != nil || endErr != nil || value.WeekdayScope != "all" {
+			continue
+		}
+		for weekday := int16(1); weekday <= 7; weekday++ {
+			result = append(result, poi.OpeningPeriodInput{Weekday: weekday, OpensAt: start, ClosesAt: end, CrossesMidnight: value.ClosesNextDay})
+		}
+	}
+	return result
+}
 
 func (r *importRepository) UpsertBatch(ctx context.Context, value importing.Batch, event importing.ProcessRequested) (importing.Batch, bool, error) {
 	tx, err := r.pool.Begin(ctx)
@@ -78,7 +266,7 @@ func (r *importRepository) UpsertBatch(ctx context.Context, value importing.Batc
 	if err != nil {
 		return importing.Batch{}, false, err
 	}
-	payload, err := json.Marshal(map[string]string{"batchId": uuidValue(row.ID).String()})
+	payload, err := json.Marshal(map[string]string{"batchId": uuidValue(row.ID).String(), "parserVersion": row.ParserVersion})
 	if err != nil {
 		return importing.Batch{}, false, err
 	}

@@ -2,8 +2,17 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
+	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
+	"github.com/google/uuid"
 )
 
 func TestRunUntilCancelledUsesConfiguredShutdownTimeout(t *testing.T) {
@@ -24,3 +33,129 @@ func TestRunUntilCancelledUsesConfiguredShutdownTimeout(t *testing.T) {
 		t.Fatalf("shutdown deadline remaining = %s, want configured timeout", remaining)
 	}
 }
+
+func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan string, 2)
+	dispatcher := &workerComponentStub{name: "dispatcher", started: started}
+	runner := &workerComponentStub{name: "runner", started: started}
+	closed := 0
+	worker := &Worker{dispatcher: dispatcher, runner: runner, shutdownTimeout: time.Second, closeDB: func() { closed++ }}
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	seen := map[string]bool{<-started: true, <-started: true}
+	if !seen["dispatcher"] || !seen["runner"] {
+		t.Fatalf("started components = %#v", seen)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run cancellation error = %v", err)
+	}
+	if dispatcher.stops != 1 || runner.stops != 1 {
+		t.Fatalf("component stops = dispatcher:%d runner:%d", dispatcher.stops, runner.stops)
+	}
+	if closed != 1 {
+		t.Fatalf("database closes = %d, want 1", closed)
+	}
+}
+
+func TestWorkerStopsPeerAndClosesDatabaseWhenLoopFails(t *testing.T) {
+	started := make(chan string, 2)
+	dispatcher := &workerComponentStub{name: "dispatcher", started: started, runErr: errors.New("dispatch failed")}
+	runner := &workerComponentStub{name: "runner", started: started}
+	closed := 0
+	worker := &Worker{dispatcher: dispatcher, runner: runner, shutdownTimeout: time.Second, closeDB: func() { closed++ }}
+
+	err := worker.Run(context.Background())
+	if err == nil || err.Error() != "dispatch failed" {
+		t.Fatalf("Run error = %v", err)
+	}
+	if runner.stops != 1 || closed != 1 {
+		t.Fatalf("failure cleanup = runner stops:%d database closes:%d", runner.stops, closed)
+	}
+}
+
+func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) {
+	processor := &workerProcessorStub{}
+	referenceStore := &workerReferenceStoreStub{}
+	reconciler := poi.NewReferenceReconciler(referenceStore, 5)
+	registry := jobs.NewRegistry()
+	if err := registerWorkerHandlers(registry, processor, reconciler, nil); err != nil {
+		t.Fatal(err)
+	}
+	batchID := uuid.New()
+	if err := registry.Handlers()["poi_import.process"].Handle(context.Background(), jobs.Job{ID: uuid.New(), Payload: []byte(`{"batchId":"` + batchID.String() + `"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Handlers()["reference.reconcile"].Handle(context.Background(), jobs.Job{ID: uuid.New()}); err != nil {
+		t.Fatal(err)
+	}
+	if processor.calls != 1 || processor.batchID != batchID || referenceStore.calls != 1 {
+		t.Fatalf("handler effects = processor:%d/%s reference:%d", processor.calls, processor.batchID, referenceStore.calls)
+	}
+}
+
+func TestRegisterWorkerMappersUsesPayloadParserVersionAndRejectsInvalidPayload(t *testing.T) {
+	registry := outbox.NewRegistry()
+	if err := registerWorkerMappers(registry); err != nil {
+		t.Fatal(err)
+	}
+	batchID := uuid.New()
+	mapper := registry.Mappers()["poi_import.process.requested"]
+	payload, _ := json.Marshal(map[string]string{"batchId": batchID.String(), "parserVersion": "v7"})
+	spec, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: payload})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Kind != "poi_import.process" || spec.DedupeKey != batchID.String()+":v7" || string(spec.Payload) != string(payload) {
+		t.Fatalf("mapped spec = %#v", spec)
+	}
+	for _, invalid := range [][]byte{
+		[]byte(`{"batchId":"` + batchID.String() + `"}`),
+		[]byte(`{"batchId":"` + uuid.NewString() + `","parserVersion":"v7"}`),
+		[]byte(`{"batchId":"` + batchID.String() + `","parserVersion":"v7","private":"forbidden"}`),
+	} {
+		if _, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: invalid}); err == nil {
+			t.Fatalf("Map(%s) error = nil", invalid)
+		}
+	}
+}
+
+type workerComponentStub struct {
+	name    string
+	started chan<- string
+	mu      sync.Mutex
+	stops   int
+	runErr  error
+}
+
+func (c *workerComponentStub) Run(ctx context.Context) error {
+	c.started <- c.name
+	if c.runErr != nil {
+		return c.runErr
+	}
+	<-ctx.Done()
+	c.mu.Lock()
+	c.stops++
+	c.mu.Unlock()
+	return ctx.Err()
+}
+
+type workerProcessorStub struct {
+	batchID uuid.UUID
+	calls   int
+}
+
+func (p *workerProcessorStub) ProcessBatch(_ context.Context, batchID, _ uuid.UUID) error {
+	p.batchID, p.calls = batchID, p.calls+1
+	return nil
+}
+
+type workerReferenceStoreStub struct{ calls int }
+
+func (s *workerReferenceStoreStub) FindOrphans(context.Context, int) ([]poi.OrphanFinding, error) {
+	s.calls++
+	return nil, nil
+}
+
+var _ importing.BatchProcessor = (*workerProcessorStub)(nil)

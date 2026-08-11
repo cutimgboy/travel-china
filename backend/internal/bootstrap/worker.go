@@ -1,19 +1,49 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"sync"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/adapters/objectstore"
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	contentpostgres "github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
+	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
+	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
+	outboxpostgres "github.com/cutimgboy/travel-china/backend/internal/platform/outbox/postgres"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Worker struct {
-	DB              *pgxpool.Pool
-	shutdownTimeout time.Duration
+const (
+	workerPollInterval           = 500 * time.Millisecond
+	importMaxFileBytes     int64 = 32 << 20
+	importMaxRows                = 10_000
+	importMaxUnzippedBytes       = 64 << 20
+)
+
+type workerLoop interface {
+	Run(context.Context) error
 }
 
-func BuildWorker(ctx context.Context, cfg Config, _ *slog.Logger) (*Worker, error) {
+type Worker struct {
+	DB              *pgxpool.Pool
+	dispatcher      workerLoop
+	runner          workerLoop
+	shutdownTimeout time.Duration
+	closeDB         func()
+	closeOnce       sync.Once
+}
+
+func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker, error) {
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
@@ -22,13 +52,129 @@ func BuildWorker(ctx context.Context, cfg Config, _ *slog.Logger) (*Worker, erro
 		pool.Close()
 		return nil, err
 	}
-	return &Worker{DB: pool, shutdownTimeout: cfg.ShutdownTimeout}, nil
+	client, err := objectstore.NewAWSClient(ctx, cfg.S3Endpoint, cfg.S3Region)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	objects := objectstore.NewS3Store(client, cfg.S3Bucket)
+	processor := importing.NewProcessor(
+		contentpostgres.NewImportProcessingStore(pool),
+		objects,
+		importing.NewWorkbookParser(),
+		importing.ProcessLimits{MaxFileBytes: importMaxFileBytes, MaxRows: importMaxRows, MaxUnzippedBytes: importMaxUnzippedBytes},
+		nil,
+	)
+	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 10)
+	handlers := jobs.NewRegistry()
+	if err := registerWorkerHandlers(handlers, processor, reconciler, newSlogReferenceObserver(logger)); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	mappers := outbox.NewRegistry()
+	if err := registerWorkerMappers(mappers); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	lease := cfg.JobTimeout
+	return &Worker{
+		DB:              pool,
+		dispatcher:      outbox.NewDispatcher(outboxpostgres.NewStore(pool), mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
+		runner:          jobs.NewRunner(jobspostgres.NewStore(pool), handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
+		shutdownTimeout: cfg.ShutdownTimeout,
+		closeDB:         pool.Close,
+	}, nil
+}
+
+func registerWorkerHandlers(registry *jobs.Registry, processor importing.BatchProcessor, reconciler *poi.ReferenceReconciler, observer poi.ReferenceOrphanObserver) error {
+	if registry == nil {
+		return errors.New("job registry is required")
+	}
+	return errors.Join(
+		registry.Register(importing.NewJobHandler(processor)),
+		registry.Register(poi.NewReferenceJobHandler(reconciler, observer)),
+	)
+}
+
+func registerWorkerMappers(registry *outbox.Registry) error {
+	if registry == nil {
+		return errors.New("outbox registry is required")
+	}
+	return registry.Register(outbox.MapperFunc{
+		EventKind: "poi_import.process.requested",
+		MapFunc:   mapImportProcessRequested,
+	})
+}
+
+func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
+	var payload struct {
+		BatchID       string `json:"batchId"`
+		ParserVersion string `json:"parserVersion"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(event.Payload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&payload); err != nil {
+		return jobs.Spec{}, fmt.Errorf("decode import process request: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return jobs.Spec{}, errors.New("decode import process request: trailing JSON value")
+	}
+	batchID, err := uuid.Parse(payload.BatchID)
+	if err != nil || batchID == uuid.Nil || batchID != event.AggregateID {
+		return jobs.Spec{}, errors.New("import process request batchId must match aggregate")
+	}
+	if payload.ParserVersion == "" {
+		return jobs.Spec{}, errors.New("import process request parserVersion is required")
+	}
+	return jobs.Spec{
+		Kind: "poi_import.process", DedupeKey: batchID.String() + ":" + payload.ParserVersion,
+		Payload: append([]byte(nil), event.Payload...), MaxAttempts: 5,
+	}, nil
 }
 
 func (w *Worker) Run(ctx context.Context) error {
-	return runUntilCancelled(ctx, w.shutdownTimeout, w.Close)
+	if w.dispatcher == nil || w.runner == nil {
+		return errors.New("worker dispatcher and runner are required")
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan error, 2)
+	go func() { results <- w.dispatcher.Run(runCtx) }()
+	go func() { results <- w.runner.Run(runCtx) }()
+
+	first := <-results
+	cancel()
+	second := <-results
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
+	defer shutdownCancel()
+	closeErr := w.Close(shutdownCtx)
+	if ctx.Err() != nil && isCancellation(first) && isCancellation(second) {
+		return closeErr
+	}
+	return errors.Join(nonCancellation(first), nonCancellation(second), closeErr)
 }
-func (w *Worker) Close(context.Context) error { w.DB.Close(); return nil }
+
+func (w *Worker) Close(context.Context) error {
+	w.closeOnce.Do(func() {
+		if w.closeDB != nil {
+			w.closeDB()
+		} else if w.DB != nil {
+			w.DB.Close()
+		}
+	})
+	return nil
+}
+
+func isCancellation(err error) bool {
+	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func nonCancellation(err error) error {
+	if isCancellation(err) {
+		return nil
+	}
+	return err
+}
 
 func runUntilCancelled(ctx context.Context, shutdownTimeout time.Duration, close func(context.Context) error) error {
 	<-ctx.Done()
@@ -36,3 +182,21 @@ func runUntilCancelled(ctx context.Context, shutdownTimeout time.Duration, close
 	defer cancel()
 	return close(shutdownCtx)
 }
+
+type slogReferenceObserver struct{ logger *slog.Logger }
+
+func newSlogReferenceObserver(logger *slog.Logger) poi.ReferenceOrphanObserver {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return slogReferenceObserver{logger: logger}
+}
+
+func (o slogReferenceObserver) ObserveReferenceOrphans(ctx context.Context, report poi.OrphanReport) {
+	o.logger.InfoContext(ctx, "reference reconciliation completed", "orphan_total", report.Total)
+	for _, family := range report.Families {
+		o.logger.WarnContext(ctx, "reference orphans detected", "family", family.Family, "count", family.Count, "sample_ids", family.SampleIDs)
+	}
+}
+
+var _ poi.ReferenceOrphanObserver = slogReferenceObserver{}

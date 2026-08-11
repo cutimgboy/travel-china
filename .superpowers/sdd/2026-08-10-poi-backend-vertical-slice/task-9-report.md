@@ -37,3 +37,61 @@ Status: in-progress (implementation only; trace closure remains pending controll
 
 - `cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock go test -race -p=1 ./internal/platform/jobs/... ./internal/platform/outbox/... -count=1` exited 0.
 - The PostgreSQL Job suite additionally proves two workers competing for one row produce one owner, a locked first row is skipped without waiting, and a crashed attempt is reclaimed only after lease expiry.
+
+### Import Job handler
+
+- RED: `cd backend && go test ./internal/content/importing -run TestJobHandler -count=1`
+- Observed: exit 1; `NewJobHandler` and the permanent-error inspection API did not exist.
+- Breaks covered: losing durable batch/job identity and retrying malformed payloads forever.
+- GREEN: `cd backend && go test ./internal/content/importing -run TestJobHandler -count=1` exited 0.
+
+### Import batch processor
+
+- RED: `cd backend && go test ./internal/content/importing -run TestProcessor -count=1`
+- Observed: exit 1; `NewProcessor` and `ProcessLimits` did not exist.
+- Breaks covered: parsing non-private/mismatched objects, exposing partial review state, repeated object reads/record writes after success, and invalid input not transitioning the batch to failed.
+- GREEN: `cd backend && go test ./internal/content/importing -run TestProcessor -count=1` exited 0 using the real parser and synthetic 14-record/229-comment fixture.
+
+### PostgreSQL import processing
+
+- RED: `cd backend && go test ./internal/content/postgres -run TestImportProcessingStore -count=1`
+- Observed: exit 1; `NewImportProcessingStore` did not exist.
+- GREEN: with the Colima Docker environment, the same command exited 0 in 25.301s.
+- Breaks covered: stale job commit/fail, non-atomic record/count/status persistence, duplicate `(batch,row)` records, canonical/quality/raw evidence loss, and replay after `ready_for_review`.
+
+### Reference reconciler domain boundary
+
+- RED: `cd backend && go test ./internal/content/poi -run TestReferenceReconciler -count=1`
+- Observed: exit 1; the finding/family/reconciler production API did not exist.
+- Breaks covered: leaking full rows instead of counts/sample IDs, unbounded samples, missing total, and multiple store scans.
+- GREEN: `cd backend && go test ./internal/content/poi -run TestReferenceReconciler -count=1` exited 0.
+
+### PostgreSQL reference families
+
+- RED: `cd backend && go test ./internal/content/postgres -run TestReferenceStore -count=1`
+- Observed: exit 1; `NewReferenceStore` did not exist.
+- The approved SQL boundary enumerates city, five typed dictionary targets plus translations, media, all POI-owned children, current/publication POI and city, import batch/record/match/change graph, import Job kind, known Outbox aggregates, and structurally verifiable actor pairs.
+- Identity limitation: no identity actor master table exists in the approved schema, so actor reconciliation verifies `actor_id`/`actor_name` structural pairing only; it does not invent an actor existence target. Unknown audit object kinds and unknown Outbox aggregate kinds remain unguessed and unreported.
+- GREEN: with the Colima Docker environment, `cd backend && go test ./internal/content/postgres -run TestReferenceStore -count=1` exited 0 in 15.627s, including soft-deleted targets and wrong-kind Job assertions.
+
+### Reference reconciliation Job
+
+- RED: `cd backend && go test ./internal/content/poi -run TestReferenceReconcileJob -count=1`
+- Observed: exit 1; `NewReferenceJobHandler` did not exist.
+- Breaks covered: an unregistered schedule kind, swallowed reconciliation failures, and dropping the bounded report instead of observing it.
+- GREEN: `cd backend && go test ./internal/content/poi -run 'TestReferenceReconcileJob|TestReferenceReconciler' -count=1` exited 0.
+
+### Worker composition and import event mapping
+
+- RED: `cd backend && go test ./internal/bootstrap -run 'TestWorkerRuns|TestWorkerStops|TestRegisterWorkerHandlers' -count=1`
+- Observed: exit 1; `Worker` had no dispatcher/runner lifecycle fields and `registerWorkerHandlers` did not exist.
+- A second RED, `cd backend && go test ./internal/bootstrap -run TestRegisterWorkerMappers -count=1`, proved the initial mapper incorrectly hard-coded parser version `v1` instead of using the durable event payload.
+- Breaks covered: starting only one loop, leaking the peer or database after failure/cancellation, missing import/reference handlers, deduplicating different parser replays together, malformed or cross-batch payloads, and exposing unbounded reconciliation detail in logs.
+- GREEN: `cd backend && go test ./internal/bootstrap -run 'TestWorkerRuns|TestWorkerStops|TestRegisterWorkerHandlers|TestRegisterWorkerMappers' -count=1` exited 0 in 0.338s. The import outbox payload now carries both `batchId` and `parserVersion`; the mapper rejects unknown, incomplete, or aggregate-mismatched payloads.
+
+### Focused handler/reconciler/Worker gate
+
+- `cd backend && go test -race -p=1 ./internal/content/importing ./internal/content/poi ./internal/bootstrap -count=1` exited 0: importing 2.264s, POI 1.578s, bootstrap 2.046s.
+- With the Colima Docker environment, `cd backend && go test -race -p=1 ./internal/content/postgres -run TestImportProcessingStore -count=1` exited 0 in 31.557s.
+- With the same environment, `cd backend && go test -race -p=1 ./internal/content/postgres -run TestReferenceStore -count=1` exited 0 in 19.262s.
+- `make sqlc-compile` and `make sqlc-generate` both exited 0; generation produced no unexpected drift.

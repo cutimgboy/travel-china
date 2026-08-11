@@ -58,3 +58,69 @@ WHERE batch_id = sqlc.arg(batch_id)
   )
 ORDER BY row_number, id
 LIMIT sqlc.arg(row_limit);
+
+-- name: LockImportBatchForProcessing :one
+SELECT * FROM content.poi_import_batches WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: ClaimImportBatchProcessing :one
+UPDATE content.poi_import_batches
+SET status = 'processing', job_id = sqlc.arg(job_id),
+    started_at = COALESCE(started_at, sqlc.arg(now)), completed_at = NULL,
+    error_code = NULL, error_summary = NULL, version = version + 1, updated_at = sqlc.arg(now)
+WHERE id = sqlc.arg(id) AND status IN ('uploaded', 'processing', 'failed')
+RETURNING *;
+
+-- name: ResolveImportScopeCity :one
+SELECT id
+FROM content.cities
+WHERE deleted_at IS NULL
+  AND (
+    lower(code) = lower(split_part(sqlc.arg(scope), '/', 1))
+    OR id::text = split_part(sqlc.arg(scope), '/', 1)
+  )
+ORDER BY id
+LIMIT 1;
+
+-- name: UpsertProcessedImportRecord :exec
+INSERT INTO content.poi_import_records (
+    id,batch_id,row_number,source_record_id,raw_payload,
+    raw_name,normalized_name,normalization_version,raw_address,normalized_address,
+    raw_phone,normalized_phone,raw_city,raw_primary_category,raw_secondary_category,
+    raw_tags,raw_opening_hours,raw_price,raw_rating,raw_ranking,raw_review_count,raw_summary,collected_at,
+    parsed_poi_category,parsed_explore_category,parsed_explore_subcategory,parsed_price_cny,parsed_opening_periods,
+    quality_codes,status,version,created_at,updated_at
+) VALUES (
+    sqlc.arg(id),sqlc.arg(batch_id),sqlc.arg(row_number),sqlc.narg(source_record_id),sqlc.arg(raw_payload),
+    sqlc.narg(raw_name),sqlc.narg(normalized_name),sqlc.arg(normalization_version),sqlc.narg(raw_address),sqlc.narg(normalized_address),
+    sqlc.narg(raw_phone),sqlc.narg(normalized_phone),sqlc.narg(raw_city),sqlc.narg(raw_primary_category),sqlc.narg(raw_secondary_category),
+    sqlc.arg(raw_tags),sqlc.narg(raw_opening_hours),sqlc.narg(raw_price),sqlc.narg(raw_rating),sqlc.narg(raw_ranking),sqlc.narg(raw_review_count),sqlc.narg(raw_summary),sqlc.narg(collected_at),
+    sqlc.narg(parsed_poi_category),sqlc.narg(parsed_explore_category),sqlc.narg(parsed_explore_subcategory),sqlc.narg(parsed_price_cny),sqlc.narg(parsed_opening_periods),
+    sqlc.arg(quality_codes),sqlc.arg(status),1,sqlc.arg(now),sqlc.arg(now)
+)
+ON CONFLICT (batch_id,row_number) DO UPDATE SET
+    source_record_id=EXCLUDED.source_record_id,raw_payload=EXCLUDED.raw_payload,
+    raw_name=EXCLUDED.raw_name,normalized_name=EXCLUDED.normalized_name,normalization_version=EXCLUDED.normalization_version,
+    raw_address=EXCLUDED.raw_address,normalized_address=EXCLUDED.normalized_address,
+    raw_phone=EXCLUDED.raw_phone,normalized_phone=EXCLUDED.normalized_phone,
+    raw_city=EXCLUDED.raw_city,raw_primary_category=EXCLUDED.raw_primary_category,raw_secondary_category=EXCLUDED.raw_secondary_category,
+    raw_tags=EXCLUDED.raw_tags,raw_opening_hours=EXCLUDED.raw_opening_hours,raw_price=EXCLUDED.raw_price,
+    raw_rating=EXCLUDED.raw_rating,raw_ranking=EXCLUDED.raw_ranking,raw_review_count=EXCLUDED.raw_review_count,raw_summary=EXCLUDED.raw_summary,
+    collected_at=EXCLUDED.collected_at,parsed_poi_category=EXCLUDED.parsed_poi_category,
+    parsed_explore_category=EXCLUDED.parsed_explore_category,parsed_explore_subcategory=EXCLUDED.parsed_explore_subcategory,
+    parsed_price_cny=EXCLUDED.parsed_price_cny,parsed_opening_periods=EXCLUDED.parsed_opening_periods,
+    quality_codes=EXCLUDED.quality_codes,status=EXCLUDED.status,version=content.poi_import_records.version+1,updated_at=EXCLUDED.updated_at;
+
+-- name: CompleteImportBatchProcessing :one
+UPDATE content.poi_import_batches
+SET status='ready_for_review',total_records=sqlc.arg(total_records),valid_records=sqlc.arg(valid_records),
+    pending_review_records=sqlc.arg(pending_review_records),failed_records=sqlc.arg(failed_records),
+    completed_at=sqlc.arg(now),updated_at=sqlc.arg(now),version=version+1
+WHERE id=sqlc.arg(id) AND status='processing' AND job_id=sqlc.arg(job_id)
+RETURNING id;
+
+-- name: FailImportBatchProcessing :one
+UPDATE content.poi_import_batches
+SET status='failed',error_code=sqlc.arg(error_code),error_summary=sqlc.arg(error_code),
+    completed_at=sqlc.arg(now),updated_at=sqlc.arg(now),version=version+1
+WHERE id=sqlc.arg(id) AND status='processing' AND job_id=sqlc.arg(job_id)
+RETURNING id;

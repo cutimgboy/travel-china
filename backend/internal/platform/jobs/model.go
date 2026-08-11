@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,4 +56,11 @@ func Permanent(err error) error {
 		return nil
 	}
 	return permanentError{err}
+}
+
+func (e permanentError) Unwrap() error { return e.error }
+
+func IsPermanent(err error) bool {
+	var target permanentError
+	return errors.As(err, &target)
 }

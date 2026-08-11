@@ -240,6 +240,15 @@ func TestImportRepositoryBatchUpsertOutboxAndParserReplay(t *testing.T) {
 	if err := pool.QueryRow(ctx, "select count(*) from platform.outbox_events where event_kind='poi_import.process.requested'").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("outbox = %d/%v", count, err)
 	}
+	for _, batch := range []importing.Batch{got, got2} {
+		var payloadBatchID, parserVersion string
+		if err := pool.QueryRow(ctx, `SELECT payload->>'batchId',payload->>'parserVersion' FROM platform.outbox_events WHERE aggregate_id=$1`, batch.ID).Scan(&payloadBatchID, &parserVersion); err != nil {
+			t.Fatal(err)
+		}
+		if payloadBatchID != batch.ID.String() || parserVersion != batch.ParserVersion {
+			t.Fatalf("outbox payload = batch:%s parser:%s, want %s/%s", payloadBatchID, parserVersion, batch.ID, batch.ParserVersion)
+		}
+	}
 	if err := pool.QueryRow(ctx, "select count(*) from content.poi_import_batches").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("batches = %d/%v", count, err)
 	}
