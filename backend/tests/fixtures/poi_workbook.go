@@ -25,6 +25,7 @@ type WorkbookOptions struct {
 	InvalidAddress            bool
 	InvalidOpening            bool
 	ExternalRelationship      bool
+	PackageAbsoluteTargets    bool
 	MalformedExtraSheet       bool
 	AdditionalSummaryRows     int
 	MalformedSummaryAfterRows bool
@@ -64,14 +65,18 @@ func contentTypesXML(options WorkbookOptions) string {
 }
 
 func workbookRelationshipsXML(options WorkbookOptions) string {
+	targetPrefix := ""
+	if options.PackageAbsoluteTargets {
+		targetPrefix = "/xl/"
+	}
 	extra := ""
 	if options.ExtraSheet {
-		extra = `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>`
+		extra = `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="` + targetPrefix + `worksheets/sheet3.xml"/>`
 	}
 	if options.ExternalRelationship {
 		extra += `<Relationship Id="rExternal" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.invalid/synthetic" TargetMode="External"/>`
 	}
-	return `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>` + extra + `</Relationships>`
+	return `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="` + targetPrefix + `worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="` + targetPrefix + `worksheets/sheet2.xml"/>` + extra + `</Relationships>`
 }
 
 func workbookXML(options WorkbookOptions) string {

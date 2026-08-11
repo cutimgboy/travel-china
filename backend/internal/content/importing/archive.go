@@ -193,10 +193,18 @@ func validateWorkbookSheets(sheets []workbookSheet) error {
 }
 
 func workbookTargetPath(target string) string {
-	if strings.HasPrefix(target, "/") || strings.Contains(target, "\\") {
+	if strings.Contains(target, "\\") {
 		return ""
 	}
-	resolved := path.Clean(path.Join("xl", target))
+	resolved := ""
+	if strings.HasPrefix(target, "/") {
+		if !strings.HasPrefix(target, "/xl/") {
+			return ""
+		}
+		resolved = path.Clean(strings.TrimPrefix(target, "/"))
+	} else {
+		resolved = path.Clean(path.Join("xl", target))
+	}
 	if resolved == "xl" || !strings.HasPrefix(resolved, "xl/") {
 		return ""
 	}

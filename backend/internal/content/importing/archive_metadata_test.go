@@ -2,11 +2,31 @@ package importing
 
 import (
 	"bytes"
+	"context"
 	"testing"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/tests/fixtures"
 )
+
+func TestParserAcceptsPackageAbsoluteWorksheetTargets(t *testing.T) {
+	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{PackageAbsoluteTargets: true})
+	parsed, err := NewWorkbookParser().Parse(context.Background(), bytes.NewReader(workbook), int64(len(workbook)), archiveTestOptions(500))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if len(parsed.Records) != 14 || parsed.CommentReferenceCount != 229 {
+		t.Fatalf("Parse() aggregate counts = locations:%d comments:%d", len(parsed.Records), parsed.CommentReferenceCount)
+	}
+}
+
+func TestWorkbookTargetPathRejectsOutsidePackageTargets(t *testing.T) {
+	for _, target := range []string{"/outside/worksheet.xml", "/xl/../outside.xml", "../worksheets/sheet1.xml", `worksheets\\sheet1.xml`} {
+		if got := workbookTargetPath(target); got != "" {
+			t.Errorf("workbookTargetPath(%q) = %q, want empty", target, got)
+		}
+	}
+}
 
 func TestValidateArchiveRejectsExternalRelationshipsBeforeExcelize(t *testing.T) {
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{ExternalRelationship: true})
