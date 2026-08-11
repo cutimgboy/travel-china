@@ -367,6 +367,29 @@ describe("PoiEditorScreen", () => {
     });
   });
 
+  it("keeps in-progress representative brands in RHF before blur", async () => {
+    const user = userEvent.setup();
+    const changedDrafts: PoiEditorDraft[] = [];
+    renderEditor({
+      initialDraft: draftFor("shopping"),
+      onDraftChange: (draft) => changedDrafts.push(draft),
+    });
+
+    const brands = screen.getByRole("textbox", { name: "代表品牌" });
+    await user.type(brands, "品牌甲, 品牌乙");
+
+    expect(brands).toHaveFocus();
+    expect(brands).toHaveValue("品牌甲, 品牌乙");
+    expect(screen.getByText("有未保存的更改")).toBeVisible();
+    await waitFor(() => {
+      const details = changedDrafts.at(-1)?.categoryDetails;
+      expect(details?.category).toBe("shopping");
+      if (details?.category === "shopping") {
+        expect(details.representativeBrands).toEqual(["品牌甲", "品牌乙"]);
+      }
+    });
+  });
+
   it("updates facility relations and keeps the status log immutable", async () => {
     const user = userEvent.setup();
     renderEditor();

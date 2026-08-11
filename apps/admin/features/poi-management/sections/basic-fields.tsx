@@ -14,7 +14,6 @@ import {
   type FieldError,
   type FieldPath,
 } from "react-hook-form";
-import { useState } from "react";
 
 import type { PoiEditorOption } from "../poi-admin-model";
 import {
@@ -32,7 +31,6 @@ export interface BasicFieldsDictionaries {
 }
 
 export interface BasicFieldsProps {
-  authoritativeVersion: number;
   categoryLocked: boolean;
   dictionaries: BasicFieldsDictionaries;
 }
@@ -63,24 +61,25 @@ function ValidatedInputField({
 
 function RepresentativeBrandsField({ brands }: { brands: readonly string[] }) {
   const { setValue } = useFormContext<PoiEditorDraft>();
-  const [rawValue, setRawValue] = useState(() => brands.join(", "));
 
   return (
     <Field label="代表品牌">
       <Input
         onBlur={() => {
-          const normalizedBrands = rawValue
-            .split(",")
-            .map((brand) => brand.trim())
-            .filter(Boolean);
-          setRawValue(normalizedBrands.join(", "));
-          setValue("categoryDetails.representativeBrands", normalizedBrands, {
-            shouldDirty: true,
-            shouldValidate: true,
-          });
+          setValue(
+            "categoryDetails.representativeBrands",
+            brands.map((brand) => brand.trim()).filter(Boolean),
+            { shouldDirty: true, shouldValidate: true },
+          );
         }}
-        onChange={(event) => setRawValue(event.target.value)}
-        value={rawValue}
+        onChange={(event) =>
+          setValue(
+            "categoryDetails.representativeBrands",
+            event.target.value.split(",").map((brand) => brand.trim()),
+            { shouldDirty: true, shouldValidate: true },
+          )
+        }
+        value={brands.join(", ")}
       />
     </Field>
   );
@@ -161,7 +160,6 @@ function BooleanField({
 }
 
 export function BasicFields({
-  authoritativeVersion,
   categoryLocked,
   dictionaries,
 }: BasicFieldsProps) {
@@ -386,7 +384,6 @@ export function BasicFields({
               />
               <RepresentativeBrandsField
                 brands={categoryDetails.representativeBrands}
-                key={`${authoritativeVersion}:${categoryDetails.representativeBrands.join("\u0000")}`}
               />
               <BooleanField
                 label="设有餐饮区"

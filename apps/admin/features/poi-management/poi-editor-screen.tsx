@@ -249,7 +249,6 @@ export function PoiEditorScreen({
               >
                 {activeSection === "basic" ? (
                   <BasicFields
-                    authoritativeVersion={version}
                     categoryLocked={categoryLocked}
                     dictionaries={dictionaries}
                   />

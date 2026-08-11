@@ -158,5 +158,5 @@
   "dependencies": {"tasks": []},
   "approval": {"mode": "user", "status": "approved", "reason": "用户于 2026-08-11 逐节确认首期范围、方案 A、Gateway/内存 Adapter、无假登录、草稿预览、数据流、视觉组件和集中测试边界。", "approvedAt": "2026-08-11T06:44:24Z"},
   "execution": {"baseCommit": "aafa7d3293197ef4b38fd96c1f281a4db50e2ebb", "branch": "codex/admin-poi"},
-  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-11T09:14:46Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-11T09:29:52Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
 }
