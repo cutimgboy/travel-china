@@ -210,7 +210,7 @@ function Gallery({
   return (
     <section
       aria-label={t("detail.gallery")}
-      className="grid h-[360px] overflow-hidden rounded-xl bg-[var(--color-surface-muted)] shadow-[var(--shadow-raised)] lg:grid-cols-[3fr_2fr]"
+      className="grid h-[360px] grid-cols-2 overflow-hidden rounded-xl bg-[var(--color-surface-muted)] shadow-[var(--shadow-raised)] sm:grid-cols-[3fr_2fr]"
     >
       <DominantImage categoryName={categoryName} media={dominant} page={page} />
       <div

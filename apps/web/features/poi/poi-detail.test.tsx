@@ -285,10 +285,9 @@ describe("PoiDetail", () => {
       "bg-[var(--color-surface-subtle)]",
     );
     expect(screen.getByRole("main").firstElementChild).toHaveClass("max-w-7xl");
-    expect(screen.getByLabelText("Gallery")).toHaveClass("h-[360px]");
-    expect(screen.getByLabelText("Gallery")).toHaveClass(
-      "lg:grid-cols-[3fr_2fr]",
-    );
+    const gallery = screen.getByLabelText("Gallery");
+    expect(gallery).toHaveClass("h-[360px]");
+    expect(gallery).toHaveClass("grid-cols-2", "sm:grid-cols-[3fr_2fr]");
     expect(screen.getAllByRole("img")).toHaveLength(5);
     expect(
       screen.getByRole("img", { name: "A fourth gallery view" }),
@@ -322,7 +321,8 @@ describe("PoiDetail", () => {
 
     const gallery = screen.getByLabelText("Gallery");
     const image = screen.getByRole("img", { name: "Shenzhen Bay at dusk" });
-    expect(gallery).not.toHaveClass("lg:grid-cols-[3fr_2fr]");
+    expect(gallery).not.toHaveClass("grid-cols-2");
+    expect(gallery).not.toHaveClass("sm:grid-cols-[3fr_2fr]");
     expect(screen.getAllByRole("img")).toHaveLength(1);
     expect(image).toBeVisible();
     expect(image.parentElement).toHaveClass("h-full");
