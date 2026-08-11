@@ -1,6 +1,6 @@
 # 执行 trace archive roundtrip
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -31,3 +31,9 @@ Blocked by: 32
 
 - 2026-08-11：scoped review 发现 Task32 没有把 helper roundtrip 纳入持续执行的临时仓库行为测试，且 source-ref Git 边界没有 canonicalization；Task33 在不改 closed history 的前提下修复。
 - 2026-08-11：ticket 原状态为 ready-for-agent；Task33 contract 已验证且范围与明确授权 finding 一致，自动批准并 claim。
+
+## Answer
+
+- UI quality policy now runs a repository-versioned v1 `review-package` contract in an isolated temporary Git repository; its default path genuinely invokes `sdd-workspace` and proves exact `*` ignore, an ignored generated review artifact, and unchanged tracked status.
+- Closed trace SDD source references are canonicalized below `.superpowers/sdd` and use literal Git pathspec tracking checks; traversal, noncanonical strings, and pathspec metacharacters are rejected before Git receives them.
+- This Task33 result supersedes Task32's missing durable roundtrip/clean-clone evidence without changing any closed Task31 or Task32 record.

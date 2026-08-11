@@ -34,7 +34,7 @@
 | 30 | [稳定 Button slotted marker](issues/30-stabilize-button-slot-marker.md) | resolved | 29 |
 | 31 | [使 UI trace source 可移植](issues/31-make-ui-trace-sources-portable.md) | resolved | 30 |
 | 32 | [使 trace archive 与 SDD 工具兼容](issues/32-make-trace-archive-tool-compatible.md) | resolved | 31 |
-| 33 | [执行 trace archive roundtrip](issues/33-enforce-trace-archive-roundtrip.md) | claimed | 32 |
+| 33 | [执行 trace archive roundtrip](issues/33-enforce-trace-archive-roundtrip.md) | resolved | 32 |
 
 依赖关系：
 

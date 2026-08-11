@@ -8,7 +8,7 @@
   "title": "执行 trace archive roundtrip",
   "summary": "用版本化真实 SDD helper contract 和 canonical source-reference 边界，持续证明 archive policy。",
   "taskType": "tooling",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["trace", "tooling", "quality-gate"],
   "source": {
@@ -88,8 +88,8 @@
       {"id": "STEP-001", "title": "建立 Task33 和 SDD brief", "description": "创建 human/machine records、versioned implementation plan 和 ignored SDD brief；validate 后自动批准并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/33-enforce-trace-archive-roundtrip/task.json", "docs/superpowers/plans/2026-08-11-enforce-trace-archive-roundtrip.md", ".superpowers/sdd"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
       {"id": "STEP-002", "title": "写并观察隔离 roundtrip 与 canonicalization RED", "description": "先添加真实临时仓库 helper 调用和 unsafe source-reference 断言，观察缺少 contract/resolver 的正确 RED。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["scripts/ui-quality-config.test.mjs"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
       {"id": "STEP-003", "title": "实现 versioned helper contract 与安全 resolver", "description": "添加最小 v1 vendor helpers、canonical resolver 和 literal Git operations，使 focused suite GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["scripts/sdd-helpers/v1", "scripts/ui-quality-config.mjs", "scripts/ui-quality-config.test.mjs"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
-      {"id": "STEP-004", "title": "提交 implementation 并记录验证", "description": "分离 implementation commit，运行 focused/full gates、frozen install、all-validator proof和 clean status。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts", ".scratch/ui-foundation", ".trace/ui-foundation/33-enforce-trace-archive-roundtrip"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "in-progress"},
-      {"id": "STEP-005", "title": "关闭 corrective trace", "description": "生成 immutable result，resolve ticket/map，Git validate 并独立提交 close record。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/33-enforce-trace-archive-roundtrip"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "pending"}
+      {"id": "STEP-004", "title": "提交 implementation 并记录验证", "description": "分离 implementation commit，运行 focused/full gates、frozen install、all-validator proof和 clean status。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts", ".scratch/ui-foundation", ".trace/ui-foundation/33-enforce-trace-archive-roundtrip"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-005", "title": "关闭 corrective trace", "description": "生成 immutable result，resolve ticket/map，Git validate 并独立提交 close record。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/33-enforce-trace-archive-roundtrip"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -101,5 +101,5 @@
   "dependencies": {"tasks": ["ui-foundation/32-make-trace-archive-tool-compatible"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The ticket was ready-for-agent, the contract validated, and the user explicitly authorized these scoped review findings.", "approvedAt": "2026-08-11T03:22:00Z"},
   "execution": {"baseCommit": "27388120b09873749058dfde04793cb547b79dc7", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-11T03:20:00Z", "updatedAt": "2026-08-11T03:35:00Z", "startedAt": "2026-08-11T03:22:00Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T03:20:00Z", "updatedAt": "2026-08-11T04:00:00Z", "startedAt": "2026-08-11T03:22:00Z", "closedAt": "2026-08-11T04:00:00Z"}
 }
