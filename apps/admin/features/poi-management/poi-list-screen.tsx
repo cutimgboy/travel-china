@@ -221,10 +221,10 @@ export function PoiListScreen({
       const failure: PoiAdminFailure = isPoiAdminFailure(error)
         ? error
         : { kind: "service", requestId: "unknown", retryable: false };
+      setDeleteCandidate(undefined);
       setDeleteFailure(failure);
       if (failure.kind === "unauthorized" || failure.kind === "forbidden") {
         setFailedSession({ kind: failure.kind });
-        setDeleteCandidate(undefined);
       }
     } finally {
       deleteInFlight.current = false;

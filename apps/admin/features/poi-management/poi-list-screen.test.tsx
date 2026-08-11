@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -240,6 +240,35 @@ describe("PoiListScreen", () => {
     );
     expect(confirm).toBeDisabled();
     resolveDelete();
+  });
+
+  it("closes the delete confirmation before surfacing a non-session failure", async () => {
+    const user = userEvent.setup();
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPage },
+      {
+        onDeleteConfirm: vi.fn().mockRejectedValue({
+          kind: "service",
+          requestId: "req-delete-service",
+          retryable: true,
+        }),
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "删除 海鲜四季" }));
+    await user.click(
+      within(screen.getByRole("dialog", { name: "删除 POI" })).getByRole(
+        "button",
+        { name: "确认删除" },
+      ),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "服务暂时不可用，请稍后重试",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "删除 POI" }),
+    ).not.toBeInTheDocument();
   });
 
   it.each([

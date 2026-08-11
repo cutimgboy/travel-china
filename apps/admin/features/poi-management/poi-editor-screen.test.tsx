@@ -857,4 +857,324 @@ describe("PoiEditorScreen", () => {
       "120",
     );
   });
+
+  it.each([
+    [
+      "draft",
+      "发布",
+      "发布 POI",
+      "publish",
+      {
+        fieldErrors: [{ code: "required", field: "translations.zh.name" }],
+        kind: "validation",
+        requestId: "req-publish-validation",
+      },
+    ],
+    [
+      "online",
+      "下线",
+      "下线 POI",
+      "offline",
+      { kind: "conflict", requestId: "req-offline-conflict" },
+    ],
+  ] as const)(
+    "closes the %s confirmation before surfacing a real %s failure",
+    async (status, actionLabel, confirmationTitle, method, failure) => {
+      const user = userEvent.setup();
+      renderEditor({
+        gateway: createActionGateway({
+          [method]: vi.fn().mockRejectedValue(failure),
+        }),
+        status,
+      });
+      const price = screen.getByRole("textbox", { name: "参考价格" });
+      await user.type(price, "120");
+
+      await user.click(screen.getByRole("button", { name: actionLabel }));
+      await user.click(
+        within(
+          screen.getByRole("dialog", { name: confirmationTitle }),
+        ).getByRole("button", { name: `确认${actionLabel}` }),
+      );
+
+      if (failure.kind === "conflict") {
+        expect(
+          await screen.findByRole("dialog", { name: "内容版本已变化" }),
+        ).toBeVisible();
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      } else {
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "请补充简体中文名称",
+        );
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      }
+      expect(
+        screen.queryByRole("dialog", { name: confirmationTitle }),
+      ).not.toBeInTheDocument();
+      expect(price).toHaveValue("120");
+    },
+  );
+
+  it("resets an equal-version route record by POI identity before actions can cross-write", async () => {
+    const user = userEvent.setup();
+    const draftA = draftFor();
+    draftA.referencePrice = "100";
+    draftA.translations.zh.name = "记录 A";
+    const draftB = draftFor();
+    draftB.referencePrice = "200";
+    draftB.translations.zh.name = "记录 B";
+    const view = render(
+      <PoiEditorScreen
+        {...editorProps({
+          initialDraft: draftA,
+          poiId: "poi-a",
+          version: 7,
+        })}
+      />,
+    );
+    const price = screen.getByRole("textbox", { name: "参考价格" });
+    await user.clear(price);
+    await user.type(price, "125");
+
+    view.rerender(
+      <PoiEditorScreen
+        {...editorProps({
+          initialDraft: draftB,
+          poiId: "poi-b",
+          version: 7,
+        })}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+        "200",
+      ),
+    );
+    expect(screen.getByText("所有更改已保存")).toBeVisible();
+  });
+
+  it("ignores an old action response after the route record identity changes", async () => {
+    const user = userEvent.setup();
+    let resolveSave!: (record: {
+      draft: PoiEditorDraft;
+      id: string;
+      status: "draft";
+      version: number;
+    }) => void;
+    const saveDraft = vi.fn(
+      () =>
+        new Promise<{
+          draft: PoiEditorDraft;
+          id: string;
+          status: "draft";
+          version: number;
+        }>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const draftA = draftFor();
+    draftA.referencePrice = "100";
+    const draftB = draftFor();
+    draftB.referencePrice = "200";
+    draftB.translations.zh.name = "记录 B";
+    const gateway = createActionGateway({ saveDraft });
+    const view = render(
+      <PoiEditorScreen
+        {...editorProps({
+          gateway,
+          initialDraft: draftA,
+          poiId: "poi-a",
+          version: 7,
+        })}
+      />,
+    );
+    const price = screen.getByRole("textbox", { name: "参考价格" });
+    await user.clear(price);
+    await user.type(price, "125");
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    view.rerender(
+      <PoiEditorScreen
+        {...editorProps({
+          gateway,
+          initialDraft: draftB,
+          poiId: "poi-b",
+          version: 8,
+        })}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+        "200",
+      ),
+    );
+
+    const staleDraft = draftFor();
+    staleDraft.referencePrice = "125";
+    staleDraft.translations.zh.name = "记录 A 的旧响应";
+    resolveSave({
+      draft: staleDraft,
+      id: "poi-a",
+      status: "draft",
+      version: 8,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "保存草稿" })).toBeEnabled(),
+    );
+    expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+      "200",
+    );
+    expect(screen.getByText("版本 8")).toBeVisible();
+  });
+
+  it("keeps edits made after Save dirty against the returned version and resubmits them", async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+    let resolveFirstSave!: (record: {
+      draft: PoiEditorDraft;
+      id: string;
+      status: "draft";
+      version: number;
+    }) => void;
+    const saveDraft = vi.fn((command: SavePoiDraftCommand) => {
+      attempt += 1;
+      if (attempt === 1) {
+        return new Promise<{
+          draft: PoiEditorDraft;
+          id: string;
+          status: "draft";
+          version: number;
+        }>((resolve) => {
+          resolveFirstSave = resolve;
+        });
+      }
+      void command;
+      return new Promise<never>(() => undefined);
+    });
+    renderEditor({ gateway: createActionGateway({ saveDraft }) });
+    const price = screen.getByRole("textbox", { name: "参考价格" });
+    await user.type(price, "120");
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+
+    await user.clear(price);
+    await user.type(price, "145");
+    const savedDraft = draftFor();
+    savedDraft.referencePrice = "120";
+    resolveFirstSave({
+      draft: savedDraft,
+      id: "poi-forbidden-city",
+      status: "draft",
+      version: 8,
+    });
+
+    await waitFor(() => expect(screen.getByText("版本 8")).toBeVisible());
+    expect(price).toHaveValue("145");
+    expect(screen.getByText("有未保存的更改")).toBeVisible();
+    const save = screen.getByRole("button", { name: "保存草稿" });
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(saveDraft.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        draft: expect.objectContaining({ referencePrice: "145" }),
+        poiId: "poi-forbidden-city",
+        version: 8,
+      }),
+    );
+  });
+
+  it("keeps a session failure visible until a later action succeeds", async () => {
+    const user = userEvent.setup();
+    let resolveRetry!: (record: {
+      draft: PoiEditorDraft;
+      id: string;
+      status: "draft";
+      version: number;
+    }) => void;
+    let attempt = 0;
+    const saveDraft = vi.fn((command: SavePoiDraftCommand) => {
+      void command;
+      attempt += 1;
+      if (attempt === 1) {
+        return Promise.reject({
+          kind: "unauthorized",
+          requestId: "req-session-sticky",
+        });
+      }
+      return new Promise<{
+        draft: PoiEditorDraft;
+        id: string;
+        status: "draft";
+        version: number;
+      }>((resolve) => {
+        resolveRetry = resolve;
+      });
+    });
+    renderEditor({ gateway: createActionGateway({ saveDraft }) });
+    await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "管理员会话已失效",
+    );
+
+    await user.click(screen.getByRole("button", { name: "保存草稿" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("管理员会话已失效");
+    expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+
+    const savedDraft = draftFor();
+    savedDraft.referencePrice = "120";
+    resolveRetry({
+      draft: savedDraft,
+      id: "poi-forbidden-city",
+      status: "draft",
+      version: 8,
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("管理员会话已失效")).not.toBeInTheDocument(),
+    );
+    expect(saveDraft.mock.calls[1]?.[0].poiId).toBe("poi-forbidden-city");
+  });
+
+  it.each([
+    [
+      { kind: "unauthorized", requestId: "req-nav-401" },
+      "返回管理后台入口",
+      "/admin",
+    ],
+    [
+      { kind: "forbidden", requestId: "req-nav-403" },
+      "返回 POI 列表",
+      "/admin/pois",
+    ],
+  ] as const)(
+    "guards dirty programmatic navigation for a $kind session failure",
+    async (failure, actionLabel, destination) => {
+      const user = userEvent.setup();
+      const confirmNavigation = vi.fn(() => false);
+      const onNavigate = vi.fn();
+      renderEditor({
+        confirmNavigation,
+        gateway: createActionGateway({
+          saveDraft: vi.fn().mockRejectedValue(failure),
+        }),
+        onNavigate,
+      });
+      const price = screen.getByRole("textbox", { name: "参考价格" });
+      await user.type(price, "120");
+      await user.click(screen.getByRole("button", { name: "保存草稿" }));
+      await screen.findByRole("alert");
+
+      await user.click(screen.getByRole("button", { name: actionLabel }));
+      expect(confirmNavigation).toHaveBeenCalledWith(destination);
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(price).toHaveValue("120");
+
+      confirmNavigation.mockReturnValue(true);
+      await user.click(screen.getByRole("button", { name: actionLabel }));
+      expect(onNavigate).toHaveBeenCalledWith(destination);
+    },
+  );
 });

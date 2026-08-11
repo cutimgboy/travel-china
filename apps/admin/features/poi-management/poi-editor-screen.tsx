@@ -122,6 +122,79 @@ function nonEmptyIdempotencyKey(createKey: () => string): string {
   return key.length > 0 ? key : defaultIdempotencyKey();
 }
 
+function isDraftObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function draftValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => draftValuesEqual(value, right[index]))
+    );
+  }
+  if (!isDraftObject(left) || !isDraftObject(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every(
+      (key) =>
+        Object.hasOwn(right, key) && draftValuesEqual(left[key], right[key]),
+    )
+  );
+}
+
+function copyDraftValue<T>(value: T): T {
+  return value === undefined ? value : structuredClone(value);
+}
+
+function mergePostSubmitChanges(
+  serverValue: unknown,
+  submittedValue: unknown,
+  latestValue: unknown,
+): unknown {
+  if (draftValuesEqual(latestValue, submittedValue)) {
+    return copyDraftValue(serverValue);
+  }
+  if (
+    isDraftObject(serverValue) &&
+    isDraftObject(submittedValue) &&
+    isDraftObject(latestValue)
+  ) {
+    const keys = new Set([
+      ...Object.keys(serverValue),
+      ...Object.keys(latestValue),
+    ]);
+    return Object.fromEntries(
+      [...keys].map((key) => [
+        key,
+        mergePostSubmitChanges(
+          serverValue[key],
+          submittedValue[key],
+          latestValue[key],
+        ),
+      ]),
+    );
+  }
+  return copyDraftValue(latestValue);
+}
+
+function mergeReturnedDraft(
+  returnedDraft: PoiEditorDraft,
+  submittedDraft: PoiEditorDraft,
+  latestDraft: PoiEditorDraft,
+): PoiEditorDraft {
+  return mergePostSubmitChanges(
+    returnedDraft,
+    submittedDraft,
+    latestDraft,
+  ) as PoiEditorDraft;
+}
+
 function fieldErrorMessage(field: string, code: string): string {
   const knownMessages: Record<string, string> = {
     "categoryDetails.cuisineId": "请选择菜系",
@@ -195,7 +268,9 @@ export function PoiEditorScreen({
   });
   const draft = useWatch({ control: form.control }) as PoiEditorDraft;
   const { isDirty } = form.formState;
-  const authoritativeVersion = useRef(version);
+  const routeIdentity = JSON.stringify([poiId, version]);
+  const routeGeneration = useRef(0);
+  const synchronizedRouteIdentity = useRef(routeIdentity);
 
   useEffect(() => {
     if (onDraftChange !== undefined) onDraftChange(draft);
@@ -211,16 +286,26 @@ export function PoiEditorScreen({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
+  useEffect(
+    () => () => {
+      routeGeneration.current += 1;
+    },
+    [routeIdentity],
+  );
+
   useEffect(() => {
-    if (authoritativeVersion.current === version) return;
-    authoritativeVersion.current = version;
+    if (synchronizedRouteIdentity.current === routeIdentity) return;
+    synchronizedRouteIdentity.current = routeIdentity;
+    submissionInFlight.current = false;
     setCurrentStatus(status);
     setCurrentVersion(version);
     setActionFailure(undefined);
+    setConfirmation(undefined);
     setSaveMayBePartial(false);
     setSession({ kind: "ready" });
+    setSubmitting(undefined);
     form.reset(initialDraft);
-  }, [form, initialDraft, status, version]);
+  }, [form, initialDraft, routeIdentity, status, version]);
 
   useDirtyNavigationBoundary({
     confirmNavigation,
@@ -230,8 +315,15 @@ export function PoiEditorScreen({
 
   const poiName = draft.translations.zh.name.trim() || "未命名 POI";
 
-  function applyRecord(record: PoiEditorRecord): void {
-    authoritativeVersion.current = record.version;
+  function applyRecord(
+    record: PoiEditorRecord,
+    submittedDraft: PoiEditorDraft,
+  ): void {
+    const mergedDraft = mergeReturnedDraft(
+      record.draft,
+      submittedDraft,
+      form.getValues(),
+    );
     setCurrentStatus(record.status);
     setCurrentVersion(record.version);
     setActionFailure(undefined);
@@ -239,21 +331,29 @@ export function PoiEditorScreen({
     setSession({ kind: "ready" });
     setConfirmation(undefined);
     form.reset(record.draft);
+    for (const key of Object.keys(mergedDraft) as (keyof PoiEditorDraft)[]) {
+      if (!draftValuesEqual(mergedDraft[key], record.draft[key])) {
+        form.setValue(key, mergedDraft[key], { shouldDirty: true });
+      }
+    }
   }
 
   async function runAction(action: "offline" | "publish" | "save") {
     if (submissionInFlight.current) return;
+    const actionGeneration = routeGeneration.current;
+    const submittedDraft = structuredClone(form.getValues());
     submissionInFlight.current = true;
     setSubmitting(action);
-    setActionFailure(undefined);
-    setSaveMayBePartial(false);
-    setSession({ kind: "ready" });
+    if (session.kind === "ready") {
+      setActionFailure(undefined);
+      setSaveMayBePartial(false);
+    }
     try {
       const idempotencyKey = nonEmptyIdempotencyKey(createIdempotencyKey);
       const record =
         action === "save"
           ? await gateway.saveDraft({
-              draft,
+              draft: submittedDraft,
               idempotencyKey,
               poiId,
               version: currentVersion,
@@ -263,20 +363,35 @@ export function PoiEditorScreen({
               poiId,
               version: currentVersion,
             });
-      applyRecord(record);
+      if (actionGeneration !== routeGeneration.current) return;
+      applyRecord(record, submittedDraft);
     } catch (error) {
+      if (actionGeneration !== routeGeneration.current) return;
       const failure: PoiAdminFailure = isPoiAdminFailure(error)
         ? error
         : { kind: "service", requestId: "unknown", retryable: false };
-      setActionFailure(failure);
-      setSaveMayBePartial(action === "save");
+      setConfirmation(undefined);
+      if (
+        session.kind === "ready" ||
+        failure.kind === "unauthorized" ||
+        failure.kind === "forbidden"
+      ) {
+        setActionFailure(failure);
+        setSaveMayBePartial(action === "save");
+      }
       if (failure.kind === "unauthorized" || failure.kind === "forbidden") {
         setSession({ kind: failure.kind });
       }
     } finally {
+      if (actionGeneration !== routeGeneration.current) return;
       submissionInFlight.current = false;
       setSubmitting(undefined);
     }
+  }
+
+  function navigateAfterDirtyConfirmation(destination: string): void {
+    if (isDirty && !confirmNavigation(destination)) return;
+    onNavigate(destination);
   }
 
   function reloadAfterConfirmation(): void {
@@ -363,7 +478,7 @@ export function PoiEditorScreen({
             </p>
             <Button
               className="mt-3"
-              onClick={() => onNavigate("/admin")}
+              onClick={() => navigateAfterDirtyConfirmation("/admin")}
               size="sm"
               type="button"
               variant="secondary"
@@ -383,7 +498,7 @@ export function PoiEditorScreen({
             </p>
             <Button
               className="mt-3"
-              onClick={() => onNavigate("/admin/pois")}
+              onClick={() => navigateAfterDirtyConfirmation("/admin/pois")}
               size="sm"
               type="button"
               variant="secondary"
