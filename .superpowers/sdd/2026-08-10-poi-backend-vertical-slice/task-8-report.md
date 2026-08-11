@@ -121,3 +121,19 @@ The initial STEP-004 environment could not discover the Colima socket. During ST
 ### Remaining handoff
 
 - Review fix round 2 addresses the Important nested-pool finding supplied against `a15cc1af05a4233e73e9b7df8bd67a53ff7fa3ed`. STEP-006 remains open for scoped rereview and the parent task's final closure decision.
+
+## STEP-006 final closure — 2026-08-11
+
+### Independent review
+
+- Independent spec and code-quality rereview of `a15cc1a..4d090a6` returned APPROVED. The prior pool-starvation Important is closed and no new Critical or Important finding remains.
+
+### Parent-level final evidence
+
+- With the explicit Colima socket variables, `GOPROXY=off go test -count=1 -race ./internal/content/importing ./internal/content/postgres ./internal/adapters/objectstore ./internal/transport/http/adminapi` exited 0: importing 3.775s, PostgreSQL 452.417s, object store 3.149s, and Admin 34.401s.
+- `go test -count=1 -race ./internal/content/poi ./internal/transport/http/openapi ./internal/bootstrap` exited 0 in 3.378s, 4.861s, and 2.397s.
+- `go mod verify`, `go tool sqlc generate`, `GOPROXY=off go tool sqlc compile`, `./scripts/verify-generated.sh`, trace validation, `git diff --check`, and the final generated-drift `git diff --exit-code` all exited 0 at implementation head `4d090a64cdac1d06b74093fac3ad436d67b7caef` with a clean worktree.
+
+### Closure
+
+- All six acceptance criteria and five requirements are satisfied. STEP-006 and Task 08 are complete; the ticket and trace are closed. Task 09 is dependency-ready but was not started by this closure.
