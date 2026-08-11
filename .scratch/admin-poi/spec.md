@@ -47,4 +47,4 @@ Travel China 已完成 Admin 前端基础组件与静态城市验证切片，并
 ## 设计与计划
 
 - [`获批设计`](../../docs/superpowers/specs/2026-08-11-admin-poi-first-slice-design.md)
-- 实施计划在书面设计复核通过后补充到 `docs/superpowers/plans/`。
+- [`实施计划`](../../docs/superpowers/plans/2026-08-11-admin-poi-first-slice.md)
