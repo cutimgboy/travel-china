@@ -141,7 +141,7 @@ func (p *Processor) fail(ctx context.Context, batchID uuid.UUID, attempt Process
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("record import failure: %w", errors.Join(cause, err))
+			return fmt.Errorf("record import failure: %w", errors.Join(cause, jobs.CleanupIncomplete(err)))
 		}
 		break
 	}

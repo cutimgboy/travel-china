@@ -364,11 +364,12 @@ func TestWorkerOrdersImportCompensationBeforeTerminalizationAndDatabaseClose(t *
 		failures = append(failures, fmt.Sprintf("Worker shutdown took %s", elapsed))
 	}
 	select {
-	case terminalAfterCompensation := <-store.terminalOrder:
-		if !terminalAfterCompensation {
-			failures = append(failures, "Job terminalization started before FailProcess returned")
-		}
+	case <-store.terminalOrder:
+		failures = append(failures, "Job terminalization ran even though FailProcess did not persist the batch failure")
 	default:
+	}
+	if store.job.Status != jobs.StatusRunning {
+		failures = append(failures, fmt.Sprintf("incomplete import compensation left Job status %s, want running", store.job.Status))
 	}
 	if closeAfterCompensation := <-closeOrder; !closeAfterCompensation {
 		failures = append(failures, "database close started before FailProcess returned")
@@ -772,6 +773,7 @@ func (*shutdownCompensationStore) Complete(context.Context, uuid.UUID, string, t
 
 func (s *shutdownCompensationStore) Fail(context.Context, uuid.UUID, string, time.Time, time.Time, string, bool) (bool, error) {
 	s.terminalOnce.Do(func() {
+		s.job.Status = jobs.StatusDead
 		select {
 		case <-s.compensationReturned:
 			s.terminalOrder <- true

@@ -200,7 +200,7 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 		r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
 		return true, nil
 	}
-	if !handlerReturned {
+	if !handlerReturned || errors.Is(handlerErr, ErrCleanupIncomplete) {
 		return true, nil
 	}
 	if handlerErr == nil {

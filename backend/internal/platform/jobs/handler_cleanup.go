@@ -2,9 +2,22 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
+
+// ErrCleanupIncomplete marks a handler compensation operation that did not
+// persist its business failure state. The Job attempt must remain running for
+// lease expiry and sweep instead of being terminalized independently.
+var ErrCleanupIncomplete = errors.New("handler cleanup incomplete")
+
+func CleanupIncomplete(cause error) error {
+	if cause == nil {
+		return ErrCleanupIncomplete
+	}
+	return errors.Join(ErrCleanupIncomplete, cause)
+}
 
 type handlerCleanupBudgetKey struct{}
 
