@@ -133,7 +133,7 @@ func normalizeOptionalText(value string) *string {
 
 func isPlaceholder(value string) bool {
 	value = cleanText(value)
-	return value == "" || value == "UI加密" || value == "未提供"
+	return value == "" || value == "UI加密" || value == "未提供" || value == "UI加密/未提供"
 }
 
 func parseCollectedAt(value string, timezone *time.Location) (time.Time, bool) {

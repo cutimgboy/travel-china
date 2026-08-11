@@ -123,5 +123,5 @@
   "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-api-and-worker"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 07 is ready-for-agent, map dependency 01 is resolved, and the contract stays within the approved Task 7 parser-only plan.", "approvedAt": "2026-08-11T00:50:56Z"},
   "execution": {"baseCommit": "838baf26001c0a22711ac69e5de33ef189b2f055", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-11T00:50:56Z", "updatedAt": "2026-08-11T01:26:55Z", "startedAt": "2026-08-11T00:50:56Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T00:50:56Z", "updatedAt": "2026-08-11T01:36:36Z", "startedAt": "2026-08-11T00:50:56Z", "closedAt": null}
 }

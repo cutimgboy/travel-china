@@ -135,7 +135,7 @@ func summarySheetXML(options WorkbookOptions) string {
 		}
 		rows = append(rows, []string{
 			fmt.Sprintf("synthetic-shop-%02d", index+1), "深圳市", "美食", "海鲜河鲜", name, "4.8", "合成榜单", "海鲜", opening,
-			price, phone, address, "synthetic summary", "UI加密", "未提供", "未提供", comments, collectedAt,
+			price, phone, address, "synthetic summary", "UI加密", "未提供", "UI加密/未提供", comments, collectedAt,
 		})
 	}
 	for index := 0; index < options.AdditionalSummaryRows; index++ {
