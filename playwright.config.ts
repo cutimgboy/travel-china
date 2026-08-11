@@ -1,9 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { createPlaywrightWebEnvironment } from "./apps/web/playwright-environment";
+
 const fixtureEnvironment: Record<string, string> = {};
+const webEnvironment = createPlaywrightWebEnvironment(randomUUID());
 const colimaSocket = join(homedir(), ".colima/default/docker.sock");
 if (!process.env.DOCKER_HOST && existsSync(colimaSocket)) {
   fixtureEnvironment.DOCKER_HOST = `unix://${colimaSocket}`;
@@ -49,8 +53,8 @@ export default defineConfig({
       timeout: 300_000,
     },
     {
-      command:
-        "PLAYWRIGHT_VISUAL_TEST=1 PUBLIC_API_BASE_URL=http://127.0.0.1:18080 pnpm --filter @travel-china/web dev --hostname 127.0.0.1",
+      command: "pnpm --filter @travel-china/web dev --hostname 127.0.0.1",
+      env: webEnvironment,
       url: "http://127.0.0.1:3000/zh-CN/pois",
       reuseExistingServer: false,
       timeout: 120_000,

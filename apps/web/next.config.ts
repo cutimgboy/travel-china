@@ -4,9 +4,12 @@ import createNextIntlPlugin from "next-intl/plugin";
 export function createWebNextConfig(
   environment: Readonly<Record<string, string | undefined>>,
 ): NextConfig {
+  const isPlaywrightVisualRun = environment.PLAYWRIGHT_VISUAL_TEST === "1";
+
   return {
-    ...(environment.PLAYWRIGHT_VISUAL_TEST === "1"
-      ? { devIndicators: false }
+    ...(isPlaywrightVisualRun ? { devIndicators: false } : {}),
+    ...(isPlaywrightVisualRun && environment.PLAYWRIGHT_NEXT_DIST_DIR
+      ? { distDir: environment.PLAYWRIGHT_NEXT_DIST_DIR }
       : {}),
     reactStrictMode: true,
     transpilePackages: ["@travel-china/ui", "@travel-china/api-client"],

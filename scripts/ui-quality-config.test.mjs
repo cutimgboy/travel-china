@@ -137,6 +137,9 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
   );
   const requiredPaths = [
     "apps/**",
+    "backend/**",
+    "contracts/**",
+    "db/**",
     "packages/**",
     "patches/**",
     "scripts/**",
@@ -163,6 +166,26 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
       assert.ok(paths.includes(path), `${event} paths omit ${path}`);
     }
   }
+});
+
+test("installs the Go toolchain declared by the backend before the UI gate", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/ui.yml", import.meta.url),
+    "utf8",
+  );
+  const setupGoStep = workflow.match(
+    /^\s{6}- uses: actions\/setup-go@v6\n(?<withBlock>(?:\s{8,}.*\n)*)/m,
+  );
+
+  assert.ok(setupGoStep, "ui-check must install Go with actions/setup-go@v6");
+  assert.match(
+    setupGoStep.groups.withBlock,
+    /^\s{10}go-version-file: backend\/go\.mod$/m,
+  );
+  assert.match(
+    setupGoStep.groups.withBlock,
+    /^\s{10}cache-dependency-path: backend\/go\.sum$/m,
+  );
 });
 
 test("keeps durable trace sources tracked while standard SDD artifacts stay ignored", () => {

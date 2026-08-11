@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "apps/**"
+      - "backend/**"
+      - "contracts/**"
+      - "db/**"
       - "packages/**"
       - "patches/**"
       - "scripts/**"
@@ -25,6 +28,9 @@ on:
   push:
     paths:
       - "apps/**"
+      - "backend/**"
+      - "contracts/**"
+      - "db/**"
       - "packages/**"
       - "patches/**"
       - "scripts/**"
@@ -59,6 +65,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @travel-china/testing exec playwright install --with-deps chromium
       - run: pnpm ui:check
