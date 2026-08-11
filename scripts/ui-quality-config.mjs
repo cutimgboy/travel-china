@@ -61,7 +61,7 @@ function isSddTraceReferenceCandidate(reference) {
   if (typeof reference !== "string") return false;
   const normalizedSeparators = reference
     .replaceAll("\\", "/")
-    .replace(/\/+/, "/");
+    .replace(/\/+/g, "/");
   const segments = normalizedSeparators.split("/");
   if (
     segments.some(

@@ -86,3 +86,7 @@ Task 33 supersedes only the insufficient executable-proof conclusion in Task 32,
 ## Trace archive proof gaps 修正
 
 Task 34 supersedes only Task 33's remaining proof gaps, preserving closed Task31–33 ticket/task/result history. Its isolated helper test first tracks the exact-star SDD ignore file, then runs the v1 review-package/sdd-workspace path and proves the tracked bytes/blob and status remain unchanged while the review artifact stays ignored. SDD source collection must recognize only the exact `.superpowers/sdd` path segment, retaining rejection of malformed SDD values without treating non-SDD filenames as SDD refs. The Task34 trace records explicit durable command, exit-code, count, gate, and clean-status evidence for all 34 validators and a no-hardlinks detached clone through a pre-close evidence commit followed by an immutable close commit.
+
+## Multi-run SDD path normalization 修正
+
+Task 35 corrects only the multi-run separator normalization missed by Task34. Closed trace source collection must identify malformed SDD candidates such as `./.superpowers//sdd/archive.md` and `./.superpowers/sdd//archive.md`, so canonicalization rejects them before they can be silently omitted. The correction is limited to global slash normalization and a regression test; it preserves the closed Task31–34 history, helper behavior, runtime, dependencies, and visual output.

@@ -277,6 +277,37 @@ test("rejects unsafe closed-trace SDD source references before Git pathspec chec
   }
 });
 
+test("rejects multi-run SDD paths through closed-trace source collection", () => {
+  for (const reference of [
+    "./.superpowers//sdd/archive.md",
+    "./.superpowers/sdd//archive.md",
+  ]) {
+    withTemporaryGitRepository(({ repository }) => {
+      const task = ".trace/ui-foundation/multi-run/task.json";
+      mkdirSync(join(repository, ".trace/ui-foundation/multi-run"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(repository, task),
+        JSON.stringify({
+          status: "closed",
+          source: { references: [reference] },
+          requirements: [],
+        }),
+        "utf8",
+      );
+      git(repository, ["add", task]);
+      git(repository, ["commit", "-m", "test: add malformed source fixture"]);
+
+      assert.throws(
+        () => closedTraceSddReferences(repository),
+        /non-canonical SDD source reference/,
+        reference,
+      );
+    });
+  }
+});
+
 test("runs boundary mutations before the workspace scan without changing ui:check", () => {
   const manifest = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url), "utf8"),
