@@ -136,6 +136,23 @@ func TestSlogJobObserverEmitsStableFailureFieldsWithoutPrivateErrors(t *testing.
 	}
 }
 
+func TestSlogJobObserverIncludesDurableDeadOccurrenceIdentity(t *testing.T) {
+	var output bytes.Buffer
+	observer := newSlogJobObserver(slog.New(slog.NewJSONHandler(&output, nil)))
+	eventID := uuid.New()
+	occurredAt := time.Date(2026, 8, 11, 17, 0, 0, 123000, time.UTC)
+	observer.ObserveJobFailure(context.Background(), jobs.Observation{
+		JobID: uuid.New(), EventID: eventID, OccurredAt: occurredAt, Kind: "poi_import.process", Attempt: 5,
+		Outcome: jobs.OutcomeDead, Code: jobs.CodeLeaseExpiredMaxAttempts, Dead: true,
+	})
+	logged := output.String()
+	for _, want := range []string{`"dead_event_id":"` + eventID.String() + `"`, `"dead_occurred_at":"2026-08-11T17:00:00.000123Z"`} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("durable dead occurrence log missing %q: %s", want, logged)
+		}
+	}
+}
+
 func TestWorkerReadinessMetricBoundsBlockingDatabaseProbe(t *testing.T) {
 	started := make(chan struct{})
 	release := make(chan struct{})

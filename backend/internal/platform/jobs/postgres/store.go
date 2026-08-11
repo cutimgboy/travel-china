@@ -84,12 +84,12 @@ func (s *Store) Fail(ctx context.Context, id uuid.UUID, owner string, now, avail
 func (s *Store) Replay(ctx context.Context, request jobs.ReplayRequest) (bool, error) {
 	request.OperatorName = strings.TrimSpace(request.OperatorName)
 	request.Reason = strings.TrimSpace(request.Reason)
-	if request.JobID == uuid.Nil || request.OperatorID == uuid.Nil || request.OperatorName == "" || len(request.OperatorName) > 200 || request.Reason == "" || len(request.Reason) > 1000 || request.OccurredAt.IsZero() {
-		return false, errors.New("job replay requires job, operator id/name, reason, and occurrence time")
+	if request.JobID == uuid.Nil || request.OperatorID == uuid.Nil || request.OperatorName == "" || len(request.OperatorName) > 200 || request.Reason == "" || len(request.Reason) > 1000 {
+		return false, errors.New("job replay requires job, operator id/name, and reason")
 	}
 	return dbgen.New(s.pool).ReplayDeadJobWithAudit(ctx, dbgen.ReplayDeadJobWithAuditParams{
 		JobID: pgUUID(request.JobID), OperatorID: pgUUID(request.OperatorID), OperatorName: request.OperatorName,
-		Reason: request.Reason, OccurredAt: pgTime(request.OccurredAt),
+		Reason: request.Reason,
 	})
 }
 

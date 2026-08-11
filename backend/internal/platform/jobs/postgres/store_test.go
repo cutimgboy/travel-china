@@ -69,7 +69,11 @@ func testExpiredMaxAttemptSweepReturnsStableJobOnce(t *testing.T, ctx context.Co
 	if err := json.Unmarshal(eventPayload, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if len(payload) != 5 || payload["jobId"] != jobID.String() || payload["kind"] != "poi_import.process" || payload["dedupeKey"] != "stable-dedupe" || payload["attempt"] != float64(1) || payload["code"] != jobs.CodeLeaseExpiredMaxAttempts {
+	decoded, err := jobs.DecodeDeadObservationPayload(eventPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) != 7 || decoded.EventID != eventID || !decoded.OccurredAt.Equal(now) || payload["jobId"] != jobID.String() || payload["kind"] != "poi_import.process" || payload["dedupeKey"] != "stable-dedupe" || payload["attempt"] != float64(1) || payload["code"] != jobs.CodeLeaseExpiredMaxAttempts {
 		t.Fatalf("dead-job event payload = %#v", payload)
 	}
 	if repeated, err := store.SweepExpired(ctx, now.Add(time.Second)); err != nil || len(repeated) != 0 {
@@ -326,7 +330,7 @@ func testDeadJobCanBeManuallyReplayed(t *testing.T, ctx context.Context, pool *p
 		t.Fatalf("status = %q, %v; want dead", status, err)
 	}
 	operatorID := uuid.New()
-	request := jobs.ReplayRequest{JobID: id, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "confirmed transient outage", OccurredAt: now.Add(time.Minute)}
+	request := jobs.ReplayRequest{JobID: id, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "confirmed transient outage"}
 	if replayed, err := store.Replay(ctx, request); err != nil || !replayed {
 		t.Fatalf("replay = %v, %v", replayed, err)
 	}
@@ -359,7 +363,7 @@ func testReplayAuditFailureRollsJobBack(t *testing.T, ctx context.Context, pool 
 		t.Fatal(err)
 	}
 	defer pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_job_replay_audit_test ON platform.audit_log; DROP FUNCTION IF EXISTS platform.reject_job_replay_audit_test()`)
-	request := jobs.ReplayRequest{JobID: id, OperatorID: uuid.New(), OperatorName: "Li Wei", Reason: "must be audited", OccurredAt: now.Add(time.Minute)}
+	request := jobs.ReplayRequest{JobID: id, OperatorID: uuid.New(), OperatorName: "Li Wei", Reason: "must be audited"}
 	if replayed, err := store.Replay(ctx, request); err == nil || replayed {
 		t.Fatalf("replay with rejected audit = %v, %v", replayed, err)
 	}
@@ -381,7 +385,7 @@ func testJobctlLeastPrivilegeReplay(t *testing.T, ctx context.Context, pool *pgx
 	for _, grant := range []string{
 		`GRANT CONNECT ON DATABASE travel_china TO travel_jobctl_test`,
 		`GRANT USAGE ON SCHEMA platform TO travel_jobctl_test`,
-		`GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz) TO travel_jobctl_test`,
+		`GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text) TO travel_jobctl_test`,
 	} {
 		if _, err := pool.Exec(ctx, grant); err != nil {
 			t.Fatalf("least-privilege grant %q: %v", grant, err)
@@ -405,11 +409,30 @@ func testJobctlLeastPrivilegeReplay(t *testing.T, ctx context.Context, pool *pgx
 	if err := leastPool.Ping(ctx); err != nil {
 		t.Fatal(err)
 	}
-	request := jobs.ReplayRequest{
-		JobID: jobID, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "verified transient outage", OccurredAt: now.Add(time.Minute),
+	for _, suppliedTime := range []string{"infinity", time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339Nano)} {
+		controlledJobID := uuid.New()
+		insertJob(t, ctx, pool, controlledJobID, "work", uuid.NewString(), now, 1)
+		if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET status='dead',attempts=1,last_error_code='HANDLER_FAILED',completed_at=$2,updated_at=$2 WHERE id=$1`, controlledJobID, now); err != nil {
+			t.Fatal(err)
+		}
+		var replayed bool
+		err := leastPool.QueryRow(ctx, `SELECT platform.replay_dead_job($1,$2,$3,$4,$5::timestamptz)`,
+			controlledJobID, uuid.New(), "Li Wei", "caller-controlled chronology", suppliedTime).Scan(&replayed)
+		if err == nil {
+			t.Errorf("five-argument replay accepted caller-controlled time %q (replayed=%v)", suppliedTime, replayed)
+		}
 	}
+	var databaseBefore time.Time
+	if err := pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&databaseBefore); err != nil {
+		t.Fatal(err)
+	}
+	request := jobs.ReplayRequest{JobID: jobID, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "verified transient outage"}
 	if replayed, err := NewStore(leastPool).Replay(ctx, request); err != nil || !replayed {
 		t.Fatalf("least-privilege replay = %v/%v", replayed, err)
+	}
+	var databaseAfter time.Time
+	if err := pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&databaseAfter); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := leastPool.Exec(ctx, `UPDATE platform.jobs SET status='dead' WHERE id=$1`, jobID); err == nil {
 		t.Fatal("jobctl role directly updated platform.jobs")
@@ -421,14 +444,15 @@ func testJobctlLeastPrivilegeReplay(t *testing.T, ctx context.Context, pool *pgx
 	var status string
 	var auditActor uuid.UUID
 	var actorName, reason string
-	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, jobID).Scan(&status); err != nil {
+	var availableAt, updatedAt, auditOccurredAt time.Time
+	if err := pool.QueryRow(ctx, `SELECT status,available_at,updated_at FROM platform.jobs WHERE id=$1`, jobID).Scan(&status, &availableAt, &updatedAt); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,after_state->>'reason' FROM platform.audit_log WHERE action='platform.job.replayed' AND object_id=$1`, jobID).Scan(&auditActor, &actorName, &reason); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,after_state->>'reason',occurred_at FROM platform.audit_log WHERE action='platform.job.replayed' AND object_id=$1`, jobID).Scan(&auditActor, &actorName, &reason, &auditOccurredAt); err != nil {
 		t.Fatal(err)
 	}
-	if status != "pending" || auditActor != operatorID || actorName != request.OperatorName || reason != request.Reason {
-		t.Fatalf("least-privilege replay state/audit = %s %s/%q/%q", status, auditActor, actorName, reason)
+	if status != "pending" || auditActor != operatorID || actorName != request.OperatorName || reason != request.Reason || !availableAt.Equal(updatedAt) || !availableAt.Equal(auditOccurredAt) || availableAt.Before(databaseBefore) || availableAt.After(databaseAfter) {
+		t.Fatalf("least-privilege replay state/audit = %s %s/%q/%q chronology:%s/%s/%s window:%s..%s", status, auditActor, actorName, reason, availableAt, updatedAt, auditOccurredAt, databaseBefore, databaseAfter)
 	}
 }
 

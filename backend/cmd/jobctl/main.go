@@ -11,7 +11,6 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
@@ -28,13 +27,13 @@ type replayStoreOpener func(context.Context, string) (replayStore, func(), error
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Args[1:], os.LookupEnv, openReplayStore, time.Now, os.Stdout); err != nil {
+	if err := run(ctx, os.Args[1:], os.LookupEnv, openReplayStore, os.Stdout); err != nil {
 		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("job command failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, lookup func(string) (string, bool), open replayStoreOpener, now func() time.Time, output io.Writer) error {
+func run(ctx context.Context, args []string, lookup func(string) (string, bool), open replayStoreOpener, output io.Writer) error {
 	if len(args) < 2 || args[0] != "replay" {
 		return errors.New("usage: jobctl replay <job-id> --operator-id <uuid> --operator-name <name> --reason <reason>")
 	}
@@ -68,7 +67,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 	defer closeStore()
 	replayed, err := store.Replay(ctx, jobs.ReplayRequest{
-		JobID: id, OperatorID: operatorID, OperatorName: strings.TrimSpace(*operatorName), Reason: strings.TrimSpace(*reason), OccurredAt: now().UTC(),
+		JobID: id, OperatorID: operatorID, OperatorName: strings.TrimSpace(*operatorName), Reason: strings.TrimSpace(*reason),
 	})
 	if err != nil {
 		return fmt.Errorf("replay job %s: %w", id, err)

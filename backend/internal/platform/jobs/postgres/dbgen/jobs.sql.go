@@ -162,16 +162,26 @@ WITH dead_jobs AS (
       AND lease_expires_at <= $1
       AND attempts >= max_attempts
     RETURNING id, kind, dedupe_key, payload, status, attempts, max_attempts, available_at, lease_owner, lease_expires_at, last_error_code, created_at, updated_at, completed_at
+), dead_occurrences AS (
+    SELECT dead.id, dead.kind, dead.dedupe_key, dead.payload, dead.status, dead.attempts, dead.max_attempts, dead.available_at, dead.lease_owner, dead.lease_expires_at, dead.last_error_code, dead.created_at, dead.updated_at, dead.completed_at,
+        md5(
+            'platform.job.dead:' || dead.id::text || ':' ||
+            extract(epoch FROM dead.completed_at)::text
+        )::uuid AS event_id,
+        dead.completed_at AS occurred_at
+    FROM dead_jobs AS dead
 ), observation_events AS (
     INSERT INTO platform.outbox_events (
         id,event_kind,aggregate_kind,aggregate_id,payload,occurred_at,created_at
     )
     SELECT
-        md5('platform.job.dead:' || dead.id::text)::uuid,
+        dead.event_id,
         'platform.job.dead',
         'job',
         dead.id,
         jsonb_build_object(
+            'eventId', dead.event_id,
+            'occurredAt', dead.occurred_at,
             'jobId', dead.id,
             'kind', dead.kind,
             'dedupeKey', dead.dedupe_key,
@@ -180,7 +190,7 @@ WITH dead_jobs AS (
         ),
         $1,
         $1
-    FROM dead_jobs AS dead
+    FROM dead_occurrences AS dead
     WHERE dead.kind <> 'platform.job.dead.observe'
     ON CONFLICT (id) DO NOTHING
 )
@@ -270,16 +280,15 @@ func (q *Queries) RenewJobLease(ctx context.Context, arg RenewJobLeaseParams) (p
 
 const replayDeadJobWithAudit = `-- name: ReplayDeadJobWithAudit :one
 SELECT platform.replay_dead_job(
-    $1,$2,$3,$4,$5
+    $1,$2,$3,$4
 ) AS replayed
 `
 
 type ReplayDeadJobWithAuditParams struct {
-	JobID        pgtype.UUID        `json:"job_id"`
-	OperatorID   pgtype.UUID        `json:"operator_id"`
-	OperatorName string             `json:"operator_name"`
-	Reason       string             `json:"reason"`
-	OccurredAt   pgtype.Timestamptz `json:"occurred_at"`
+	JobID        pgtype.UUID `json:"job_id"`
+	OperatorID   pgtype.UUID `json:"operator_id"`
+	OperatorName string      `json:"operator_name"`
+	Reason       string      `json:"reason"`
 }
 
 func (q *Queries) ReplayDeadJobWithAudit(ctx context.Context, arg ReplayDeadJobWithAuditParams) (bool, error) {
@@ -288,7 +297,6 @@ func (q *Queries) ReplayDeadJobWithAudit(ctx context.Context, arg ReplayDeadJobW
 		arg.OperatorID,
 		arg.OperatorName,
 		arg.Reason,
-		arg.OccurredAt,
 	)
 	var replayed bool
 	err := row.Scan(&replayed)

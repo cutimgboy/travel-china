@@ -4,8 +4,7 @@ CREATE FUNCTION platform.replay_dead_job(
     p_job_id uuid,
     p_operator_id uuid,
     p_operator_name text,
-    p_reason text,
-    p_occurred_at timestamptz
+    p_reason text
 ) RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -13,6 +12,7 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
     v_job platform.jobs%ROWTYPE;
+    v_now timestamptz := pg_catalog.statement_timestamp();
 BEGIN
     IF p_job_id IS NULL
        OR p_job_id = '00000000-0000-0000-0000-000000000000'::uuid
@@ -23,9 +23,8 @@ BEGIN
        OR pg_catalog.char_length(pg_catalog.btrim(p_operator_name)) > 200
        OR p_reason IS NULL
        OR pg_catalog.btrim(p_reason) = ''
-       OR pg_catalog.char_length(pg_catalog.btrim(p_reason)) > 1000
-       OR p_occurred_at IS NULL THEN
-        RAISE EXCEPTION 'job replay requires job, operator id/name, reason, and occurrence time'
+       OR pg_catalog.char_length(pg_catalog.btrim(p_reason)) > 1000 THEN
+        RAISE EXCEPTION 'job replay requires job, operator id/name, and reason'
             USING ERRCODE = '22023';
     END IF;
 
@@ -39,9 +38,9 @@ BEGIN
     END IF;
 
     UPDATE platform.jobs
-    SET status = 'pending', attempts = 0, available_at = p_occurred_at,
+    SET status = 'pending', attempts = 0, available_at = v_now,
         lease_owner = NULL, lease_expires_at = NULL, last_error_code = NULL,
-        completed_at = NULL, updated_at = p_occurred_at
+        completed_at = NULL, updated_at = v_now
     WHERE id = p_job_id AND status = 'dead';
 
     INSERT INTO platform.audit_log (
@@ -65,14 +64,14 @@ BEGIN
             'reason', pg_catalog.btrim(p_reason)
         ),
         pg_catalog.format('jobctl-replay:%s:%s', p_job_id, pg_catalog.gen_random_uuid()),
-        p_occurred_at
+        v_now
     );
     RETURN true;
 END
 $$;
 -- +goose StatementEnd
 
-REVOKE ALL ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text) FROM PUBLIC;
 
 -- +goose Down
-DROP FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz);
+DROP FUNCTION platform.replay_dead_job(uuid,uuid,text,text);

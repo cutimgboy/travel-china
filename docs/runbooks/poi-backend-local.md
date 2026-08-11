@@ -95,10 +95,10 @@ Replay and its `platform.job.replayed` audit row commit in the same transaction;
 ```sql
 GRANT CONNECT ON DATABASE travel_china TO travel_jobctl;
 GRANT USAGE ON SCHEMA platform TO travel_jobctl;
-GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz) TO travel_jobctl;
+GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text) TO travel_jobctl;
 ```
 
-The function is `SECURITY DEFINER`, uses a fixed `pg_catalog, pg_temp` search path, validates its bounded non-zero inputs, and permits only an atomic `dead` → `pending` transition plus its immutable audit fact. `PUBLIC` has no execute privilege. Do not grant `travel_jobctl` `SELECT`, `INSERT`, `UPDATE`, or `DELETE` on `platform.jobs` or `platform.audit_log`, nor access to content tables, migrations, schema creation, role administration, or destructive Job operations. The operator UUID, display name, and reason are explicit audit inputs; V1 has no operator identity master and therefore does not invent directory validation inside this database function.
+The function is `SECURITY DEFINER`, uses a fixed `pg_catalog, pg_temp` search path, validates its bounded non-zero inputs, takes replay chronology only from one database statement timestamp, and permits only an atomic `dead` → `pending` transition plus its immutable audit fact. `PUBLIC` has no execute privilege. Do not grant `travel_jobctl` `SELECT`, `INSERT`, `UPDATE`, or `DELETE` on `platform.jobs` or `platform.audit_log`, nor access to content tables, migrations, schema creation, role administration, or destructive Job operations. The operator UUID, display name, and reason are explicit audit inputs; V1 has no operator identity master and therefore does not invent directory validation inside this database function.
 
 The current production bootstrap deliberately mounts the Admin API with deny-all authorization until identity integration is configured. The automated end-to-end test injects its explicit test authorizer; local infrastructure does not weaken that default.
 

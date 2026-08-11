@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -183,6 +184,130 @@ func TestWorkerUsesOneShutdownDeadlineForLoopDrainAndDatabaseClose(t *testing.T)
 	close(closeRelease)
 }
 
+func TestWorkerBoundsDrainedHandlerFinalizationBeforeDatabaseClose(t *testing.T) {
+	const shutdownTimeout = 100 * time.Millisecond
+	store := newShutdownFinalizationStore()
+	handlerStarted := make(chan struct{})
+	handlerRelease := make(chan struct{})
+	runner := jobs.NewRunner(store, map[string]jobs.Handler{"drain-finalize": stubJobHandler{kind: "drain-finalize", handle: func(context.Context, jobs.Job) error {
+		close(handlerStarted)
+		<-handlerRelease
+		return nil
+	}}}, "worker-a", 3*time.Second, time.Millisecond)
+	closeAfterTerminal := make(chan bool, 1)
+	worker := &Worker{
+		dispatcher:      &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:          runner,
+		shutdownTimeout: shutdownTimeout,
+		closeDB: func() {
+			select {
+			case <-store.terminalReturned:
+				closeAfterTerminal <- true
+			default:
+				closeAfterTerminal <- false
+			}
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-handlerStarted
+	canceledAt := time.Now()
+	cancel()
+	time.Sleep(10 * time.Millisecond)
+	close(handlerRelease)
+
+	operation := <-store.terminalStarted
+	var failures []string
+	if !operation.hasDeadline || operation.deadline.After(canceledAt.Add(shutdownTimeout+20*time.Millisecond)) {
+		failures = append(failures, fmt.Sprintf("terminal operation deadline = %v/%v, want no later than the Worker shared deadline", operation.deadline, operation.hasDeadline))
+	}
+	select {
+	case <-done:
+	case <-time.After(250 * time.Millisecond):
+		close(store.terminalRelease)
+		<-done
+		t.Fatal("Worker exceeded its shared shutdown deadline")
+	}
+	if after := <-closeAfterTerminal; !after {
+		failures = append(failures, "database close started before the terminal operation returned")
+	}
+	close(store.terminalRelease)
+	if len(failures) != 0 {
+		t.Fatal(strings.Join(failures, "; "))
+	}
+}
+
+func TestWorkerRebudgetsInFlightRenewBeforeClosingDatabase(t *testing.T) {
+	const shutdownTimeout = 40 * time.Millisecond
+	store := newShutdownRenewStore()
+	handlerStarted := make(chan struct{})
+	handlerCanceled := make(chan struct{})
+	inner := jobs.NewRunner(store, map[string]jobs.Handler{"renew-shutdown": stubJobHandler{kind: "renew-shutdown", handle: func(ctx context.Context, _ jobs.Job) error {
+		close(handlerStarted)
+		<-ctx.Done()
+		close(handlerCanceled)
+		return ctx.Err()
+	}}}, "worker-a", 300*time.Millisecond, time.Millisecond)
+	runner := &observedJobsRunner{runner: inner, returned: make(chan struct{})}
+	closeAfterRunner := make(chan bool, 1)
+	worker := &Worker{
+		dispatcher:      &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:          runner,
+		shutdownTimeout: shutdownTimeout,
+		closeDB: func() {
+			select {
+			case <-runner.returned:
+				closeAfterRunner <- true
+			default:
+				closeAfterRunner <- false
+			}
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-handlerStarted
+	select {
+	case <-store.renewStarted:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("heartbeat renew did not start")
+	}
+	canceledAt := time.Now()
+	cancel()
+
+	var failures []string
+	select {
+	case <-store.renewReturned:
+	case <-time.After(shutdownTimeout + 20*time.Millisecond):
+		failures = append(failures, "in-flight Renew retained its pre-shutdown operation budget")
+	}
+	select {
+	case <-done:
+	case <-time.After(shutdownTimeout + 100*time.Millisecond):
+		t.Fatal("Worker exceeded its shutdown bound while Renew was in flight")
+	}
+	if elapsed := time.Since(canceledAt); elapsed > shutdownTimeout+100*time.Millisecond {
+		failures = append(failures, fmt.Sprintf("Worker shutdown took %s", elapsed))
+	}
+	if after := <-closeAfterRunner; !after {
+		failures = append(failures, "database close started before Runner returned from the rebudgeted Renew")
+	}
+	select {
+	case <-handlerCanceled:
+	case <-time.After(200 * time.Millisecond):
+		failures = append(failures, "forced shutdown did not cancel the handler after Renew rebudget")
+	}
+	select {
+	case <-store.renewReturned:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("pre-shutdown Renew never returned")
+	}
+	if len(failures) != 0 {
+		t.Fatal(strings.Join(failures, "; "))
+	}
+}
+
 func TestWorkerCloseHonorsContextAndClosesExactlyOnce(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
@@ -292,9 +417,10 @@ func TestRegisterWorkerMappersAcceptsLegacyAndAdditivePayloadsButRejectsInvalidI
 		}
 	}
 	deadJobID, deadEventID := uuid.New(), uuid.New()
-	deadPayload := []byte(`{"jobId":"` + deadJobID.String() + `","kind":"poi_import.process","dedupeKey":"batch:v1","attempt":5,"code":"LEASE_EXPIRED_MAX_ATTEMPTS"}`)
+	deadOccurredAt := time.Date(2026, 8, 11, 17, 0, 0, 123000, time.UTC)
+	deadPayload := []byte(`{"eventId":"` + deadEventID.String() + `","occurredAt":"` + deadOccurredAt.Format(time.RFC3339Nano) + `","jobId":"` + deadJobID.String() + `","kind":"poi_import.process","dedupeKey":"batch:v1","attempt":5,"code":"LEASE_EXPIRED_MAX_ATTEMPTS"}`)
 	deadSpec, err := registry.Mappers()[jobs.DeadEventKind].Map(outbox.Event{
-		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: deadJobID, Payload: deadPayload,
+		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: deadJobID, Payload: deadPayload, OccurredAt: deadOccurredAt,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -303,9 +429,14 @@ func TestRegisterWorkerMappersAcceptsLegacyAndAdditivePayloadsButRejectsInvalidI
 		t.Fatalf("dead observation spec = %#v", deadSpec)
 	}
 	if _, err := registry.Mappers()[jobs.DeadEventKind].Map(outbox.Event{
-		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: uuid.New(), Payload: deadPayload,
+		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: uuid.New(), Payload: deadPayload, OccurredAt: deadOccurredAt,
 	}); err == nil {
 		t.Fatal("dead observation mapper accepted mismatched aggregate identity")
+	}
+	if _, err := registry.Mappers()[jobs.DeadEventKind].Map(outbox.Event{
+		ID: uuid.New(), Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: deadJobID, Payload: deadPayload, OccurredAt: deadOccurredAt,
+	}); err == nil {
+		t.Fatal("dead observation mapper accepted mismatched occurrence event identity")
 	}
 }
 
@@ -339,6 +470,146 @@ type workerComponentStub struct {
 type workerLoopFunc func(context.Context) error
 
 func (run workerLoopFunc) Run(ctx context.Context) error { return run(ctx) }
+
+type terminalOperationStart struct {
+	deadline    time.Time
+	hasDeadline bool
+}
+
+type shutdownFinalizationStore struct {
+	mu               sync.Mutex
+	job              jobs.Job
+	claimed          bool
+	terminalStarted  chan terminalOperationStart
+	terminalReturned chan struct{}
+	terminalRelease  chan struct{}
+	returnOnce       sync.Once
+}
+
+func newShutdownFinalizationStore() *shutdownFinalizationStore {
+	return &shutdownFinalizationStore{
+		job:             jobs.Job{ID: uuid.New(), Kind: "drain-finalize", Status: jobs.StatusPending, MaxAttempts: 1},
+		terminalStarted: make(chan terminalOperationStart, 1), terminalReturned: make(chan struct{}), terminalRelease: make(chan struct{}),
+	}
+}
+
+func (*shutdownFinalizationStore) SweepExpired(context.Context, time.Time) ([]jobs.Job, error) {
+	return nil, nil
+}
+
+func (s *shutdownFinalizationStore) Claim(_ context.Context, owner string, now time.Time, lease time.Duration) (jobs.Job, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claimed {
+		return jobs.Job{}, false, nil
+	}
+	s.claimed = true
+	s.job.Status = jobs.StatusRunning
+	s.job.Attempts = 1
+	s.job.LeaseOwner = owner
+	expires := now.Add(lease)
+	s.job.LeaseExpiresAt = &expires
+	return s.job, true, nil
+}
+
+func (*shutdownFinalizationStore) Renew(context.Context, uuid.UUID, string, time.Time, time.Duration) (bool, error) {
+	return true, nil
+}
+
+func (s *shutdownFinalizationStore) Complete(ctx context.Context, _ uuid.UUID, _ string, _ time.Time) (bool, error) {
+	deadline, ok := ctx.Deadline()
+	s.terminalStarted <- terminalOperationStart{deadline: deadline, hasDeadline: ok}
+	var err error
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-s.terminalRelease:
+	}
+	s.returnOnce.Do(func() { close(s.terminalReturned) })
+	return err == nil, err
+}
+
+func (*shutdownFinalizationStore) Fail(context.Context, uuid.UUID, string, time.Time, time.Time, string, bool) (bool, error) {
+	return false, errors.New("unexpected failure finalization")
+}
+
+type stubJobHandler struct {
+	kind   string
+	handle func(context.Context, jobs.Job) error
+}
+
+func (h stubJobHandler) Kind() string { return h.kind }
+
+func (h stubJobHandler) Handle(ctx context.Context, job jobs.Job) error { return h.handle(ctx, job) }
+
+type observedJobsRunner struct {
+	runner   *jobs.Runner
+	returned chan struct{}
+}
+
+func (r *observedJobsRunner) Run(ctx context.Context) error {
+	defer close(r.returned)
+	return r.runner.Run(ctx)
+}
+
+func (r *observedJobsRunner) Quiesce(ctx context.Context) {
+	if quiescer, ok := any(r.runner).(interface{ Quiesce(context.Context) }); ok {
+		quiescer.Quiesce(ctx)
+	}
+}
+
+func (r *observedJobsRunner) ForceStop(ctx context.Context) { r.runner.ForceStop(ctx) }
+
+type shutdownRenewStore struct {
+	mu            sync.Mutex
+	job           jobs.Job
+	claimed       bool
+	renewStarted  chan struct{}
+	renewReturned chan struct{}
+	renewOnce     sync.Once
+	returnOnce    sync.Once
+}
+
+func newShutdownRenewStore() *shutdownRenewStore {
+	return &shutdownRenewStore{
+		job:          jobs.Job{ID: uuid.New(), Kind: "renew-shutdown", Status: jobs.StatusPending, MaxAttempts: 1},
+		renewStarted: make(chan struct{}), renewReturned: make(chan struct{}),
+	}
+}
+
+func (*shutdownRenewStore) SweepExpired(context.Context, time.Time) ([]jobs.Job, error) {
+	return nil, nil
+}
+
+func (s *shutdownRenewStore) Claim(_ context.Context, owner string, now time.Time, lease time.Duration) (jobs.Job, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.claimed {
+		return jobs.Job{}, false, nil
+	}
+	s.claimed = true
+	s.job.Status = jobs.StatusRunning
+	s.job.Attempts = 1
+	s.job.LeaseOwner = owner
+	expires := now.Add(lease)
+	s.job.LeaseExpiresAt = &expires
+	return s.job, true, nil
+}
+
+func (s *shutdownRenewStore) Renew(ctx context.Context, _ uuid.UUID, _ string, _ time.Time, _ time.Duration) (bool, error) {
+	s.renewOnce.Do(func() { close(s.renewStarted) })
+	<-ctx.Done()
+	s.returnOnce.Do(func() { close(s.renewReturned) })
+	return false, ctx.Err()
+}
+
+func (*shutdownRenewStore) Complete(context.Context, uuid.UUID, string, time.Time) (bool, error) {
+	return false, errors.New("unexpected completion while shutdown forces the handler")
+}
+
+func (*shutdownRenewStore) Fail(context.Context, uuid.UUID, string, time.Time, time.Time, string, bool) (bool, error) {
+	return true, nil
+}
 
 type forceStopWorkerLoopStub struct {
 	started    chan<- struct{}

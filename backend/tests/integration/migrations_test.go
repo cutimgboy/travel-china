@@ -70,20 +70,21 @@ func TestMigrations(t *testing.T) {
 func assertJobReplayFunction(t testing.TB, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	var securityDefiner bool
+	var argumentCount int
 	var configuration string
 	var acl string
 	if err := db.QueryRowContext(ctx, `
-		SELECT procedure.prosecdef,COALESCE(array_to_string(procedure.proconfig,'|'),''),COALESCE(procedure.proacl::text,'')
+		SELECT procedure.prosecdef,procedure.pronargs,COALESCE(array_to_string(procedure.proconfig,'|'),''),COALESCE(procedure.proacl::text,'')
 		FROM pg_proc AS procedure
 		JOIN pg_namespace AS namespace ON namespace.oid=procedure.pronamespace
-		WHERE namespace.nspname='platform' AND procedure.proname='replay_dead_job'`).Scan(&securityDefiner, &configuration, &acl); err != nil {
+		WHERE namespace.nspname='platform' AND procedure.proname='replay_dead_job'`).Scan(&securityDefiner, &argumentCount, &configuration, &acl); err != nil {
 		t.Fatalf("inspect replay function: %v", err)
 	}
 	publicExecute := strings.Contains(acl, "{=X/") || strings.Contains(acl, ",=X/")
-	if !securityDefiner || configuration != "search_path=pg_catalog, pg_temp" || publicExecute {
-		t.Fatalf("replay function security = definer:%v config:%v acl:%q", securityDefiner, configuration, acl)
+	if !securityDefiner || argumentCount != 4 || configuration != "search_path=pg_catalog, pg_temp" || publicExecute {
+		t.Fatalf("replay function security = definer:%v args:%d config:%v acl:%q", securityDefiner, argumentCount, configuration, acl)
 	}
-	if _, err := db.ExecContext(ctx, `SELECT platform.replay_dead_job('00000000-0000-0000-0000-000000000000',gen_random_uuid(),'operator','reason',now())`); err == nil {
+	if _, err := db.ExecContext(ctx, `SELECT platform.replay_dead_job('00000000-0000-0000-0000-000000000000',gen_random_uuid(),'operator','reason')`); err == nil {
 		t.Fatal("replay function accepted zero job UUID")
 	}
 }

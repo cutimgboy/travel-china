@@ -39,13 +39,15 @@ const (
 )
 
 type Observation struct {
-	JobID    uuid.UUID
-	Kind     string
-	Attempt  int
-	Outcome  Outcome
-	Code     string
-	Dead     bool
-	Duration time.Duration
+	JobID      uuid.UUID
+	EventID    uuid.UUID
+	OccurredAt time.Time
+	Kind       string
+	Attempt    int
+	Outcome    Outcome
+	Code       string
+	Dead       bool
+	Duration   time.Duration
 }
 
 type OutcomeObserver interface {
@@ -85,7 +87,6 @@ type ReplayRequest struct {
 	OperatorID   uuid.UUID
 	OperatorName string
 	Reason       string
-	OccurredAt   time.Time
 }
 
 type permanentError struct{ error }

@@ -331,6 +331,72 @@ func TestRunnerForceStopIsConcurrentAndBoundsCancellationIgnoringHandler(t *test
 	}
 }
 
+func TestRunnerKeepsCanceledForceBudgetAsEarliestShutdown(t *testing.T) {
+	runner := &Runner{}
+	forceCtx, cancelForce := context.WithCancel(context.Background())
+	cancelForce()
+	runner.ForceStop(forceCtx)
+
+	laterCtx, cancelLater := context.WithTimeout(context.Background(), time.Second)
+	defer cancelLater()
+	runner.Quiesce(laterCtx)
+
+	if err := runner.operationBase(context.Background()).Err(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("shutdown budget error = %v, want context.Canceled", err)
+	}
+}
+
+func TestRunnerForceStopWhileClaimReturnsCancelsTheClaimedAttempt(t *testing.T) {
+	base := newMemoryStore(Job{ID: uuid.New(), Kind: "claim-gap", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 1})
+	store := &gatedClaimStore{memoryStore: base, committed: make(chan struct{}), release: make(chan struct{})}
+	handlerStarted := make(chan struct{})
+	handlerCanceled := make(chan struct{})
+	handlerRelease := make(chan struct{})
+	runner := NewRunner(store, map[string]Handler{"claim-gap": stubHandler{kind: "claim-gap", handle: func(ctx context.Context, _ Job) error {
+		close(handlerStarted)
+		select {
+		case <-ctx.Done():
+			close(handlerCanceled)
+			return ctx.Err()
+		case <-handlerRelease:
+			return nil
+		}
+	}}}, "worker-a", time.Second, time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(context.Background())
+		done <- err
+	}()
+
+	<-store.committed
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), 250*time.Millisecond)
+	defer cancelForce()
+	runner.ForceStop(forceCtx)
+	close(store.release)
+
+	select {
+	case <-handlerStarted:
+	case <-time.After(100 * time.Millisecond):
+		close(handlerRelease)
+		<-done
+		t.Fatal("claimed handler did not start after the claim returned")
+	}
+	select {
+	case <-handlerCanceled:
+	case <-time.After(100 * time.Millisecond):
+		close(handlerRelease)
+		<-done
+		t.Fatal("force stop was lost between committed claim and active-attempt registration")
+	}
+	close(handlerRelease)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if job := base.snapshot(); job.Status != StatusDead || job.LastErrorCode != CodeHandlerCanceled || base.failures != 1 {
+		t.Fatalf("claim-gap force result = %#v failures:%d", job, base.failures)
+	}
+}
+
 func TestRunnerExternalCancellationDrainsActiveHandlerBeforeReturning(t *testing.T) {
 	store := newMemoryStore(Job{ID: uuid.New(), Kind: "drain", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 3})
 	started := make(chan struct{})
@@ -380,6 +446,20 @@ type memoryStore struct {
 	renewals  int
 	completes int
 	failures  int
+}
+
+type gatedClaimStore struct {
+	*memoryStore
+	committed chan struct{}
+	release   chan struct{}
+	once      sync.Once
+}
+
+func (s *gatedClaimStore) Claim(ctx context.Context, owner string, now time.Time, lease time.Duration) (Job, bool, error) {
+	job, claimed, err := s.memoryStore.Claim(ctx, owner, now, lease)
+	s.once.Do(func() { close(s.committed) })
+	<-s.release
+	return job, claimed, err
 }
 
 func newMemoryStore(jobs ...Job) *memoryStore {

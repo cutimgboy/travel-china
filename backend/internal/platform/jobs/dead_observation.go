@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -17,11 +18,13 @@ const (
 )
 
 type DeadObservationPayload struct {
-	JobID     uuid.UUID `json:"jobId"`
-	Kind      string    `json:"kind"`
-	DedupeKey string    `json:"dedupeKey"`
-	Attempt   int       `json:"attempt"`
-	Code      string    `json:"code"`
+	EventID    uuid.UUID `json:"eventId"`
+	OccurredAt time.Time `json:"occurredAt"`
+	JobID      uuid.UUID `json:"jobId"`
+	Kind       string    `json:"kind"`
+	DedupeKey  string    `json:"dedupeKey"`
+	Attempt    int       `json:"attempt"`
+	Code       string    `json:"code"`
 }
 
 func DecodeDeadObservationPayload(raw json.RawMessage) (DeadObservationPayload, error) {
@@ -36,7 +39,7 @@ func DecodeDeadObservationPayload(raw json.RawMessage) (DeadObservationPayload, 
 	}
 	payload.Kind = strings.TrimSpace(payload.Kind)
 	payload.DedupeKey = strings.TrimSpace(payload.DedupeKey)
-	if payload.JobID == uuid.Nil || payload.Kind == "" || payload.Kind == DeadObservationJobKind || payload.DedupeKey == "" || payload.Attempt < 1 || payload.Code != CodeLeaseExpiredMaxAttempts {
+	if payload.EventID == uuid.Nil || payload.OccurredAt.IsZero() || payload.JobID == uuid.Nil || payload.Kind == "" || payload.Kind == DeadObservationJobKind || payload.DedupeKey == "" || payload.Attempt < 1 || payload.Code != CodeLeaseExpiredMaxAttempts {
 		return DeadObservationPayload{}, errors.New("invalid dead observation payload")
 	}
 	return payload, nil
@@ -59,7 +62,8 @@ func (h *DeadObservationHandler) Handle(ctx context.Context, job Job) error {
 		return Permanent(err)
 	}
 	observation := Observation{
-		JobID: payload.JobID, Kind: payload.Kind, Attempt: payload.Attempt,
+		JobID: payload.JobID, EventID: payload.EventID, OccurredAt: payload.OccurredAt,
+		Kind: payload.Kind, Attempt: payload.Attempt,
 		Outcome: OutcomeDead, Code: payload.Code, Dead: true,
 	}
 	if h.failure != nil {

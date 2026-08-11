@@ -7,16 +7,26 @@ WITH dead_jobs AS (
       AND lease_expires_at <= sqlc.arg(now)
       AND attempts >= max_attempts
     RETURNING *
+), dead_occurrences AS (
+    SELECT dead.*,
+        md5(
+            'platform.job.dead:' || dead.id::text || ':' ||
+            extract(epoch FROM dead.completed_at)::text
+        )::uuid AS event_id,
+        dead.completed_at AS occurred_at
+    FROM dead_jobs AS dead
 ), observation_events AS (
     INSERT INTO platform.outbox_events (
         id,event_kind,aggregate_kind,aggregate_id,payload,occurred_at,created_at
     )
     SELECT
-        md5('platform.job.dead:' || dead.id::text)::uuid,
+        dead.event_id,
         'platform.job.dead',
         'job',
         dead.id,
         jsonb_build_object(
+            'eventId', dead.event_id,
+            'occurredAt', dead.occurred_at,
             'jobId', dead.id,
             'kind', dead.kind,
             'dedupeKey', dead.dedupe_key,
@@ -25,7 +35,7 @@ WITH dead_jobs AS (
         ),
         sqlc.arg(now),
         sqlc.arg(now)
-    FROM dead_jobs AS dead
+    FROM dead_occurrences AS dead
     WHERE dead.kind <> 'platform.job.dead.observe'
     ON CONFLICT (id) DO NOTHING
 )
@@ -82,7 +92,7 @@ RETURNING id;
 
 -- name: ReplayDeadJobWithAudit :one
 SELECT platform.replay_dead_job(
-    sqlc.arg(job_id),sqlc.arg(operator_id),sqlc.arg(operator_name),sqlc.arg(reason),sqlc.arg(occurred_at)
+    sqlc.arg(job_id),sqlc.arg(operator_id),sqlc.arg(operator_name),sqlc.arg(reason)
 ) AS replayed;
 
 -- name: EnqueueJob :one

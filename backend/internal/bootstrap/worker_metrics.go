@@ -8,6 +8,7 @@ import (
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
+	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
@@ -225,14 +226,18 @@ func newSlogJobObserver(logger *slog.Logger) slogJobObserver {
 }
 
 func (o slogJobObserver) ObserveJobFailure(ctx context.Context, observation jobs.Observation) {
-	o.logger.WarnContext(ctx, "job attempt failed",
+	fields := []any{
 		"job_id", observation.JobID,
 		"job_kind", observation.Kind,
 		"attempt", observation.Attempt,
 		"error_code", observation.Code,
 		"dead", observation.Dead,
 		"duration_ms", observation.Duration.Milliseconds(),
-	)
+	}
+	if observation.EventID != uuid.Nil {
+		fields = append(fields, "dead_event_id", observation.EventID, "dead_occurred_at", observation.OccurredAt)
+	}
+	o.logger.WarnContext(ctx, "job attempt failed", fields...)
 }
 
 func (o slogJobObserver) ObserveJobOutcome(ctx context.Context, observation jobs.Observation) {

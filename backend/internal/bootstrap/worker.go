@@ -215,7 +215,7 @@ func mapDeadJobObservation(event outbox.Event) (jobs.Spec, error) {
 	if err != nil {
 		return jobs.Spec{}, fmt.Errorf("decode dead job observation: %w", err)
 	}
-	if event.ID == uuid.Nil || event.AggregateKind != "job" || event.AggregateID != payload.JobID {
+	if event.ID == uuid.Nil || event.ID != payload.EventID || event.AggregateKind != "job" || event.AggregateID != payload.JobID || !event.OccurredAt.Equal(payload.OccurredAt) {
 		return jobs.Spec{}, errors.New("dead job observation identity mismatch")
 	}
 	return jobs.Spec{
@@ -262,10 +262,11 @@ func (w *Worker) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		externalStop = true
 	}
-	cancelPeers()
-	stopRunnerClaims()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), w.shutdownTimeout)
 	defer cancelShutdown()
+	quiesceWorkerRunner(shutdownCtx, w.runner)
+	cancelPeers()
+	stopRunnerClaims()
 	remaining := len(loops) - len(loopErrors)
 	timedOut := false
 	if !externalStop {
@@ -344,6 +345,12 @@ func drainReadyWorkerLoops(results <-chan error, collected *[]error) {
 func forceWorkerRunner(ctx context.Context, loop workerLoop) {
 	if forceable, ok := loop.(interface{ ForceStop(context.Context) }); ok {
 		forceable.ForceStop(ctx)
+	}
+}
+
+func quiesceWorkerRunner(ctx context.Context, loop workerLoop) {
+	if quiescer, ok := loop.(interface{ Quiesce(context.Context) }); ok {
+		quiescer.Quiesce(ctx)
 	}
 }
 

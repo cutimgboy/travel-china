@@ -18,7 +18,7 @@ func TestExpiredMaxAttemptObservationSurvivesSweepCrashAndRestartDelivery(t *tes
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	pool := migratedWorkerPool(t, ctx)
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := time.Now().UTC().Add(-time.Second).Truncate(time.Microsecond)
 	originalJobID := uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs
 		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
@@ -72,9 +72,56 @@ func TestExpiredMaxAttemptObservationSurvivesSweepCrashAndRestartDelivery(t *tes
 		t.Fatalf("repeated observation run = %v/%v", worked, err)
 	}
 	failures, outcomes := observer.snapshot()
-	want := jobs.Observation{JobID: originalJobID, Kind: "poi_import.process", Attempt: 5, Outcome: jobs.OutcomeDead, Code: jobs.CodeLeaseExpiredMaxAttempts, Dead: true}
+	firstPayload, err := jobs.DecodeDeadObservationPayload(eventPayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := jobs.Observation{
+		JobID: originalJobID, EventID: eventID, OccurredAt: firstPayload.OccurredAt,
+		Kind: "poi_import.process", Attempt: 5, Outcome: jobs.OutcomeDead, Code: jobs.CodeLeaseExpiredMaxAttempts, Dead: true,
+	}
 	if len(failures) != 1 || len(outcomes) != 1 || failures[0] != want || outcomes[0] != want {
 		t.Fatalf("restart observations = failures:%#v outcomes:%#v", failures, outcomes)
+	}
+
+	replayed, err := jobStore.Replay(ctx, jobs.ReplayRequest{
+		JobID: originalJobID, OperatorID: uuid.New(), OperatorName: "Li Wei",
+		Reason: "verified retry after first dead observation",
+	})
+	if err != nil || !replayed {
+		t.Fatalf("replay observed dead job = %v/%v", replayed, err)
+	}
+	secondDeathAt := time.Now().UTC().Add(-time.Millisecond).Truncate(time.Microsecond)
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs
+		SET status='running',attempts=max_attempts,lease_owner='crashed-worker-2',lease_expires_at=$2,updated_at=$2
+		WHERE id=$1`, originalJobID, secondDeathAt.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if swept, err := jobStore.SweepExpired(ctx, secondDeathAt); err != nil || len(swept) != 1 {
+		t.Fatalf("second death sweep = %#v/%v", swept, err)
+	}
+	if repeated, err := jobStore.SweepExpired(ctx, secondDeathAt.Add(time.Microsecond)); err != nil || len(repeated) != 0 {
+		t.Fatalf("repeated second transition sweep = %#v/%v", repeated, err)
+	}
+	var deathEvents, distinctDeathEvents int
+	if err := pool.QueryRow(ctx, `SELECT count(*),count(DISTINCT id) FROM platform.outbox_events WHERE event_kind=$1 AND aggregate_id=$2`, jobs.DeadEventKind, originalJobID).Scan(&deathEvents, &distinctDeathEvents); err != nil {
+		t.Fatal(err)
+	}
+	if deathEvents != 2 || distinctDeathEvents != 2 {
+		t.Fatalf("death events after replay = %d/%d, want two distinct logical occurrences", deathEvents, distinctDeathEvents)
+	}
+	if worked, err := dispatcher.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("second death handoff = %v/%v", worked, err)
+	}
+	if worked, err := runner.RunOnce(ctx); err != nil || !worked {
+		t.Fatalf("second death observation = %v/%v", worked, err)
+	}
+	failures, outcomes = observer.snapshot()
+	if len(failures) != 2 || len(outcomes) != 2 {
+		t.Fatalf("observations after replayed death = failures:%#v outcomes:%#v", failures, outcomes)
+	}
+	if failures[1].JobID != originalJobID || failures[1].EventID == uuid.Nil || failures[1].EventID == failures[0].EventID || !failures[1].OccurredAt.Equal(secondDeathAt) || outcomes[1] != failures[1] {
+		t.Fatalf("second logical death occurrence = failures:%#v outcomes:%#v", failures, outcomes)
 	}
 
 	recursiveID := uuid.New()

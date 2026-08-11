@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/google/uuid"
@@ -15,7 +14,6 @@ import (
 func TestRunReplaysExactDeadJob(t *testing.T) {
 	id := uuid.New()
 	operatorID := uuid.New()
-	now := time.Date(2026, 8, 11, 12, 0, 0, 0, time.UTC)
 	store := &replayStoreStub{replayed: true}
 	var output bytes.Buffer
 	err := run(context.Background(), []string{"replay", id.String(), "--operator-id", operatorID.String(), "--operator-name", "Li Wei", "--reason", "verified object-store outage"}, lookupFrom(map[string]string{
@@ -26,11 +24,11 @@ func TestRunReplaysExactDeadJob(t *testing.T) {
 			t.Fatalf("database URL = %q", databaseURL)
 		}
 		return store, func() { store.closed = true }, nil
-	}, func() time.Time { return now }, &output)
+	}, &output)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if store.request.JobID != id || store.request.OperatorID != operatorID || store.request.OperatorName != "Li Wei" || store.request.Reason != "verified object-store outage" || !store.request.OccurredAt.Equal(now) || !store.closed {
+	if store.request.JobID != id || store.request.OperatorID != operatorID || store.request.OperatorName != "Li Wei" || store.request.Reason != "verified object-store outage" || !store.closed {
 		t.Fatalf("replay call = request %#v closed %v", store.request, store.closed)
 	}
 	if !strings.Contains(output.String(), id.String()) {
@@ -63,7 +61,7 @@ func TestRunRejectsUnsafeReplayRequests(t *testing.T) {
 			}
 			err := run(context.Background(), test.args, lookupFrom(test.env), func(context.Context, string) (replayStore, func(), error) {
 				return test.store, func() {}, test.openErr
-			}, time.Now, &bytes.Buffer{})
+			}, &bytes.Buffer{})
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("run() error = %v, want %q", err, test.want)
 			}
