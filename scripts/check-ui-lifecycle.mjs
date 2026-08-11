@@ -61,7 +61,13 @@ export function checkLifecycle(effortDirectory) {
 
   const rows = parseMapRows(readFileSync(mapPath, "utf8"));
   const mappedTickets = new Set();
+  const mapNumbers = new Set();
   for (const row of rows) {
+    assert.ok(
+      !mappedTickets.has(`${row.ticketId}.md`),
+      `duplicate ticket ID ${row.ticketId}`,
+    );
+    assert.ok(!mapNumbers.has(row.number), `duplicate map number ${row.number}`);
     assert.match(
       row.ticketId,
       new RegExp(`^${row.number}-`),
@@ -86,6 +92,7 @@ export function checkLifecycle(effortDirectory) {
       `Map row ${row.number} is ${row.status}, ticket is ${ticketStatus}`,
     );
     mappedTickets.add(`${row.ticketId}.md`);
+    mapNumbers.add(row.number);
   }
 
   const issueFiles = readdirSync(issuesDirectory).filter((name) =>

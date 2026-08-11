@@ -26,6 +26,8 @@ test("Web city surface", async ({ page }) => {
     fullPage: true,
   });
 
-  await page.getByRole("link", { name: "探索北京" }).click();
+  const beijingCta = page.getByRole("link", { name: "探索北京" });
+  await expect(beijingCta).toHaveAttribute("data-slot", "button");
+  await beijingCta.click();
   await expect(page).toHaveURL("http://127.0.0.1:3000/zh-CN/cities/beijing");
 });

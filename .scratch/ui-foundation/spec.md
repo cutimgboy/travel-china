@@ -62,3 +62,7 @@ Task 27 作为 Task 8 的唯一集中修复轮，修复已确认的可执行缺�
 ## 最终整分支审查修正
 
 Task 28 是 UI component library 分支的唯一 final whole-branch 修复轮，集中关闭最终审查确认的 Server/RSC Seam、已编译 CSS 语义 token、Admin hydration 视觉基线、CI `patches/**` 路径、DataTable `null` cell、Select 受控 open、Next 生成类型、map lifecycle 和 pnpm 11.21.0 lockfile hermeticity 缺口。修正必须逐项保留真实 RED→GREEN，使用 Next 16.3 bundled 官方文档约定，不修改任何已关闭 trace/result 历史，不改变产品文案、业务领域、三大架构或 Task 8 的精确 `ui:check` 顶层命令字符串。
+
+## 最终 scoped re-review 残留修正
+
+Task 29 仅关闭 final scoped re-review 的三个残留：为 Button-as-Next-Link 组合建立可观察的运行时契约、让 UI workflow 与其可执行配置覆盖 `.gitignore` 和 `.scratch/ui-foundation/**`，以及拒绝 lifecycle map 的重复 ticket/编号行。该 corrective task 不改变产品文案、视觉样式、快照、依赖、Next 生成策略、业务逻辑或既有已关闭 trace/result。

@@ -129,6 +129,26 @@ describe("Button", () => {
     );
   });
 
+  it("marks native and slotted output as shared Button ownership", () => {
+    const { rerender } = render(<Button>保存</Button>);
+
+    expect(screen.getByRole("button", { name: "保存" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+
+    rerender(
+      <Button asChild>
+        <a href="/cities">浏览城市</a>
+      </Button>,
+    );
+
+    expect(screen.getByRole("link", { name: "浏览城市" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+  });
+
   it("keeps an idle slotted element free of server-unsafe event handler props", () => {
     const renderButton = Button as unknown as {
       render: (

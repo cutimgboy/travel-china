@@ -37,6 +37,8 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
     "patches/**",
     "scripts/**",
     ".github/workflows/ui.yml",
+    ".gitignore",
+    ".scratch/ui-foundation/**",
     ".prettierignore",
     "eslint.config.mjs",
     "package.json",

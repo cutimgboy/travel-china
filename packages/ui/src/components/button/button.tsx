@@ -95,6 +95,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           aria-busy={loading || undefined}
           aria-disabled={loading || undefined}
           className={mergeClasses(buttonStyles({ size, variant }), className)}
+          data-slot="button"
           ref={ref}
         >
           {cloneElement(
@@ -122,6 +123,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...buttonProps}
         aria-busy={loading || undefined}
         className={mergeClasses(buttonStyles({ size, variant }), className)}
+        data-slot="button"
         disabled={disabled || loading}
         ref={ref}
       >

@@ -47,6 +47,38 @@ test("rejects a map row whose status differs from its ticket", async (t) => {
   );
 });
 
+test("rejects a duplicate ticket ID even when every numbered ticket is mapped", async (t) => {
+  const fixture = await createEffort();
+  t.after(() => rm(fixture.root, { force: true, recursive: true }));
+  await writeFile(
+    join(fixture.effort, "map.md"),
+    "| 编号 | Ticket | 状态 | 依赖 |\n|---|---|---|---|\n| 28 | [修正](issues/28-correct.md) | claimed | 27 |\n| 28 | [重复](issues/28-correct.md) | claimed | 27 |\n",
+  );
+
+  assert.throws(
+    () => checkLifecycle(fixture.effort),
+    /duplicate ticket ID 28-correct/,
+  );
+});
+
+test("rejects a duplicate map number when ticket IDs are distinct", async (t) => {
+  const fixture = await createEffort();
+  t.after(() => rm(fixture.root, { force: true, recursive: true }));
+  await writeFile(
+    join(fixture.effort, "issues/28-second.md"),
+    "# 第二修正\n\nStatus: claimed\n\nType: bugfix\n",
+  );
+  await writeFile(
+    join(fixture.effort, "map.md"),
+    "| 编号 | Ticket | 状态 | 依赖 |\n|---|---|---|---|\n| 28 | [修正](issues/28-correct.md) | claimed | 27 |\n| 28 | [第二修正](issues/28-second.md) | claimed | 27 |\n",
+  );
+
+  assert.throws(
+    () => checkLifecycle(fixture.effort),
+    /duplicate map number 28/,
+  );
+});
+
 test("does not accept a body Status line in place of top metadata", async (t) => {
   const fixture = await createEffort();
   t.after(() => rm(fixture.root, { force: true, recursive: true }));
