@@ -82,6 +82,41 @@ func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) (pgtyp
 	return id, err
 }
 
+const enqueueJob = `-- name: EnqueueJob :one
+INSERT INTO platform.jobs (
+    id, kind, dedupe_key, payload, status, max_attempts,
+    available_at, created_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, 'pending', $5,
+    $6, $6, $6
+)
+ON CONFLICT (kind, dedupe_key) DO NOTHING
+RETURNING id
+`
+
+type EnqueueJobParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	Kind        string             `json:"kind"`
+	DedupeKey   string             `json:"dedupe_key"`
+	Payload     []byte             `json:"payload"`
+	MaxAttempts int32              `json:"max_attempts"`
+	Now         pgtype.Timestamptz `json:"now"`
+}
+
+func (q *Queries) EnqueueJob(ctx context.Context, arg EnqueueJobParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, enqueueJob,
+		arg.ID,
+		arg.Kind,
+		arg.DedupeKey,
+		arg.Payload,
+		arg.MaxAttempts,
+		arg.Now,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const failJob = `-- name: FailJob :one
 UPDATE platform.jobs
 SET status = CASE WHEN $1::boolean OR attempts >= max_attempts THEN 'dead' ELSE 'failed' END,

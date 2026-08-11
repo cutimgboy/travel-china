@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	ClaimJob(ctx context.Context, arg ClaimJobParams) (PlatformJob, error)
 	CompleteJob(ctx context.Context, arg CompleteJobParams) (pgtype.UUID, error)
+	EnqueueJob(ctx context.Context, arg EnqueueJobParams) (pgtype.UUID, error)
 	FailJob(ctx context.Context, arg FailJobParams) (pgtype.UUID, error)
 	JobsSchemaProbe(ctx context.Context) (int64, error)
 	MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) error

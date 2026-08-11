@@ -23,6 +23,8 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	contentpostgres "github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
+	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	publictransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/publicapi"
@@ -61,7 +63,8 @@ func TestPOIEndToEnd(t *testing.T) {
 		t.Fatalf("create existing import candidate: %v", err)
 	}
 
-	worker, err := bootstrap.NewWorker(info.Pool, objects, 30*time.Second, time.Second, slog.Default())
+	referenceObserver := newE2EReferenceObserver()
+	worker, err := bootstrap.NewWorker(info.Pool, objects, 30*time.Second, time.Second, slog.Default(), bootstrap.WithReferenceObserver(referenceObserver))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +77,10 @@ func TestPOIEndToEnd(t *testing.T) {
 			t.Errorf("worker shutdown: %v", err)
 		}
 	})
+	normalReferences := referenceObserver.Wait(t, ctx)
+	if normalReferences.Total != 0 || len(normalReferences.Families) != 0 {
+		t.Fatalf("initial Job-runner reconciliation has reference orphans: %#v", normalReferences)
+	}
 
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
 	uploadBody, contentType := e2eImportMultipart(t, workbook)
@@ -169,7 +176,7 @@ func TestPOIEndToEnd(t *testing.T) {
 		}
 	}
 
-	assertE2EReferenceFamilies(t, ctx, info.Pool)
+	assertE2EReferenceFamilies(t, ctx, info.Pool, referenceObserver)
 }
 
 func e2eRecordAtRow(t *testing.T, records []generatedadmin.ImportRecordSummary, rowNumber int) generatedadmin.ImportRecordSummary {
@@ -349,24 +356,22 @@ func e2eLocales() []string {
 	return []string{"en", "fr", "id", "it", "ja", "ko", "ms", "pt", "ru", "th", "vi", "zh", "zh-TW"}
 }
 
-func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool.Pool, observer *e2eReferenceObserver) {
 	t.Helper()
-	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 3)
-	normal, err := reconciler.Reconcile(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if normal.Total != 0 || len(normal.Families) != 0 {
-		t.Fatalf("completed HTTP/Worker flow has reference orphans: %#v", normal)
-	}
 	expected := fixtures.InjectReferenceOrphans(t, ctx, pool, uuid.MustParse(e2eCityID))
 	if len(expected) != 28 {
 		t.Fatalf("reference fixture families = %d, want 28", len(expected))
 	}
-	report, err := reconciler.Reconcile(ctx)
+	enqueued, err := jobspostgres.NewStore(pool).Enqueue(ctx, jobs.Spec{
+		Kind: "reference.reconcile", DedupeKey: "e2e-reference-orphans:" + uuid.NewString(), Payload: []byte(`{}`), MaxAttempts: 3,
+	}, time.Now().UTC())
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("enqueue injected reference reconciliation: %v", err)
 	}
+	if !enqueued {
+		t.Fatal("injected reference reconciliation was unexpectedly deduplicated")
+	}
+	report := observer.Wait(t, ctx)
 	if report.Total != 28 || len(report.Families) != 28 {
 		t.Fatalf("reference report = total:%d families:%d, want 28/28: %#v", report.Total, len(report.Families), report)
 	}
@@ -384,3 +389,39 @@ func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool
 		t.Fatalf("missing reference families: %#v", expected)
 	}
 }
+
+type e2eReferenceObserver struct{ reports chan poi.OrphanReport }
+
+func newE2EReferenceObserver() *e2eReferenceObserver {
+	return &e2eReferenceObserver{reports: make(chan poi.OrphanReport, 4)}
+}
+
+func (o *e2eReferenceObserver) ObserveReferenceOrphans(ctx context.Context, report poi.OrphanReport) {
+	copyReport := poi.OrphanReport{Total: report.Total, Families: make([]poi.OrphanFinding, len(report.Families))}
+	for index, family := range report.Families {
+		family.SampleIDs = append([]uuid.UUID(nil), family.SampleIDs...)
+		copyReport.Families[index] = family
+	}
+	select {
+	case o.reports <- copyReport:
+	case <-ctx.Done():
+	}
+}
+
+func (o *e2eReferenceObserver) Wait(t *testing.T, ctx context.Context) poi.OrphanReport {
+	t.Helper()
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+	select {
+	case report := <-o.reports:
+		return report
+	case <-ctx.Done():
+		t.Fatalf("wait for reference reconciliation report: %v", ctx.Err())
+		return poi.OrphanReport{}
+	case <-timer.C:
+		t.Fatal("wait for reference reconciliation report exceeded 30s")
+		return poi.OrphanReport{}
+	}
+}
+
+var _ poi.ReferenceOrphanObserver = (*e2eReferenceObserver)(nil)

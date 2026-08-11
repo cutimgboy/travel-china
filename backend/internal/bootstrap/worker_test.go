@@ -20,23 +20,24 @@ import (
 
 func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	started := make(chan string, 2)
+	started := make(chan string, 3)
 	dispatcher := &workerComponentStub{name: "dispatcher", started: started}
 	runner := &workerComponentStub{name: "runner", started: started}
+	maintenance := &workerComponentStub{name: "maintenance", started: started}
 	closed := 0
-	worker := &Worker{dispatcher: dispatcher, runner: runner, shutdownTimeout: time.Second, closeDB: func() { closed++ }}
+	worker := &Worker{dispatcher: dispatcher, runner: runner, maintenance: maintenance, shutdownTimeout: time.Second, closeDB: func() { closed++ }}
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
-	seen := map[string]bool{<-started: true, <-started: true}
-	if !seen["dispatcher"] || !seen["runner"] {
+	seen := map[string]bool{<-started: true, <-started: true, <-started: true}
+	if !seen["dispatcher"] || !seen["runner"] || !seen["maintenance"] {
 		t.Fatalf("started components = %#v", seen)
 	}
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("Run cancellation error = %v", err)
 	}
-	if dispatcher.stops != 1 || runner.stops != 1 {
-		t.Fatalf("component stops = dispatcher:%d runner:%d", dispatcher.stops, runner.stops)
+	if dispatcher.stops != 1 || runner.stops != 1 || maintenance.stops != 1 {
+		t.Fatalf("component stops = dispatcher:%d runner:%d maintenance:%d", dispatcher.stops, runner.stops, maintenance.stops)
 	}
 	if closed != 1 {
 		t.Fatalf("database closes = %d, want 1", closed)

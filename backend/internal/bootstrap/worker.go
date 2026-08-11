@@ -40,10 +40,21 @@ type Worker struct {
 	DB              *pgxpool.Pool
 	dispatcher      workerLoop
 	runner          workerLoop
+	maintenance     workerLoop
 	shutdownTimeout time.Duration
 	closeDB         func()
 	closeOnce       sync.Once
 	closeDone       chan struct{}
+}
+
+type WorkerOption func(*workerOptions)
+
+type workerOptions struct {
+	referenceObserver poi.ReferenceOrphanObserver
+}
+
+func WithReferenceObserver(observer poi.ReferenceOrphanObserver) WorkerOption {
+	return func(options *workerOptions) { options.referenceObserver = observer }
 }
 
 func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker, error) {
@@ -71,12 +82,21 @@ func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker,
 // NewWorker composes the production dispatcher, runner, stores, and handlers
 // around caller-provided infrastructure. BuildWorker supplies the S3 adapter;
 // integration tests use the same durable worker with an in-memory private store.
-func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, shutdownTimeout time.Duration, logger *slog.Logger) (*Worker, error) {
+func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, shutdownTimeout time.Duration, logger *slog.Logger, optionFns ...WorkerOption) (*Worker, error) {
 	if pool == nil || objects == nil {
 		return nil, errors.New("worker database and private object store are required")
 	}
 	if jobTimeout <= 0 || shutdownTimeout <= 0 {
 		return nil, errors.New("worker timeouts must be positive")
+	}
+	options := workerOptions{referenceObserver: newSlogReferenceObserver(logger)}
+	for _, apply := range optionFns {
+		if apply != nil {
+			apply(&options)
+		}
+	}
+	if options.referenceObserver == nil {
+		options.referenceObserver = newSlogReferenceObserver(logger)
 	}
 	processor := importing.NewProcessor(
 		contentpostgres.NewImportProcessingStore(pool),
@@ -88,7 +108,7 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	)
 	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 10)
 	handlers := jobs.NewRegistry()
-	if err := registerWorkerHandlers(handlers, processor, reconciler, newSlogReferenceObserver(logger)); err != nil {
+	if err := registerWorkerHandlers(handlers, processor, reconciler, options.referenceObserver); err != nil {
 		return nil, err
 	}
 	mappers := outbox.NewRegistry()
@@ -96,10 +116,13 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 		return nil, err
 	}
 	lease := jobTimeout
+	jobStore := jobspostgres.NewStore(pool)
+	outboxStore := outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger))
 	return &Worker{
 		DB:              pool,
-		dispatcher:      outbox.NewDispatcher(outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger)), mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
-		runner:          jobs.NewRunner(jobspostgres.NewStore(pool), handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
+		dispatcher:      outbox.NewDispatcher(outboxStore, mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
+		runner:          jobs.NewRunner(jobStore, handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
+		maintenance:     newMaintenanceLoop(jobStore, outboxStore, logger),
 		shutdownTimeout: shutdownTimeout,
 		closeDB:         pool.Close,
 	}, nil
@@ -155,13 +178,19 @@ func (w *Worker) Run(ctx context.Context) error {
 	if w.dispatcher == nil || w.runner == nil {
 		return errors.New("worker dispatcher and runner are required")
 	}
+	loops := []workerLoop{w.dispatcher, w.runner}
+	if w.maintenance != nil {
+		loops = append(loops, w.maintenance)
+	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	results := make(chan error, 2)
-	go func() { results <- w.dispatcher.Run(runCtx) }()
-	go func() { results <- w.runner.Run(runCtx) }()
+	results := make(chan error, len(loops))
+	for _, loop := range loops {
+		loop := loop
+		go func() { results <- loop.Run(runCtx) }()
+	}
 
-	loopErrors := make([]error, 0, 2)
+	loopErrors := make([]error, 0, len(loops))
 	select {
 	case err := <-results:
 		loopErrors = append(loopErrors, err)
@@ -170,7 +199,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	cancel()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
 	defer shutdownCancel()
-	for len(loopErrors) < 2 {
+	for len(loopErrors) < len(loops) {
 		select {
 		case err := <-results:
 			loopErrors = append(loopErrors, err)

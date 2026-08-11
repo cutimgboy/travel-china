@@ -51,3 +51,14 @@ SET status = 'pending', attempts = 0, available_at = sqlc.arg(now),
     completed_at = NULL, updated_at = sqlc.arg(now)
 WHERE id = sqlc.arg(id) AND status = 'dead'
 RETURNING id;
+
+-- name: EnqueueJob :one
+INSERT INTO platform.jobs (
+    id, kind, dedupe_key, payload, status, max_attempts,
+    available_at, created_at, updated_at
+) VALUES (
+    sqlc.arg(id), sqlc.arg(kind), sqlc.arg(dedupe_key), sqlc.arg(payload), 'pending', sqlc.arg(max_attempts),
+    sqlc.arg(now), sqlc.arg(now), sqlc.arg(now)
+)
+ON CONFLICT (kind, dedupe_key) DO NOTHING
+RETURNING id;

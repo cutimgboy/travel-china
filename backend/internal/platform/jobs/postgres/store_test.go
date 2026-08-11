@@ -29,6 +29,7 @@ func TestStorePostgresBehavior(t *testing.T) {
 		{name: "locked first job is skipped without waiting", run: testLockedFirstJobIsSkippedWithoutWaiting},
 		{name: "expired lease is reclaimed and old owner cannot complete", run: testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete},
 		{name: "dead job can be manually replayed", run: testDeadJobCanBeManuallyReplayed},
+		{name: "two enqueuers deduplicate the same maintenance window", run: testTwoEnqueuersDeduplicateMaintenanceWindow},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if _, err := pool.Exec(ctx, `TRUNCATE platform.jobs`); err != nil {
@@ -36,6 +37,49 @@ func TestStorePostgresBehavior(t *testing.T) {
 			}
 			test.run(t, ctx, pool)
 		})
+	}
+}
+
+func testTwoEnqueuersDeduplicateMaintenanceWindow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Date(2026, 8, 11, 14, 0, 0, 0, time.UTC)
+	spec := jobs.Spec{Kind: "reference.reconcile", DedupeKey: "reference.reconcile:2026-08-11T14:00:00Z", Payload: []byte(`{}`), MaxAttempts: 3}
+	start := make(chan struct{})
+	results := make(chan bool, 2)
+	errs := make(chan error, 2)
+	var wait sync.WaitGroup
+	for range 2 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			<-start
+			scheduled, err := NewStore(pool).Enqueue(ctx, spec, now)
+			if err != nil {
+				errs <- err
+				return
+			}
+			results <- scheduled
+		}()
+	}
+	close(start)
+	wait.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("schedule maintenance: %v", err)
+	}
+	close(results)
+	winners := 0
+	for scheduled := range results {
+		if scheduled {
+			winners++
+		}
+	}
+	var count int
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT count(*),min(status) FROM platform.jobs WHERE kind=$1 AND dedupe_key=$2`, spec.Kind, spec.DedupeKey).Scan(&count, &status); err != nil {
+		t.Fatal(err)
+	}
+	if winners != 1 || count != 1 || status != string(jobs.StatusPending) {
+		t.Fatalf("deduplicated scheduling = winners:%d count:%d status:%s", winners, count, status)
 	}
 }
 

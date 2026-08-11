@@ -13,3 +13,7 @@ type Store interface {
 	Fail(ctx context.Context, id uuid.UUID, owner string, now, availableAt time.Time, errorCode string, permanent bool) (bool, error)
 	Replay(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
 }
+
+type Enqueuer interface {
+	Enqueue(ctx context.Context, spec Spec, now time.Time) (bool, error)
+}

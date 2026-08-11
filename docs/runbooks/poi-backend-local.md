@@ -54,8 +54,8 @@ cd backend && go run ./cmd/worker
 Check liveness on the internal listener:
 
 ```bash
-curl --fail http://127.0.0.1:8081/health/live
-curl --fail http://127.0.0.1:8081/health/ready
+curl --fail http://127.0.0.1:8081/healthz
+curl --fail http://127.0.0.1:8081/readyz
 ```
 
 The current production bootstrap deliberately mounts the Admin API with deny-all authorization until identity integration is configured. The automated end-to-end test injects its explicit test authorizer; local infrastructure does not weaken that default.

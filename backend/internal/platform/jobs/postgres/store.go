@@ -69,6 +69,20 @@ func (s *Store) Replay(ctx context.Context, id uuid.UUID, now time.Time) (bool, 
 	return err == nil, err
 }
 
+func (s *Store) Enqueue(ctx context.Context, spec jobs.Spec, now time.Time) (bool, error) {
+	if spec.Kind == "" || spec.DedupeKey == "" || spec.MaxAttempts < 1 {
+		return false, errors.New("invalid enqueued job spec")
+	}
+	_, err := dbgen.New(s.pool).EnqueueJob(ctx, dbgen.EnqueueJobParams{
+		ID: pgUUID(uuid.New()), Kind: spec.Kind, DedupeKey: spec.DedupeKey, Payload: spec.Payload,
+		MaxAttempts: int32(spec.MaxAttempts), Now: pgTime(now),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func mapJob(row dbgen.PlatformJob) jobs.Job {
 	job := jobs.Job{
 		ID: uuid.UUID(row.ID.Bytes), Kind: row.Kind, DedupeKey: row.DedupeKey, Payload: row.Payload,
@@ -94,3 +108,4 @@ func pgTime(value time.Time) pgtype.Timestamptz {
 }
 
 var _ jobs.Store = (*Store)(nil)
+var _ jobs.Enqueuer = (*Store)(nil)
