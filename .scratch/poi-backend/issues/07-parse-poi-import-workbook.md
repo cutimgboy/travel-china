@@ -1,6 +1,6 @@
 # 解析和规范化 POI 采集工作簿
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

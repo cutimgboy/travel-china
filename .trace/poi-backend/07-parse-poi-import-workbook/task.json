@@ -1,0 +1,127 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/07-parse-poi-import-workbook",
+  "effortId": "poi-backend",
+  "taskId": "07-parse-poi-import-workbook",
+  "title": "解析和规范化 POI 采集工作簿",
+  "summary": "以无隐私文本的合成夹具和本地 opt-in 样例验收，交付安全、版本化的 XLSX Parser 与纯函数规范化。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["backend", "content", "importing", "poi", "xlsx"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/07-parse-poi-import-workbook.md",
+    "references": [
+      "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-7-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "私有采集工作簿尚不能被安全、可重复地转换为无正式 POI 身份的候选记录。",
+    "objective": "实现版本化 Parser、ZIP 防护、纯规范化和稳定质量代码，并在不保留评论文本的条件下验证批次完整性。",
+    "userValue": "运营可复核稳定的采集候选和异常，而隐私评论与外部评分不会进入正式或公开模型。"
+  },
+  "scope": {
+    "inScope": [
+      "V1 XLSX sheet、列、行数、文件大小与 ZIP archive 安全校验",
+      "店名、地址、电话、人均 CNY、采集时间和跨午夜营业时段的保留原值规范化",
+      "restaurant、food、seafood 候选映射与稳定质量代码",
+      "评论引用计数和无隐私文本的合成 fixture",
+      "私有原样例的本地 opt-in 脱敏验收脚本"
+    ],
+    "outOfScope": [
+      "数据库持久化、匹配候选或正式 POI 草稿创建",
+      "对象存储上传或 Worker 调度",
+      "正式 Review、评论用户名、评论正文或公开读模型",
+      "自动地理编码、媒体抓取和自动覆盖 POI"
+    ],
+    "assumptions": [
+      "Ticket 07 为 ready-for-agent，map 依赖 01 已 resolved",
+      "原始样例仅在本机由 POI_IMPORT_SAMPLE_PATH 显式提供且不得提交或输出内容",
+      "Parser 不依赖数据库、对象存储或正式 POI identity"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Parser 必须以显式 schema version、时区、ReaderAt/size 解析 V1 工作簿，输出确定性的 raw evidence、候选值和质量代码，且不创建 POI identity。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".scratch/poi-backend/issues/07-parse-poi-import-workbook.md", "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Parser 必须先拒绝伪造/危险 archive、未知版本、缺 sheet/列、异常行数和解压上限，并且错误不得包含原始单元格内容。",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/poi-backend/issues/07-parse-poi-import-workbook.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "规范化必须版本化并保留原值：NFKC、受审 UI 尾缀、空白/标点；占位坐标和媒体转 nil；价格、电话、UTC 时间和跨午夜时段产生稳定候选与质量代码。",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md", "docs/superpowers/plans/2026-08-10-poi-backend-vertical-slice.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "评论仅作为引用计数验证；合成 fixture 和本地样例验收不得记录、打印或提交真实评论、用户名、店名或原始工作簿。",
+      "acceptanceIds": ["AC-002", "AC-005"],
+      "sourceRefs": [".scratch/poi-backend/issues/07-parse-poi-import-workbook.md", "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "合成 V1 工作簿得到 14 条地点、229 条评论引用、13 家有评论店铺、11 个清理的最近浏览、14 条缺坐标/媒体、异常电话和 9 个跨午夜时段。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/content/importing ./tests/fixtures", "expected": "Synthetic parser and normalizer tests pass under race detection."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "所有采集候选固定映射 restaurant/food/seafood，保留 raw evidence 但不输出 Review。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/content/importing ./tests/fixtures", "expected": "Fixture assertions prove mapping, raw preservation and comment-count-only behavior."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "未知版本、缺 sheet/header、伪造 XLSX、archive 解压限制和异常行数返回稳定错误。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/content/importing -run 'Test.*(Archive|Parser|Reject)'", "expected": "All malformed workbook and archive safety tests pass."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "无效日期、时间、价格、电话和仅楼名地址产生稳定质量代码，且占位坐标/媒体永不变成零值候选。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/content/importing -run 'Test.*(Normalize|Opening|Quality)'", "expected": "Normalization and quality-code tests pass."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "设置 POI_IMPORT_SAMPLE_PATH 时本地私有样例通过脱敏计数验收；未设置时脚本明确跳过并成功退出。",
+      "required": true,
+      "verification": {"method": "automated", "command": "POI_IMPORT_SAMPLE_PATH=/Users/zhengwei/Downloads/深圳市_美食_海鲜河鲜_采集结果.xlsx ./scripts/verify-poi-sample.sh", "expected": "Private sample count-only verifier passes without raw row output."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并认领 trace", "description": "创建获批执行契约、验证并认领 ready ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/07-parse-poi-import-workbook/task.json", ".scratch/poi-backend/issues/07-parse-poi-import-workbook.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+      {"id": "STEP-002", "title": "写合成 fixture 与 RED", "description": "创建无隐私 fixture 和解析/规范化失败测试，先观察缺失行为失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/tests/fixtures/poi_workbook.go", "backend/internal/content/importing"], "requirementIds": ["REQ-001", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004"], "status": "in-progress"},
+      {"id": "STEP-003", "title": "实现 archive 与 Parser", "description": "加入 Excelize、archive 安全边界、V1 sheet/header/row 解析和 deterministic records。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/go.mod", "backend/go.sum", "backend/internal/content/importing"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "pending"},
+      {"id": "STEP-004", "title": "实现规范化与质量", "description": "实现版本化纯函数、候选值、质量代码与营业时段解析。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/content/importing"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004"], "status": "pending"},
+      {"id": "STEP-005", "title": "私有样例验收与实现交接", "description": "增加 opt-in verifier，运行验收与 race，提交实现并写 redacted report，保持 trace open 供独立复审。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["scripts/verify-poi-sample.sh", "Makefile", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+    ]
+  },
+  "constraints": [
+    "所有运行时代码必须先观察到对应的失败测试",
+    "原始 XLSX、真实店名、用户名、评论正文和原始行不得提交、打印或进入日志",
+    "V1 不创建 POI identity、匹配候选、数据库记录、对象存储对象或 Review",
+    "Parser 不得依赖数据库或对象存储",
+    "每个实现提交必须包含 Task-ID: poi-backend/07-parse-poi-import-workbook"
+  ],
+  "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-api-and-worker"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 07 is ready-for-agent, map dependency 01 is resolved, and the contract stays within the approved Task 7 parser-only plan.", "approvedAt": "2026-08-11T00:50:56Z"},
+  "execution": {"baseCommit": "838baf26001c0a22711ac69e5de33ef189b2f055", "branch": "codex/poi-backend-vertical-slice"},
+  "timestamps": {"createdAt": "2026-08-11T00:50:56Z", "updatedAt": "2026-08-11T00:50:56Z", "startedAt": "2026-08-11T00:50:56Z", "closedAt": null}
+}
