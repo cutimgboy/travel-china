@@ -1,1 +1,55 @@
-{"Shell":{"brand":"Travel China","pois":"景點","language":"語言"},"Poi":{"category":{"all":"所有地點","attraction":"景區","restaurant":"餐廳","museum":"博物館","shopping":"購物","experience":"體驗","embassy":"使領館"},"list":{"eyebrow":"興趣地點","title":"一處一處，發現中國","intro":"為旅程尋找值得停留的地點、實用資訊與在地故事。","loading":"正在載入地點…","emptyTitle":"找不到地點","emptyBody":"請調整篩選條件，或稍後再試。","errorTitle":"地點暫時無法使用","errorBody":"請稍後再試。","retry":"重試","clearFilters":"清除篩選","details":"查看詳情","referencePrice":"參考價格","noImage":"暫無圖片","nextPage":"下一頁"},"detail":{"back":"返回地點列表","overview":"概覽","gallery":"圖片集","address":"地址","hours":"開放時間","facilities":"設施","referencePrice":"參考價格","updatedAt":"最後更新","categoryDetails":"分類詳情","externalWarning":"外部資訊可能隨時變更。","notFoundTitle":"找不到地點","notFoundBody":"該地點可能已停止發佈。"}}}
+{
+  "Shell": {
+    "brand": "Travel China",
+    "pois": "景點",
+    "language": "語言",
+    "primaryNavigation": "主導覽",
+    "mobileNavigation": "行動導覽",
+    "toggleNavigation": "切換導覽"
+  },
+  "Poi": {
+    "category": {
+      "all": "所有地點",
+      "attraction": "景區",
+      "restaurant": "餐廳",
+      "museum": "博物館",
+      "shopping": "購物",
+      "experience": "體驗",
+      "embassy": "使領館"
+    },
+    "list": {
+      "eyebrow": "興趣地點",
+      "title": "一處一處，發現中國",
+      "intro": "為旅程尋找值得停留的地點、實用資訊與在地故事。",
+      "loading": "正在載入地點…",
+      "emptyTitle": "找不到地點",
+      "emptyBody": "請調整篩選條件，或稍後再試。",
+      "errorTitle": "地點暫時無法使用",
+      "errorBody": "請稍後再試。",
+      "retry": "重試",
+      "clearFilters": "清除篩選",
+      "details": "查看詳情",
+      "referencePrice": "參考價格",
+      "noImage": "暫無圖片",
+      "nextPage": "下一頁"
+    },
+    "detail": {
+      "back": "返回地點列表",
+      "overview": "概覽",
+      "gallery": "圖片集",
+      "address": "地址",
+      "hours": "開放時間",
+      "facilities": "設施",
+      "referencePrice": "參考價格",
+      "updatedAt": "最後更新",
+      "categoryDetails": "分類詳情",
+      "externalWarning": "外部資訊可能隨時變更。",
+      "notFoundTitle": "找不到地點",
+      "notFoundBody": "該地點可能已停止發佈。"
+    }
+  },
+  "Metadata": {
+    "title": "Travel China | 中國興趣地點",
+    "description": "探索中國各地值得停留的地點、實用資訊與在地故事。"
+  }
+}

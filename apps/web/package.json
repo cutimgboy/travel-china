@@ -20,7 +20,8 @@
     "@vitejs/plugin-react": "6.0.5",
     "jsdom": "30.0.1",
     "tailwindcss": "4.3.3",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "webpack": "5.101.3"
   },
   "dependencies": {
     "@travel-china/api-client": "workspace:*",

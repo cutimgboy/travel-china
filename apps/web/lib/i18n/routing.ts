@@ -9,4 +9,5 @@ export const routing = defineRouting({
   localePrefix: "always",
 });
 
-export const { Link, redirect, usePathname, useRouter } = createNavigation(routing);
+export const { Link, redirect, usePathname, useRouter } =
+  createNavigation(routing);

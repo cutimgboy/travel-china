@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import type { WebLocale } from "../../lib/i18n/locales";
@@ -31,23 +32,35 @@ export interface WebShellProps extends Readonly<React.PropsWithChildren> {
 export function WebShell({ children, locale }: WebShellProps) {
   const t = useTranslations("Shell");
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const query = searchParams.toString();
+  const currentHref = query ? `${pathname}?${query}` : pathname;
 
   return (
     <>
-      <header className="sticky top-0 z-50 bg-white shadow-md">
+      <header className="sticky top-0 z-50 bg-[var(--color-surface-raised)] shadow-[var(--shadow-raised)]">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
             aria-label={t("brand")}
             className="flex shrink-0 items-center"
             href="/pois"
           >
-            <Image alt="" height={40} priority src="/icons/logo.svg" width={40} />
+            <Image
+              alt=""
+              height={40}
+              priority
+              src="/icons/logo.svg"
+              width={40}
+            />
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex md:items-center md:gap-8">
+          <nav
+            aria-label={t("primaryNavigation")}
+            className="hidden md:flex md:items-center md:gap-8"
+          >
             <Link
-              className="font-medium text-[#C41E3A] transition-colors hover:text-[#9d1830]"
+              className="text-action-primary font-medium transition-opacity hover:opacity-80"
               href="/pois"
             >
               {t("pois")}
@@ -56,17 +69,27 @@ export function WebShell({ children, locale }: WebShellProps) {
 
           <div className="relative flex items-center gap-2">
             <details className="group">
-              <summary aria-label={t("language")} className="cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#C41E3A] [&::-webkit-details-marker]:hidden">
+              <summary
+                aria-label={t("language")}
+                className="hover:text-action-primary cursor-pointer list-none rounded-md px-3 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)] [&::-webkit-details-marker]:hidden"
+              >
                 <span>{localeNames[locale]}</span>
-                <span aria-hidden="true" className="ml-1">⌄</span>
+                <span aria-hidden="true" className="ml-1">
+                  ⌄
+                </span>
               </summary>
-              <ul aria-label={t("language")} className="absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-lg border border-slate-100 bg-white py-1 shadow-lg">
+              <ul
+                aria-label={t("language")}
+                className="border-border shadow-overlay absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-lg border bg-[var(--color-surface-raised)] py-1"
+              >
                 {webLocales.map((targetLocale) => (
                   <li key={targetLocale}>
                     <Link
-                      aria-current={targetLocale === locale ? "page" : undefined}
-                      className={`block px-4 py-2 text-sm transition-colors hover:bg-slate-50 hover:text-[#C41E3A] ${targetLocale === locale ? "font-medium text-[#C41E3A]" : "text-slate-700"}`}
-                      href={pathname}
+                      aria-current={
+                        targetLocale === locale ? "page" : undefined
+                      }
+                      className={`hover:text-action-primary block px-4 py-2 text-sm transition-colors hover:bg-[var(--color-surface-subtle)] ${targetLocale === locale ? "text-action-primary font-medium" : "text-[var(--color-text-secondary)]"}`}
+                      href={currentHref}
                       locale={targetLocale}
                       onClick={() => setIsMenuOpen(false)}
                     >
@@ -79,20 +102,28 @@ export function WebShell({ children, locale }: WebShellProps) {
             <button
               aria-controls="web-menu"
               aria-expanded={isMenuOpen}
-              aria-label="Toggle navigation"
-              className="rounded-md p-2 text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#C41E3A] md:hidden"
+              aria-label={t("toggleNavigation")}
+              className="hover:text-action-primary rounded-md p-2 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)] md:hidden"
               onClick={() => setIsMenuOpen((open) => !open)}
               type="button"
             >
-              <span aria-hidden="true" className="text-xl leading-none">{isMenuOpen ? "×" : "☰"}</span>
+              <span aria-hidden="true" className="text-xl leading-none">
+                {isMenuOpen ? "×" : "☰"}
+              </span>
             </button>
           </div>
         </div>
         {isMenuOpen ? (
-          <div className="border-t border-slate-100 bg-white px-4 py-3 md:hidden" id="web-menu">
-            <nav aria-label="Mobile navigation" className="mx-auto flex max-w-7xl flex-col gap-1">
+          <div
+            className="border-border border-t bg-[var(--color-surface-raised)] px-4 py-3 md:hidden"
+            id="web-menu"
+          >
+            <nav
+              aria-label={t("mobileNavigation")}
+              className="mx-auto flex max-w-7xl flex-col gap-1"
+            >
               <Link
-                className="rounded-md px-3 py-2 font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-[#C41E3A]"
+                className="hover:text-action-primary rounded-md px-3 py-2 font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)]"
                 href="/pois"
                 onClick={() => setIsMenuOpen(false)}
               >

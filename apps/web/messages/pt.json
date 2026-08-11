@@ -1,1 +1,55 @@
-{"Shell":{"brand":"Travel China","pois":"Lugares","language":"Idioma"},"Poi":{"category":{"all":"Todos os lugares","attraction":"Atrações","restaurant":"Restaurantes","museum":"Museus","shopping":"Compras","experience":"Experiências","embassy":"Embaixadas"},"list":{"eyebrow":"Lugares de interesse","title":"Descubra a China, um lugar de cada vez","intro":"Encontre lugares marcantes, detalhes práticos e histórias locais para a sua viagem.","loading":"A carregar lugares…","emptyTitle":"Nenhum lugar encontrado","emptyBody":"Tente alterar os filtros ou volte mais tarde.","errorTitle":"Lugares indisponíveis","errorBody":"Tente novamente daqui a pouco.","retry":"Tentar novamente","clearFilters":"Limpar filtros","details":"Ver detalhes","referencePrice":"Preço de referência","noImage":"Nenhuma imagem disponível","nextPage":"Próxima página"},"detail":{"back":"Voltar aos lugares","overview":"Visão geral","gallery":"Galeria","address":"Endereço","hours":"Horário de funcionamento","facilities":"Comodidades","referencePrice":"Preço de referência","updatedAt":"Última atualização","categoryDetails":"Detalhes da categoria","externalWarning":"As informações externas podem mudar sem aviso.","notFoundTitle":"Lugar não encontrado","notFoundBody":"Este lugar pode já não estar publicado."}}}
+{
+  "Shell": {
+    "brand": "Travel China",
+    "pois": "Lugares",
+    "language": "Idioma",
+    "primaryNavigation": "Navegação principal",
+    "mobileNavigation": "Navegação móvel",
+    "toggleNavigation": "Alternar navegação"
+  },
+  "Poi": {
+    "category": {
+      "all": "Todos os lugares",
+      "attraction": "Atrações",
+      "restaurant": "Restaurantes",
+      "museum": "Museus",
+      "shopping": "Compras",
+      "experience": "Experiências",
+      "embassy": "Embaixadas"
+    },
+    "list": {
+      "eyebrow": "Lugares de interesse",
+      "title": "Descubra a China, um lugar de cada vez",
+      "intro": "Encontre lugares marcantes, detalhes práticos e histórias locais para a sua viagem.",
+      "loading": "A carregar lugares…",
+      "emptyTitle": "Nenhum lugar encontrado",
+      "emptyBody": "Tente alterar os filtros ou volte mais tarde.",
+      "errorTitle": "Lugares indisponíveis",
+      "errorBody": "Tente novamente daqui a pouco.",
+      "retry": "Tentar novamente",
+      "clearFilters": "Limpar filtros",
+      "details": "Ver detalhes",
+      "referencePrice": "Preço de referência",
+      "noImage": "Nenhuma imagem disponível",
+      "nextPage": "Próxima página"
+    },
+    "detail": {
+      "back": "Voltar aos lugares",
+      "overview": "Visão geral",
+      "gallery": "Galeria",
+      "address": "Endereço",
+      "hours": "Horário de funcionamento",
+      "facilities": "Comodidades",
+      "referencePrice": "Preço de referência",
+      "updatedAt": "Última atualização",
+      "categoryDetails": "Detalhes da categoria",
+      "externalWarning": "As informações externas podem mudar sem aviso.",
+      "notFoundTitle": "Lugar não encontrado",
+      "notFoundBody": "Este lugar pode já não estar publicado."
+    }
+  },
+  "Metadata": {
+    "title": "Travel China | Lugares de interesse na China",
+    "description": "Descubra lugares marcantes, informações práticas e histórias locais em toda a China."
+  }
+}

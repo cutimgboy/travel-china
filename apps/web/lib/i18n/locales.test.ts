@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isWebLocale,
-  toPublicLocale,
-  webLocales,
-} from "./locales";
+import { isWebLocale, toPublicLocale, webLocales } from "./locales";
 
 import en from "../../messages/en.json";
 import fr from "../../messages/fr.json";
@@ -37,7 +33,7 @@ const catalogs = {
 } as const;
 
 function flatten(value: unknown, prefix = ""): Record<string, string> {
-  if (typeof value === "string") return {[prefix]: value};
+  if (typeof value === "string") return { [prefix]: value };
   if (!value || typeof value !== "object") return {};
 
   return Object.entries(value).reduce<Record<string, string>>(
@@ -52,8 +48,19 @@ function flatten(value: unknown, prefix = ""): Record<string, string> {
 describe("web locales", () => {
   it("uses the exact supported locale order and maps Chinese to the public API locale", () => {
     expect(webLocales).toEqual([
-      "en", "zh-CN", "zh-TW", "ja", "ko", "vi", "th",
-      "ms", "fr", "it", "id", "ru", "pt",
+      "en",
+      "zh-CN",
+      "zh-TW",
+      "ja",
+      "ko",
+      "vi",
+      "th",
+      "ms",
+      "fr",
+      "it",
+      "id",
+      "ru",
+      "pt",
     ]);
     expect(toPublicLocale("zh-CN")).toBe("zh");
     for (const locale of webLocales.filter((value) => value !== "zh-CN")) {
@@ -71,7 +78,10 @@ describe("web locales", () => {
       for (const [key, value] of Object.entries(flattened)) {
         expect(value, `${locale}:${key}`).not.toBe(key);
       }
-      expect(flattened["Poi.category.attraction"], `${locale}: category`).toBeTruthy();
+      expect(
+        flattened["Poi.category.attraction"],
+        `${locale}: category`,
+      ).toBeTruthy();
       expect(flattened["Poi.list.loading"], `${locale}: state`).toBeTruthy();
     }
   });

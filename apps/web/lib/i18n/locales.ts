@@ -1,6 +1,17 @@
 export const webLocales = [
-  "en", "zh-CN", "zh-TW", "ja", "ko", "vi", "th",
-  "ms", "fr", "it", "id", "ru", "pt",
+  "en",
+  "zh-CN",
+  "zh-TW",
+  "ja",
+  "ko",
+  "vi",
+  "th",
+  "ms",
+  "fr",
+  "it",
+  "id",
+  "ru",
+  "pt",
 ] as const;
 
 export type WebLocale = (typeof webLocales)[number];
