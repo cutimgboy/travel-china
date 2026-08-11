@@ -11,6 +11,7 @@ import {
   createHttpPoiReader,
   PUBLIC_CONTENT_REVALIDATE_SECONDS,
 } from "./http-adapter";
+import type { PoiCategoryDetails } from "./model";
 
 type PublicPoiSummary = Extract<
   Awaited<ReturnType<typeof listPoisOperation>>,
@@ -92,6 +93,155 @@ const detail: PublicPoiDetail = {
     priceRange: 3,
   },
 };
+
+interface CategoryMappingCase {
+  name: string;
+  generated: PublicPoiDetail["categoryDetails"];
+  expected: PoiCategoryDetails;
+}
+
+const categoryMappingCases: readonly CategoryMappingCase[] = [
+  {
+    name: "attraction",
+    generated: {
+      category: "attraction",
+      type: {
+        id: "11111111-1234-4abc-8def-1234567890ab",
+        code: "garden",
+        name: "Garden",
+      },
+      recommendedDurationMinutes: 135,
+    },
+    expected: {
+      category: "attraction",
+      type: {
+        id: "11111111-1234-4abc-8def-1234567890ab",
+        code: "garden",
+        name: "Garden",
+      },
+      recommendedDurationMinutes: 135,
+    },
+  },
+  {
+    name: "restaurant",
+    generated: {
+      category: "restaurant",
+      cuisine: {
+        id: "22222222-1234-4abc-8def-1234567890ab",
+        code: "teochew",
+        name: "Teochew",
+      },
+      isHalal: false,
+      isVegetarian: true,
+      priceRange: 4,
+    },
+    expected: {
+      category: "restaurant",
+      cuisine: {
+        id: "22222222-1234-4abc-8def-1234567890ab",
+        code: "teochew",
+        name: "Teochew",
+      },
+      isHalal: false,
+      isVegetarian: true,
+      priceRange: 4,
+    },
+  },
+  {
+    name: "museum",
+    generated: {
+      category: "museum",
+      type: {
+        id: "33333333-1234-4abc-8def-1234567890ab",
+        code: "science",
+        name: "Science",
+      },
+      isFree: false,
+    },
+    expected: {
+      category: "museum",
+      type: {
+        id: "33333333-1234-4abc-8def-1234567890ab",
+        code: "science",
+        name: "Science",
+      },
+      isFree: false,
+    },
+  },
+  {
+    name: "shopping",
+    generated: {
+      category: "shopping",
+      shoppingType: {
+        id: "44444444-1234-4abc-8def-1234567890ab",
+        code: "outlet",
+        name: "Outlet",
+      },
+      representativeBrands: ["Brand A", "Brand B"],
+      hasDiningArea: false,
+      hasParking: true,
+    },
+    expected: {
+      category: "shopping",
+      shoppingType: {
+        id: "44444444-1234-4abc-8def-1234567890ab",
+        code: "outlet",
+        name: "Outlet",
+      },
+      representativeBrands: ["Brand A", "Brand B"],
+      hasDiningArea: false,
+      hasParking: true,
+    },
+  },
+  {
+    name: "experience",
+    generated: {
+      category: "experience",
+      experienceCategory: {
+        id: "55555555-1234-4abc-8def-1234567890ab",
+        code: "workshop",
+        name: "Workshop",
+      },
+      durationMinutes: 75,
+    },
+    expected: {
+      category: "experience",
+      experienceCategory: {
+        id: "55555555-1234-4abc-8def-1234567890ab",
+        code: "workshop",
+        name: "Workshop",
+      },
+      durationMinutes: 75,
+    },
+  },
+  {
+    name: "embassy",
+    generated: {
+      category: "embassy",
+      countryCode: "PT",
+      missionType: "consulate_general",
+      phone: "+86-755-10000000",
+      emergencyPhone: "+86-755-19999999",
+      website: "https://consulate.example",
+      email: "consular@example.com",
+      consularHours: "Monday to Friday, 09:00–12:00",
+      visaService: true,
+      visaAppointmentUrl: "https://appointments.example",
+    },
+    expected: {
+      category: "embassy",
+      countryCode: "PT",
+      missionType: "consulate_general",
+      phone: "+86-755-10000000",
+      emergencyPhone: "+86-755-19999999",
+      website: "https://consulate.example",
+      email: "consular@example.com",
+      consularHours: "Monday to Friday, 09:00–12:00",
+      visaService: true,
+      visaAppointmentUrl: "https://appointments.example",
+    },
+  },
+];
 
 function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -201,6 +351,90 @@ describe("HTTP POI reader", () => {
     expect(String(recording.calls[0]?.input)).toBe(
       `https://api.example/api/v1/pois/${poiId}?locale=zh`,
     );
+  });
+
+  it.each(categoryMappingCases)(
+    "maps every $name category-detail value into the page model",
+    async ({ generated, expected }) => {
+      const categoryDetail: PublicPoiDetail = {
+        ...detail,
+        poiCategory: generated.category,
+        locale: "en",
+        name: "Mapper Fixture",
+        categoryDetails: generated,
+      };
+      const reader = createHttpPoiReader({
+        baseURL: "https://api.example",
+        fetch: recordingFetch([response(categoryDetail)]).fetch,
+      });
+
+      const outcome = await reader.detail(`Mapper-Fixture-${poiId}`, "en");
+
+      expect(outcome.kind).toBe("ready");
+      if (outcome.kind !== "ready") throw new Error("expected ready detail");
+      expect(outcome.page.category).toBe(generated.category);
+      expect(outcome.page.categoryDetails).toEqual(expected);
+    },
+  );
+
+  it("keeps absent optional fields absent and maps no-cover empty-media content", async () => {
+    const minimalDetail: PublicPoiDetail = {
+      id: poiId,
+      objectKind: "poi",
+      poiCategory: "attraction",
+      locale: "en",
+      name: "Minimal Attraction",
+      city: { id: cityId, name: "Shenzhen" },
+      sortOrder: 9,
+      updatedAt: "2026-08-11T08:00:00Z",
+      description: "Only required detail content",
+      seoTitle: "Minimal Attraction",
+      seoDescription: "Minimal attraction description",
+      openingPeriods: [],
+      media: [],
+      facilities: [],
+      categoryDetails: {
+        category: "attraction",
+        type: {
+          id: "66666666-1234-4abc-8def-1234567890ab",
+          code: "park",
+          name: "Park",
+        },
+      },
+    };
+    const reader = createHttpPoiReader({
+      baseURL: "https://api.example",
+      fetch: recordingFetch([response(minimalDetail)]).fetch,
+    });
+
+    await expect(
+      reader.detail(`Minimal-Attraction-${poiId}`, "en"),
+    ).resolves.toEqual({
+      kind: "ready",
+      page: {
+        id: poiId,
+        category: "attraction",
+        locale: "en",
+        name: "Minimal Attraction",
+        city: { id: cityId, name: "Shenzhen" },
+        sortOrder: 9,
+        updatedAt: "2026-08-11T08:00:00Z",
+        description: "Only required detail content",
+        seoTitle: "Minimal Attraction",
+        seoDescription: "Minimal attraction description",
+        openingPeriods: [],
+        media: [],
+        facilities: [],
+        categoryDetails: {
+          category: "attraction",
+          type: {
+            id: "66666666-1234-4abc-8def-1234567890ab",
+            code: "park",
+            name: "Park",
+          },
+        },
+      },
+    });
   });
 
   it("redirects a valid stale slug without leaking it into the canonical URL", async () => {
