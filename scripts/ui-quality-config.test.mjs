@@ -1,8 +1,29 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  canonicalizeSddTraceReference,
+  closedTraceSddReferences,
+  isIgnoredSddPath,
+  isTrackedSddTraceReference,
+} from "./ui-quality-config.mjs";
+
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const reviewPackage = fileURLToPath(
+  new URL("./sdd-helpers/v1/review-package", import.meta.url),
+);
 
 function workflowPaths(source, event) {
   const eventStart = source.indexOf(`  ${event}:\n`);
@@ -16,30 +37,37 @@ function workflowPaths(source, event) {
   ].map(([, path]) => path);
 }
 
-function closedTraceSddReferences() {
-  const taskFiles = spawnSync(
-    "git",
-    ["ls-files", ".trace/ui-foundation/*/task.json"],
-    { encoding: "utf8" },
+function git(cwd, args) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(
+    result.status,
+    0,
+    `git ${args.join(" ")} failed: ${result.stderr}`,
   );
-  assert.equal(taskFiles.status, 0);
+  return result.stdout;
+}
 
-  const references = new Set();
-  for (const taskFile of taskFiles.stdout.trim().split("\n")) {
-    if (!taskFile) continue;
-    const task = JSON.parse(readFileSync(taskFile, "utf8"));
-    if (task.status !== "closed") continue;
-    for (const reference of task.source.references) {
-      if (reference.startsWith(".superpowers/sdd/")) references.add(reference);
-    }
-    for (const requirement of task.requirements) {
-      for (const reference of requirement.sourceRefs) {
-        if (reference.startsWith(".superpowers/sdd/"))
-          references.add(reference);
-      }
-    }
+function withTemporaryGitRepository(run) {
+  const repository = mkdtempSync(join(tmpdir(), "travel-china-sdd-roundtrip-"));
+  try {
+    git(repository, ["init"]);
+    git(repository, ["config", "user.email", "quality@example.test"]);
+    git(repository, ["config", "user.name", "Quality Test"]);
+
+    const plan = "docs/superpowers/plans/roundtrip.md";
+    mkdirSync(join(repository, "docs/superpowers/plans"), { recursive: true });
+    writeFileSync(join(repository, plan), "# Roundtrip\n", "utf8");
+    git(repository, ["add", plan]);
+    git(repository, ["commit", "-m", "test: add roundtrip plan"]);
+
+    run({
+      repository,
+      plan,
+      commit: git(repository, ["rev-parse", "HEAD"]).trim(),
+    });
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
   }
-  return [...references].sort();
 }
 
 test("uses one CI retry so on-first-retry tracing can produce an artifact", () => {
@@ -94,24 +122,71 @@ test("keeps durable trace sources tracked while standard SDD artifacts stay igno
   );
   assert.equal(sddIgnore, "*\n");
 
-  const references = closedTraceSddReferences();
+  const references = closedTraceSddReferences(repoRoot);
   assert.ok(references.length > 0, "closed traces must reference SDD sources");
   for (const reference of references) {
-    assert.doesNotThrow(() => readFileSync(reference, "utf8"), reference);
-    const tracked = spawnSync("git", [
-      "ls-files",
-      "--error-unmatch",
+    assert.doesNotThrow(
+      () => readFileSync(resolve(repoRoot, reference), "utf8"),
       reference,
-    ]);
-    assert.equal(tracked.status, 0, `${reference} must be Git tracked`);
+    );
+    assert.ok(
+      isTrackedSddTraceReference(reference, repoRoot),
+      `${reference} must be Git tracked`,
+    );
   }
 
   for (const temporaryPath of [
     ".superpowers/sdd/2026-08-09-ui-component-library/progress.md",
     ".superpowers/sdd/2026-08-10-data-table-visual-refinement/review-example.diff",
   ]) {
-    const ignored = spawnSync("git", ["check-ignore", "-q", temporaryPath]);
-    assert.equal(ignored.status, 0, `${temporaryPath} must remain ignored`);
+    assert.ok(
+      isIgnoredSddPath(temporaryPath, repoRoot),
+      `${temporaryPath} must remain ignored`,
+    );
+  }
+});
+
+test("executes the versioned SDD review-package roundtrip in an isolated Git repository", () => {
+  withTemporaryGitRepository(({ repository, plan, commit }) => {
+    const before = git(repository, ["status", "--porcelain"]);
+    const result = spawnSync(reviewPackage, [plan, commit, commit], {
+      cwd: repository,
+      encoding: "utf8",
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    const workspace = join(repository, ".superpowers/sdd/roundtrip");
+    const review = join(
+      workspace,
+      `review-${commit.slice(0, 7)}..${commit.slice(0, 7)}.diff`,
+    );
+    assert.equal(
+      readFileSync(join(repository, ".superpowers/sdd/.gitignore"), "utf8"),
+      "*\n",
+    );
+    assert.ok(existsSync(review), "review-package must produce its artifact");
+    assert.equal(
+      spawnSync("git", ["check-ignore", "-q", "--", review], {
+        cwd: repository,
+      }).status,
+      0,
+      "generated review artifact must remain ignored",
+    );
+    assert.equal(git(repository, ["status", "--porcelain"]), before);
+  });
+});
+
+test("rejects unsafe closed-trace SDD source references before Git pathspec checks", () => {
+  for (const reference of [
+    ".superpowers/sdd/../outside.md",
+    "./.superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md",
+    ".superpowers/sdd/2026-08-09-ui-component-library/[task]-brief.md",
+  ]) {
+    assert.throws(
+      () => canonicalizeSddTraceReference(reference, repoRoot),
+      /canonical|pathspec|\.superpowers\/sdd/i,
+      reference,
+    );
   }
 });
 
