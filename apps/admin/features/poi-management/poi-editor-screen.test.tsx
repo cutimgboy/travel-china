@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -40,31 +41,43 @@ function draftFor(
   draft.translations.zh.summary = "明清皇家宫殿";
   draft.translations.zh.description = "当前表单中的完整介绍";
   draft.translations.zh.address = "北京市东城区";
+  draft.translations.zh.seoTitle = "故宫博物院旅行指南";
+  draft.translations.zh.seoDescription = "了解故宫博物院的开放信息与游览建议";
   return draft;
+}
+
+function editorProps(
+  options: Partial<Parameters<typeof PoiEditorScreen>[0]> = {},
+): Parameters<typeof PoiEditorScreen>[0] {
+  return {
+    categoryLocked: true,
+    dictionaries,
+    initialDraft: draftFor(),
+    onNavigate: () => undefined,
+    status: "draft",
+    statusLog: [
+      {
+        actorName: "运营员甲",
+        at: "2026-08-11 14:30",
+        fromStatus: "offline",
+        requestId: "req-1001",
+        toStatus: "draft",
+      },
+    ],
+    version: 7,
+    ...options,
+  };
 }
 
 function renderEditor(
   options: Partial<Parameters<typeof PoiEditorScreen>[0]> = {},
+  surroundingContent?: ReactNode,
 ) {
   return render(
-    <PoiEditorScreen
-      categoryLocked
-      dictionaries={dictionaries}
-      initialDraft={draftFor()}
-      onNavigate={() => undefined}
-      status="draft"
-      statusLog={[
-        {
-          actorName: "运营员甲",
-          at: "2026-08-11 14:30",
-          fromStatus: "offline",
-          requestId: "req-1001",
-          toStatus: "draft",
-        },
-      ]}
-      version={7}
-      {...options}
-    />,
+    <>
+      {surroundingContent}
+      <PoiEditorScreen {...editorProps(options)} />
+    </>,
   );
 }
 
@@ -194,11 +207,77 @@ describe("PoiEditorScreen", () => {
       "故宫博物院",
     );
     expect(poiLocales).toHaveLength(13);
+    expect(screen.getByRole("textbox", { name: "SEO 标题" })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: "SEO 描述" })).toBeRequired();
+  });
+
+  it("allows incomplete locale panels to submit through the draft form without native validation blocking", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: "多语言内容" }));
+    expect(screen.getByRole("textbox", { name: "名称" })).toHaveValue("");
+    const form = screen.getByRole("form", { name: "POI 草稿表单" });
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("submit", submit);
+
+    (form as HTMLFormElement).requestSubmit();
+
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
+  it("shows accessible Zod hints after malformed coordinate, money, phone, email, and URL input", async () => {
+    const user = userEvent.setup();
+    renderEditor({ initialDraft: draftFor("embassy") });
+
+    const latitude = screen.getByRole("textbox", { name: "纬度" });
+    await user.type(latitude, "91");
+    await user.tab();
+    expect(await screen.findByText("请输入有效坐标")).toBeVisible();
+    expect(latitude).toHaveAttribute("aria-invalid", "true");
+
+    const price = screen.getByRole("textbox", { name: "参考价格" });
+    await user.type(price, "12.3.4");
+    await user.tab();
+    expect(await screen.findByText("请输入有效金额")).toBeVisible();
+    expect(price).toHaveAttribute("aria-invalid", "true");
+
+    const phone = screen.getByRole("textbox", { name: "联系电话" });
+    await user.type(phone, "not-a-phone");
+    await user.tab();
+    expect(await screen.findByText("请输入有效电话号码")).toBeVisible();
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+
+    const emergencyPhone = screen.getByRole("textbox", { name: "紧急电话" });
+    await user.type(emergencyPhone, "also-broken");
+    await user.tab();
+    expect(emergencyPhone).toHaveAttribute("aria-invalid", "true");
+
+    const email = screen.getByRole("textbox", { name: "邮箱" });
+    await user.type(email, "broken@email");
+    await user.tab();
+    expect(await screen.findByText("请输入有效邮箱")).toBeVisible();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+
+    const website = screen.getByRole("textbox", { name: "官网" });
+    await user.type(website, "not a url");
+    await user.tab();
+    expect(
+      (await screen.findAllByText("请输入有效网址")).length,
+    ).toBeGreaterThan(0);
+    expect(website).toHaveAttribute("aria-invalid", "true");
+
+    const appointment = screen.getByRole("textbox", {
+      name: "签证预约网址",
+    });
+    await user.type(appointment, "still not a url");
+    await user.tab();
+    expect(appointment).toHaveAttribute("aria-invalid", "true");
   });
 
   it("reorders and removes existing media relations and edits locale alt text", async () => {
     const user = userEvent.setup();
     const draft = draftFor();
+    const changedDrafts: PoiEditorDraft[] = [];
     draft.media = [
       {
         altTextByLocale: Object.fromEntries(
@@ -217,7 +296,10 @@ describe("PoiEditorScreen", () => {
         sortOrder: 1,
       },
     ];
-    renderEditor({ initialDraft: draft });
+    renderEditor({
+      initialDraft: draft,
+      onDraftChange: (nextDraft) => changedDrafts.push(nextDraft),
+    });
     await user.click(screen.getByRole("button", { name: "媒体" }));
 
     const relations = screen.getAllByTestId("media-relation");
@@ -228,6 +310,20 @@ describe("PoiEditorScreen", () => {
     expect(screen.getAllByTestId("media-relation")[0]).toHaveTextContent(
       "media-panorama",
     );
+    await waitFor(() =>
+      expect(changedDrafts.at(-1)?.media).toEqual([
+        expect.objectContaining({
+          mediaAssetId: "media-panorama",
+          purpose: "cover",
+          sortOrder: 0,
+        }),
+        expect.objectContaining({
+          mediaAssetId: "media-gate",
+          purpose: "gallery",
+          sortOrder: 1,
+        }),
+      ]),
+    );
     await user.type(
       screen.getAllByRole("textbox", { name: "简体中文替代文本" })[0]!,
       "故宫全景",
@@ -237,7 +333,38 @@ describe("PoiEditorScreen", () => {
     ).toHaveValue("故宫全景");
     await user.click(screen.getByRole("button", { name: "移除 media-gate" }));
     expect(screen.getAllByTestId("media-relation")).toHaveLength(1);
+    await waitFor(() =>
+      expect(changedDrafts.at(-1)?.media).toEqual([
+        expect.objectContaining({
+          mediaAssetId: "media-panorama",
+          purpose: "cover",
+          sortOrder: 0,
+        }),
+      ]),
+    );
     expect(screen.queryByText("上传媒体")).not.toBeInTheDocument();
+  });
+
+  it("accepts normally typed comma-separated representative brands and emits normalized values on blur", async () => {
+    const user = userEvent.setup();
+    const changedDrafts: PoiEditorDraft[] = [];
+    renderEditor({
+      initialDraft: draftFor("shopping"),
+      onDraftChange: (draft) => changedDrafts.push(draft),
+    });
+
+    const brands = screen.getByRole("textbox", { name: "代表品牌" });
+    await user.type(brands, "品牌甲, 品牌乙");
+    expect(brands).toHaveValue("品牌甲, 品牌乙");
+    await user.tab();
+
+    await waitFor(() => {
+      const details = changedDrafts.at(-1)?.categoryDetails;
+      expect(details?.category).toBe("shopping");
+      if (details?.category === "shopping") {
+        expect(details.representativeBrands).toEqual(["品牌甲", "品牌乙"]);
+      }
+    });
   });
 
   it("updates facility relations and keeps the status log immutable", async () => {
@@ -301,11 +428,33 @@ describe("PoiEditorScreen", () => {
     ).toBeVisible();
   });
 
-  it("marks edits dirty, blocks browser unload, and confirms same-origin application navigation", async () => {
+  it("guards same-origin application anchors outside the editor while ignoring non-navigation anchor cases", async () => {
     const user = userEvent.setup();
     const confirmNavigation = vi.fn(() => false);
     const onNavigate = vi.fn();
-    renderEditor({ confirmNavigation, onNavigate });
+    const ignoredNavigation = vi.fn(
+      (event: ReactMouseEvent<HTMLAnchorElement>) => event.preventDefault(),
+    );
+    renderEditor(
+      { confirmNavigation, onNavigate },
+      <nav aria-label="外部管理导航">
+        <a href="/admin/settings" onClick={(event) => event.preventDefault()}>
+          外部同源链接
+        </a>
+        <a href="https://example.com/admin" onClick={ignoredNavigation}>
+          跨域链接
+        </a>
+        <a href="/admin/settings" onClick={ignoredNavigation} target="_blank">
+          新窗口链接
+        </a>
+        <a download href="/admin/export.csv" onClick={ignoredNavigation}>
+          下载链接
+        </a>
+        <a href="#editor-section" onClick={ignoredNavigation}>
+          页内锚点
+        </a>
+      </nav>,
+    );
 
     expect(screen.getByText("所有更改已保存")).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
@@ -314,13 +463,91 @@ describe("PoiEditorScreen", () => {
     const beforeUnload = new Event("beforeunload", { cancelable: true });
     expect(window.dispatchEvent(beforeUnload)).toBe(false);
 
-    await user.click(screen.getByRole("link", { name: "返回 POI 列表" }));
-    expect(confirmNavigation).toHaveBeenCalledWith("/admin/pois");
+    await user.click(screen.getByRole("link", { name: "外部同源链接" }));
+    expect(confirmNavigation).toHaveBeenCalledWith("/admin/settings");
     expect(onNavigate).not.toHaveBeenCalled();
 
     confirmNavigation.mockReturnValue(true);
-    await user.click(screen.getByRole("link", { name: "返回 POI 列表" }));
-    expect(onNavigate).toHaveBeenCalledWith("/admin/pois");
+    await user.click(screen.getByRole("link", { name: "外部同源链接" }));
+    expect(onNavigate).toHaveBeenCalledWith("/admin/settings");
+
+    await user.click(screen.getByRole("link", { name: "跨域链接" }));
+    await user.click(screen.getByRole("link", { name: "新窗口链接" }));
+    await user.click(screen.getByRole("link", { name: "下载链接" }));
+    await user.click(screen.getByRole("link", { name: "页内锚点" }));
+    expect(ignoredNavigation).toHaveBeenCalledTimes(4);
+    expect(confirmNavigation).toHaveBeenCalledTimes(2);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("cleans up browser and application navigation guards when the editor unmounts", async () => {
+    const user = userEvent.setup();
+    const confirmNavigation = vi.fn(() => false);
+    const view = renderEditor({ confirmNavigation });
+    await user.type(screen.getByRole("textbox", { name: "参考价格" }), "120");
+
+    expect(
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(false);
+    view.unmount();
+    expect(
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    ).toBe(true);
+
+    const link = document.createElement("a");
+    link.href = "/admin/settings";
+    link.addEventListener("click", (event) => event.preventDefault());
+    document.body.append(link);
+    link.click();
+    link.remove();
+    expect(confirmNavigation).not.toHaveBeenCalled();
+  });
+
+  it("resets to a genuinely new authoritative version without erasing local edits on ordinary rerender", async () => {
+    const user = userEvent.setup();
+    const initialDraft = draftFor();
+    const view = render(
+      <PoiEditorScreen {...editorProps({ initialDraft, version: 7 })} />,
+    );
+
+    const price = screen.getByRole("textbox", { name: "参考价格" });
+    await user.type(price, "120");
+    expect(price).toHaveValue("120");
+    expect(screen.getByText("有未保存的更改")).toBeVisible();
+
+    view.rerender(
+      <PoiEditorScreen
+        {...editorProps({
+          initialDraft: structuredClone(initialDraft),
+          version: 7,
+        })}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+      "120",
+    );
+    expect(screen.getByText("有未保存的更改")).toBeVisible();
+
+    const savedDraft = draftFor();
+    savedDraft.referencePrice = "168";
+    savedDraft.translations.zh.name = "服务端保存后的名称";
+    view.rerender(
+      <PoiEditorScreen
+        {...editorProps({ initialDraft: savedDraft, version: 8 })}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "参考价格" })).toHaveValue(
+        "168",
+      ),
+    );
+    expect(screen.getByText("所有更改已保存")).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "预览语言" }));
+    await user.click(screen.getByRole("option", { name: "简体中文" }));
+    expect(
+      screen.getByRole("complementary", { name: "草稿预览" }),
+    ).toHaveTextContent("服务端保存后的名称");
   });
 
   it("routes stable field paths to known configuration groups without guessing unknown paths", () => {

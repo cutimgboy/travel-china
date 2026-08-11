@@ -31,7 +31,11 @@ export function MediaPanel({
   const replaceMedia = (next: readonly PoiMediaDraft[]) => {
     setValue(
       "media",
-      next.map((item, sortOrder) => ({ ...item, sortOrder })),
+      next.map((item, sortOrder) => ({
+        ...item,
+        purpose: sortOrder === 0 ? "cover" : "gallery",
+        sortOrder,
+      })),
       { shouldDirty: true, shouldValidate: true },
     );
   };

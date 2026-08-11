@@ -79,7 +79,8 @@ export function TranslationsPanel() {
                 required={
                   field === "summary" ||
                   field === "description" ||
-                  field === "address"
+                  field === "address" ||
+                  field === "seoDescription"
                 }
               >
                 <Textarea
@@ -88,7 +89,7 @@ export function TranslationsPanel() {
                 />
               </Field>
             ))}
-            <Field label="SEO 标题">
+            <Field label="SEO 标题" required>
               <Input {...register(`translations.${panelLocale}.seoTitle`)} />
             </Field>
           </TabsPanel>

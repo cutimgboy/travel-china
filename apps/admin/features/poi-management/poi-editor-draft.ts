@@ -123,6 +123,8 @@ const requiredTranslationFields = [
   "summary",
   "description",
   "address",
+  "seoTitle",
+  "seoDescription",
 ] as const satisfies readonly (keyof PoiTranslationDraft)[];
 
 function emptyTranslation(): PoiTranslationDraft {

@@ -2,12 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Badge, Button, Card, CardContent, Select } from "@travel-china/ui";
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type MouseEvent as ReactMouseEvent,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 
 import type {
@@ -23,6 +18,7 @@ import {
 } from "./poi-editor-draft";
 import { poiEditorDraftSchema } from "./poi-editor-schema";
 import { DraftPreview } from "./draft-preview";
+import { useDirtyNavigationBoundary } from "./dirty-navigation-boundary";
 import {
   BasicFields,
   type BasicFieldsDictionaries,
@@ -138,6 +134,7 @@ export function PoiEditorScreen({
   });
   const draft = useWatch({ control: form.control }) as PoiEditorDraft;
   const { isDirty } = form.formState;
+  const authoritativeVersion = useRef(version);
 
   useEffect(() => {
     if (onDraftChange !== undefined) onDraftChange(draft);
@@ -153,22 +150,17 @@ export function PoiEditorScreen({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  const handleApplicationNavigation = (
-    event: ReactMouseEvent<HTMLAnchorElement>,
-    destination: string,
-  ) => {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return;
-    }
-    event.preventDefault();
-    if (!isDirty || confirmNavigation(destination)) onNavigate(destination);
-  };
+  useEffect(() => {
+    if (authoritativeVersion.current === version) return;
+    authoritativeVersion.current = version;
+    form.reset(initialDraft);
+  }, [form, initialDraft, version]);
+
+  useDirtyNavigationBoundary({
+    confirmNavigation,
+    dirty: isDirty,
+    onNavigate,
+  });
 
   return (
     <FormProvider {...form}>
@@ -178,9 +170,6 @@ export function PoiEditorScreen({
             <a
               className="text-action-primary text-sm font-medium"
               href="/admin/pois"
-              onClick={(event) =>
-                handleApplicationNavigation(event, "/admin/pois")
-              }
             >
               返回 POI 列表
             </a>
@@ -253,9 +242,14 @@ export function PoiEditorScreen({
 
           <Card>
             <CardContent className="p-5">
-              <form onSubmit={(event) => event.preventDefault()}>
+              <form
+                aria-label="POI 草稿表单"
+                noValidate
+                onSubmit={(event) => event.preventDefault()}
+              >
                 {activeSection === "basic" ? (
                   <BasicFields
+                    authoritativeVersion={version}
                     categoryLocked={categoryLocked}
                     dictionaries={dictionaries}
                   />

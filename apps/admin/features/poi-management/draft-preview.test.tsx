@@ -42,7 +42,7 @@ describe("POI editor draft and preview", () => {
     }
   });
 
-  it("counts a translation complete only when all common required fields are present", () => {
+  it("counts a translation complete only when content and required SEO fields are present", () => {
     const draft = createEmptyPoiEditorDraft("museum");
     draft.translations.zh.name = "故宫博物院";
     draft.translations.zh.summary = "明清皇家宫殿";
@@ -51,6 +51,10 @@ describe("POI editor draft and preview", () => {
     draft.translations.en.name = "Optional fields do not make this complete";
     draft.translations.en.seoTitle = "Forbidden City";
 
+    expect(toTranslationProgress(draft)).toEqual({ complete: 0, total: 13 });
+
+    draft.translations.zh.seoTitle = "故宫博物院旅行指南";
+    draft.translations.zh.seoDescription = "了解故宫博物院的开放信息与游览建议";
     expect(toTranslationProgress(draft)).toEqual({ complete: 1, total: 13 });
   });
 

@@ -1,5 +1,20 @@
-import { Button, Checkbox, Field, Input, Select } from "@travel-china/ui";
-import { Controller, useFormContext, useWatch } from "react-hook-form";
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Select,
+  type InputProps,
+} from "@travel-china/ui";
+import {
+  Controller,
+  get,
+  useFormContext,
+  useWatch,
+  type FieldError,
+  type FieldPath,
+} from "react-hook-form";
+import { useState } from "react";
 
 import type { PoiEditorOption } from "../poi-admin-model";
 import {
@@ -17,8 +32,58 @@ export interface BasicFieldsDictionaries {
 }
 
 export interface BasicFieldsProps {
+  authoritativeVersion: number;
   categoryLocked: boolean;
   dictionaries: BasicFieldsDictionaries;
+}
+
+function ValidatedInputField({
+  inputMode,
+  label,
+  name,
+}: {
+  inputMode?: InputProps["inputMode"];
+  label: string;
+  name: FieldPath<PoiEditorDraft>;
+}) {
+  const {
+    formState: { errors },
+    register,
+  } = useFormContext<PoiEditorDraft>();
+  const fieldError = get(errors, name) as FieldError | undefined;
+  const error =
+    typeof fieldError?.message === "string" ? fieldError.message : undefined;
+
+  return (
+    <Field error={error} invalid={error !== undefined} label={label}>
+      <Input inputMode={inputMode} {...register(name)} />
+    </Field>
+  );
+}
+
+function RepresentativeBrandsField({ brands }: { brands: readonly string[] }) {
+  const { setValue } = useFormContext<PoiEditorDraft>();
+  const [rawValue, setRawValue] = useState(() => brands.join(", "));
+
+  return (
+    <Field label="代表品牌">
+      <Input
+        onBlur={() => {
+          const normalizedBrands = rawValue
+            .split(",")
+            .map((brand) => brand.trim())
+            .filter(Boolean);
+          setRawValue(normalizedBrands.join(", "));
+          setValue("categoryDetails.representativeBrands", normalizedBrands, {
+            shouldDirty: true,
+            shouldValidate: true,
+          });
+        }}
+        onChange={(event) => setRawValue(event.target.value)}
+        value={rawValue}
+      />
+    </Field>
+  );
 }
 
 const categoryOptions = [
@@ -96,6 +161,7 @@ function BooleanField({
 }
 
 export function BasicFields({
+  authoritativeVersion,
   categoryLocked,
   dictionaries,
 }: BasicFieldsProps) {
@@ -142,21 +208,27 @@ export function BasicFields({
           name="cityId"
           options={dictionaries.cities}
         />
-        <Field label="纬度">
-          <Input inputMode="decimal" {...register("location.latitude")} />
-        </Field>
-        <Field label="经度">
-          <Input inputMode="decimal" {...register("location.longitude")} />
-        </Field>
-        <Field label="联系电话">
-          <Input inputMode="tel" {...register("phone")} />
-        </Field>
-        <Field label="参考价格">
-          <Input inputMode="decimal" {...register("referencePrice")} />
-        </Field>
-        <Field label="默认排序">
-          <Input inputMode="numeric" {...register("sortOrder")} />
-        </Field>
+        <ValidatedInputField
+          inputMode="decimal"
+          label="纬度"
+          name="location.latitude"
+        />
+        <ValidatedInputField
+          inputMode="decimal"
+          label="经度"
+          name="location.longitude"
+        />
+        <ValidatedInputField inputMode="tel" label="联系电话" name="phone" />
+        <ValidatedInputField
+          inputMode="decimal"
+          label="参考价格"
+          name="referencePrice"
+        />
+        <ValidatedInputField
+          inputMode="numeric"
+          label="默认排序"
+          name="sortOrder"
+        />
       </div>
 
       <div className="space-y-3">
@@ -312,21 +384,10 @@ export function BasicFields({
                 name="categoryDetails.shoppingTypeId"
                 options={dictionaries.shoppingTypes ?? []}
               />
-              <Field label="代表品牌">
-                <Input
-                  onChange={(event) =>
-                    setValue(
-                      "categoryDetails.representativeBrands",
-                      event.target.value
-                        .split(",")
-                        .map((brand) => brand.trim())
-                        .filter(Boolean),
-                      { shouldDirty: true },
-                    )
-                  }
-                  value={categoryDetails.representativeBrands.join(", ")}
-                />
-              </Field>
+              <RepresentativeBrandsField
+                brands={categoryDetails.representativeBrands}
+                key={`${authoritativeVersion}:${categoryDetails.representativeBrands.join("\u0000")}`}
+              />
               <BooleanField
                 label="设有餐饮区"
                 name="categoryDetails.hasDiningArea"
@@ -360,24 +421,28 @@ export function BasicFields({
               <Field label="机构类型">
                 <Input {...register("categoryDetails.missionType")} />
               </Field>
-              <Field label="主要电话">
-                <Input {...register("categoryDetails.phone")} />
-              </Field>
-              <Field label="紧急电话">
-                <Input {...register("categoryDetails.emergencyPhone")} />
-              </Field>
-              <Field label="官网">
-                <Input {...register("categoryDetails.website")} />
-              </Field>
-              <Field label="邮箱">
-                <Input {...register("categoryDetails.email")} />
-              </Field>
+              <ValidatedInputField
+                inputMode="tel"
+                label="主要电话"
+                name="categoryDetails.phone"
+              />
+              <ValidatedInputField
+                inputMode="tel"
+                label="紧急电话"
+                name="categoryDetails.emergencyPhone"
+              />
+              <ValidatedInputField
+                label="官网"
+                name="categoryDetails.website"
+              />
+              <ValidatedInputField label="邮箱" name="categoryDetails.email" />
               <Field label="领事办公时间">
                 <Input {...register("categoryDetails.consularHours")} />
               </Field>
-              <Field label="签证预约网址">
-                <Input {...register("categoryDetails.visaAppointmentUrl")} />
-              </Field>
+              <ValidatedInputField
+                label="签证预约网址"
+                name="categoryDetails.visaAppointmentUrl"
+              />
               <BooleanField
                 label="签证服务"
                 name="categoryDetails.visaService"
