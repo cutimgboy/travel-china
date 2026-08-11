@@ -1,6 +1,6 @@
 # 接通 Worker 与样例端到端验收
 
-Status: ready-for-agent
+Status: claimed
 
 Type: test
 
