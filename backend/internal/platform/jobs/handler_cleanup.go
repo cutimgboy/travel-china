@@ -22,11 +22,13 @@ func CleanupIncomplete(cause error) error {
 type handlerCleanupBudgetKey struct{}
 
 type handlerCleanupBudget struct {
-	mu            sync.Mutex
-	ctx           context.Context
-	changed       chan struct{}
-	nextOperation uint64
-	operations    map[uint64]*handlerCleanupOperation
+	mu               sync.Mutex
+	ctx              context.Context
+	changed          chan struct{}
+	nextOperation    uint64
+	operations       map[uint64]*handlerCleanupOperation
+	publishedOutcome error
+	outcomePublished bool
 }
 
 type handlerCleanupOperation struct {
@@ -37,6 +39,14 @@ type handlerCleanupOperation struct {
 type cleanupBudgetInterrupt struct {
 	changed chan struct{}
 	cancels []context.CancelFunc
+}
+
+type handlerCleanupSnapshot struct {
+	ctx              context.Context
+	changed          <-chan struct{}
+	active           bool
+	publishedOutcome error
+	outcomePublished bool
 }
 
 func newHandlerCleanupBudget() *handlerCleanupBudget {
@@ -52,21 +62,24 @@ func withHandlerCleanupBudget(ctx context.Context, budget *handlerCleanupBudget)
 
 // BeginHandlerCleanup starts a cancellation-detached handler compensation
 // operation. Runner lifecycle budgets, when present, clamp max and interrupt an
-// in-flight operation so the caller can retry under an earlier budget.
-func BeginHandlerCleanup(ctx context.Context, max time.Duration) (context.Context, func() bool) {
+// in-flight operation so the caller can retry under an earlier budget. Finish
+// atomically publishes the final handler outcome before making the operation
+// inactive; a lifecycle-interrupted failed operation is not published because
+// the caller must retry it under the new budget.
+func BeginHandlerCleanup(ctx context.Context, max time.Duration) (context.Context, func(error, error) bool) {
 	ctx = nonNilContext(ctx)
 	budget, _ := ctx.Value(handlerCleanupBudgetKey{}).(*handlerCleanupBudget)
 	if budget != nil {
 		return budget.begin(ctx, max)
 	}
 	operationCtx, cancel := maxDetachedContext(max)
-	return operationCtx, func() bool {
+	return operationCtx, func(error, error) bool {
 		cancel()
 		return false
 	}
 }
 
-func (b *handlerCleanupBudget) begin(_ context.Context, max time.Duration) (context.Context, func() bool) {
+func (b *handlerCleanupBudget) begin(_ context.Context, max time.Duration) (context.Context, func(error, error) bool) {
 	b.mu.Lock()
 	var operationCtx context.Context
 	var cancel context.CancelFunc
@@ -80,14 +93,24 @@ func (b *handlerCleanupBudget) begin(_ context.Context, max time.Duration) (cont
 	operation := &handlerCleanupOperation{cancel: cancel}
 	b.operations[generation] = operation
 	b.mu.Unlock()
-	return operationCtx, func() bool {
+	return operationCtx, func(operationErr, finalHandlerOutcome error) bool {
 		cancel()
 		b.mu.Lock()
 		interrupted := operation.interrupted
+		var changed chan struct{}
 		if b.operations[generation] == operation {
+			if !interrupted || operationErr == nil {
+				b.publishedOutcome = finalHandlerOutcome
+				b.outcomePublished = true
+			}
 			delete(b.operations, generation)
+			changed = b.changed
+			b.changed = make(chan struct{})
 		}
 		b.mu.Unlock()
+		if changed != nil {
+			close(changed)
+		}
 		return interrupted
 	}
 }
@@ -111,16 +134,16 @@ func (b *handlerCleanupBudget) rebudget(ctx context.Context) cleanupBudgetInterr
 	return cleanupBudgetInterrupt{changed: changed, cancels: cancels}
 }
 
-func (b *handlerCleanupBudget) snapshot() (context.Context, <-chan struct{}) {
+func (b *handlerCleanupBudget) snapshot() handlerCleanupSnapshot {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.ctx, b.changed
-}
-
-func (b *handlerCleanupBudget) hasActiveOperation() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.operations) != 0
+	return handlerCleanupSnapshot{
+		ctx:              b.ctx,
+		changed:          b.changed,
+		active:           len(b.operations) != 0,
+		publishedOutcome: b.publishedOutcome,
+		outcomePublished: b.outcomePublished,
+	}
 }
 
 func (i cleanupBudgetInterrupt) apply() {

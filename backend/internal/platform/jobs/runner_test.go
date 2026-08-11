@@ -339,11 +339,12 @@ func TestRunnerLeavesJobRunningWhenHandlerCompensationExhaustsShutdownBudget(t *
 	runner := NewRunner(store, map[string]Handler{"stuck-cleanup": stubHandler{kind: "stuck-cleanup", handle: func(ctx context.Context, _ Job) error {
 		close(handlerStarted)
 		<-ctx.Done()
-		_, finish := BeginHandlerCleanup(ctx, 10*time.Second)
+		cleanupCtx, finish := BeginHandlerCleanup(ctx, 10*time.Second)
 		close(cleanupStarted)
 		<-cleanupRelease
-		finish()
-		return ctx.Err()
+		outcome := ctx.Err()
+		finish(cleanupCtx.Err(), outcome)
+		return outcome
 	}}}, "worker-a", time.Second, time.Millisecond)
 	done := make(chan error, 1)
 	go func() {
@@ -381,14 +382,20 @@ func TestRunnerLeavesJobRunningWhenHandlerCompensationExhaustsShutdownBudget(t *
 func TestRunnerLeavesJobRunningWhenHandlerCleanupReturnsDeadlineError(t *testing.T) {
 	store := newMemoryStore(Job{ID: uuid.New(), Kind: "expired-cleanup", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 1})
 	handlerStarted := make(chan struct{})
+	cleanupFinished := make(chan struct{})
+	releaseHandler := make(chan struct{})
+	defer close(releaseHandler)
 	runner := NewRunner(store, map[string]Handler{"expired-cleanup": stubHandler{kind: "expired-cleanup", handle: func(ctx context.Context, _ Job) error {
 		close(handlerStarted)
 		<-ctx.Done()
 		cleanupCtx, finish := BeginHandlerCleanup(ctx, 10*time.Second)
 		<-cleanupCtx.Done()
 		err := cleanupCtx.Err()
-		finish()
-		return CleanupIncomplete(err)
+		outcome := CleanupIncomplete(err)
+		finish(err, outcome)
+		close(cleanupFinished)
+		<-releaseHandler
+		return outcome
 	}}}, "worker-a", time.Second, time.Millisecond)
 	done := make(chan error, 1)
 	go func() {
@@ -399,11 +406,46 @@ func TestRunnerLeavesJobRunningWhenHandlerCleanupReturnsDeadlineError(t *testing
 	forceCtx, cancelForce := context.WithTimeout(context.Background(), 80*time.Millisecond)
 	defer cancelForce()
 	runner.ForceStop(forceCtx)
+	<-cleanupFinished
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if job := store.snapshot(); job.Status != StatusRunning || store.failures != 0 || store.completes != 0 {
 		t.Fatalf("incomplete cleanup terminalized job = %#v completes:%d failures:%d", job, store.completes, store.failures)
+	}
+}
+
+func TestRunnerUsesPublishedHandlerOutcomeWhenCleanupFinishesBeforeHandlerReturns(t *testing.T) {
+	store := newMemoryStore(Job{ID: uuid.New(), Kind: "finished-cleanup", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 1})
+	handlerStarted := make(chan struct{})
+	cleanupFinished := make(chan struct{})
+	releaseHandler := make(chan struct{})
+	defer close(releaseHandler)
+	original := errors.New("object unavailable during shutdown")
+	runner := NewRunner(store, map[string]Handler{"finished-cleanup": stubHandler{kind: "finished-cleanup", handle: func(ctx context.Context, _ Job) error {
+		close(handlerStarted)
+		<-ctx.Done()
+		_, finish := BeginHandlerCleanup(ctx, 10*time.Second)
+		finish(nil, original)
+		close(cleanupFinished)
+		<-releaseHandler
+		return original
+	}}}, "worker-a", time.Second, time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(context.Background())
+		done <- err
+	}()
+	<-handlerStarted
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancelForce()
+	runner.ForceStop(forceCtx)
+	<-cleanupFinished
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if job := store.snapshot(); job.Status != StatusDead || job.LastErrorCode != CodeHandlerFailed || store.failures != 1 || store.completes != 0 {
+		t.Fatalf("published cleanup outcome = %#v completes:%d failures:%d", job, store.completes, store.failures)
 	}
 }
 

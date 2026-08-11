@@ -314,18 +314,25 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 
 func (r *Runner) waitForForcedHandler(active *activeAttempt, result <-chan error) (error, bool) {
 	for {
-		cleanupCtx, changed := active.budget.snapshot()
-		if cleanupCtx == nil {
+		cleanup := active.budget.snapshot()
+		if cleanup.outcomePublished {
+			return cleanup.publishedOutcome, true
+		}
+		if cleanup.ctx == nil {
 			return context.Canceled, true
 		}
 		select {
 		case err := <-result:
 			return err, true
-		case <-changed:
+		case <-cleanup.changed:
 			continue
-		case <-cleanupCtx.Done():
+		case <-cleanup.ctx.Done():
 		}
-		if !active.budget.hasActiveOperation() {
+		cleanup = active.budget.snapshot()
+		if cleanup.outcomePublished {
+			return cleanup.publishedOutcome, true
+		}
+		if !cleanup.active {
 			return context.Canceled, true
 		}
 		terminalCtx, cancelTerminal := boundedDetachedContext(r.operationBase(context.Background()), 10*time.Second)
@@ -333,11 +340,15 @@ func (r *Runner) waitForForcedHandler(active *activeAttempt, result <-chan error
 		case err := <-result:
 			cancelTerminal()
 			return err, true
-		case <-changed:
+		case <-cleanup.changed:
 			cancelTerminal()
 			continue
 		case <-terminalCtx.Done():
 			cancelTerminal()
+			cleanup = active.budget.snapshot()
+			if cleanup.outcomePublished {
+				return cleanup.publishedOutcome, true
+			}
 			return context.Canceled, false
 		}
 	}

@@ -388,6 +388,9 @@ func TestWorkerOrdersImportCompensationBeforeTerminalizationAndDatabaseClose(t *
 func TestWorkerRebudgetsInFlightImportCompensationBeforeTerminalization(t *testing.T) {
 	const shutdownTimeout = 200 * time.Millisecond
 	store := newRebudgetingCompensationStore()
+	var releaseOnce sync.Once
+	releaseCompensation := func() { releaseOnce.Do(func() { close(store.compensationRelease) }) }
+	defer releaseCompensation()
 	objects := &quiescedFailureObjectStore{started: make(chan struct{}), fail: make(chan struct{})}
 	processor := importing.NewProcessor(store, objects, nil, nil, importing.ProcessLimits{}, nil)
 	handler := importing.NewJobHandler(processor)
@@ -426,6 +429,7 @@ func TestWorkerRebudgetsInFlightImportCompensationBeforeTerminalization(t *testi
 		if !second.hasDeadline || !second.deadline.Before(first.deadline) {
 			failures = append(failures, fmt.Sprintf("rebudgeted FailProcess deadline = %v/%v, want earlier than %v", second.deadline, second.hasDeadline, first.deadline))
 		}
+		releaseCompensation()
 	case <-time.After(shutdownTimeout + 20*time.Millisecond):
 		failures = append(failures, "ForceStop did not cancel and retry the in-flight FailProcess with its cleanup budget")
 	}
@@ -435,7 +439,7 @@ func TestWorkerRebudgetsInFlightImportCompensationBeforeTerminalization(t *testi
 			failures = append(failures, fmt.Sprintf("forced Worker error = %v, want shutdown timeout", err))
 		}
 	case <-time.After(shutdownTimeout + 100*time.Millisecond):
-		close(store.compensationRelease)
+		releaseCompensation()
 		<-done
 		t.Fatal("Worker exceeded its single shutdown deadline while rebudgeting import compensation")
 	}
@@ -444,12 +448,15 @@ func TestWorkerRebudgetsInFlightImportCompensationBeforeTerminalization(t *testi
 		if !terminalAfterCompensation {
 			failures = append(failures, "Job terminalization started before rebudgeted FailProcess returned")
 		}
-	default:
+	case <-time.After(100 * time.Millisecond):
+		failures = append(failures, "successful import compensation did not terminalize the Job")
+	}
+	if store.job.Status != jobs.StatusDead || store.job.LastErrorCode != jobs.CodeHandlerFailed {
+		failures = append(failures, fmt.Sprintf("successful import compensation terminalized Job as %s/%s, want dead/%s", store.job.Status, store.job.LastErrorCode, jobs.CodeHandlerFailed))
 	}
 	if closeAfterCompensation := <-closeOrder; !closeAfterCompensation {
 		failures = append(failures, "database close started before rebudgeted FailProcess returned")
 	}
-	close(store.compensationRelease)
 	if elapsed := time.Since(stoppedAt); elapsed > shutdownTimeout+100*time.Millisecond {
 		failures = append(failures, fmt.Sprintf("Worker shutdown took %s", elapsed))
 	}
@@ -771,9 +778,10 @@ func (*shutdownCompensationStore) Complete(context.Context, uuid.UUID, string, t
 	return false, errors.New("unexpected completion")
 }
 
-func (s *shutdownCompensationStore) Fail(context.Context, uuid.UUID, string, time.Time, time.Time, string, bool) (bool, error) {
+func (s *shutdownCompensationStore) Fail(_ context.Context, _ uuid.UUID, _ string, _, _ time.Time, code string, _ bool) (bool, error) {
 	s.terminalOnce.Do(func() {
 		s.job.Status = jobs.StatusDead
+		s.job.LastErrorCode = code
 		select {
 		case <-s.compensationReturned:
 			s.terminalOrder <- true
@@ -845,7 +853,7 @@ func (s *rebudgetingCompensationStore) FailProcess(ctx context.Context, _ uuid.U
 		err = ctx.Err()
 	case <-s.compensationRelease:
 		released = true
-		err = errors.New("test compensation release")
+		err = nil
 	}
 	if attempt >= 2 || released {
 		s.finishOnce.Do(func() { close(s.compensationFinished) })

@@ -136,19 +136,20 @@ func (p *Processor) fail(ctx context.Context, batchID uuid.UUID, attempt Process
 	for {
 		failureCtx, finish := jobs.BeginHandlerCleanup(ctx, 10*time.Second)
 		err := p.store.FailProcess(failureCtx, batchID, attempt, code, p.clock().UTC())
-		interrupted := finish()
+		var outcome error
+		if err != nil {
+			outcome = fmt.Errorf("record import failure: %w", errors.Join(cause, jobs.CleanupIncomplete(err)))
+		} else if permanent {
+			outcome = jobs.Permanent(cause)
+		} else {
+			outcome = cause
+		}
+		interrupted := finish(err, outcome)
 		if interrupted && err != nil {
 			continue
 		}
-		if err != nil {
-			return fmt.Errorf("record import failure: %w", errors.Join(cause, jobs.CleanupIncomplete(err)))
-		}
-		break
+		return outcome
 	}
-	if permanent {
-		return jobs.Permanent(cause)
-	}
-	return cause
 }
 
 func prepareProcessedRecord(batchID, cityID uuid.UUID, source ParsedRecord) Record {
