@@ -40,9 +40,6 @@ func (parser) Parse(ctx context.Context, r io.ReaderAt, size int64, opts ParserO
 	}
 	defer file.Close()
 
-	if err := validateSheetNames(file.GetSheetList()); err != nil {
-		return ParsedWorkbook{}, err
-	}
 	summaryRows, err := file.GetRows(summarySheetName, excelize.Options{RawCellValue: true})
 	if err != nil {
 		return ParsedWorkbook{}, &ParseError{Code: ErrorMissingSheet}
@@ -56,9 +53,6 @@ func (parser) Parse(ctx context.Context, r io.ReaderAt, size int64, opts ParserO
 	}
 	if err := validateHeaders(commentRows, expectedCommentHeaders); err != nil {
 		return ParsedWorkbook{}, err
-	}
-	if len(summaryRows)-1+len(commentRows)-1 > opts.MaxRows {
-		return ParsedWorkbook{}, &ParseError{Code: ErrorRowLimitExceeded}
 	}
 
 	commentCounts, commentTotal, err := countCommentReferences(ctx, commentRows)
@@ -92,23 +86,6 @@ func (parser) Parse(ctx context.Context, r io.ReaderAt, size int64, opts ParserO
 		}
 	}
 	return parsed, nil
-}
-
-func validateSheetNames(names []string) error {
-	seen := make(map[string]struct{}, len(names))
-	for _, name := range names {
-		seen[name] = struct{}{}
-	}
-	if _, ok := seen[summarySheetName]; !ok {
-		return &ParseError{Code: ErrorMissingSheet}
-	}
-	if _, ok := seen[commentSheetName]; !ok {
-		return &ParseError{Code: ErrorMissingSheet}
-	}
-	if len(names) != 2 {
-		return &ParseError{Code: ErrorUnexpectedSheet}
-	}
-	return nil
 }
 
 func validateHeaders(rows [][]string, expected []string) error {

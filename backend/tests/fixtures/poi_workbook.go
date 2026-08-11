@@ -17,13 +17,17 @@ var commentHeaders = []string{"店铺UUID", "店铺名称", "用户名", "评论
 
 // WorkbookOptions only changes structural/synthetic edge cases. It never accepts real-world text.
 type WorkbookOptions struct {
-	OmitSummarySheet  bool
-	OmitSummaryHeader string
-	ExtraSheet        bool
-	InvalidPrice      bool
-	InvalidDate       bool
-	InvalidAddress    bool
-	InvalidOpening    bool
+	OmitSummarySheet          bool
+	OmitSummaryHeader         string
+	ExtraSheet                bool
+	InvalidPrice              bool
+	InvalidDate               bool
+	InvalidAddress            bool
+	InvalidOpening            bool
+	ExternalRelationship      bool
+	MalformedExtraSheet       bool
+	AdditionalSummaryRows     int
+	MalformedSummaryAfterRows bool
 }
 
 // POIWorkbook is a minimal V1 XLSX with 14 synthetic locations and 229 synthetic comment references.
@@ -39,7 +43,11 @@ func POIWorkbook(options WorkbookOptions) []byte {
 	}
 	mustWrite(writer, "xl/worksheets/sheet2.xml", commentSheetXML())
 	if options.ExtraSheet {
-		mustWrite(writer, "xl/worksheets/sheet3.xml", worksheetXML([][]string{{"synthetic"}}))
+		extraSheet := worksheetXML([][]string{{"synthetic"}})
+		if options.MalformedExtraSheet {
+			extraSheet = `<worksheet><sheetData><row><c>`
+		}
+		mustWrite(writer, "xl/worksheets/sheet3.xml", extraSheet)
 	}
 	if err := writer.Close(); err != nil {
 		panic(err)
@@ -59,6 +67,9 @@ func workbookRelationshipsXML(options WorkbookOptions) string {
 	extra := ""
 	if options.ExtraSheet {
 		extra = `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>`
+	}
+	if options.ExternalRelationship {
+		extra += `<Relationship Id="rExternal" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.invalid/synthetic" TargetMode="External"/>`
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>` + extra + `</Relationships>`
 }
@@ -122,7 +133,14 @@ func summarySheetXML(options WorkbookOptions) string {
 			price, phone, address, "synthetic summary", "UI加密", "未提供", "未提供", comments, collectedAt,
 		})
 	}
-	return worksheetXML(rows)
+	for index := 0; index < options.AdditionalSummaryRows; index++ {
+		rows = append(rows, append([]string(nil), rows[1]...))
+	}
+	worksheet := worksheetXML(rows)
+	if options.MalformedSummaryAfterRows {
+		worksheet += `<broken`
+	}
+	return worksheet
 }
 
 func commentSheetXML() string {

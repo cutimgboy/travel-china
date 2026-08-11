@@ -25,7 +25,7 @@ func TestPrivateSampleWorkbook(t *testing.T) {
 		t.Fatal("private sample metadata cannot be read")
 	}
 	parsed, err := importing.NewWorkbookParser().Parse(context.Background(), file, info.Size(), importing.ParserOptions{
-		SchemaVersion:    SchemaVersionV1,
+		SchemaVersion:    importing.SchemaVersionV1,
 		Timezone:         time.FixedZone("Asia/Shanghai", 8*60*60),
 		MaxFileBytes:     32 << 20,
 		MaxRows:          10_000,
