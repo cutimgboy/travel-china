@@ -13,10 +13,10 @@ import (
 func TestParserParsesSyntheticV1Workbook(t *testing.T) {
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
 	parsed, err := importing.NewWorkbookParser().Parse(context.Background(), bytes.NewReader(workbook), int64(len(workbook)), importing.ParserOptions{
-		SchemaVersion: importing.SchemaVersionV1,
-		Timezone:      time.FixedZone("Asia/Shanghai", 8*60*60),
-		MaxFileBytes:  1 << 20,
-		MaxRows:       500,
+		SchemaVersion:    importing.SchemaVersionV1,
+		Timezone:         time.FixedZone("Asia/Shanghai", 8*60*60),
+		MaxFileBytes:     1 << 20,
+		MaxRows:          500,
 		MaxUnzippedBytes: 1 << 20,
 	})
 	if err != nil {
@@ -52,6 +52,7 @@ func TestParserParsesSyntheticV1Workbook(t *testing.T) {
 		for _, period := range record.Candidate.OpeningPeriods {
 			if period.ClosesNextDay {
 				crossMidnight++
+				break
 			}
 		}
 	}

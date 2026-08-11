@@ -17,22 +17,23 @@ var commentHeaders = []string{"店铺UUID", "店铺名称", "用户名", "评论
 
 // WorkbookOptions only changes structural/synthetic edge cases. It never accepts real-world text.
 type WorkbookOptions struct {
-	OmitSummarySheet bool
+	OmitSummarySheet  bool
 	OmitSummaryHeader string
 	ExtraSheet        bool
 	InvalidPrice      bool
 	InvalidDate       bool
 	InvalidAddress    bool
+	InvalidOpening    bool
 }
 
 // POIWorkbook is a minimal V1 XLSX with 14 synthetic locations and 229 synthetic comment references.
 func POIWorkbook(options WorkbookOptions) []byte {
 	var buffer bytes.Buffer
 	writer := zip.NewWriter(&buffer)
-	mustWrite(writer, "[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`)
+	mustWrite(writer, "[Content_Types].xml", contentTypesXML(options))
 	mustWrite(writer, "_rels/.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`)
 	mustWrite(writer, "xl/workbook.xml", workbookXML(options))
-	mustWrite(writer, "xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`)
+	mustWrite(writer, "xl/_rels/workbook.xml.rels", workbookRelationshipsXML(options))
 	if !options.OmitSummarySheet {
 		mustWrite(writer, "xl/worksheets/sheet1.xml", summarySheetXML(options))
 	}
@@ -44,6 +45,22 @@ func POIWorkbook(options WorkbookOptions) []byte {
 		panic(err)
 	}
 	return buffer.Bytes()
+}
+
+func contentTypesXML(options WorkbookOptions) string {
+	extra := ""
+	if options.ExtraSheet {
+		extra = `<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+	}
+	return `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` + extra + `</Types>`
+}
+
+func workbookRelationshipsXML(options WorkbookOptions) string {
+	extra := ""
+	if options.ExtraSheet {
+		extra = `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>`
+	}
+	return `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>` + extra + `</Relationships>`
 }
 
 func workbookXML(options WorkbookOptions) string {
@@ -73,6 +90,9 @@ func summarySheetXML(options WorkbookOptions) string {
 		opening := "周一至周日 10:00-22:00"
 		if index < 9 {
 			opening = "周一至周日 18:00-02:00"
+		}
+		if options.InvalidOpening && index == 0 {
+			opening = "周一至周日 24:00-02:00"
 		}
 		price := "¥128/人"
 		if options.InvalidPrice && index == 0 {

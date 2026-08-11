@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check sqlc-generate sqlc-compile api-generate api-check db-test check-no-foreign-keys
+.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check sqlc-generate sqlc-compile api-generate api-check db-test check-no-foreign-keys verify-poi-sample
 
 frontend-build:
 	pnpm build
@@ -38,3 +38,6 @@ db-test:
 
 check-no-foreign-keys:
 	./scripts/check-no-foreign-keys.sh
+
+verify-poi-sample:
+	./scripts/verify-poi-sample.sh
