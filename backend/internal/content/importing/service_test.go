@@ -152,8 +152,8 @@ func TestResolveRecordRejectsVersionConflict(t *testing.T) {
 	}
 }
 
-// This catches a failed downstream POI operation marking an import record final;
-// the same command must remain retryable and commit exactly once after recovery.
+// This catches a failed downstream POI operation losing its durable claim;
+// the same command must resume it and finalize exactly once after recovery.
 func TestResolveRecordRetriesAfterTargetFailureWithoutDuplicateCommit(t *testing.T) {
 	store := newMemoryImportStore(testBatchID, testReplayBatchID)
 	record := reviewedRecord()
@@ -165,8 +165,9 @@ func TestResolveRecordRetriesAfterTargetFailureWithoutDuplicateCommit(t *testing
 	if _, err := service.ResolveRecord(context.Background(), testActor, command); err == nil {
 		t.Fatal("first ResolveRecord succeeded, want target failure")
 	}
-	if store.records[record.ID].FinalDecision != "" || store.resolutionCommits != 0 {
-		t.Fatalf("failed attempt persisted decision: %#v", store.records[record.ID])
+	claimed := store.records[record.ID]
+	if claimed.FinalDecision != DecisionCreateDraft || claimed.LinkedPOIID != nil || claimed.Status != record.Status || claimed.Version != record.Version+1 || store.resolutionCommits != 0 {
+		t.Fatalf("failed attempt claim = %#v", claimed)
 	}
 	resolved, err := service.ResolveRecord(context.Background(), testActor, command)
 	if err != nil {
@@ -195,8 +196,9 @@ func TestResolveCreateDraftRetriesAfterResolutionCommitFailureWithoutDuplicatePO
 	if target.createCalls != 1 || target.createdPOISideEffects != 1 || store.resolutionCommits != 0 {
 		t.Fatalf("first result calls/POIs/commits = %d/%d/%d, want 1/1/0", target.createCalls, target.createdPOISideEffects, store.resolutionCommits)
 	}
-	if store.records[record.ID].FinalDecision != "" {
-		t.Fatalf("failed commit persisted decision: %#v", store.records[record.ID])
+	claimed := store.records[record.ID]
+	if claimed.FinalDecision != DecisionCreateDraft || claimed.LinkedPOIID != nil || claimed.Status != record.Status || claimed.Version != record.Version+1 {
+		t.Fatalf("failed finalize claim = %#v", claimed)
 	}
 
 	resolved, err := service.ResolveRecord(context.Background(), testActor, command)

@@ -106,6 +106,22 @@ func (q *Queries) FindImportBatch(ctx context.Context, arg FindImportBatchParams
 	return i, err
 }
 
+const findImportResolutionAudit = `-- name: FindImportResolutionAudit :one
+SELECT id
+FROM platform.audit_log
+WHERE object_kind = 'poi_import_record'
+  AND object_id = $1
+  AND action IN ('poi_import.record.resolved', 'poi_import.record.ignored')
+LIMIT 1
+`
+
+func (q *Queries) FindImportResolutionAudit(ctx context.Context, objectID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, findImportResolutionAudit, objectID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getImportBatch = `-- name: GetImportBatch :one
 SELECT id, storage_key, original_filename, file_sha256, file_size, mime_type, source_kind, trust_level, scope_city, scope_primary_category, scope_secondary_category, source_timezone, parser_version, normalizer_version, matcher_version, uploaded_by_id, source_batch_id, job_id, status, total_records, valid_records, pending_review_records, ignored_records, failed_records, error_code, error_summary, version, created_at, started_at, completed_at, updated_at FROM content.poi_import_batches WHERE id = $1
 `

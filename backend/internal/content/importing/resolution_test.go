@@ -202,7 +202,7 @@ func TestResolveInvalidRecordRejectsCreateAndLinkBeforePOICallButAllowsIgnore(t 
 	}
 }
 
-func TestResolveSerializesCompetingCreateAndIgnoreAcrossPOICall(t *testing.T) {
+func TestResolveDurablyClaimsBeforePOICallAndRejectsCompetingDecision(t *testing.T) {
 	store := newMemoryImportStore(testBatchID)
 	record := reviewedRecord()
 	store.records[record.ID] = record
@@ -224,14 +224,17 @@ func TestResolveSerializesCompetingCreateAndIgnoreAcrossPOICall(t *testing.T) {
 		resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-loses"})
 		ignoreDone <- result{record: resolved, err: err}
 	}()
+	var ignored result
 	select {
-	case ignored := <-ignoreDone:
-		t.Fatalf("competing ignore escaped resolution lock before POI call completed: %#v/%v", ignored.record, ignored.err)
-	case <-time.After(50 * time.Millisecond):
+	case ignored = <-ignoreDone:
+		if !HasCode(ignored.err, CodeAlreadyResolved) {
+			t.Fatalf("competing ignore = %#v/%v, want durable claim conflict", ignored.record, ignored.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("competing ignore waited for the POI call instead of observing the durable claim")
 	}
 	close(target.release)
 	created := <-createDone
-	ignored := <-ignoreDone
 	if created.err != nil || created.record.FinalDecision != DecisionCreateDraft {
 		t.Fatalf("create result = %#v/%v", created.record, created.err)
 	}
@@ -404,39 +407,105 @@ func (s *memoryImportStore) GetRecord(_ context.Context, id uuid.UUID) (Record, 
 func (s *memoryImportStore) ReplaceMatches(context.Context, uuid.UUID, string, []Match) error {
 	return nil
 }
-func (s *memoryImportStore) Resolve(ctx context.Context, command ResolveRecord, work ResolutionWork) (Record, error) {
+func (s *memoryImportStore) Resolve(ctx context.Context, request ResolutionRequest, work ResolutionWork) (Record, error) {
+	command := request.Command
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	current, ok := s.records[command.RecordID]
 	if !ok {
+		s.mu.Unlock()
 		return Record{}, &DomainError{Code: CodeNotFound}
 	}
 	if current.FinalDecision != "" {
-		if IsResolutionReplay(current, command) {
-			return current, nil
+		if s.resolutionCompleted(current.ID) {
+			s.mu.Unlock()
+			if IsResolutionReplay(current, command) {
+				return current, nil
+			}
+			if IsResolutionClaim(current, command) {
+				return Record{}, &DomainError{Code: CodeStateConflict}
+			}
+			return Record{}, &DomainError{Code: CodeAlreadyResolved}
+		}
+		if !IsResolutionClaim(current, command) {
+			s.mu.Unlock()
+			if IsResolutionReplay(current, command) {
+				return Record{}, &DomainError{Code: CodeStateConflict}
+			}
+			return Record{}, &DomainError{Code: CodeAlreadyResolved}
+		}
+		if current.DecidedBy == nil || *current.DecidedBy != request.Actor.ID {
+			s.mu.Unlock()
+			return Record{}, &DomainError{Code: CodeAlreadyResolved}
+		}
+		if current.Version != command.ExpectedVersion+1 || current.DecidedAt == nil {
+			s.mu.Unlock()
+			return Record{}, &DomainError{Code: CodeVersionConflict}
+		}
+		request.ClaimedAt = *current.DecidedAt
+		current.FinalDecision, current.LinkedPOIID, current.DecidedBy, current.DecidedAt = "", nil, nil, nil
+		current.Version = command.ExpectedVersion
+	} else {
+		if current.Version != command.ExpectedVersion {
+			s.mu.Unlock()
+			return Record{}, &DomainError{Code: CodeVersionConflict}
+		}
+		if err := ValidateResolutionCommand(current, command); err != nil {
+			s.mu.Unlock()
+			return Record{}, err
+		}
+		claimed := current
+		claimed.FinalDecision = command.Decision
+		if command.Decision == DecisionLinkExisting {
+			target := *command.TargetPOIID
+			claimed.LinkedPOIID = &target
+		}
+		actorID := request.Actor.ID
+		claimed.DecidedBy = &actorID
+		claimedAt := request.ClaimedAt.UTC()
+		claimed.DecidedAt = &claimedAt
+		claimed.Version++
+		s.records[current.ID] = claimed
+	}
+	s.mu.Unlock()
+
+	commit, err := work(ctx, ResolutionClaim{Record: current, ClaimedAt: request.ClaimedAt})
+	if err != nil {
+		return Record{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	claimed := s.records[command.RecordID]
+	if s.resolutionCompleted(command.RecordID) {
+		if IsResolutionReplay(claimed, command) {
+			return claimed, nil
 		}
 		return Record{}, &DomainError{Code: CodeAlreadyResolved}
 	}
-	if current.Version != command.ExpectedVersion {
-		return Record{}, &DomainError{Code: CodeVersionConflict}
-	}
-	commit, err := work(ctx, current)
-	if err != nil {
-		return Record{}, err
+	if !IsResolutionClaim(claimed, command) {
+		return Record{}, &DomainError{Code: CodeAlreadyResolved}
 	}
 	if len(s.commitErrors) > 0 {
 		err := s.commitErrors[0]
 		s.commitErrors = s.commitErrors[1:]
 		return Record{}, err
 	}
-	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion {
-		return Record{}, &DomainError{Code: CodeVersionConflict}
+	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion || commit.Record.FinalDecision != command.Decision || commit.Record.Version != claimed.Version {
+		return Record{}, &DomainError{Code: CodeStateConflict}
 	}
 	s.records[commit.Record.ID] = commit.Record
 	s.fieldChanges = append(s.fieldChanges, commit.FieldChanges...)
 	s.audits = append(s.audits, commit.Audit)
 	s.resolutionCommits++
 	return commit.Record, nil
+}
+
+func (s *memoryImportStore) resolutionCompleted(recordID uuid.UUID) bool {
+	for _, audit := range s.audits {
+		if audit.ObjectID == recordID && audit.ObjectKind == "poi_import_record" && (audit.Action == "poi_import.record.resolved" || audit.Action == "poi_import.record.ignored") {
+			return true
+		}
+	}
+	return false
 }
 
 type memoryObject struct {

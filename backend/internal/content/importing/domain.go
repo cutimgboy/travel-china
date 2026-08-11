@@ -68,3 +68,28 @@ func DecideRecord(record Record, actor poi.Actor, decision Decision, linked *uui
 	record.DecidedAt = &at
 	return record, nil
 }
+
+// ValidateResolutionCommand rejects decisions that must never become durable
+// claims, before an adapter invokes the POI seam.
+func ValidateResolutionCommand(record Record, command ResolveRecord) error {
+	if record.Status == RecordStatusInvalid && command.Decision != DecisionIgnore {
+		return &DomainError{Code: CodeStateConflict}
+	}
+	switch command.Decision {
+	case DecisionCreateDraft:
+		if command.TargetPOIID != nil {
+			return &DomainError{Code: CodeStateConflict}
+		}
+	case DecisionLinkExisting:
+		if command.TargetPOIID == nil {
+			return &DomainError{Code: CodeStateConflict}
+		}
+	case DecisionIgnore:
+		if command.TargetPOIID != nil {
+			return &DomainError{Code: CodeStateConflict}
+		}
+	default:
+		return &DomainError{Code: CodeStateConflict}
+	}
+	return nil
+}

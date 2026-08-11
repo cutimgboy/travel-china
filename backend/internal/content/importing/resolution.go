@@ -12,10 +12,12 @@ import (
 )
 
 func (s *Service) ResolveRecord(ctx context.Context, actor poi.Actor, cmd ResolveRecord) (Record, error) {
-	return s.store.Resolve(ctx, cmd, func(ctx context.Context, record Record) (ResolutionCommit, error) {
-		if record.Status == RecordStatusInvalid && cmd.Decision != DecisionIgnore {
-			return ResolutionCommit{}, &DomainError{Code: CodeStateConflict}
-		}
+	if actor.ID == uuid.Nil {
+		return Record{}, &DomainError{Code: CodeStateConflict}
+	}
+	request := ResolutionRequest{Command: cmd, Actor: actor, ClaimedAt: s.clock().UTC()}
+	return s.store.Resolve(ctx, request, func(ctx context.Context, claim ResolutionClaim) (ResolutionCommit, error) {
+		record := claim.Record
 		var linked *uuid.UUID
 		var changes []FieldChange
 		switch cmd.Decision {
@@ -41,7 +43,7 @@ func (s *Service) ResolveRecord(ctx context.Context, actor poi.Actor, cmd Resolv
 		default:
 			return ResolutionCommit{}, &DomainError{Code: CodeStateConflict}
 		}
-		resolved, err := DecideRecord(record, actor, cmd.Decision, linked, s.clock())
+		resolved, err := DecideRecord(record, actor, cmd.Decision, linked, claim.ClaimedAt)
 		if err != nil {
 			return ResolutionCommit{}, err
 		}
@@ -76,10 +78,29 @@ func IsResolutionReplay(record Record, cmd ResolveRecord) bool {
 	}
 	switch cmd.Decision {
 	case DecisionLinkExisting:
-		return sameResolutionPOI(record.LinkedPOIID, cmd.TargetPOIID)
+		return record.Status == RecordStatusLinkExisting && sameResolutionPOI(record.LinkedPOIID, cmd.TargetPOIID)
 	case DecisionCreateDraft:
-		return record.LinkedPOIID != nil
+		return record.Status == RecordStatusCreateDraft && record.LinkedPOIID != nil
 	case DecisionIgnore:
+		return record.Status == RecordStatusIgnored && record.LinkedPOIID == nil && cmd.TargetPOIID == nil
+	default:
+		return false
+	}
+}
+
+// IsResolutionClaim reports whether an incomplete durable claim belongs to
+// the same immutable decision and target as cmd.
+func IsResolutionClaim(record Record, cmd ResolveRecord) bool {
+	if record.FinalDecision != cmd.Decision {
+		return false
+	}
+	if IsResolutionReplay(record, cmd) {
+		return false
+	}
+	switch cmd.Decision {
+	case DecisionLinkExisting:
+		return sameResolutionPOI(record.LinkedPOIID, cmd.TargetPOIID)
+	case DecisionCreateDraft, DecisionIgnore:
 		return record.LinkedPOIID == nil && cmd.TargetPOIID == nil
 	default:
 		return false

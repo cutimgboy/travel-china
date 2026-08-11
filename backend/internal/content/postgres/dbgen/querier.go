@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	ClaimImportRecordCAS(ctx context.Context, arg ClaimImportRecordCASParams) (ContentPoiImportRecord, error)
 	ContentSchemaProbe(ctx context.Context) (int64, error)
 	CountCityPOIReferences(ctx context.Context, id pgtype.UUID) (int64, error)
 	CountCuisineReferences(ctx context.Context, id pgtype.UUID) (int64, error)
@@ -28,11 +29,13 @@ type Querier interface {
 	DeletePOIMediaTranslations(ctx context.Context, poiID pgtype.UUID) error
 	DeletePOIOpeningPeriods(ctx context.Context, poiID pgtype.UUID) error
 	DeletePOITranslations(ctx context.Context, poiID pgtype.UUID) error
+	FinalizeImportRecordClaim(ctx context.Context, arg FinalizeImportRecordClaimParams) (ContentPoiImportRecord, error)
 	FindAcceptedImportMatchForVersion(ctx context.Context, arg FindAcceptedImportMatchForVersionParams) (pgtype.UUID, error)
 	FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UUID) (string, error)
 	FindEarliestImportBatchBySHA(ctx context.Context, fileSha256 string) (ContentPoiImportBatch, error)
 	FindImportBatch(ctx context.Context, arg FindImportBatchParams) (ContentPoiImportBatch, error)
 	FindImportMatchByPOIAndVersion(ctx context.Context, arg FindImportMatchByPOIAndVersionParams) (pgtype.UUID, error)
+	FindImportResolutionAudit(ctx context.Context, objectID pgtype.UUID) (pgtype.UUID, error)
 	FindPOICandidates(ctx context.Context, arg FindPOICandidatesParams) ([]FindPOICandidatesRow, error)
 	FindPOIPublicationByID(ctx context.Context, id pgtype.UUID) (FindPOIPublicationByIDRow, error)
 	FindPOIPublicationByIdempotencyKey(ctx context.Context, idempotencyKey pgtype.Text) (FindPOIPublicationByIdempotencyKeyRow, error)
@@ -86,7 +89,6 @@ type Querier interface {
 	LockShoppingTypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	NextImportMatchRank(ctx context.Context, arg NextImportMatchRankParams) (int32, error)
 	NextPOIPublicationNumber(ctx context.Context, poiID pgtype.UUID) (int64, error)
-	ResolveImportRecordCAS(ctx context.Context, arg ResolveImportRecordCASParams) (ContentPoiImportRecord, error)
 	UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, error)
 }
 

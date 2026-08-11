@@ -205,7 +205,112 @@ func (r *importRepository) ReplaceMatches(ctx context.Context, recordID uuid.UUI
 	return tx.Commit(ctx)
 }
 
-func (r *importRepository) Resolve(ctx context.Context, command importing.ResolveRecord, work importing.ResolutionWork) (importing.Record, error) {
+func (r *importRepository) Resolve(ctx context.Context, request importing.ResolutionRequest, work importing.ResolutionWork) (importing.Record, error) {
+	claim, completed, err := r.claimResolution(ctx, request)
+	if err != nil || completed {
+		return claim.Record, err
+	}
+	commit, err := work(ctx, claim)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	return r.finalizeResolution(ctx, request, claim, commit)
+}
+
+func (r *importRepository) claimResolution(ctx context.Context, request importing.ResolutionRequest) (importing.ResolutionClaim, bool, error) {
+	command := request.Command
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	locked, err := queries.LockImportRecordForResolution(ctx, pgUUID(command.RecordID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.ResolutionClaim{}, false, importNotFound()
+	}
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	current, err := importRecordWithMatches(ctx, queries, locked)
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	if current.FinalDecision != "" {
+		completed, err := importResolutionCompleted(ctx, queries, current.ID)
+		if err != nil {
+			return importing.ResolutionClaim{}, false, err
+		}
+		if completed {
+			if !importing.IsResolutionReplay(current, command) {
+				if importing.IsResolutionClaim(current, command) {
+					return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+				}
+				return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+			}
+			if current.DecidedAt == nil {
+				return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+			}
+			if err := tx.Commit(ctx); err != nil {
+				return importing.ResolutionClaim{}, false, err
+			}
+			return importing.ResolutionClaim{Record: current, ClaimedAt: *current.DecidedAt}, true, nil
+		}
+		if !importing.IsResolutionClaim(current, command) {
+			if importing.IsResolutionReplay(current, command) {
+				return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+			}
+			return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+		}
+		if current.DecidedBy == nil || *current.DecidedBy != request.Actor.ID {
+			return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+		}
+		if current.Version != command.ExpectedVersion+1 || current.DecidedAt == nil {
+			return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeVersionConflict}
+		}
+		original := current
+		original.FinalDecision, original.LinkedPOIID, original.DecidedBy, original.DecidedAt = "", nil, nil, nil
+		original.Version = command.ExpectedVersion
+		if err := tx.Commit(ctx); err != nil {
+			return importing.ResolutionClaim{}, false, err
+		}
+		return importing.ResolutionClaim{Record: original, ClaimedAt: *current.DecidedAt}, false, nil
+	}
+	if current.Version != command.ExpectedVersion {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeVersionConflict}
+	}
+	if request.Actor.ID == uuid.Nil || request.ClaimedAt.IsZero() {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if err := importing.ValidateResolutionCommand(current, command); err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	var linked *uuid.UUID
+	if command.Decision == importing.DecisionLinkExisting {
+		linked = command.TargetPOIID
+	}
+	claimedAt := request.ClaimedAt.UTC()
+	claimedRow, err := queries.ClaimImportRecordCAS(ctx, dbgen.ClaimImportRecordCASParams{
+		ID: pgUUID(current.ID), FinalDecision: pgText(string(command.Decision)), LinkedPoiID: pgUUIDPointer(linked),
+		DecidedByID: pgUUID(request.Actor.ID), DecidedAt: pgTime(claimedAt), Version: command.ExpectedVersion,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeVersionConflict}
+	}
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	if !claimedRow.DecidedAt.Valid {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	return importing.ResolutionClaim{Record: current, ClaimedAt: claimedRow.DecidedAt.Time}, false, nil
+}
+
+func (r *importRepository) finalizeResolution(ctx context.Context, request importing.ResolutionRequest, claim importing.ResolutionClaim, commit importing.ResolutionCommit) (importing.Record, error) {
+	command := request.Command
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return importing.Record{}, err
@@ -223,8 +328,15 @@ func (r *importRepository) Resolve(ctx context.Context, command importing.Resolv
 	if err != nil {
 		return importing.Record{}, err
 	}
-	if current.FinalDecision != "" {
+	completed, err := importResolutionCompleted(ctx, queries, current.ID)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	if completed {
 		if !importing.IsResolutionReplay(current, command) {
+			if importing.IsResolutionClaim(current, command) {
+				return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
+			}
 			return importing.Record{}, &importing.DomainError{Code: importing.CodeAlreadyResolved}
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -232,24 +344,16 @@ func (r *importRepository) Resolve(ctx context.Context, command importing.Resolv
 		}
 		return current, nil
 	}
-	if current.Version != command.ExpectedVersion {
-		return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
-	}
-	commit, err := work(ctx, current)
-	if err != nil {
+	if err := validateResolutionFinalize(current, request, claim, commit); err != nil {
 		return importing.Record{}, err
 	}
-	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion || commit.Record.FinalDecision != command.Decision {
-		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
-	}
-	row, err := queries.ResolveImportRecordCAS(ctx, dbgen.ResolveImportRecordCASParams{
-		ID: pgUUID(commit.Record.ID), Status: string(commit.Record.Status),
-		FinalDecision: pgText(string(commit.Record.FinalDecision)), LinkedPoiID: pgUUIDPointer(commit.Record.LinkedPOIID),
-		DecidedByID: pgUUIDPointer(commit.Record.DecidedBy), DecidedAt: pgTimePointer(commit.Record.DecidedAt),
-		Version: commit.ExpectedVersion,
+	row, err := queries.FinalizeImportRecordClaim(ctx, dbgen.FinalizeImportRecordClaimParams{
+		ID: pgUUID(commit.Record.ID), Status: string(commit.Record.Status), LinkedPoiID: pgUUIDPointer(commit.Record.LinkedPOIID),
+		UpdatedAt: pgTime(commit.Audit.OccurredAt), Version: current.Version, FinalDecision: pgText(string(command.Decision)),
+		DecidedByID: pgUUID(request.Actor.ID), DecidedAt: pgTime(claim.ClaimedAt),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
 	}
 	if err != nil {
 		return importing.Record{}, err
@@ -286,6 +390,44 @@ func (r *importRepository) Resolve(ctx context.Context, command importing.Resolv
 		return importing.Record{}, err
 	}
 	return r.GetRecord(ctx, uuidValue(row.ID))
+}
+
+func importResolutionCompleted(ctx context.Context, queries *dbgen.Queries, recordID uuid.UUID) (bool, error) {
+	_, err := queries.FindImportResolutionAudit(ctx, pgUUID(recordID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func validateResolutionFinalize(current importing.Record, request importing.ResolutionRequest, claim importing.ResolutionClaim, commit importing.ResolutionCommit) error {
+	command := request.Command
+	if !importing.IsResolutionClaim(current, command) || current.DecidedBy == nil || *current.DecidedBy != request.Actor.ID || current.DecidedAt == nil || !current.DecidedAt.Equal(claim.ClaimedAt) || current.Version != command.ExpectedVersion+1 {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion || commit.Record.FinalDecision != command.Decision || commit.Record.Version != current.Version || commit.Record.DecidedBy == nil || *commit.Record.DecidedBy != request.Actor.ID || commit.Record.DecidedAt == nil || !commit.Record.DecidedAt.Equal(claim.ClaimedAt) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if commit.Audit.ObjectKind != "poi_import_record" || commit.Audit.ObjectID != current.ID || commit.Audit.BeforeVersion != command.ExpectedVersion || commit.Audit.AfterVersion != current.Version || commit.Audit.ActorID == nil || *commit.Audit.ActorID != request.Actor.ID {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if (command.Decision == importing.DecisionIgnore && commit.Audit.Action != "poi_import.record.ignored") ||
+		(command.Decision != importing.DecisionIgnore && commit.Audit.Action != "poi_import.record.resolved") {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if (command.Decision == importing.DecisionLinkExisting && !sameImportPOI(commit.Record.LinkedPOIID, command.TargetPOIID)) ||
+		(command.Decision == importing.DecisionCreateDraft && commit.Record.LinkedPOIID == nil) ||
+		(command.Decision == importing.DecisionIgnore && commit.Record.LinkedPOIID != nil) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	return nil
+}
+
+func sameImportPOI(left, right *uuid.UUID) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
 }
 
 func decideImportMatches(ctx context.Context, queries *dbgen.Queries, recordID uuid.UUID, matcherVersion string, target, actor *uuid.UUID, decidedAt *time.Time) error {

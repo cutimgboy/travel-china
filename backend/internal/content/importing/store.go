@@ -34,7 +34,7 @@ type Store interface {
 	ListRecords(ctx context.Context, query RecordQuery) (RecordPage, error)
 	GetRecord(ctx context.Context, id uuid.UUID) (Record, error)
 	ReplaceMatches(ctx context.Context, recordID uuid.UUID, matcherVersion string, matches []Match) error
-	Resolve(ctx context.Context, command ResolveRecord, work ResolutionWork) (Record, error)
+	Resolve(ctx context.Context, request ResolutionRequest, work ResolutionWork) (Record, error)
 }
 
 type BatchStatus string
@@ -180,4 +180,15 @@ type ResolutionCommit struct {
 	Audit           platformaudit.Entry
 }
 
-type ResolutionWork func(context.Context, Record) (ResolutionCommit, error)
+type ResolutionRequest struct {
+	Command   ResolveRecord
+	Actor     poi.Actor
+	ClaimedAt time.Time
+}
+
+type ResolutionClaim struct {
+	Record    Record
+	ClaimedAt time.Time
+}
+
+type ResolutionWork func(context.Context, ResolutionClaim) (ResolutionCommit, error)

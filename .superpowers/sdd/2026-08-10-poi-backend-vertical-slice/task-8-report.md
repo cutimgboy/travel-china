@@ -99,3 +99,25 @@ The initial STEP-004 environment could not discover the Colima socket. During ST
 ### Remaining handoff
 
 - Review fix round 1 addresses every Critical and Important finding supplied against `60071b56585a2275f6a11e0c10f7a5c72131e442`. STEP-006 remains open for the parent task's remaining review rounds and final closure decision.
+
+## Review fix round 2 — 2026-08-11
+
+### Applied finding
+
+- The round-1 locked callback could hold an import transaction and one pool connection while the production POI module opened another transaction. A pool with `MaxConns=1` therefore waited for itself; a saturated pool of any size could deadlock all concurrent resolutions.
+- Resolution now uses a no-migration durable claim/finalize protocol hidden by the importing Store. A short claim transaction locks the record, validates decision/version/status, persists the immutable decision, link target, operator, decision time, and single version increment, then releases its connection. The POI seam runs with no import transaction or connection held. A second short transaction locks the claim and atomically finalizes status, create target, candidate governance, field suggestions, and the resolution audit.
+- The original record status remains unchanged while a claim is incomplete. The resolution audit is the atomic completion marker, and an exact completed replay additionally requires the decision's finalized status and linked-target shape. This keeps a durable claim observable and prevents an audit/record mismatch from being treated as success.
+- POI seam errors and finalize errors retain the claim. An exact retry by the claiming actor resumes with the persisted decision time; `create_draft` reuses the POI module's deterministic `importRecordID` identity, `link_existing` cannot change its claimed target, and a different decision or target returns `POI_IMPORT_ALREADY_RESOLVED`. Finalize rollback leaves no candidate decision, field suggestion, or resolution audit.
+
+### RED and GREEN evidence
+
+- MaxConns RED: `cd backend && DOCKER_HOST=unix:///Users/zhengwei/.colima/default/docker.sock TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock GOPROXY=off go test -count=1 ./internal/content/postgres -run '^TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConnection$'` failed deterministically at `create resolution with MaxConns=1: context deadline exceeded`. The regression uses the actual importing Service, PostgreSQL importing Store, and production POI Service against the same one-connection pool.
+- MaxConns GREEN: the same test passed in 14.962s after claim/finalize. It completes both create and link, replays both, and proves one created POI, two resolution audits, exactly two controlled link suggestions, and one accepted candidate after replay.
+- Durable-claim RED: importing tests failed the former assumptions that a POI/finalize error leaves no decision and that a competing decision waits behind the POI call. GREEN: the importing package passed in 1.642s after asserting a version-2 claim with original status, exact recovery, one formal POI side effect, and immediate rejection of the competing decision.
+- Finalize RED: the existing PostgreSQL rollback test observed the expected durable version-2 claim instead of the old unresolved version-1 row. GREEN: `TestImportRepository(DurableClaimRejectsCompetingDecisionWhileWorkRuns|ResolutionRollsBackOnChildOrAuditFailure)` passed in 25.357s. The tests prove first-writer durability while work is blocked, loser work is never invoked, failed finalization leaves zero children/audits/matches, and an exact retry finalizes once.
+- Focused PostgreSQL race GREEN: the MaxConns actual-service regression, durable competing claim, atomic replay/candidate governance, manual candidate, finalize rollback/resume, and stale-version cases passed under `-race` in 81.548s with the explicit Colima socket variables.
+- Scoped race GREEN: importing, POI, OpenAPI, and bootstrap passed in 3.245s, 3.258s, 4.422s, and 3.324s. The combined Admin invocation omitted the Colima variables and failed only at Testcontainers discovery; its final explicit-socket race rerun passed in 29.826s.
+
+### Remaining handoff
+
+- Review fix round 2 addresses the Important nested-pool finding supplied against `a15cc1af05a4233e73e9b7df8bd67a53ff7fa3ed`. STEP-006 remains open for scoped rereview and the parent task's final closure decision.

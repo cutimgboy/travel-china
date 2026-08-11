@@ -36,6 +36,14 @@ SELECT * FROM content.poi_import_records WHERE id = $1;
 -- name: LockImportRecordForResolution :one
 SELECT * FROM content.poi_import_records WHERE id = $1 FOR UPDATE;
 
+-- name: FindImportResolutionAudit :one
+SELECT id
+FROM platform.audit_log
+WHERE object_kind = 'poi_import_record'
+  AND object_id = $1
+  AND action IN ('poi_import.record.resolved', 'poi_import.record.ignored')
+LIMIT 1;
+
 -- name: GetImportBatch :one
 SELECT * FROM content.poi_import_batches WHERE id = $1;
 

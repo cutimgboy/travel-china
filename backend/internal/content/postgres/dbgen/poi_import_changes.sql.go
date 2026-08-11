@@ -11,42 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const insertImportFieldChange = `-- name: InsertImportFieldChange :exec
-INSERT INTO content.poi_import_field_changes (id,record_id,poi_id,field_code,current_value,suggested_value,suggestion_version,source_poi_version) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+const claimImportRecordCAS = `-- name: ClaimImportRecordCAS :one
+UPDATE content.poi_import_records
+SET final_decision=$2,linked_poi_id=$3,decided_by_id=$4,decided_at=$5,version=version+1,updated_at=$5
+WHERE id=$1 AND version=$6 AND final_decision IS NULL
+RETURNING id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at
 `
 
-type InsertImportFieldChangeParams struct {
-	ID                pgtype.UUID `json:"id"`
-	RecordID          pgtype.UUID `json:"record_id"`
-	PoiID             pgtype.UUID `json:"poi_id"`
-	FieldCode         string      `json:"field_code"`
-	CurrentValue      []byte      `json:"current_value"`
-	SuggestedValue    []byte      `json:"suggested_value"`
-	SuggestionVersion int32       `json:"suggestion_version"`
-	SourcePoiVersion  int64       `json:"source_poi_version"`
-}
-
-func (q *Queries) InsertImportFieldChange(ctx context.Context, arg InsertImportFieldChangeParams) error {
-	_, err := q.db.Exec(ctx, insertImportFieldChange,
-		arg.ID,
-		arg.RecordID,
-		arg.PoiID,
-		arg.FieldCode,
-		arg.CurrentValue,
-		arg.SuggestedValue,
-		arg.SuggestionVersion,
-		arg.SourcePoiVersion,
-	)
-	return err
-}
-
-const resolveImportRecordCAS = `-- name: ResolveImportRecordCAS :one
-UPDATE content.poi_import_records SET status=$2,final_decision=$3,linked_poi_id=$4,decided_by_id=$5,decided_at=$6,version=version+1,updated_at=$6 WHERE id=$1 AND version=$7 AND final_decision IS NULL RETURNING id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at
-`
-
-type ResolveImportRecordCASParams struct {
+type ClaimImportRecordCASParams struct {
 	ID            pgtype.UUID        `json:"id"`
-	Status        string             `json:"status"`
 	FinalDecision pgtype.Text        `json:"final_decision"`
 	LinkedPoiID   pgtype.UUID        `json:"linked_poi_id"`
 	DecidedByID   pgtype.UUID        `json:"decided_by_id"`
@@ -54,10 +27,9 @@ type ResolveImportRecordCASParams struct {
 	Version       int64              `json:"version"`
 }
 
-func (q *Queries) ResolveImportRecordCAS(ctx context.Context, arg ResolveImportRecordCASParams) (ContentPoiImportRecord, error) {
-	row := q.db.QueryRow(ctx, resolveImportRecordCAS,
+func (q *Queries) ClaimImportRecordCAS(ctx context.Context, arg ClaimImportRecordCASParams) (ContentPoiImportRecord, error) {
+	row := q.db.QueryRow(ctx, claimImportRecordCAS,
 		arg.ID,
-		arg.Status,
 		arg.FinalDecision,
 		arg.LinkedPoiID,
 		arg.DecidedByID,
@@ -105,4 +77,105 @@ func (q *Queries) ResolveImportRecordCAS(ctx context.Context, arg ResolveImportR
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const finalizeImportRecordClaim = `-- name: FinalizeImportRecordClaim :one
+UPDATE content.poi_import_records
+SET status=$2,linked_poi_id=$3,updated_at=$4
+WHERE id=$1 AND version=$5 AND final_decision=$6 AND decided_by_id=$7 AND decided_at=$8
+RETURNING id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at
+`
+
+type FinalizeImportRecordClaimParams struct {
+	ID            pgtype.UUID        `json:"id"`
+	Status        string             `json:"status"`
+	LinkedPoiID   pgtype.UUID        `json:"linked_poi_id"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	Version       int64              `json:"version"`
+	FinalDecision pgtype.Text        `json:"final_decision"`
+	DecidedByID   pgtype.UUID        `json:"decided_by_id"`
+	DecidedAt     pgtype.Timestamptz `json:"decided_at"`
+}
+
+func (q *Queries) FinalizeImportRecordClaim(ctx context.Context, arg FinalizeImportRecordClaimParams) (ContentPoiImportRecord, error) {
+	row := q.db.QueryRow(ctx, finalizeImportRecordClaim,
+		arg.ID,
+		arg.Status,
+		arg.LinkedPoiID,
+		arg.UpdatedAt,
+		arg.Version,
+		arg.FinalDecision,
+		arg.DecidedByID,
+		arg.DecidedAt,
+	)
+	var i ContentPoiImportRecord
+	err := row.Scan(
+		&i.ID,
+		&i.BatchID,
+		&i.RowNumber,
+		&i.SourceRecordID,
+		&i.RawPayload,
+		&i.RawName,
+		&i.NormalizedName,
+		&i.NormalizationVersion,
+		&i.RawAddress,
+		&i.NormalizedAddress,
+		&i.RawPhone,
+		&i.NormalizedPhone,
+		&i.RawCity,
+		&i.RawPrimaryCategory,
+		&i.RawSecondaryCategory,
+		&i.RawTags,
+		&i.RawOpeningHours,
+		&i.RawPrice,
+		&i.RawRating,
+		&i.RawRanking,
+		&i.RawReviewCount,
+		&i.RawSummary,
+		&i.CollectedAt,
+		&i.ParsedPoiCategory,
+		&i.ParsedExploreCategory,
+		&i.ParsedExploreSubcategory,
+		&i.ParsedPriceCny,
+		&i.ParsedOpeningPeriods,
+		&i.QualityCodes,
+		&i.Status,
+		&i.FinalDecision,
+		&i.LinkedPoiID,
+		&i.DecidedByID,
+		&i.DecidedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertImportFieldChange = `-- name: InsertImportFieldChange :exec
+INSERT INTO content.poi_import_field_changes (id,record_id,poi_id,field_code,current_value,suggested_value,suggestion_version,source_poi_version) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+`
+
+type InsertImportFieldChangeParams struct {
+	ID                pgtype.UUID `json:"id"`
+	RecordID          pgtype.UUID `json:"record_id"`
+	PoiID             pgtype.UUID `json:"poi_id"`
+	FieldCode         string      `json:"field_code"`
+	CurrentValue      []byte      `json:"current_value"`
+	SuggestedValue    []byte      `json:"suggested_value"`
+	SuggestionVersion int32       `json:"suggestion_version"`
+	SourcePoiVersion  int64       `json:"source_poi_version"`
+}
+
+func (q *Queries) InsertImportFieldChange(ctx context.Context, arg InsertImportFieldChangeParams) error {
+	_, err := q.db.Exec(ctx, insertImportFieldChange,
+		arg.ID,
+		arg.RecordID,
+		arg.PoiID,
+		arg.FieldCode,
+		arg.CurrentValue,
+		arg.SuggestedValue,
+		arg.SuggestionVersion,
+		arg.SourcePoiVersion,
+	)
+	return err
 }
