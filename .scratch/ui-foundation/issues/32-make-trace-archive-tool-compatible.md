@@ -1,6 +1,6 @@
 # 使 trace archive 与 SDD 工具兼容
 
-Status: claimed
+Status: resolved
 
 Type: tooling
 
@@ -30,3 +30,9 @@ Blocked by: 31
 
 - 2026-08-11：review finding 确认 helper 的标准写入行为与 Task 31 allowlist 不兼容；Task 32 在不改 closed history 的前提下修正 policy。
 - 2026-08-11：ticket 原状态为 ready-for-agent；Task 32 contract 已验证，范围与明确授权 finding 一致，自动批准并 claim。
+
+## Answer
+
+- Standard SDD policy is now exactly `*`; durable archive portability is enforced by Git tracking and a quality-gate behavior test, not ignore negations.
+- The test enumerates closed trace SDD references, requires tracked source files, requires temporary artifacts to stay ignored, and CI watches both trace and SDD paths.
+- A real helper/review-package roundtrip leaves Git status unchanged. Task 32 records a genuine wrapped nonzero baseline validator RED and supersedes, without changing, Task 31's inaccurate direct-failure exit-code record.

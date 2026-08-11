@@ -33,7 +33,7 @@
 | 29 | [关闭最终 UI 审查残留](issues/29-close-final-ui-review-residuals.md) | resolved | 28 |
 | 30 | [稳定 Button slotted marker](issues/30-stabilize-button-slot-marker.md) | resolved | 29 |
 | 31 | [使 UI trace source 可移植](issues/31-make-ui-trace-sources-portable.md) | resolved | 30 |
-| 32 | [使 trace archive 与 SDD 工具兼容](issues/32-make-trace-archive-tool-compatible.md) | claimed | 31 |
+| 32 | [使 trace archive 与 SDD 工具兼容](issues/32-make-trace-archive-tool-compatible.md) | resolved | 31 |
 
 依赖关系：
 
