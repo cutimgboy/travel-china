@@ -4,6 +4,9 @@
 
 :root {
   color-scheme: light;
+  --admin-header-height: 56px;
+  --admin-sidebar-width: 224px;
+  --admin-content-gutter: 24px;
 }
 
 body {

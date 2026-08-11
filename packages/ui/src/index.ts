@@ -9,6 +9,18 @@ export {
 export { Badge, type BadgeProps, type BadgeVariant } from "./components/badge";
 export { Card, CardContent, CardFooter, CardHeader } from "./components/card";
 export { Input, type InputProps, type InputSize } from "./components/input";
+export { Textarea, type TextareaProps } from "./components/textarea";
+export { Checkbox, type CheckboxProps } from "./components/checkbox";
+export {
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTrigger,
+  type TabsListProps,
+  type TabsPanelProps,
+  type TabsProps,
+  type TabsTriggerProps,
+} from "./components/tabs";
 export {
   Field,
   type FieldControlProps,

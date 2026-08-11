@@ -1,5 +1,7 @@
+import { AdminShell } from "../../features/admin-shell";
+
 export default function AdminLayout({
   children,
 }: Readonly<React.PropsWithChildren>) {
-  return <div data-density="compact">{children}</div>;
+  return <AdminShell>{children}</AdminShell>;
 }
