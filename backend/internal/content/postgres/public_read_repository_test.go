@@ -326,6 +326,38 @@ func TestPublicPOIStoreRejectsUnsupportedSnapshotSchema(t *testing.T) {
 	}
 }
 
+func TestPublicPOIStoreRejectsNilPublicationID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	allowPublicationSnapshotCorruption(t, ctx, pool)
+	store := NewPublicPOIStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "Nil publication operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-nil-publication"}
+	})
+	draft := createCompletePublicationDraft(t, ctx, service, actor, "Nil publication")
+	publication, err := service.Publish(ctx, actor, poi.PublishCommand{
+		POIID: draft.ID, ExpectedVersion: draft.Version, IdempotencyKey: "nil-publication",
+	})
+	if err != nil {
+		t.Fatalf("publish fixture: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET id=$2 WHERE id=$1`, publication.ID, uuid.Nil); err != nil {
+		t.Fatalf("corrupt publication identity: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET current_publication_id=$2 WHERE id=$1`, draft.ID, uuid.Nil); err != nil {
+		t.Fatalf("point POI at nil publication: %v", err)
+	}
+
+	if _, err := store.Get(ctx, draft.ID); err == nil {
+		t.Fatal("Get returned a public record with a nil publication ID")
+	}
+	if _, err := store.List(ctx, poi.PublicPOIFilter{Limit: 20}); err == nil {
+		t.Fatal("List returned a public record with a nil publication ID")
+	}
+}
+
 func TestPublicPOIStoreRejectsCorruptSnapshotAgainstTypedPublicationMetadata(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

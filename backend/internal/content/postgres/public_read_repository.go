@@ -103,7 +103,7 @@ func decodePublicPOI(
 	raw []byte,
 	facts publicPOIRowFacts,
 ) (poi.PublicPOI, error) {
-	if !publicationID.Valid || !poiID.Valid || !cityID.Valid || publicationNumber < 1 || schemaVersion != poi.SnapshotSchemaVersion {
+	if !publicationID.Valid || uuidValue(publicationID) == uuid.Nil || !poiID.Valid || !cityID.Valid || publicationNumber < 1 || schemaVersion != poi.SnapshotSchemaVersion {
 		return poi.PublicPOI{}, fmt.Errorf("unsupported or invalid public POI publication metadata")
 	}
 	typedCategory := poi.Category(category)
