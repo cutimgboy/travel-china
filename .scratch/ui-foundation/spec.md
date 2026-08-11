@@ -66,3 +66,7 @@ Task 28 是 UI component library 分支的唯一 final whole-branch 修复轮，
 ## 最终 scoped re-review 残留修正
 
 Task 29 仅关闭 final scoped re-review 的三个残留：为 Button-as-Next-Link 组合建立可观察的运行时契约、让 UI workflow 与其可执行配置覆盖 `.gitignore` 和 `.scratch/ui-foundation/**`，以及拒绝 lifecycle map 的重复 ticket/编号行。该 corrective task 不改变产品文案、视觉样式、快照、依赖、Next 生成策略、业务逻辑或既有已关闭 trace/result。
+
+## Button slotted marker 稳定性修正
+
+Task 30 仅修正 Task 29 marker 在 Radix `Slot` child 自带普通 `data-slot` 属性时可被覆盖的问题。共享 Button 必须始终拥有 slotted output 的 `data-slot="button"`，同时保持既有 class/style、事件、refs、children 与 loading 契约；不改页面文案、样式、视觉基线或任何已关闭记录。

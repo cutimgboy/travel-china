@@ -81,6 +81,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           : { onClick };
       const child = children as ReactElement<{
         children?: ReactNode;
+        "data-slot"?: string;
         onClick?: (event: MouseEvent<HTMLElement>) => void;
       }>;
       const preventSlottedActivation = (event: MouseEvent<HTMLElement>) => {
@@ -100,7 +101,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         >
           {cloneElement(
             child,
-            loading ? { onClick: preventSlottedActivation } : undefined,
+            {
+              "data-slot": "button",
+              ...(loading ? { onClick: preventSlottedActivation } : {}),
+            },
             withSpinner(child.props.children, loading),
           )}
         </Slot>

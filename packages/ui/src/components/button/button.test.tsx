@@ -149,6 +149,21 @@ describe("Button", () => {
     );
   });
 
+  it("keeps Button ownership when a slotted child supplies its own marker", () => {
+    render(
+      <Button asChild>
+        <a data-slot="link" href="/cities">
+          浏览城市
+        </a>
+      </Button>,
+    );
+
+    expect(screen.getByRole("link", { name: "浏览城市" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+  });
+
   it("keeps an idle slotted element free of server-unsafe event handler props", () => {
     const renderButton = Button as unknown as {
       render: (
