@@ -31,7 +31,7 @@
 | 27 | [修正 UI 质量门审查缺口](issues/27-correct-ui-quality-gate-review-gaps.md) | resolved | 08 |
 | 28 | [修正最终 UI 审查缺口](issues/28-correct-final-ui-review-gaps.md) | resolved | 03, 05, 06, 08, 27 |
 | 29 | [关闭最终 UI 审查残留](issues/29-close-final-ui-review-residuals.md) | resolved | 28 |
-| 30 | [稳定 Button slotted marker](issues/30-stabilize-button-slot-marker.md) | claimed | 29 |
+| 30 | [稳定 Button slotted marker](issues/30-stabilize-button-slot-marker.md) | resolved | 29 |
 
 依赖关系：
 

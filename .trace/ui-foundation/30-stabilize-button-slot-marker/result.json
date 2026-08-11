@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/30-stabilize-button-slot-marker",
+  "effortId": "ui-foundation",
+  "taskId": "30-stabilize-button-slot-marker",
+  "title": "稳定 Button slotted marker",
+  "outcome": "completed",
+  "summary": "Task 30 makes the shared Button data-slot marker stable when a Radix-slotted child supplies a conflicting ordinary marker.",
+  "contextCapsule": {
+    "originalIntent": "Correct only the final scoped finding that Radix Slot child props could override the generic Button ownership marker.",
+    "deliveredBehavior": ["Both native and slotted Button DOM output retain data-slot=button, including when a slotted child supplied data-slot=link.", "The real Next city CTA still proves Button ownership before navigation."],
+    "keyDecisions": [{"decision": "Override the marker on the final cloned slotted child.", "reason": "Radix Slot gives child ordinary props precedence over Slot props, while the existing clone path already owns loading child composition.", "alternativesConsidered": ["Rely on Slot props", "Use a city-specific marker", "Test source text"]}],
+    "invariants": ["No Task 29 history changed.", "No product copy, visual style, snapshot, dependency, Next policy or architecture changed.", "Button class/style/events/refs/children/loading behavior remains on the existing Slot path.", "All three PNG SHA-256 values are unchanged."],
+    "futureChangeGuidance": ["For a shared ownership prop that must win against Radix child ordinary props, place it on the final cloned child and protect it with a real conflict test."],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "A real conflicting child marker now renders Button ownership while native output remains covered and existing browser CTA navigation passes.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Fresh aggregate, fixed installation and normal visual verification passed with unchanged baseline hashes.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "The conflict test RED became 96/96 UI tests, Web build and normal Playwright 2/2 including city CTA ownership/navigation.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Fresh ui:check and pnpm 11.21.0 frozen install passed with unchanged PNG hashes; trace closure validation and clean status pass after close commit.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {"files": [
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-30-report.md", "changeType": "added", "purpose": "Records Task 30 RED/GREEN, full verification and visual hash evidence.", "symbols": ["Task 30 stabilize Button slotted marker"], "requirementIds": ["REQ-002"]},
+    {"path": "packages/ui/src/components/button/button.tsx", "changeType": "modified", "purpose": "Enforces Button ownership marker on the final slotted child.", "symbols": ["Button"], "requirementIds": ["REQ-001"]},
+    {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "modified", "purpose": "Exercises a real conflicting child marker without mocking Slot.", "symbols": ["Button tests"], "requirementIds": ["REQ-001"]}
+  ], "commits": [
+    {"sha": "258c64a1ff57ccaea7d2dfcf548cc16b141d4a38", "subject": "fix(ui): stabilize button slot marker", "role": "implementation"},
+    {"sha": "054e0296fa95a972b366b0bf27a927d78f546ceb", "subject": "docs(sdd): record task 30 verification", "role": "implementation"}
+  ]},
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Button conflict and Next Link seam", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx && pnpm --filter @travel-china/web build && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "The declared command passed: Button 96/96, Web production build and normal Playwright 2/2 passed after the expected child-marker RED.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+    {"id": "CHECK-002", "name": "Fresh aggregate and closure", "command": "pnpm ui:check && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/30-stabilize-button-slot-marker --repo-root . --check-git && git diff --check && git status --short", "status": "passed", "exitCode": 0, "actual": "Fresh ui:check and fixed pnpm frozen install passed; trace Git validation, diff and final clean status pass after the separate close commit.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]}
+  ]},
+  "risks": [], "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:button-marker-conflict-red-green", "summary": "Task 30 report records the exact child-marker RED and focused/real-browser GREEN.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:fresh-ui-check-and-visual-hashes", "summary": "Task 30 report records fresh aggregate, fixed install and unchanged visual hashes.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "a0b76531a15e43f42e2e1e9fd79ab9472e59b191", "implementationHead": "054e0296fa95a972b366b0bf27a927d78f546ceb", "generatedBy": "Codex", "completedAt": "2026-08-11T01:21:00Z"}
+}

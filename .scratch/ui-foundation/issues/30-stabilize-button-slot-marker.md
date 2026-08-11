@@ -1,6 +1,6 @@
 # 稳定 Button slotted marker
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -29,3 +29,8 @@ Blocked by: 29
 
 - 2026-08-11：范围由 Task 29 scoped review finding 明确限定；仅修复 Radix child ordinary props 的覆盖行为。
 - 2026-08-11：初始 Task 30 trace validation 已通过；ticket 原状态为 ready-for-agent，合同匹配明确授权 finding，自动批准并 claim。
+
+## Answer
+
+- slotted child 即使带有 `data-slot="link"`，最终 DOM 也稳定输出 `data-slot="button"`；native Button 与真实 Next 城市 CTA 既有 marker/navigation 契约保持通过。
+- UI 96/96、Web build、normal Playwright 2/2、fresh `ui:check` 与固定 pnpm frozen install 通过；三张 PNG SHA-256 未变。
