@@ -106,7 +106,10 @@ components:
       required: [mediaAssetId, purpose, sortOrder, url, altText]
       properties:
         mediaAssetId: { type: string, format: uuid }
-        purpose: { type: string, enum: [cover, gallery] }
+        purpose:
+          type: string
+          enum: [cover, gallery]
+          x-enum-varnames: [PublicPoiMediaPurposeCover, PublicPoiMediaPurposeGallery]
         sortOrder: { type: integer, format: int32, minimum: 0 }
         url: { type: string, format: uri, maxLength: 2000 }
         width: { type: integer, minimum: 1 }

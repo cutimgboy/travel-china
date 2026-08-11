@@ -9,6 +9,6 @@ export type PublicPoiMediaPurpose =
   (typeof PublicPoiMediaPurpose)[keyof typeof PublicPoiMediaPurpose];
 
 export const PublicPoiMediaPurpose = {
-  cover: "cover",
-  gallery: "gallery",
+  PublicPoiMediaPurposeCover: "cover",
+  PublicPoiMediaPurposeGallery: "gallery",
 } as const;

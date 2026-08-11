@@ -94,16 +94,16 @@ func (e PublicPoiDetailObjectKind) Valid() bool {
 
 // Defines values for PublicPoiMediaPurpose.
 const (
-	Cover   PublicPoiMediaPurpose = "cover"
-	Gallery PublicPoiMediaPurpose = "gallery"
+	PublicPoiMediaPurposeCover   PublicPoiMediaPurpose = "cover"
+	PublicPoiMediaPurposeGallery PublicPoiMediaPurpose = "gallery"
 )
 
 // Valid indicates whether the value is a known member of the PublicPoiMediaPurpose enum.
 func (e PublicPoiMediaPurpose) Valid() bool {
 	switch e {
-	case Cover:
+	case PublicPoiMediaPurposeCover:
 		return true
-	case Gallery:
+	case PublicPoiMediaPurposeGallery:
 		return true
 	default:
 		return false
