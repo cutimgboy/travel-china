@@ -34,7 +34,8 @@ function closedTraceSddReferences() {
     }
     for (const requirement of task.requirements) {
       for (const reference of requirement.sourceRefs) {
-        if (reference.startsWith(".superpowers/sdd/")) references.add(reference);
+        if (reference.startsWith(".superpowers/sdd/"))
+          references.add(reference);
       }
     }
   }
@@ -97,7 +98,11 @@ test("keeps durable trace sources tracked while standard SDD artifacts stay igno
   assert.ok(references.length > 0, "closed traces must reference SDD sources");
   for (const reference of references) {
     assert.doesNotThrow(() => readFileSync(reference, "utf8"), reference);
-    const tracked = spawnSync("git", ["ls-files", "--error-unmatch", reference]);
+    const tracked = spawnSync("git", [
+      "ls-files",
+      "--error-unmatch",
+      reference,
+    ]);
     assert.equal(tracked.status, 0, `${reference} must be Git tracked`);
   }
 
