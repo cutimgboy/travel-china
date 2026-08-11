@@ -1,10 +1,16 @@
 package outbox
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+)
+
+const (
+	CodeMapperFailed   = "MAPPER_FAILED"
+	CodeInvalidJobSpec = "INVALID_JOB_SPEC"
 )
 
 type Event struct {
@@ -20,4 +26,16 @@ type Event struct {
 	DispatchOwner          string
 	DispatchLeaseExpiresAt *time.Time
 	LastErrorCode          string
+}
+
+type DispatchFailure struct {
+	EventID       uuid.UUID
+	EventKind     string
+	Attempts      int
+	ErrorCode     string
+	NextAttemptAt time.Time
+}
+
+type DispatchFailureObserver interface {
+	ObserveOutboxDispatchFailure(context.Context, DispatchFailure)
 }

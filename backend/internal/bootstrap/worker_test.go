@@ -1,9 +1,12 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -117,6 +120,25 @@ func TestRegisterWorkerMappersUsesPayloadParserVersionAndRejectsInvalidPayload(t
 	} {
 		if _, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: invalid}); err == nil {
 			t.Fatalf("Map(%s) error = nil", invalid)
+		}
+	}
+}
+
+func TestSlogOutboxFailureObserverEmitsStructuredWarning(t *testing.T) {
+	var output bytes.Buffer
+	observer := newSlogOutboxFailureObserver(slog.New(slog.NewJSONHandler(&output, nil)))
+	eventID := uuid.New()
+	observer.ObserveOutboxDispatchFailure(context.Background(), outbox.DispatchFailure{
+		EventID: eventID, EventKind: "poi_import.process.requested", Attempts: 3,
+		ErrorCode: outbox.CodeMapperFailed, NextAttemptAt: time.Date(2026, 8, 11, 12, 0, 0, 0, time.UTC),
+	})
+	logged := output.String()
+	for _, field := range []string{
+		`"level":"WARN"`, `"msg":"outbox dispatch isolated"`, `"event_id":"` + eventID.String() + `"`,
+		`"event_kind":"poi_import.process.requested"`, `"dispatch_attempts":3`, `"error_code":"MAPPER_FAILED"`, `"next_attempt_at":"2026-08-11T12:00:00Z"`,
+	} {
+		if !strings.Contains(logged, field) {
+			t.Fatalf("structured warning %q missing from %s", field, logged)
 		}
 	}
 }

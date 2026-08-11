@@ -95,7 +95,7 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	lease := jobTimeout
 	return &Worker{
 		DB:              pool,
-		dispatcher:      outbox.NewDispatcher(outboxpostgres.NewStore(pool), mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
+		dispatcher:      outbox.NewDispatcher(outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger)), mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
 		runner:          jobs.NewRunner(jobspostgres.NewStore(pool), handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
 		shutdownTimeout: shutdownTimeout,
 		closeDB:         pool.Close,
@@ -216,3 +216,24 @@ func (o slogReferenceObserver) ObserveReferenceOrphans(ctx context.Context, repo
 }
 
 var _ poi.ReferenceOrphanObserver = slogReferenceObserver{}
+
+type slogOutboxFailureObserver struct{ logger *slog.Logger }
+
+func newSlogOutboxFailureObserver(logger *slog.Logger) outbox.DispatchFailureObserver {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return slogOutboxFailureObserver{logger: logger}
+}
+
+func (o slogOutboxFailureObserver) ObserveOutboxDispatchFailure(ctx context.Context, failure outbox.DispatchFailure) {
+	o.logger.WarnContext(ctx, "outbox dispatch isolated",
+		"event_id", failure.EventID,
+		"event_kind", failure.EventKind,
+		"dispatch_attempts", failure.Attempts,
+		"error_code", failure.ErrorCode,
+		"next_attempt_at", failure.NextAttemptAt,
+	)
+}
+
+var _ outbox.DispatchFailureObserver = slogOutboxFailureObserver{}

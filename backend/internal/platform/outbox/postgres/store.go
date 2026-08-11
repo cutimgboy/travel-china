@@ -15,9 +15,23 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool     *pgxpool.Pool
+	observer outbox.DispatchFailureObserver
+}
 
-func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+const (
+	dispatchRetryBase = time.Second
+	dispatchRetryMax  = 15 * time.Minute
+)
+
+func NewStore(pool *pgxpool.Pool, observers ...outbox.DispatchFailureObserver) *Store {
+	store := &Store{pool: pool}
+	if len(observers) != 0 {
+		store.observer = observers[0]
+	}
+	return store
+}
 
 func (s *Store) Handoff(ctx context.Context, owner string, now time.Time, lease time.Duration, mappers map[string]outbox.Mapper) (bool, error) {
 	kinds := make([]string, 0, len(mappers))
@@ -49,14 +63,14 @@ func (s *Store) Handoff(ctx context.Context, owner string, now time.Time, lease 
 	event := mapEvent(row)
 	mapper := mappers[event.Kind]
 	if mapper == nil {
-		return true, fmt.Errorf("claimed outbox event has no mapper: %s", event.Kind)
+		return s.recordDispatchFailure(ctx, tx, queries, row, owner, now, outbox.CodeMapperFailed)
 	}
 	spec, err := mapper.Map(event)
 	if err != nil {
-		return true, err
+		return s.recordDispatchFailure(ctx, tx, queries, row, owner, now, outbox.CodeMapperFailed)
 	}
 	if spec.Kind == "" || spec.DedupeKey == "" || spec.MaxAttempts < 1 {
-		return true, errors.New("outbox mapper returned invalid job spec")
+		return s.recordDispatchFailure(ctx, tx, queries, row, owner, now, outbox.CodeInvalidJobSpec)
 	}
 	if err := queries.InsertHandoffJob(ctx, dbgen.InsertHandoffJobParams{
 		ID: pgUUID(uuid.New()), Kind: spec.Kind, DedupeKey: spec.DedupeKey, Payload: spec.Payload,
@@ -71,6 +85,36 @@ func (s *Store) Handoff(ctx context.Context, owner string, now time.Time, lease 
 		return true, err
 	}
 	return true, nil
+}
+
+func (s *Store) recordDispatchFailure(ctx context.Context, tx pgx.Tx, queries *dbgen.Queries, row dbgen.PlatformOutboxEvent, owner string, now time.Time, code string) (bool, error) {
+	nextAttemptAt := now.Add(dispatchRetryDelay(int(row.DispatchAttempts)))
+	if _, err := queries.RecordOutboxDispatchFailure(ctx, dbgen.RecordOutboxDispatchFailureParams{
+		NextAttemptAt: pgTime(nextAttemptAt), ErrorCode: pgText(code), ID: row.ID, Owner: pgText(owner),
+	}); err != nil {
+		return true, fmt.Errorf("record outbox dispatch failure: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return true, err
+	}
+	if s.observer != nil {
+		s.observer.ObserveOutboxDispatchFailure(ctx, outbox.DispatchFailure{
+			EventID: uuid.UUID(row.ID.Bytes), EventKind: row.EventKind, Attempts: int(row.DispatchAttempts),
+			ErrorCode: code, NextAttemptAt: nextAttemptAt,
+		})
+	}
+	return true, nil
+}
+
+func dispatchRetryDelay(attempt int) time.Duration {
+	delay := dispatchRetryBase
+	for current := 1; current < attempt && delay < dispatchRetryMax; current++ {
+		delay *= 2
+		if delay > dispatchRetryMax {
+			return dispatchRetryMax
+		}
+	}
+	return delay
 }
 
 func (s *Store) CountUndispatched(ctx context.Context) (map[string]int64, error) {

@@ -34,6 +34,13 @@ SET dispatched_at = sqlc.arg(now), dispatch_owner = NULL, dispatch_lease_expires
 WHERE id = sqlc.arg(id) AND dispatched_at IS NULL AND dispatch_owner = sqlc.arg(owner)
 RETURNING id;
 
+-- name: RecordOutboxDispatchFailure :one
+UPDATE platform.outbox_events
+SET next_attempt_at = sqlc.arg(next_attempt_at), last_error_code = sqlc.arg(error_code),
+    dispatch_owner = NULL, dispatch_lease_expires_at = NULL
+WHERE id = sqlc.arg(id) AND dispatched_at IS NULL AND dispatch_owner = sqlc.arg(owner)
+RETURNING id;
+
 -- name: CountUndispatchedByKind :many
 SELECT event_kind, count(*)::bigint AS event_count
 FROM platform.outbox_events

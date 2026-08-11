@@ -16,6 +16,7 @@ type Querier interface {
 	InsertHandoffJob(ctx context.Context, arg InsertHandoffJobParams) error
 	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) (pgtype.UUID, error)
 	OutboxSchemaProbe(ctx context.Context) (int64, error)
+	RecordOutboxDispatchFailure(ctx context.Context, arg RecordOutboxDispatchFailureParams) (pgtype.UUID, error)
 }
 
 var _ Querier = (*Queries)(nil)

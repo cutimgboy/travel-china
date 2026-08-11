@@ -66,19 +66,50 @@ func TestDispatchersDeduplicateOutboxHandoffAndLeavePublicationUnbound(t *testin
 	}
 }
 
-func TestDispatcherReleasesMappedEventWhenMappingFails(t *testing.T) {
-	store := newMemoryOutboxStore(Event{ID: uuid.New(), Kind: "bad", AggregateID: uuid.New(), Payload: json.RawMessage(`{}`)})
+func TestDispatcherIsolatesMappedEventAndProcessesValidSuccessor(t *testing.T) {
+	poisonID := uuid.New()
+	store := newMemoryOutboxStore(
+		Event{ID: poisonID, Kind: "mapped", AggregateID: uuid.New(), Payload: json.RawMessage(`{}`)},
+		Event{ID: uuid.New(), Kind: "mapped", AggregateID: uuid.New(), Payload: json.RawMessage(`{}`)},
+	)
 	registry := NewRegistry()
-	_ = registry.Register(MapperFunc{EventKind: "bad", MapFunc: func(Event) (jobs.Spec, error) { return jobs.Spec{}, errors.New("bad payload") }})
+	_ = registry.Register(MapperFunc{EventKind: "mapped", MapFunc: func(event Event) (jobs.Spec, error) {
+		if event.ID == poisonID {
+			return jobs.Spec{}, errors.New("bad payload")
+		}
+		return jobs.Spec{Kind: "job", DedupeKey: event.ID.String(), Payload: json.RawMessage(`{}`), MaxAttempts: 1}, nil
+	}})
 	dispatcher := NewDispatcher(store, registry, "dispatcher", time.Minute, time.Millisecond)
 
 	worked, err := dispatcher.RunOnce(context.Background())
-	if !worked || err == nil {
-		t.Fatalf("RunOnce() = %v, %v; want true, mapping error", worked, err)
+	if !worked || err != nil {
+		t.Fatalf("poison RunOnce() = %v, %v; want true, nil", worked, err)
 	}
-	counts, _ := store.CountUndispatched(context.Background())
-	if counts["bad"] != 1 {
-		t.Fatalf("bad event was lost: counts=%#v", counts)
+	if worked, err = dispatcher.RunOnce(context.Background()); !worked || err != nil {
+		t.Fatalf("successor RunOnce() = %v, %v; want true, nil", worked, err)
+	}
+	poison := store.events[0]
+	if poison.DispatchedAt != nil || poison.DispatchAttempts != 1 || poison.NextAttemptAt == nil || poison.DispatchOwner != "" || poison.DispatchLeaseExpiresAt != nil || poison.LastErrorCode != CodeMapperFailed {
+		t.Fatalf("poison event = %#v", poison)
+	}
+	if store.jobCount() != 1 || store.events[1].DispatchedAt == nil {
+		t.Fatalf("valid successor = jobs:%d event:%#v", store.jobCount(), store.events[1])
+	}
+}
+
+func TestDispatcherIsolatesInvalidJobSpec(t *testing.T) {
+	store := newMemoryOutboxStore(Event{ID: uuid.New(), Kind: "mapped", AggregateID: uuid.New(), Payload: json.RawMessage(`{}`)})
+	registry := NewRegistry()
+	_ = registry.Register(MapperFunc{EventKind: "mapped", MapFunc: func(Event) (jobs.Spec, error) { return jobs.Spec{}, nil }})
+	dispatcher := NewDispatcher(store, registry, "dispatcher", time.Minute, time.Millisecond)
+
+	worked, err := dispatcher.RunOnce(context.Background())
+	if !worked || err != nil {
+		t.Fatalf("invalid spec RunOnce() = %v, %v; want true, nil", worked, err)
+	}
+	event := store.events[0]
+	if event.DispatchedAt != nil || event.DispatchAttempts != 1 || event.NextAttemptAt == nil || event.LastErrorCode != CodeInvalidJobSpec || store.jobCount() != 0 {
+		t.Fatalf("invalid-spec event = %#v, jobs:%d", event, store.jobCount())
 	}
 }
 
@@ -97,7 +128,7 @@ func (s *memoryOutboxStore) Handoff(_ context.Context, owner string, now time.Ti
 	defer s.mu.Unlock()
 	for index := range s.events {
 		event := &s.events[index]
-		if event.DispatchedAt != nil || event.DispatchOwner != "" {
+		if event.DispatchedAt != nil || event.DispatchOwner != "" || (event.NextAttemptAt != nil && event.NextAttemptAt.After(now)) {
 			continue
 		}
 		mapper, registered := mappers[event.Kind]
@@ -105,14 +136,31 @@ func (s *memoryOutboxStore) Handoff(_ context.Context, owner string, now time.Ti
 			continue
 		}
 		event.DispatchOwner = owner
+		leaseExpiresAt := now.Add(time.Minute)
+		event.DispatchLeaseExpiresAt = &leaseExpiresAt
+		event.DispatchAttempts++
 		spec, err := mapper.Map(*event)
 		if err != nil {
 			event.DispatchOwner = ""
-			return true, err
+			event.DispatchLeaseExpiresAt = nil
+			nextAttemptAt := now.Add(time.Second)
+			event.NextAttemptAt = &nextAttemptAt
+			event.LastErrorCode = CodeMapperFailed
+			return true, nil
+		}
+		if spec.Kind == "" || spec.DedupeKey == "" || spec.MaxAttempts < 1 {
+			event.DispatchOwner = ""
+			event.DispatchLeaseExpiresAt = nil
+			nextAttemptAt := now.Add(time.Second)
+			event.NextAttemptAt = &nextAttemptAt
+			event.LastErrorCode = CodeInvalidJobSpec
+			return true, nil
 		}
 		s.jobs[spec.Kind+"\x00"+spec.DedupeKey] = spec
 		event.DispatchOwner = ""
-		event.DispatchAttempts++
+		event.DispatchLeaseExpiresAt = nil
+		event.NextAttemptAt = nil
+		event.LastErrorCode = ""
 		dispatchedAt := now
 		event.DispatchedAt = &dispatchedAt
 		return true, nil

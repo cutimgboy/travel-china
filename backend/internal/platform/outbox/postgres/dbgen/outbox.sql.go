@@ -149,3 +149,30 @@ func (q *Queries) MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispat
 	err := row.Scan(&id)
 	return id, err
 }
+
+const recordOutboxDispatchFailure = `-- name: RecordOutboxDispatchFailure :one
+UPDATE platform.outbox_events
+SET next_attempt_at = $1, last_error_code = $2,
+    dispatch_owner = NULL, dispatch_lease_expires_at = NULL
+WHERE id = $3 AND dispatched_at IS NULL AND dispatch_owner = $4
+RETURNING id
+`
+
+type RecordOutboxDispatchFailureParams struct {
+	NextAttemptAt pgtype.Timestamptz `json:"next_attempt_at"`
+	ErrorCode     pgtype.Text        `json:"error_code"`
+	ID            pgtype.UUID        `json:"id"`
+	Owner         pgtype.Text        `json:"owner"`
+}
+
+func (q *Queries) RecordOutboxDispatchFailure(ctx context.Context, arg RecordOutboxDispatchFailureParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, recordOutboxDispatchFailure,
+		arg.NextAttemptAt,
+		arg.ErrorCode,
+		arg.ID,
+		arg.Owner,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
