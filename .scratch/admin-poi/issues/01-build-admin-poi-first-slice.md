@@ -1,0 +1,32 @@
+# 构建 Admin POI 首期纵向切片
+
+Status: claimed
+
+Type: feature
+
+Blocked by: none
+
+## 目标
+
+以组件库和正式契约建立视觉对齐最新原型的 Admin Shell、POI 列表与 POI 编辑器，并完成草稿、发布、下线、软删除、状态日志及错误处理的首期纵向体验。
+
+## 范围
+
+- 四个内部里程碑：Shell/视觉、POI 列表、POI 编辑器、操作与契约接入。
+- 测试内存 Gateway 与正式生成客户端 Gateway 使用相同 Feature Interface。
+- 集中补齐 Tabs、Textarea、Checkbox 三个通用组件缺口。
+- 三张视觉基线和一条最终纵向 Smoke。
+
+不实现真实身份体系、采集复核 UI、其他 Admin 业务域或原型运行时代码迁移。
+
+## 验收
+
+- 获批设计中的架构、视觉、数据流、错误状态和测试要求全部满足。
+- 所有规定质量门有本轮实际通过证据。
+- 最终实现提交保持一个 ticket 的可审查 Git/trace 边界。
+
+## Comments
+
+- 2026-08-11：用户选择“视觉等价重建”方案 A；确认契约优先 + 测试内存 Adapter、无假登录、右侧本地草稿预览。
+- 2026-08-11：用户要求控制执行边界，不为每个小功能重复完整闭环；本 ticket 统一覆盖四个内部里程碑。
+- 2026-08-11：正式 API Adapter 与纵向 Smoke 必须等待 POI 后端分支整合；此前里程碑可基于 Gateway 与测试内存 Adapter 独立推进。
