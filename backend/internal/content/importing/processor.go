@@ -133,10 +133,17 @@ func (p *Processor) ProcessBatch(ctx context.Context, batchID uuid.UUID, attempt
 }
 
 func (p *Processor) fail(ctx context.Context, batchID uuid.UUID, attempt ProcessAttempt, code string, cause error, permanent bool) error {
-	failureCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if err := p.store.FailProcess(failureCtx, batchID, attempt, code, p.clock().UTC()); err != nil {
-		return fmt.Errorf("record import failure: %w", errors.Join(cause, err))
+	for {
+		failureCtx, finish := jobs.BeginHandlerCleanup(ctx, 10*time.Second)
+		err := p.store.FailProcess(failureCtx, batchID, attempt, code, p.clock().UTC())
+		interrupted := finish()
+		if interrupted && err != nil {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("record import failure: %w", errors.Join(cause, err))
+		}
+		break
 	}
 	if permanent {
 		return jobs.Permanent(cause)

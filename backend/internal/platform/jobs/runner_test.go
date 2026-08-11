@@ -331,6 +331,53 @@ func TestRunnerForceStopIsConcurrentAndBoundsCancellationIgnoringHandler(t *test
 	}
 }
 
+func TestRunnerLeavesJobRunningWhenHandlerCompensationExhaustsShutdownBudget(t *testing.T) {
+	store := newMemoryStore(Job{ID: uuid.New(), Kind: "stuck-cleanup", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 1})
+	handlerStarted := make(chan struct{})
+	cleanupStarted := make(chan struct{})
+	cleanupRelease := make(chan struct{})
+	runner := NewRunner(store, map[string]Handler{"stuck-cleanup": stubHandler{kind: "stuck-cleanup", handle: func(ctx context.Context, _ Job) error {
+		close(handlerStarted)
+		<-ctx.Done()
+		_, finish := BeginHandlerCleanup(ctx, 10*time.Second)
+		close(cleanupStarted)
+		<-cleanupRelease
+		finish()
+		return ctx.Err()
+	}}}, "worker-a", time.Second, time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(context.Background())
+		done <- err
+	}()
+	<-handlerStarted
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancelForce()
+	startedAt := time.Now()
+	runner.ForceStop(forceCtx)
+	<-cleanupStarted
+	select {
+	case err := <-done:
+		if err != nil {
+			close(cleanupRelease)
+			t.Fatal(err)
+		}
+	case <-time.After(120 * time.Millisecond):
+		close(cleanupRelease)
+		<-done
+		t.Fatal("runner exceeded the shared shutdown budget")
+	}
+	if elapsed := time.Since(startedAt); elapsed > 120*time.Millisecond {
+		close(cleanupRelease)
+		t.Fatalf("runner shutdown took %s", elapsed)
+	}
+	if job := store.snapshot(); job.Status != StatusRunning || store.failures != 0 || store.completes != 0 {
+		close(cleanupRelease)
+		t.Fatalf("expired cleanup budget terminalized job = %#v completes:%d failures:%d", job, store.completes, store.failures)
+	}
+	close(cleanupRelease)
+}
+
 func TestRunnerKeepsCanceledForceBudgetAsEarliestShutdown(t *testing.T) {
 	runner := &Runner{}
 	forceCtx, cancelForce := context.WithCancel(context.Background())

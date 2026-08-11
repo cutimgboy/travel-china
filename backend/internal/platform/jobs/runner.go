@@ -34,6 +34,8 @@ type Runner struct {
 	activeMu        sync.Mutex
 	active          *activeAttempt
 	shutdown        context.Context
+	cleanup         context.Context
+	cleanupCancel   context.CancelFunc
 	forced          bool
 	operation       *activeOperation
 	nextOperation   uint64
@@ -41,7 +43,8 @@ type Runner struct {
 
 type activeAttempt struct {
 	cancel context.CancelFunc
-	force  chan context.Context
+	force  chan struct{}
+	budget *handlerCleanupBudget
 }
 
 type activeOperation struct {
@@ -79,12 +82,29 @@ func (r *Runner) Quiesce(ctx context.Context) {
 	ctx = nonNilContext(ctx)
 	r.activeMu.Lock()
 	changed := r.latchShutdownLocked(ctx)
+	var cleanupCancels []context.CancelFunc
+	var budgetInterrupt cleanupBudgetInterrupt
 	var operationCancel context.CancelFunc
-	if changed && r.operation != nil {
-		r.operation.lifecycleInterrupted = true
-		operationCancel = r.operation.cancel
+	if changed {
+		budgetCtx := r.shutdown
+		if r.forced {
+			candidate, cancel := r.newForceCleanupContextLocked()
+			_, cleanupCancels = r.latchCleanupLocked(candidate, cancel)
+			budgetCtx = r.cleanup
+		}
+		if r.active != nil {
+			budgetInterrupt = r.active.budget.rebudget(budgetCtx)
+		}
+		if r.operation != nil {
+			r.operation.lifecycleInterrupted = true
+			operationCancel = r.operation.cancel
+		}
 	}
 	r.activeMu.Unlock()
+	budgetInterrupt.apply()
+	for _, cancel := range cleanupCancels {
+		cancel()
+	}
 	if operationCancel != nil {
 		operationCancel()
 	}
@@ -98,17 +118,26 @@ func (r *Runner) ForceStop(ctx context.Context) {
 	r.activeMu.Lock()
 	r.latchShutdownLocked(ctx)
 	r.forced = true
-	forceCtx := r.shutdown
+	candidate, cancelCandidate := r.newForceCleanupContextLocked()
+	_, cleanupCancels := r.latchCleanupLocked(candidate, cancelCandidate)
 	active := r.active
+	var budgetInterrupt cleanupBudgetInterrupt
+	if active != nil {
+		budgetInterrupt = active.budget.rebudget(r.cleanup)
+	}
 	var operationCancel context.CancelFunc
 	if r.operation != nil {
 		r.operation.lifecycleInterrupted = true
 		operationCancel = r.operation.cancel
 	}
 	r.activeMu.Unlock()
+	budgetInterrupt.apply()
+	for _, cancel := range cleanupCancels {
+		cancel()
+	}
 	if active != nil {
 		select {
-		case active.force <- forceCtx:
+		case active.force <- struct{}{}:
 		default:
 		}
 		active.cancel()
@@ -164,11 +193,14 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	startedAt := r.clock.Now().UTC()
-	handlerErr, leaseLost, operationBase := r.invokeWithHeartbeat(ctx, handler, job)
+	handlerErr, leaseLost, handlerReturned, operationBase := r.invokeWithHeartbeat(ctx, handler, job)
 	finishedAt := r.clock.Now().UTC()
 	duration := nonNegativeDuration(finishedAt.Sub(startedAt))
 	if leaseLost {
 		r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
+		return true, nil
+	}
+	if !handlerReturned {
 		return true, nil
 	}
 	if handlerErr == nil {
@@ -207,16 +239,27 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	return true, err
 }
 
-func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job Job) (error, bool, context.Context) {
-	handlerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	active := &activeAttempt{cancel: cancel, force: make(chan context.Context, 1)}
+func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job Job) (error, bool, bool, context.Context) {
+	handlerBase, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	budget := newHandlerCleanupBudget()
+	handlerCtx := withHandlerCleanupBudget(handlerBase, budget)
+	active := &activeAttempt{cancel: cancel, force: make(chan struct{}, 1), budget: budget}
 	r.activeMu.Lock()
 	r.active = active
-	forced, forceCtx := r.forced, r.shutdown
+	forced := r.forced
+	budgetCtx := r.shutdown
+	if forced {
+		budgetCtx = r.cleanup
+	}
+	var budgetInterrupt cleanupBudgetInterrupt
+	if budgetCtx != nil {
+		budgetInterrupt = budget.rebudget(budgetCtx)
+	}
 	r.activeMu.Unlock()
+	budgetInterrupt.apply()
 	if forced {
 		select {
-		case active.force <- forceCtx:
+		case active.force <- struct{}{}:
 		default:
 		}
 		cancel()
@@ -240,16 +283,18 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 	for {
 		select {
 		case err := <-result:
-			return err, false, r.operationBase(ctx)
-		case forceCtx := <-active.force:
+			return err, false, true, r.operationBase(ctx)
+		case <-active.force:
 			cancel()
-			return r.waitForForcedHandler(forceCtx, result), false, forceCtx
+			err, returned := r.waitForForcedHandler(active, result)
+			return err, false, returned, r.operationBase(ctx)
 		case <-handlerCtx.Done():
 			select {
-			case forceCtx := <-active.force:
-				return r.waitForForcedHandler(forceCtx, result), false, forceCtx
+			case <-active.force:
+				err, returned := r.waitForForcedHandler(active, result)
+				return err, false, returned, r.operationBase(ctx)
 			default:
-				return handlerCtx.Err(), false, ctx
+				return handlerCtx.Err(), false, true, ctx
 			}
 		case <-ticks:
 			now := r.clock.Now().UTC()
@@ -261,41 +306,40 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 			}
 			if err != nil || !renewed {
 				cancel()
-				return nil, true, r.operationBase(ctx)
+				return nil, true, false, r.operationBase(ctx)
 			}
 		}
 	}
 }
 
-func (r *Runner) waitForForcedHandler(forceCtx context.Context, result <-chan error) error {
-	if err := forceCtx.Err(); err != nil {
-		return context.Canceled
-	}
-	wait := r.lease / 3
-	if wait <= 0 || wait > 10*time.Second {
-		wait = 10 * time.Second
-	}
-	if deadline, ok := forceCtx.Deadline(); ok {
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return context.Canceled
+func (r *Runner) waitForForcedHandler(active *activeAttempt, result <-chan error) (error, bool) {
+	for {
+		cleanupCtx, changed := active.budget.snapshot()
+		if cleanupCtx == nil {
+			return context.Canceled, true
 		}
-		if half := remaining / 2; half < wait {
-			wait = half
+		select {
+		case err := <-result:
+			return err, true
+		case <-changed:
+			continue
+		case <-cleanupCtx.Done():
 		}
-	}
-	if wait <= 0 {
-		return context.Canceled
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case err := <-result:
-		return err
-	case <-forceCtx.Done():
-		return context.Canceled
-	case <-timer.C:
-		return context.Canceled
+		if !active.budget.hasActiveOperation() {
+			return context.Canceled, true
+		}
+		terminalCtx, cancelTerminal := boundedDetachedContext(r.operationBase(context.Background()), 10*time.Second)
+		select {
+		case err := <-result:
+			cancelTerminal()
+			return err, true
+		case <-changed:
+			cancelTerminal()
+			continue
+		case <-terminalCtx.Done():
+			cancelTerminal()
+			return context.Canceled, false
+		}
 	}
 }
 
@@ -385,6 +429,31 @@ func (r *Runner) latchShutdownLocked(ctx context.Context) bool {
 		return true
 	}
 	return false
+}
+
+func (r *Runner) newForceCleanupContextLocked() (context.Context, context.CancelFunc) {
+	wait := r.lease / 3
+	if wait <= 0 || wait > 10*time.Second {
+		wait = 10 * time.Second
+	}
+	if deadline, ok := r.shutdown.Deadline(); ok {
+		if half := time.Until(deadline) / 2; half < wait {
+			wait = half
+		}
+	}
+	return boundedDetachedContext(r.shutdown, wait)
+}
+
+func (r *Runner) latchCleanupLocked(ctx context.Context, cancel context.CancelFunc) (bool, []context.CancelFunc) {
+	if r.cleanup == nil || earlierContext(ctx, r.cleanup) {
+		cancels := make([]context.CancelFunc, 0, 1)
+		if r.cleanupCancel != nil {
+			cancels = append(cancels, r.cleanupCancel)
+		}
+		r.cleanup, r.cleanupCancel = ctx, cancel
+		return true, cancels
+	}
+	return false, []context.CancelFunc{cancel}
 }
 
 func earlierContext(candidate, current context.Context) bool {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -308,6 +309,154 @@ func TestWorkerRebudgetsInFlightRenewBeforeClosingDatabase(t *testing.T) {
 	}
 }
 
+func TestWorkerOrdersImportCompensationBeforeTerminalizationAndDatabaseClose(t *testing.T) {
+	const shutdownTimeout = 200 * time.Millisecond
+	store := newShutdownCompensationStore()
+	objects := &shutdownCompensationObjectStore{started: make(chan struct{}), canceled: make(chan struct{})}
+	processor := importing.NewProcessor(store, objects, nil, nil, importing.ProcessLimits{}, nil)
+	handler := importing.NewJobHandler(processor)
+	runner := jobs.NewRunner(store, map[string]jobs.Handler{handler.Kind(): handler}, "worker-a", 3*time.Second, time.Millisecond)
+	closeOrder := make(chan bool, 1)
+	worker := &Worker{
+		dispatcher:      &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:          runner,
+		shutdownTimeout: shutdownTimeout,
+		closeDB: func() {
+			select {
+			case <-store.compensationReturned:
+				closeOrder <- true
+			default:
+				closeOrder <- false
+			}
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-objects.started
+	stoppedAt := time.Now()
+	cancel()
+
+	select {
+	case <-objects.canceled:
+	case <-time.After(shutdownTimeout):
+		close(store.compensationRelease)
+		<-done
+		t.Fatal("force stop did not cancel the import object operation")
+	}
+	operation := <-store.compensationStarted
+	var failures []string
+	if !operation.hasDeadline || operation.deadline.After(stoppedAt.Add(shutdownTimeout+20*time.Millisecond)) {
+		failures = append(failures, fmt.Sprintf("FailProcess deadline = %v/%v, want no later than the Worker shared deadline", operation.deadline, operation.hasDeadline))
+	}
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrWorkerShutdownTimeout) {
+			failures = append(failures, fmt.Sprintf("forced Worker error = %v, want shutdown timeout", err))
+		}
+	case <-time.After(shutdownTimeout + 100*time.Millisecond):
+		close(store.compensationRelease)
+		<-done
+		t.Fatal("Worker exceeded its single shutdown deadline while import compensation was gated")
+	}
+	if elapsed := time.Since(stoppedAt); elapsed > shutdownTimeout+100*time.Millisecond {
+		failures = append(failures, fmt.Sprintf("Worker shutdown took %s", elapsed))
+	}
+	select {
+	case terminalAfterCompensation := <-store.terminalOrder:
+		if !terminalAfterCompensation {
+			failures = append(failures, "Job terminalization started before FailProcess returned")
+		}
+	default:
+	}
+	if closeAfterCompensation := <-closeOrder; !closeAfterCompensation {
+		failures = append(failures, "database close started before FailProcess returned")
+	}
+	close(store.compensationRelease)
+	select {
+	case <-store.compensationReturned:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("test release did not unblock FailProcess")
+	}
+	if len(failures) != 0 {
+		t.Fatal(strings.Join(failures, "; "))
+	}
+}
+
+func TestWorkerRebudgetsInFlightImportCompensationBeforeTerminalization(t *testing.T) {
+	const shutdownTimeout = 200 * time.Millisecond
+	store := newRebudgetingCompensationStore()
+	objects := &quiescedFailureObjectStore{started: make(chan struct{}), fail: make(chan struct{})}
+	processor := importing.NewProcessor(store, objects, nil, nil, importing.ProcessLimits{}, nil)
+	handler := importing.NewJobHandler(processor)
+	inner := jobs.NewRunner(store, map[string]jobs.Handler{handler.Kind(): handler}, "worker-a", 3*time.Second, time.Millisecond)
+	runner := &observedJobsRunner{runner: inner, returned: make(chan struct{}), quiesced: make(chan struct{})}
+	closeOrder := make(chan bool, 1)
+	worker := &Worker{
+		dispatcher:      &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:          runner,
+		shutdownTimeout: shutdownTimeout,
+		closeDB: func() {
+			select {
+			case <-store.compensationFinished:
+				closeOrder <- true
+			default:
+				closeOrder <- false
+			}
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-objects.started
+	stoppedAt := time.Now()
+	cancel()
+	<-runner.quiesced
+	close(objects.fail)
+
+	first := <-store.compensationStarts
+	var failures []string
+	if !first.hasDeadline || first.deadline.After(stoppedAt.Add(shutdownTimeout+20*time.Millisecond)) {
+		failures = append(failures, fmt.Sprintf("initial FailProcess deadline = %v/%v, want the quiesced Worker deadline", first.deadline, first.hasDeadline))
+	}
+	select {
+	case second := <-store.compensationStarts:
+		if !second.hasDeadline || !second.deadline.Before(first.deadline) {
+			failures = append(failures, fmt.Sprintf("rebudgeted FailProcess deadline = %v/%v, want earlier than %v", second.deadline, second.hasDeadline, first.deadline))
+		}
+	case <-time.After(shutdownTimeout + 20*time.Millisecond):
+		failures = append(failures, "ForceStop did not cancel and retry the in-flight FailProcess with its cleanup budget")
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrWorkerShutdownTimeout) {
+			failures = append(failures, fmt.Sprintf("forced Worker error = %v, want shutdown timeout", err))
+		}
+	case <-time.After(shutdownTimeout + 100*time.Millisecond):
+		close(store.compensationRelease)
+		<-done
+		t.Fatal("Worker exceeded its single shutdown deadline while rebudgeting import compensation")
+	}
+	select {
+	case terminalAfterCompensation := <-store.terminalOrder:
+		if !terminalAfterCompensation {
+			failures = append(failures, "Job terminalization started before rebudgeted FailProcess returned")
+		}
+	default:
+	}
+	if closeAfterCompensation := <-closeOrder; !closeAfterCompensation {
+		failures = append(failures, "database close started before rebudgeted FailProcess returned")
+	}
+	close(store.compensationRelease)
+	if elapsed := time.Since(stoppedAt); elapsed > shutdownTimeout+100*time.Millisecond {
+		failures = append(failures, fmt.Sprintf("Worker shutdown took %s", elapsed))
+	}
+	if len(failures) != 0 {
+		t.Fatal(strings.Join(failures, "; "))
+	}
+}
+
 func TestWorkerCloseHonorsContextAndClosesExactlyOnce(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
@@ -543,8 +692,10 @@ func (h stubJobHandler) Kind() string { return h.kind }
 func (h stubJobHandler) Handle(ctx context.Context, job jobs.Job) error { return h.handle(ctx, job) }
 
 type observedJobsRunner struct {
-	runner   *jobs.Runner
-	returned chan struct{}
+	runner    *jobs.Runner
+	returned  chan struct{}
+	quiesced  chan struct{}
+	quietOnce sync.Once
 }
 
 func (r *observedJobsRunner) Run(ctx context.Context) error {
@@ -555,6 +706,9 @@ func (r *observedJobsRunner) Run(ctx context.Context) error {
 func (r *observedJobsRunner) Quiesce(ctx context.Context) {
 	if quiescer, ok := any(r.runner).(interface{ Quiesce(context.Context) }); ok {
 		quiescer.Quiesce(ctx)
+	}
+	if r.quiesced != nil {
+		r.quietOnce.Do(func() { close(r.quiesced) })
 	}
 }
 
@@ -568,6 +722,159 @@ type shutdownRenewStore struct {
 	renewReturned chan struct{}
 	renewOnce     sync.Once
 	returnOnce    sync.Once
+}
+
+type shutdownCompensationStore struct {
+	job                  jobs.Job
+	claimed              bool
+	compensationStarted  chan terminalOperationStart
+	compensationReturned chan struct{}
+	compensationRelease  chan struct{}
+	terminalOrder        chan bool
+	returnOnce           sync.Once
+	terminalOnce         sync.Once
+}
+
+func newShutdownCompensationStore() *shutdownCompensationStore {
+	batchID := uuid.New()
+	return &shutdownCompensationStore{
+		job: jobs.Job{
+			ID: uuid.New(), Kind: "poi_import.process", DedupeKey: batchID.String() + ":v1",
+			Payload: []byte(`{"batchId":"` + batchID.String() + `"}`), Status: jobs.StatusPending, MaxAttempts: 1,
+		},
+		compensationStarted: make(chan terminalOperationStart, 1), compensationReturned: make(chan struct{}),
+		compensationRelease: make(chan struct{}), terminalOrder: make(chan bool, 1),
+	}
+}
+
+func (*shutdownCompensationStore) SweepExpired(context.Context, time.Time) ([]jobs.Job, error) {
+	return nil, nil
+}
+
+func (s *shutdownCompensationStore) Claim(_ context.Context, owner string, now time.Time, lease time.Duration) (jobs.Job, bool, error) {
+	if s.claimed {
+		return jobs.Job{}, false, nil
+	}
+	s.claimed = true
+	s.job.Status, s.job.Attempts, s.job.LeaseOwner = jobs.StatusRunning, 1, owner
+	expires := now.Add(lease)
+	s.job.LeaseExpiresAt = &expires
+	return s.job, true, nil
+}
+
+func (*shutdownCompensationStore) Renew(context.Context, uuid.UUID, string, time.Time, time.Duration) (bool, error) {
+	return true, nil
+}
+
+func (*shutdownCompensationStore) Complete(context.Context, uuid.UUID, string, time.Time) (bool, error) {
+	return false, errors.New("unexpected completion")
+}
+
+func (s *shutdownCompensationStore) Fail(context.Context, uuid.UUID, string, time.Time, time.Time, string, bool) (bool, error) {
+	s.terminalOnce.Do(func() {
+		select {
+		case <-s.compensationReturned:
+			s.terminalOrder <- true
+		default:
+			s.terminalOrder <- false
+		}
+	})
+	return true, nil
+}
+
+func (s *shutdownCompensationStore) ClaimProcess(_ context.Context, batchID uuid.UUID, _ importing.ProcessAttempt, _ time.Time) (importing.ProcessClaim, bool, error) {
+	return importing.ProcessClaim{Batch: importing.Batch{ID: batchID, StorageKey: "gated-import.xlsx", Status: importing.BatchStatusProcessing}}, true, nil
+}
+
+func (*shutdownCompensationStore) CommitProcess(context.Context, uuid.UUID, importing.ProcessAttempt, importing.PreparedImport, time.Time) error {
+	return errors.New("unexpected import commit")
+}
+
+func (s *shutdownCompensationStore) FailProcess(ctx context.Context, _ uuid.UUID, _ importing.ProcessAttempt, _ string, _ time.Time) error {
+	deadline, ok := ctx.Deadline()
+	s.compensationStarted <- terminalOperationStart{deadline: deadline, hasDeadline: ok}
+	var err error
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-s.compensationRelease:
+		err = errors.New("test compensation release")
+	}
+	s.returnOnce.Do(func() { close(s.compensationReturned) })
+	return err
+}
+
+type shutdownCompensationObjectStore struct {
+	started  chan struct{}
+	canceled chan struct{}
+}
+
+type rebudgetingCompensationStore struct {
+	*shutdownCompensationStore
+	compensationStarts   chan terminalOperationStart
+	compensationFinished chan struct{}
+	finishOnce           sync.Once
+	mu                   sync.Mutex
+	attempts             int
+}
+
+func newRebudgetingCompensationStore() *rebudgetingCompensationStore {
+	base := newShutdownCompensationStore()
+	store := &rebudgetingCompensationStore{
+		shutdownCompensationStore: base,
+		compensationStarts:        make(chan terminalOperationStart, 2),
+		compensationFinished:      make(chan struct{}),
+	}
+	base.compensationReturned = store.compensationFinished
+	return store
+}
+
+func (s *rebudgetingCompensationStore) FailProcess(ctx context.Context, _ uuid.UUID, _ importing.ProcessAttempt, _ string, _ time.Time) error {
+	s.mu.Lock()
+	s.attempts++
+	attempt := s.attempts
+	s.mu.Unlock()
+	deadline, ok := ctx.Deadline()
+	s.compensationStarts <- terminalOperationStart{deadline: deadline, hasDeadline: ok}
+	var err error
+	released := false
+	select {
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-s.compensationRelease:
+		released = true
+		err = errors.New("test compensation release")
+	}
+	if attempt >= 2 || released {
+		s.finishOnce.Do(func() { close(s.compensationFinished) })
+	}
+	return err
+}
+
+type quiescedFailureObjectStore struct {
+	started chan struct{}
+	fail    chan struct{}
+}
+
+func (*quiescedFailureObjectStore) PutPrivate(context.Context, string, io.Reader, int64, string) error {
+	return nil
+}
+
+func (s *quiescedFailureObjectStore) OpenPrivate(context.Context, string) (io.ReadCloser, importing.ObjectInfo, error) {
+	close(s.started)
+	<-s.fail
+	return nil, importing.ObjectInfo{}, errors.New("object unavailable during shutdown")
+}
+
+func (*shutdownCompensationObjectStore) PutPrivate(context.Context, string, io.Reader, int64, string) error {
+	return nil
+}
+
+func (s *shutdownCompensationObjectStore) OpenPrivate(ctx context.Context, _ string) (io.ReadCloser, importing.ObjectInfo, error) {
+	close(s.started)
+	<-ctx.Done()
+	close(s.canceled)
+	return nil, importing.ObjectInfo{}, ctx.Err()
 }
 
 func newShutdownRenewStore() *shutdownRenewStore {
