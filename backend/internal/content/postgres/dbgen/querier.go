@@ -44,6 +44,7 @@ type Querier interface {
 	FindPOIPublicationByIdempotencyKey(ctx context.Context, idempotencyKey pgtype.Text) (FindPOIPublicationByIdempotencyKeyRow, error)
 	FindReferenceOrphans(ctx context.Context, sampleLimit int32) ([]FindReferenceOrphansRow, error)
 	GetImportBatch(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error)
+	GetImportOperationalSignals(ctx context.Context) ([]GetImportOperationalSignalsRow, error)
 	GetImportRecord(ctx context.Context, id pgtype.UUID) (ContentPoiImportRecord, error)
 	GetImportRecordBatchID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)

@@ -29,7 +29,9 @@ func TestStorePostgresBehavior(t *testing.T) {
 		{name: "locked first job is skipped without waiting", run: testLockedFirstJobIsSkippedWithoutWaiting},
 		{name: "expired lease is reclaimed and old owner cannot complete", run: testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete},
 		{name: "runner heartbeat prevents reclaim while long handler is active", run: testRunnerHeartbeatPreventsReclaimWhileHandlerIsActive},
+		{name: "expired max-attempt sweep returns the transitioned job once", run: testExpiredMaxAttemptSweepReturnsStableJobOnce},
 		{name: "dead job can be manually replayed", run: testDeadJobCanBeManuallyReplayed},
+		{name: "audit failure rolls replay back", run: testReplayAuditFailureRollsJobBack},
 		{name: "two enqueuers deduplicate the same maintenance window", run: testTwoEnqueuersDeduplicateMaintenanceWindow},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -38,6 +40,26 @@ func TestStorePostgresBehavior(t *testing.T) {
 			}
 			test.run(t, ctx, pool)
 		})
+	}
+}
+
+func testExpiredMaxAttemptSweepReturnsStableJobOnce(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	jobID := uuid.New()
+	insertJob(t, ctx, pool, jobID, "poi_import.process", "stable-dedupe", now.Add(-time.Hour), 1)
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET status='running',attempts=1,lease_owner='lost-worker',lease_expires_at=$2,updated_at=$2 WHERE id=$1`, jobID, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore(pool)
+	dead, err := store.SweepExpired(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dead) != 1 || dead[0].ID != jobID || dead[0].Kind != "poi_import.process" || dead[0].DedupeKey != "stable-dedupe" || dead[0].Attempts != 1 || dead[0].Status != jobs.StatusDead || dead[0].LastErrorCode != jobs.CodeLeaseExpiredMaxAttempts || dead[0].CompletedAt == nil {
+		t.Fatalf("swept dead job = %#v", dead)
+	}
+	if repeated, err := store.SweepExpired(ctx, now.Add(time.Second)); err != nil || len(repeated) != 0 {
+		t.Fatalf("repeated sweep = %#v, %v", repeated, err)
 	}
 }
 
@@ -281,12 +303,47 @@ func testDeadJobCanBeManuallyReplayed(t *testing.T, ctx context.Context, pool *p
 	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, id).Scan(&status); err != nil || status != "dead" {
 		t.Fatalf("status = %q, %v; want dead", status, err)
 	}
-	if replayed, err := store.Replay(ctx, id, now.Add(time.Minute)); err != nil || !replayed {
+	operatorID := uuid.New()
+	request := jobs.ReplayRequest{JobID: id, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "confirmed transient outage", OccurredAt: now.Add(time.Minute)}
+	if replayed, err := store.Replay(ctx, request); err != nil || !replayed {
 		t.Fatalf("replay = %v, %v", replayed, err)
+	}
+	var auditActor uuid.UUID
+	var actorName, action, objectKind, reason, beforeStatus, afterStatus string
+	if err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,action,object_kind,after_state->>'reason',before_state->>'status',after_state->>'status' FROM platform.audit_log WHERE object_id=$1`, id).Scan(&auditActor, &actorName, &action, &objectKind, &reason, &beforeStatus, &afterStatus); err != nil {
+		t.Fatal(err)
+	}
+	if auditActor != operatorID || actorName != "Li Wei" || action != "platform.job.replayed" || objectKind != "job" || reason != request.Reason || beforeStatus != "dead" || afterStatus != "pending" {
+		t.Fatalf("replay audit = actor:%s/%s action:%s kind:%s reason:%s states:%s/%s", auditActor, actorName, action, objectKind, reason, beforeStatus, afterStatus)
 	}
 	replayed, ok, err := store.Claim(ctx, "worker-b", now.Add(time.Minute), time.Minute)
 	if err != nil || !ok || replayed.Attempts != 1 {
 		t.Fatalf("replayed claim = %#v, %v, %v", replayed, ok, err)
+	}
+}
+
+func testReplayAuditFailureRollsJobBack(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New()
+	insertJob(t, ctx, pool, id, "work", id.String(), now, 1)
+	store := NewStore(pool)
+	if _, ok, err := store.Claim(ctx, "worker-a", now, time.Minute); err != nil || !ok {
+		t.Fatalf("claim = %v, %v", ok, err)
+	}
+	if failed, err := store.Fail(ctx, id, "worker-a", now, now, "HANDLER_FAILED", false); err != nil || !failed {
+		t.Fatalf("fail = %v, %v", failed, err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE FUNCTION platform.reject_job_replay_audit_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit unavailable'; END $$; CREATE TRIGGER reject_job_replay_audit_test BEFORE INSERT ON platform.audit_log FOR EACH ROW WHEN (NEW.action='platform.job.replayed') EXECUTE FUNCTION platform.reject_job_replay_audit_test()`); err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_job_replay_audit_test ON platform.audit_log; DROP FUNCTION IF EXISTS platform.reject_job_replay_audit_test()`)
+	request := jobs.ReplayRequest{JobID: id, OperatorID: uuid.New(), OperatorName: "Li Wei", Reason: "must be audited", OccurredAt: now.Add(time.Minute)}
+	if replayed, err := store.Replay(ctx, request); err == nil || replayed {
+		t.Fatalf("replay with rejected audit = %v, %v", replayed, err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, id).Scan(&status); err != nil || status != "dead" {
+		t.Fatalf("job after audit rollback = %q, %v", status, err)
 	}
 }
 

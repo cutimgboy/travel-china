@@ -1,12 +1,9 @@
 package bootstrap
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -159,8 +156,9 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	outboxStore := outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger))
 	metrics := newWorkerMetrics(pool.Ping)
 	jobLogger := newSlogJobObserver(logger)
-	maintenance := newMaintenanceLoop(jobStore, outboxStore, logger)
+	maintenance := newMaintenanceLoop(jobStore, outboxStore, contentpostgres.NewImportOperationalStore(pool), logger)
 	maintenance.observeBacklog = metrics.SetOutboxBacklog
+	maintenance.observeImports = metrics.SetImportSnapshot
 	return &Worker{
 		DB:         pool,
 		dispatcher: outbox.NewDispatcher(outboxStore, mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
@@ -197,26 +195,15 @@ func registerWorkerMappers(registry *outbox.Registry) error {
 }
 
 func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
-	var payload struct {
-		BatchID       string `json:"batchId"`
-		ParserVersion string `json:"parserVersion"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(event.Payload))
-	if err := decoder.Decode(&payload); err != nil {
+	payload, err := importing.DecodeProcessJobPayload(event.Payload)
+	if err != nil {
 		return jobs.Spec{}, fmt.Errorf("decode import process request: %w", err)
 	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return jobs.Spec{}, errors.New("decode import process request: trailing JSON value")
-	}
-	batchID, err := uuid.Parse(payload.BatchID)
-	if err != nil || batchID == uuid.Nil || batchID != event.AggregateID {
+	if payload.BatchID != event.AggregateID {
 		return jobs.Spec{}, errors.New("import process request batchId must match aggregate")
 	}
-	if payload.ParserVersion == "" {
-		payload.ParserVersion = importing.SchemaVersionV1
-	}
 	return jobs.Spec{
-		Kind: "poi_import.process", DedupeKey: batchID.String() + ":" + payload.ParserVersion,
+		Kind: "poi_import.process", DedupeKey: payload.BatchID.String() + ":" + payload.ParserVersion,
 		Payload: append([]byte(nil), event.Payload...), MaxAttempts: 5,
 	}, nil
 }
@@ -264,15 +251,19 @@ func (w *Worker) Run(ctx context.Context) error {
 	if !externalStop {
 		forceWorkerRunner(w.runner)
 	}
-	timedOut := !collectWorkerLoops(results, len(loops)-len(loopErrors), w.shutdownTimeout, &loopErrors)
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), w.shutdownTimeout)
+	defer cancelShutdown()
+	timedOut := !collectWorkerLoops(shutdownCtx, results, len(loops)-len(loopErrors), &loopErrors)
 	if timedOut {
 		loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
 		forceWorkerRunner(w.runner)
-		_ = collectWorkerLoops(results, len(loops)-len(loopErrors)+1, w.shutdownTimeout, &loopErrors)
+		drainReadyWorkerLoops(results, &loopErrors)
 	}
-	closeCtx, closeCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
-	closeErr := w.Close(closeCtx)
-	closeCancel()
+	closeErr := w.Close(shutdownCtx)
+	if !timedOut && errors.Is(closeErr, context.DeadlineExceeded) {
+		timedOut = true
+		loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
+	}
 	if externalStop && !timedOut && allCancellation(loopErrors) {
 		return closeErr
 	}
@@ -284,12 +275,10 @@ func (w *Worker) Run(ctx context.Context) error {
 	return errors.Join(joined...)
 }
 
-func collectWorkerLoops(results <-chan error, remaining int, timeout time.Duration, collected *[]error) bool {
+func collectWorkerLoops(ctx context.Context, results <-chan error, remaining int, collected *[]error) bool {
 	if remaining <= 0 {
 		return true
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
 	for remaining > 0 {
 		select {
 		case err := <-results:
@@ -300,6 +289,17 @@ func collectWorkerLoops(results <-chan error, remaining int, timeout time.Durati
 		}
 	}
 	return true
+}
+
+func drainReadyWorkerLoops(results <-chan error, collected *[]error) {
+	for {
+		select {
+		case err := <-results:
+			*collected = append(*collected, err)
+		default:
+			return
+		}
+	}
 }
 
 func forceWorkerRunner(loop workerLoop) {
@@ -363,10 +363,10 @@ func newSlogReferenceObserver(logger *slog.Logger) poi.ReferenceOrphanObserver {
 	return slogReferenceObserver{logger: logger}
 }
 
-func (o slogReferenceObserver) ObserveReferenceOrphans(ctx context.Context, report poi.OrphanReport) {
-	o.logger.InfoContext(ctx, "reference reconciliation completed", "orphan_total", report.Total)
-	for _, family := range report.Families {
-		o.logger.WarnContext(ctx, "reference orphans detected", "family", family.Family, "count", family.Count, "sample_ids", family.SampleIDs)
+func (o slogReferenceObserver) ObserveReferenceOrphans(ctx context.Context, observation poi.ReferenceObservation) {
+	o.logger.InfoContext(ctx, "reference reconciliation completed", "job_id", observation.JobID, "dedupe_key", observation.DedupeKey, "orphan_total", observation.Report.Total)
+	for _, family := range observation.Report.Families {
+		o.logger.WarnContext(ctx, "reference orphans detected", "job_id", observation.JobID, "dedupe_key", observation.DedupeKey, "family", family.Family, "count", family.Count, "sample_ids", family.SampleIDs)
 	}
 }
 

@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/google/uuid"
 )
@@ -73,6 +75,39 @@ func TestWorkerInternalRouterExposesHealthReadinessAndBoundedMetrics(t *testing.
 	}
 }
 
+func TestWorkerMetricsExposeBoundedDurableImportSnapshot(t *testing.T) {
+	metrics := newWorkerMetrics(func(context.Context) error { return nil })
+	metrics.SetImportSnapshot(importing.OperationalSnapshot{
+		BatchStatuses:    map[string]int64{"uploaded": 2, "future-status": 9},
+		RecordStatuses:   map[string]int64{"suggested_match": 3, "future-status": 8},
+		QualityIssues:    map[string]int64{"missing_coordinates": 4, "future-" + uuid.NewString(): 7},
+		FlowCounts:       map[string]int64{"candidates": 5, "accepted": 1, "future-flow": 6},
+		FailureStages:    map[string]int64{"object_open": 2, "future-stage": 10},
+		OldestPendingAge: 90 * time.Second,
+	})
+	router := newWorkerInternalRouter(func(context.Context) error { return nil }, metrics.registry)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := response.Body.String()
+	for _, want := range []string{
+		`travel_china_worker_import_batches{status="uploaded"} 2`,
+		`travel_china_worker_import_batches{status="unknown"} 9`,
+		`travel_china_worker_import_records{status="suggested_match"} 3`,
+		`travel_china_worker_import_records{status="unknown"} 8`,
+		`travel_china_worker_import_quality_issues{code="missing_coordinates"} 4`,
+		`travel_china_worker_import_quality_issues{code="unknown"} 7`,
+		`travel_china_worker_import_flow{outcome="candidates"} 5`,
+		`travel_china_worker_import_flow{outcome="unknown"} 6`,
+		`travel_china_worker_import_failures{stage="object_open"} 2`,
+		`travel_china_worker_import_failures{stage="unknown"} 10`,
+		`travel_china_worker_import_oldest_pending_seconds 90`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("import metrics missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestSlogJobObserverEmitsStableFailureFieldsWithoutPrivateErrors(t *testing.T) {
 	var output bytes.Buffer
 	observer := newSlogJobObserver(slog.New(slog.NewJSONHandler(&output, nil)))
@@ -97,5 +132,42 @@ func TestSlogJobObserverEmitsStableFailureFieldsWithoutPrivateErrors(t *testing.
 	}
 	if strings.Contains(logged, "raw-secret-handler-error") {
 		t.Fatalf("job failure log leaked raw error: %s", logged)
+	}
+}
+
+func TestWorkerReadinessMetricBoundsBlockingDatabaseProbe(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	metrics := newWorkerMetrics(func(ctx context.Context) error {
+		once.Do(func() { close(started) })
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-release:
+			return errors.New("released test probe")
+		}
+	})
+	router := newWorkerInternalRouter(func(context.Context) error { return nil }, metrics.registry)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	startedAt := time.Now()
+	go func() {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		done <- response
+	}()
+	<-started
+	select {
+	case response := <-done:
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `travel_china_worker_ready 0`) {
+			t.Fatalf("bounded readiness scrape = %d %s", response.Code, response.Body.String())
+		}
+		if elapsed := time.Since(startedAt); elapsed > 200*time.Millisecond {
+			t.Fatalf("readiness scrape exceeded bound: %s", elapsed)
+		}
+	case <-time.After(200 * time.Millisecond):
+		close(release)
+		<-done
+		t.Fatal("metrics scrape was held by an unbounded readiness probe")
 	}
 }

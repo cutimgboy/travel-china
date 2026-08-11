@@ -89,7 +89,13 @@ func (r *ReferenceReconciler) Reconcile(ctx context.Context) (OrphanReport, erro
 }
 
 type ReferenceOrphanObserver interface {
-	ObserveReferenceOrphans(ctx context.Context, report OrphanReport)
+	ObserveReferenceOrphans(ctx context.Context, observation ReferenceObservation)
+}
+
+type ReferenceObservation struct {
+	JobID     uuid.UUID
+	DedupeKey string
+	Report    OrphanReport
 }
 
 type ReferenceJobHandler struct {
@@ -103,13 +109,13 @@ func NewReferenceJobHandler(reconciler *ReferenceReconciler, observer ReferenceO
 
 func (*ReferenceJobHandler) Kind() string { return "reference.reconcile" }
 
-func (h *ReferenceJobHandler) Handle(ctx context.Context, _ jobs.Job) error {
+func (h *ReferenceJobHandler) Handle(ctx context.Context, job jobs.Job) error {
 	report, err := h.reconciler.Reconcile(ctx)
 	if err != nil {
 		return err
 	}
 	if h.observer != nil {
-		h.observer.ObserveReferenceOrphans(ctx, report)
+		h.observer.ObserveReferenceOrphans(ctx, ReferenceObservation{JobID: job.ID, DedupeKey: job.DedupeKey, Report: report})
 	}
 	return nil
 }

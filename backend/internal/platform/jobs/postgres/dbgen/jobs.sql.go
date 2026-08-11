@@ -153,18 +153,110 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) (pgtype.UUID, 
 	return id, err
 }
 
-const markExpiredMaxAttemptJobsDead = `-- name: MarkExpiredMaxAttemptJobsDead :exec
+const insertJobReplayAudit = `-- name: InsertJobReplayAudit :exec
+INSERT INTO platform.audit_log (
+    id,actor_id,actor_name,action,object_kind,object_id,
+    before_state,after_state,request_id,occurred_at
+) VALUES (
+    $1,$2,$3,'platform.job.replayed','job',$4,
+    $5,$6,$7,$8
+)
+`
+
+type InsertJobReplayAuditParams struct {
+	ID          pgtype.UUID        `json:"id"`
+	ActorID     pgtype.UUID        `json:"actor_id"`
+	ActorName   pgtype.Text        `json:"actor_name"`
+	JobID       pgtype.UUID        `json:"job_id"`
+	BeforeState []byte             `json:"before_state"`
+	AfterState  []byte             `json:"after_state"`
+	RequestID   string             `json:"request_id"`
+	OccurredAt  pgtype.Timestamptz `json:"occurred_at"`
+}
+
+func (q *Queries) InsertJobReplayAudit(ctx context.Context, arg InsertJobReplayAuditParams) error {
+	_, err := q.db.Exec(ctx, insertJobReplayAudit,
+		arg.ID,
+		arg.ActorID,
+		arg.ActorName,
+		arg.JobID,
+		arg.BeforeState,
+		arg.AfterState,
+		arg.RequestID,
+		arg.OccurredAt,
+	)
+	return err
+}
+
+const lockJobForReplay = `-- name: LockJobForReplay :one
+SELECT id, kind, dedupe_key, payload, status, attempts, max_attempts, available_at, lease_owner, lease_expires_at, last_error_code, created_at, updated_at, completed_at FROM platform.jobs WHERE id=$1 FOR UPDATE
+`
+
+func (q *Queries) LockJobForReplay(ctx context.Context, id pgtype.UUID) (PlatformJob, error) {
+	row := q.db.QueryRow(ctx, lockJobForReplay, id)
+	var i PlatformJob
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DedupeKey,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.AvailableAt,
+		&i.LeaseOwner,
+		&i.LeaseExpiresAt,
+		&i.LastErrorCode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const markExpiredMaxAttemptJobsDead = `-- name: MarkExpiredMaxAttemptJobsDead :many
 UPDATE platform.jobs
 SET status = 'dead', lease_owner = NULL, lease_expires_at = NULL,
     last_error_code = 'LEASE_EXPIRED_MAX_ATTEMPTS', completed_at = $1, updated_at = $1
 WHERE status = 'running'
   AND lease_expires_at <= $1
   AND attempts >= max_attempts
+RETURNING id, kind, dedupe_key, payload, status, attempts, max_attempts, available_at, lease_owner, lease_expires_at, last_error_code, created_at, updated_at, completed_at
 `
 
-func (q *Queries) MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, markExpiredMaxAttemptJobsDead, now)
-	return err
+func (q *Queries) MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) ([]PlatformJob, error) {
+	rows, err := q.db.Query(ctx, markExpiredMaxAttemptJobsDead, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformJob{}
+	for rows.Next() {
+		var i PlatformJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.DedupeKey,
+			&i.Payload,
+			&i.Status,
+			&i.Attempts,
+			&i.MaxAttempts,
+			&i.AvailableAt,
+			&i.LeaseOwner,
+			&i.LeaseExpiresAt,
+			&i.LastErrorCode,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const renewJobLease = `-- name: RenewJobLease :one
@@ -202,7 +294,7 @@ SET status = 'pending', attempts = 0, available_at = $1,
     lease_owner = NULL, lease_expires_at = NULL, last_error_code = NULL,
     completed_at = NULL, updated_at = $1
 WHERE id = $2 AND status = 'dead'
-RETURNING id
+RETURNING id, kind, dedupe_key, payload, status, attempts, max_attempts, available_at, lease_owner, lease_expires_at, last_error_code, created_at, updated_at, completed_at
 `
 
 type ReplayDeadJobParams struct {
@@ -210,9 +302,24 @@ type ReplayDeadJobParams struct {
 	ID  pgtype.UUID        `json:"id"`
 }
 
-func (q *Queries) ReplayDeadJob(ctx context.Context, arg ReplayDeadJobParams) (pgtype.UUID, error) {
+func (q *Queries) ReplayDeadJob(ctx context.Context, arg ReplayDeadJobParams) (PlatformJob, error) {
 	row := q.db.QueryRow(ctx, replayDeadJob, arg.Now, arg.ID)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i PlatformJob
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DedupeKey,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.MaxAttempts,
+		&i.AvailableAt,
+		&i.LeaseOwner,
+		&i.LeaseExpiresAt,
+		&i.LastErrorCode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
 }

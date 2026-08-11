@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 )
 
@@ -17,9 +18,11 @@ func TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog(t *testing.
 	store := newMaintenanceStoreStub(map[string]int64{"zeta.event": 2, "alpha.event": 1})
 	var output bytes.Buffer
 	var observed map[string]int64
+	var observedImports importing.OperationalSnapshot
 	loop := &maintenanceLoop{
-		enqueuer: store, backlog: store, logger: slog.New(slog.NewJSONHandler(&output, nil)),
+		enqueuer: store, backlog: store, imports: store, logger: slog.New(slog.NewJSONHandler(&output, nil)),
 		observeBacklog: func(counts map[string]int64) { observed = counts },
+		observeImports: func(snapshot importing.OperationalSnapshot) { observedImports = snapshot },
 	}
 
 	if err := loop.RunOnce(context.Background(), now); err != nil {
@@ -47,6 +50,9 @@ func TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog(t *testing.
 	if observed["alpha.event"] != 1 || observed["zeta.event"] != 2 {
 		t.Fatalf("observed backlog = %#v", observed)
 	}
+	if store.snapshotCalls != 2 || observedImports.FlowCounts["candidates"] != 4 {
+		t.Fatalf("observed import snapshot = calls:%d snapshot:%#v", store.snapshotCalls, observedImports)
+	}
 	if maintenanceInterval < time.Minute {
 		t.Fatalf("maintenance interval = %s, must not poll with the 500ms worker cadence", maintenanceInterval)
 	}
@@ -56,7 +62,7 @@ func TestMaintenanceRunsImmediatelyAndOnInjectedTicks(t *testing.T) {
 	now := time.Date(2026, 8, 11, 14, 37, 0, 0, time.UTC)
 	store := newMaintenanceStoreStub(nil)
 	ticks := make(chan time.Time)
-	loop := &maintenanceLoop{enqueuer: store, backlog: store, logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), now: func() time.Time { return now }, ticks: ticks}
+	loop := &maintenanceLoop{enqueuer: store, backlog: store, imports: store, logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), now: func() time.Time { return now }, ticks: ticks}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- loop.Run(ctx) }()
@@ -77,12 +83,20 @@ func TestMaintenanceRunsImmediatelyAndOnInjectedTicks(t *testing.T) {
 }
 
 type maintenanceStoreStub struct {
-	mu         sync.Mutex
-	counts     map[string]int64
-	specs      []jobs.Spec
-	seen       map[string]struct{}
-	scheduled  chan jobs.Spec
-	countCalls int
+	mu            sync.Mutex
+	counts        map[string]int64
+	specs         []jobs.Spec
+	seen          map[string]struct{}
+	scheduled     chan jobs.Spec
+	countCalls    int
+	snapshotCalls int
+}
+
+func (s *maintenanceStoreStub) Snapshot(_ context.Context, _ time.Time) (importing.OperationalSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.snapshotCalls++
+	return importing.OperationalSnapshot{FlowCounts: map[string]int64{"candidates": 4}}, nil
 }
 
 func newMaintenanceStoreStub(counts map[string]int64) *maintenanceStoreStub {

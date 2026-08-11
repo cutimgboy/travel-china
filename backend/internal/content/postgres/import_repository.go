@@ -41,14 +41,14 @@ func (r *importRepository) ClaimProcess(ctx context.Context, batchID uuid.UUID, 
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
-	job, err := lockImportProcessAttempt(ctx, queries, attempt)
-	if err != nil {
-		return importing.ProcessClaim{}, false, err
-	}
 	current, err := queries.LockImportBatchForProcessing(ctx, pgUUID(batchID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return importing.ProcessClaim{}, false, importNotFound()
 	}
+	if err != nil {
+		return importing.ProcessClaim{}, false, err
+	}
+	job, err := lockImportProcessAttempt(ctx, queries, attempt, time.Now().UTC())
 	if err != nil {
 		return importing.ProcessClaim{}, false, err
 	}
@@ -95,10 +95,6 @@ func (r *importRepository) CommitProcess(ctx context.Context, batchID uuid.UUID,
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
-	job, err := lockImportProcessAttempt(ctx, queries, attempt)
-	if err != nil {
-		return err
-	}
 	batch, err := queries.LockImportBatchForProcessing(ctx, pgUUID(batchID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return importNotFound()
@@ -106,10 +102,14 @@ func (r *importRepository) CommitProcess(ctx context.Context, batchID uuid.UUID,
 	if err != nil {
 		return err
 	}
-	if err := validateImportProcessIdentity(job, batchID, batch.ParserVersion); err != nil {
-		return err
-	}
 	if batch.Status == string(importing.BatchStatusReadyForReview) && batch.JobID.Valid && uuidValue(batch.JobID) == attempt.JobID {
+		job, err := lockImportProcessAttempt(ctx, queries, attempt, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if err := validateImportProcessIdentity(job, batchID, batch.ParserVersion); err != nil {
+			return err
+		}
 		return tx.Commit(ctx)
 	}
 	if batch.Status != string(importing.BatchStatusProcessing) || !batch.JobID.Valid || uuidValue(batch.JobID) != attempt.JobID || batch.ParserVersion != prepared.Parsed.ParserVersion || batch.NormalizerVersion != prepared.Parsed.NormalizerVersion || len(prepared.Records) != len(prepared.Parsed.Records) {
@@ -154,6 +154,17 @@ func (r *importRepository) CommitProcess(ctx context.Context, batchID uuid.UUID,
 	} else if err != nil {
 		return err
 	}
+	// Records and batch progress remain invisible in this transaction until the
+	// final, short Job lock proves this exact attempt still owns a live lease.
+	// A heartbeat or reclaim can update the Job while the long writes run; a
+	// reclaim observed here fences the attempt and rolls every write back.
+	job, err := lockImportProcessAttempt(ctx, queries, attempt, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if err := validateImportProcessIdentity(job, batchID, batch.ParserVersion); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -167,14 +178,14 @@ func (r *importRepository) FailProcess(ctx context.Context, batchID uuid.UUID, a
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
-	job, err := lockImportProcessAttempt(ctx, queries, attempt)
-	if err != nil {
-		return err
-	}
 	batch, err := queries.LockImportBatchForProcessing(ctx, pgUUID(batchID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return importNotFound()
 	}
+	if err != nil {
+		return err
+	}
+	job, err := lockImportProcessAttempt(ctx, queries, attempt, time.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -251,7 +262,7 @@ func validProcessAttempt(attempt importing.ProcessAttempt) bool {
 	return attempt.JobID != uuid.Nil && attempt.Attempt > 0 && attempt.LeaseOwner != ""
 }
 
-func lockImportProcessAttempt(ctx context.Context, queries *dbgen.Queries, attempt importing.ProcessAttempt) (dbgen.LockImportProcessAttemptRow, error) {
+func lockImportProcessAttempt(ctx context.Context, queries *dbgen.Queries, attempt importing.ProcessAttempt, now time.Time) (dbgen.LockImportProcessAttemptRow, error) {
 	row, err := queries.LockImportProcessAttempt(ctx, pgUUID(attempt.JobID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return dbgen.LockImportProcessAttemptRow{}, &importing.DomainError{Code: importing.CodeStateConflict}
@@ -259,7 +270,7 @@ func lockImportProcessAttempt(ctx context.Context, queries *dbgen.Queries, attem
 	if err != nil {
 		return dbgen.LockImportProcessAttemptRow{}, err
 	}
-	if row.Kind != "poi_import.process" || row.Status != string(jobs.StatusRunning) || int(row.Attempts) != attempt.Attempt || !row.LeaseOwner.Valid || row.LeaseOwner.String != attempt.LeaseOwner {
+	if row.Kind != "poi_import.process" || row.Status != string(jobs.StatusRunning) || int(row.Attempts) != attempt.Attempt || !row.LeaseOwner.Valid || row.LeaseOwner.String != attempt.LeaseOwner || !row.LeaseExpiresAt.Valid || !row.LeaseExpiresAt.Time.After(now) {
 		return dbgen.LockImportProcessAttemptRow{}, &importing.DomainError{Code: importing.CodeStateConflict}
 	}
 	return row, nil
@@ -267,6 +278,10 @@ func lockImportProcessAttempt(ctx context.Context, queries *dbgen.Queries, attem
 
 func validateImportProcessIdentity(job dbgen.LockImportProcessAttemptRow, batchID uuid.UUID, parserVersion string) error {
 	if job.DedupeKey != batchID.String()+":"+parserVersion {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	payload, err := importing.DecodeProcessJobPayload(job.Payload)
+	if err != nil || payload.BatchID != batchID || payload.ParserVersion != parserVersion {
 		return &importing.DomainError{Code: importing.CodeStateConflict}
 	}
 	return nil

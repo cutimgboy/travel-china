@@ -112,12 +112,13 @@ func TestWorkerForcesRunnerAtShutdownDeadline(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan struct{})
 	runner := &forceStopWorkerLoopStub{started: started, release: make(chan struct{})}
-	closed := 0
+	closeStarted := make(chan struct{}, 1)
 	worker := &Worker{
 		dispatcher: &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
-		runner:     runner, shutdownTimeout: 25 * time.Millisecond, closeDB: func() { closed++ },
+		runner:     runner, shutdownTimeout: 25 * time.Millisecond, closeDB: func() { closeStarted <- struct{}{} },
 	}
 	done := make(chan error, 1)
+	startedAt := time.Now()
 	go func() { done <- worker.Run(ctx) }()
 	<-started
 	cancel()
@@ -126,12 +127,60 @@ func TestWorkerForcesRunnerAtShutdownDeadline(t *testing.T) {
 		if !errors.Is(err, ErrWorkerShutdownTimeout) {
 			t.Fatalf("forced shutdown error = %v, want timeout", err)
 		}
-	case <-time.After(200 * time.Millisecond):
+		if elapsed := time.Since(startedAt); elapsed > 45*time.Millisecond {
+			t.Fatalf("forced shutdown used more than one 25ms budget: %s", elapsed)
+		}
+	case <-time.After(45 * time.Millisecond):
 		t.Fatal("forced shutdown exceeded bound")
 	}
-	if runner.forceCalls != 1 || closed != 1 {
-		t.Fatalf("forced shutdown = force:%d close:%d", runner.forceCalls, closed)
+	select {
+	case <-closeStarted:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("forced shutdown did not start database close")
 	}
+	if runner.forceCalls != 1 {
+		t.Fatalf("forced shutdown calls = %d", runner.forceCalls)
+	}
+}
+
+func TestWorkerUsesOneShutdownDeadlineForLoopDrainAndDatabaseClose(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	drainDelay := 18 * time.Millisecond
+	runner := workerLoopFunc(func(ctx context.Context) error {
+		close(started)
+		<-ctx.Done()
+		time.Sleep(drainDelay)
+		return ctx.Err()
+	})
+	closeRelease := make(chan struct{})
+	worker := &Worker{
+		dispatcher:      &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:          runner,
+		shutdownTimeout: 25 * time.Millisecond,
+		closeDB:         func() { <-closeRelease },
+	}
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-started
+	startedAt := time.Now()
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrWorkerShutdownTimeout) {
+			close(closeRelease)
+			t.Fatalf("shared-deadline error = %v, want worker shutdown timeout", err)
+		}
+		if elapsed := time.Since(startedAt); elapsed > 45*time.Millisecond {
+			close(closeRelease)
+			t.Fatalf("loop drain and database close used separate budgets: %s", elapsed)
+		}
+	case <-time.After(45 * time.Millisecond):
+		close(closeRelease)
+		<-done
+		t.Fatal("worker used another timeout budget for database close")
+	}
+	close(closeRelease)
 }
 
 func TestWorkerCloseHonorsContextAndClosesExactlyOnce(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/tests/fixtures"
 	"github.com/google/uuid"
@@ -17,7 +18,7 @@ func TestReferenceStoreFindsEverySupportedFamilyWithoutGuessingUnknownKinds(t *t
 	defer cancel()
 	pool := migratedPOIPool(t, ctx)
 	store := NewReferenceStore(pool)
-	reconciler := poi.NewReferenceReconciler(store, 3)
+	reconciler := poi.NewReferenceReconciler(store, 10)
 
 	normal, err := reconciler.Reconcile(ctx)
 	if err != nil {
@@ -26,6 +27,7 @@ func TestReferenceStoreFindsEverySupportedFamilyWithoutGuessingUnknownKinds(t *t
 	if normal.Total != 0 {
 		t.Fatalf("normal fixture orphan report = %#v", normal)
 	}
+	assertRetainedHistoryIsNotOrphaned(t, ctx, pool, reconciler)
 	expected := fixtures.InjectReferenceOrphans(t, ctx, pool, testShenzhenID)
 	report, err := reconciler.Reconcile(ctx)
 	if err != nil {
@@ -56,20 +58,9 @@ func TestReferenceStoreFindsEverySupportedFamilyWithoutGuessingUnknownKinds(t *t
 	if len(expected) != 0 {
 		t.Fatalf("missing families = %#v", expected)
 	}
-	assertSoftDeletedTargetsAreInvalid(t, ctx, pool, reconciler, validFamilySamples(report))
 }
 
-func validFamilySamples(report poi.OrphanReport) map[poi.OrphanFamily]uuid.UUID {
-	result := make(map[poi.OrphanFamily]uuid.UUID, len(report.Families))
-	for _, finding := range report.Families {
-		if len(finding.SampleIDs) != 0 {
-			result[finding.Family] = finding.SampleIDs[0]
-		}
-	}
-	return result
-}
-
-func assertSoftDeletedTargetsAreInvalid(t testing.TB, ctx context.Context, pool *pgxpool.Pool, reconciler *poi.ReferenceReconciler, existing map[poi.OrphanFamily]uuid.UUID) {
+func assertRetainedHistoryIsNotOrphaned(t testing.TB, ctx context.Context, pool *pgxpool.Pool, reconciler *poi.ReferenceReconciler) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	deletedCity, citySource, actor := uuid.New(), uuid.New(), uuid.New()
@@ -90,21 +81,19 @@ func assertSoftDeletedTargetsAreInvalid(t testing.TB, ctx context.Context, pool 
 	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_media (id,poi_id,media_asset_id,purpose,sort_order,created_at) VALUES ($1,$2,$3,'gallery',0,$4)`, mediaSource, validPOI, deletedMedia, now); err != nil {
 		t.Fatal(err)
 	}
+	legacyBatch, legacyJob := uuid.New(), uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs (id,kind,dedupe_key,payload,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,'poi_import.process',$2,$3,'succeeded',1,$4,$4,$4)`, legacyJob, legacyBatch.String()+":v1", `{"batchId":"`+legacyBatch.String()+`"}`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,job_id,status,version,created_at,updated_at) VALUES ($1,'legacy','legacy.xlsx',$2,1,$3,'crawler_spreadsheet','unverified','UTC','v1','v1','v1',$4,'ready_for_review',1,$5,$5)`, legacyBatch, strings.Repeat("98", 32), importing.XLSXContentType, legacyJob, now); err != nil {
+		t.Fatal(err)
+	}
 	report, err := reconciler.Reconcile(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, finding := range report.Families {
-		switch finding.Family {
-		case poi.FamilyCity:
-			if finding.Count != 2 || !containsUUID(finding.SampleIDs, citySource) || !containsUUID(finding.SampleIDs, existing[poi.FamilyCity]) {
-				t.Fatalf("soft-deleted city finding = %#v", finding)
-			}
-		case poi.FamilyMedia:
-			if finding.Count != 2 || !containsUUID(finding.SampleIDs, mediaSource) || !containsUUID(finding.SampleIDs, existing[poi.FamilyMedia]) {
-				t.Fatalf("soft-deleted media finding = %#v", finding)
-			}
-		}
+	if report.Total != 0 || len(report.Families) != 0 {
+		t.Fatalf("retained soft-delete/inactive/legacy history reported as orphan: %#v", report)
 	}
 }
 

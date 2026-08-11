@@ -78,7 +78,8 @@ func TestPOIEndToEnd(t *testing.T) {
 			t.Errorf("worker shutdown: %v", err)
 		}
 	})
-	normalReferences := referenceObserver.Wait(t, ctx)
+	normalReferenceObservation := referenceObserver.Wait(t, ctx)
+	normalReferences := normalReferenceObservation.Report
 	if normalReferences.Total != 0 || len(normalReferences.Families) != 0 {
 		t.Fatalf("initial Job-runner reconciliation has reference orphans: %#v", normalReferences)
 	}
@@ -396,9 +397,13 @@ func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool
 	if !enqueued {
 		t.Fatal("injected reference reconciliation was unexpectedly deduplicated")
 	}
-	report := observer.Wait(t, ctx)
-	if report.Total != 33 || len(report.Families) != 29 {
-		t.Fatalf("reference report = total:%d families:%d, want 33/29: %#v", report.Total, len(report.Families), report)
+	observation := observer.Wait(t, ctx)
+	if observation.JobID == uuid.Nil || observation.DedupeKey == "" {
+		t.Fatalf("reference observation is not externally dedupable: %#v", observation)
+	}
+	report := observation.Report
+	if report.Total != 35 || len(report.Families) != 29 {
+		t.Fatalf("reference report = total:%d families:%d, want 35/29: %#v", report.Total, len(report.Families), report)
 	}
 	for _, finding := range report.Families {
 		want, exists := expected[finding.Family]
@@ -429,25 +434,25 @@ func containsE2EUUID(values []uuid.UUID, target uuid.UUID) bool {
 	return false
 }
 
-type e2eReferenceObserver struct{ reports chan poi.OrphanReport }
+type e2eReferenceObserver struct{ reports chan poi.ReferenceObservation }
 
 func newE2EReferenceObserver() *e2eReferenceObserver {
-	return &e2eReferenceObserver{reports: make(chan poi.OrphanReport, 4)}
+	return &e2eReferenceObserver{reports: make(chan poi.ReferenceObservation, 4)}
 }
 
-func (o *e2eReferenceObserver) ObserveReferenceOrphans(ctx context.Context, report poi.OrphanReport) {
-	copyReport := poi.OrphanReport{Total: report.Total, Families: make([]poi.OrphanFinding, len(report.Families))}
-	for index, family := range report.Families {
+func (o *e2eReferenceObserver) ObserveReferenceOrphans(ctx context.Context, observation poi.ReferenceObservation) {
+	copyReport := poi.OrphanReport{Total: observation.Report.Total, Families: make([]poi.OrphanFinding, len(observation.Report.Families))}
+	for index, family := range observation.Report.Families {
 		family.SampleIDs = append([]uuid.UUID(nil), family.SampleIDs...)
 		copyReport.Families[index] = family
 	}
 	select {
-	case o.reports <- copyReport:
+	case o.reports <- poi.ReferenceObservation{JobID: observation.JobID, DedupeKey: observation.DedupeKey, Report: copyReport}:
 	case <-ctx.Done():
 	}
 }
 
-func (o *e2eReferenceObserver) Wait(t *testing.T, ctx context.Context) poi.OrphanReport {
+func (o *e2eReferenceObserver) Wait(t *testing.T, ctx context.Context) poi.ReferenceObservation {
 	t.Helper()
 	timer := time.NewTimer(30 * time.Second)
 	defer timer.Stop()
@@ -456,10 +461,10 @@ func (o *e2eReferenceObserver) Wait(t *testing.T, ctx context.Context) poi.Orpha
 		return report
 	case <-ctx.Done():
 		t.Fatalf("wait for reference reconciliation report: %v", ctx.Err())
-		return poi.OrphanReport{}
+		return poi.ReferenceObservation{}
 	case <-timer.C:
 		t.Fatal("wait for reference reconciliation report exceeded 30s")
-		return poi.OrphanReport{}
+		return poi.ReferenceObservation{}
 	}
 }
 

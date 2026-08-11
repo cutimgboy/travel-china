@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -102,7 +104,7 @@ func TestImportProcessingStoreFencesReclaimedAttemptForSameJobID(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs
 		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
-		VALUES ($1,'poi_import.process',$2,'{}','running',1,5,$3,'worker-a',$4,$3,$3)`, jobID, batchID.String()+":v1", now, now.Add(time.Minute)); err != nil {
+		VALUES ($1,'poi_import.process',$2,$3,'running',1,5,$4,'worker-a',$5,$4,$4)`, jobID, batchID.String()+":v1", `{"batchId":"`+batchID.String()+`"}`, now, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	store := NewImportProcessingStore(pool)
@@ -120,6 +122,15 @@ func TestImportProcessingStoreFencesReclaimedAttemptForSameJobID(t *testing.T) {
 		t.Fatalf("wrong-dedupe attempt claim error = %v, want state conflict", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET dedupe_key=$2 WHERE id=$1`, jobID, batchID.String()+":v1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET payload='{}' WHERE id=$1`, jobID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.ClaimProcess(ctx, batchID, first, now.Add(time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+		t.Fatalf("missing payload identity attempt claim error = %v, want state conflict", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET payload=$2 WHERE id=$1`, jobID, `{"batchId":"`+batchID.String()+`"}`); err != nil {
 		t.Fatal(err)
 	}
 	if _, proceed, err := store.ClaimProcess(ctx, batchID, first, now.Add(time.Second)); err != nil || !proceed {
@@ -193,6 +204,109 @@ func TestImportProcessingStoreLocksAndRevalidatesMatchCandidates(t *testing.T) {
 		}
 		if err := store.CommitProcess(ctx, batchID, attempt, prepared, now.Add(3*time.Minute)); !importing.HasCode(err, importing.CodeStateConflict) {
 			t.Fatalf("commit after candidate moved city = %v, want state conflict", err)
+		}
+		assertImportCommitRolledBack(t, ctx, pool, batchID)
+	})
+}
+
+// This catches CommitProcess holding the Job row lock during record writes:
+// that lock blocks the runner heartbeat until the lease operation times out.
+func TestImportProcessingCommitAllowsHeartbeatAndFencesReclaimBeforeExposure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	const advisoryKey int64 = 920260811
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`
+		CREATE FUNCTION content.pause_import_commit_test() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN PERFORM pg_advisory_xact_lock(%d); RETURN NEW; END $$;
+		CREATE TRIGGER pause_import_commit_test BEFORE INSERT ON content.poi_import_records
+		FOR EACH ROW EXECUTE FUNCTION content.pause_import_commit_test()`, advisoryKey)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `
+			DROP TRIGGER IF EXISTS pause_import_commit_test ON content.poi_import_records;
+			DROP FUNCTION IF EXISTS content.pause_import_commit_test()`)
+	})
+
+	blockCommit := func(t *testing.T, batchID uuid.UUID, attempt importing.ProcessAttempt, prepared importing.PreparedImport, commitAt time.Time) (pgx.Tx, <-chan error) {
+		t.Helper()
+		blocker, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := blocker.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, advisoryKey); err != nil {
+			_ = blocker.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			done <- NewImportProcessingStore(pool).CommitProcess(ctx, batchID, attempt, prepared, commitAt)
+		}()
+		select {
+		case err := <-done:
+			_ = blocker.Rollback(context.Background())
+			t.Fatalf("CommitProcess did not pause in the production record write: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		return blocker, done
+	}
+
+	t.Run("heartbeat renews while record writes are paused", func(t *testing.T) {
+		batchID, _, attempt, prepared := setupPreparedImportMatch(t, ctx, pool, now, "heartbeat-write")
+		blocker, commitDone := blockCommit(t, batchID, attempt, prepared, now.Add(2*time.Second))
+		renewCtx, renewCancel := context.WithTimeout(ctx, 250*time.Millisecond)
+		renewed, renewErr := jobspostgres.NewStore(pool).Renew(renewCtx, attempt.JobID, attempt.LeaseOwner, now.Add(3*time.Second), time.Minute)
+		renewCancel()
+		if renewErr != nil || !renewed {
+			_ = blocker.Rollback(context.Background())
+			<-commitDone
+			t.Fatalf("heartbeat during production commit = %v, %v; want true, nil", renewed, renewErr)
+		}
+		if err := blocker.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-commitDone; err != nil {
+			t.Fatalf("commit after heartbeat: %v", err)
+		}
+	})
+
+	t.Run("reclaim before final Job lock rolls back hidden records", func(t *testing.T) {
+		batchID, _, attempt, prepared := setupPreparedImportMatch(t, ctx, pool, now.Add(time.Minute), "reclaim-write")
+		blocker, commitDone := blockCommit(t, batchID, attempt, prepared, now.Add(time.Minute+2*time.Second))
+		reclaimCtx, reclaimCancel := context.WithTimeout(ctx, 250*time.Millisecond)
+		_, reclaimErr := pool.Exec(reclaimCtx, `UPDATE platform.jobs
+			SET attempts=2,lease_owner='worker-b',lease_expires_at=$2,updated_at=$3
+			WHERE id=$1`, attempt.JobID, now.Add(3*time.Minute), now.Add(time.Minute+3*time.Second))
+		reclaimCancel()
+		if reclaimErr != nil {
+			_ = blocker.Rollback(context.Background())
+			<-commitDone
+			t.Fatalf("reclaim blocked behind long CommitProcess Job lock: %v", reclaimErr)
+		}
+		if err := blocker.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-commitDone; !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("stale commit after reclaim = %v, want state conflict", err)
+		}
+		assertImportCommitRolledBack(t, ctx, pool, batchID)
+	})
+
+	t.Run("expired lease before final Job lock rolls back hidden records", func(t *testing.T) {
+		batchID, _, attempt, prepared := setupPreparedImportMatch(t, ctx, pool, now.Add(2*time.Minute), "expired-write")
+		blocker, commitDone := blockCommit(t, batchID, attempt, prepared, now.Add(2*time.Minute+2*time.Second))
+		if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET lease_expires_at=$2,updated_at=$3 WHERE id=$1`, attempt.JobID, time.Now().UTC().Add(-time.Second), now.Add(2*time.Minute+3*time.Second)); err != nil {
+			_ = blocker.Rollback(context.Background())
+			<-commitDone
+			t.Fatal(err)
+		}
+		if err := blocker.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-commitDone; !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("commit after lease expiry = %v, want state conflict", err)
 		}
 		assertImportCommitRolledBack(t, ctx, pool, batchID)
 	})
@@ -282,7 +396,7 @@ func insertRunningImportJob(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 	t.Helper()
 	if _, err := pool.Exec(ctx, `INSERT INTO platform.jobs
 		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
-		VALUES ($1,'poi_import.process',$2,'{}','running',$3,5,$4,$5,$6,$4,$4)`, jobID, batchID.String()+":v1", attempt, now, owner, now.Add(time.Minute)); err != nil {
+		VALUES ($1,'poi_import.process',$2,$3,'running',$4,5,$5,$6,$7,$5,$5)`, jobID, batchID.String()+":v1", `{"batchId":"`+batchID.String()+`"}`, attempt, now, owner, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 }

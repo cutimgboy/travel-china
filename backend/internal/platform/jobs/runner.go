@@ -95,9 +95,16 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	now := r.clock.Now().UTC()
+	expired, err := r.store.SweepExpired(ctx, now)
+	if err != nil {
+		return false, err
+	}
+	for _, job := range expired {
+		r.observeFailure(ctx, job, CodeLeaseExpiredMaxAttempts, true, 0)
+	}
 	job, claimed, err := r.store.Claim(ctx, r.workerID, now, r.lease)
 	if err != nil || !claimed {
-		return claimed, err
+		return claimed || len(expired) != 0, err
 	}
 	handler, exists := r.handlers[job.Kind]
 	if !exists {
@@ -176,6 +183,8 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 		select {
 		case err := <-result:
 			return err, false
+		case <-handlerCtx.Done():
+			return handlerCtx.Err(), false
 		case <-ticks:
 			now := r.clock.Now().UTC()
 			renewCtx, renewCancel := r.operationContext(ctx)
@@ -183,7 +192,6 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 			renewCancel()
 			if err != nil || !renewed {
 				cancel()
-				<-result
 				return nil, true
 			}
 		}

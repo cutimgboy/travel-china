@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
 )
@@ -20,23 +21,25 @@ const (
 type maintenanceLoop struct {
 	enqueuer       jobs.Enqueuer
 	backlog        outbox.BacklogCounter
+	imports        importing.OperationalSnapshotReader
 	logger         *slog.Logger
 	interval       time.Duration
 	now            func() time.Time
 	ticks          <-chan time.Time
 	observeBacklog func(map[string]int64)
+	observeImports func(importing.OperationalSnapshot)
 }
 
-func newMaintenanceLoop(enqueuer jobs.Enqueuer, backlog outbox.BacklogCounter, logger *slog.Logger) *maintenanceLoop {
+func newMaintenanceLoop(enqueuer jobs.Enqueuer, backlog outbox.BacklogCounter, imports importing.OperationalSnapshotReader, logger *slog.Logger) *maintenanceLoop {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &maintenanceLoop{enqueuer: enqueuer, backlog: backlog, logger: logger, interval: maintenanceInterval, now: time.Now}
+	return &maintenanceLoop{enqueuer: enqueuer, backlog: backlog, imports: imports, logger: logger, interval: maintenanceInterval, now: time.Now}
 }
 
 func (m *maintenanceLoop) Run(ctx context.Context) error {
-	if m.enqueuer == nil || m.backlog == nil {
-		return errors.New("maintenance enqueuer and backlog counter are required")
+	if m.enqueuer == nil || m.backlog == nil || m.imports == nil {
+		return errors.New("maintenance enqueuer, backlog counter, and import snapshot reader are required")
 	}
 	if m.logger == nil {
 		m.logger = slog.Default()
@@ -81,8 +84,8 @@ func (m *maintenanceLoop) Run(ctx context.Context) error {
 }
 
 func (m *maintenanceLoop) RunOnce(ctx context.Context, now time.Time) error {
-	if m.enqueuer == nil || m.backlog == nil {
-		return errors.New("maintenance enqueuer and backlog counter are required")
+	if m.enqueuer == nil || m.backlog == nil || m.imports == nil {
+		return errors.New("maintenance enqueuer, backlog counter, and import snapshot reader are required")
 	}
 	if m.logger == nil {
 		m.logger = slog.Default()
@@ -102,6 +105,13 @@ func (m *maintenanceLoop) RunOnce(ctx context.Context, now time.Time) error {
 	if m.observeBacklog != nil {
 		m.observeBacklog(counts)
 	}
+	importSnapshot, err := m.imports.Snapshot(ctx, now.UTC())
+	if err != nil {
+		return err
+	}
+	if m.observeImports != nil {
+		m.observeImports(importSnapshot)
+	}
 	kinds := make([]string, 0, len(counts))
 	for kind := range counts {
 		kinds = append(kinds, kind)
@@ -110,6 +120,14 @@ func (m *maintenanceLoop) RunOnce(ctx context.Context, now time.Time) error {
 	for _, kind := range kinds {
 		m.logger.InfoContext(ctx, "outbox undispatched backlog", "event_kind", kind, "undispatched_count", counts[kind])
 	}
+	m.logger.InfoContext(ctx, "import operational snapshot",
+		"oldest_pending_seconds", importSnapshot.OldestPendingAge.Seconds(),
+		"candidate_count", importSnapshot.FlowCounts["candidates"],
+		"accepted_count", importSnapshot.FlowCounts["accepted"],
+		"created_draft_count", importSnapshot.FlowCounts["created_drafts"],
+		"ignored_count", importSnapshot.FlowCounts["ignored"],
+		"field_suggestion_count", importSnapshot.FlowCounts["field_suggestions"],
+	)
 	return nil
 }
 

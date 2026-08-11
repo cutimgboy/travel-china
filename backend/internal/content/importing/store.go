@@ -37,6 +37,22 @@ type Store interface {
 	Resolve(ctx context.Context, request ResolutionRequest, work ResolutionWork) (Record, error)
 }
 
+// OperationalSnapshot is rebuilt from durable import tables by the Worker's
+// low-frequency maintenance loop. Map keys are bounded by the adapter before
+// they reach metric labels.
+type OperationalSnapshot struct {
+	BatchStatuses    map[string]int64
+	RecordStatuses   map[string]int64
+	QualityIssues    map[string]int64
+	FlowCounts       map[string]int64
+	FailureStages    map[string]int64
+	OldestPendingAge time.Duration
+}
+
+type OperationalSnapshotReader interface {
+	Snapshot(context.Context, time.Time) (OperationalSnapshot, error)
+}
+
 type BatchStatus string
 
 const (

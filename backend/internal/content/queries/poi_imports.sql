@@ -92,13 +92,66 @@ ORDER BY row_number, id
 LIMIT sqlc.arg(row_limit);
 
 -- name: LockImportProcessAttempt :one
-SELECT id,kind,dedupe_key,status,attempts,lease_owner
+SELECT id,kind,dedupe_key,payload,status,attempts,lease_owner,lease_expires_at
 FROM platform.jobs
 WHERE id = sqlc.arg(id)
 FOR SHARE;
 
 -- name: LockImportBatchForProcessing :one
 SELECT * FROM content.poi_import_batches WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: GetImportOperationalSignals :many
+WITH signals(signal_group, signal_code, total_count, oldest_at) AS (
+    SELECT 'batch_status'::text, status, count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_batches GROUP BY status
+    UNION ALL
+    SELECT 'record_status', status, count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_records GROUP BY status
+    UNION ALL
+    SELECT 'quality', CASE quality_code
+        WHEN 'missing_coordinates' THEN quality_code
+        WHEN 'missing_media' THEN quality_code
+        WHEN 'invalid_phone' THEN quality_code
+        WHEN 'invalid_price' THEN quality_code
+        WHEN 'invalid_collected_at' THEN quality_code
+        WHEN 'invalid_opening_hours' THEN quality_code
+        WHEN 'building_only_address' THEN quality_code
+        ELSE 'unknown' END,
+        count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_records record
+    CROSS JOIN LATERAL unnest(record.quality_codes) AS quality_code
+    GROUP BY 2
+    UNION ALL
+    SELECT 'flow', 'candidates', count(*)::bigint, NULL::timestamptz FROM content.poi_import_matches
+    UNION ALL
+    SELECT 'flow', 'accepted', count(*)::bigint, NULL::timestamptz FROM content.poi_import_matches WHERE decision='accepted'
+    UNION ALL
+    SELECT 'flow', 'created_drafts', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='create_draft'
+    UNION ALL
+    SELECT 'flow', 'ignored', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='ignore'
+    UNION ALL
+    SELECT 'flow', 'field_suggestions', count(*)::bigint, NULL::timestamptz FROM content.poi_import_field_changes
+    UNION ALL
+    SELECT 'failure_stage', CASE error_code
+        WHEN 'IMPORT_CLAIM_FAILED' THEN 'claim'
+        WHEN 'OBJECT_OPEN_FAILED' THEN 'object_open'
+        WHEN 'OBJECT_READ_FAILED' THEN 'object_read'
+        WHEN 'IMPORT_FILE_INVALID' THEN 'file_validation'
+        WHEN 'IMPORT_TIMEZONE_INVALID' THEN 'timezone_validation'
+        WHEN 'IMPORT_VERSION_MISMATCH' THEN 'version_validation'
+        WHEN 'MATCH_TARGET_UNAVAILABLE' THEN 'match_target'
+        WHEN 'MATCH_GENERATION_FAILED' THEN 'match_generation'
+        WHEN 'IMPORT_COMMIT_FAILED' THEN 'commit'
+        ELSE 'unknown' END,
+        count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_batches WHERE status='failed' GROUP BY 2
+    UNION ALL
+    SELECT 'oldest_pending', 'age', count(*)::bigint, min(created_at)
+    FROM content.poi_import_batches WHERE status IN ('uploaded','processing','ready_for_review','applying')
+)
+SELECT signal_group, signal_code, total_count, oldest_at
+FROM signals
+ORDER BY signal_group, signal_code;
 
 -- name: ClaimImportBatchProcessing :one
 UPDATE content.poi_import_batches

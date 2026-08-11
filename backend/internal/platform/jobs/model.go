@@ -20,12 +20,13 @@ const (
 )
 
 const (
-	CodeHandlerFailed    = "HANDLER_FAILED"
-	CodePermanentFailure = "PERMANENT_FAILURE"
-	CodeHandlerPanic     = "HANDLER_PANIC"
-	CodeUnknownHandler   = "UNKNOWN_HANDLER"
-	CodeHandlerCanceled  = "HANDLER_CANCELED"
-	CodeLeaseLost        = "LEASE_LOST"
+	CodeHandlerFailed           = "HANDLER_FAILED"
+	CodePermanentFailure        = "PERMANENT_FAILURE"
+	CodeHandlerPanic            = "HANDLER_PANIC"
+	CodeUnknownHandler          = "UNKNOWN_HANDLER"
+	CodeHandlerCanceled         = "HANDLER_CANCELED"
+	CodeLeaseLost               = "LEASE_LOST"
+	CodeLeaseExpiredMaxAttempts = "LEASE_EXPIRED_MAX_ATTEMPTS"
 )
 
 type Outcome string
@@ -77,6 +78,14 @@ type Spec struct {
 	DedupeKey   string
 	Payload     json.RawMessage
 	MaxAttempts int
+}
+
+type ReplayRequest struct {
+	JobID        uuid.UUID
+	OperatorID   uuid.UUID
+	OperatorName string
+	Reason       string
+	OccurredAt   time.Time
 }
 
 type permanentError struct{ error }

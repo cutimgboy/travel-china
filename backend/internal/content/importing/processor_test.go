@@ -108,6 +108,24 @@ func TestProcessorRecordsClaimAndCommitStageFailures(t *testing.T) {
 	}
 }
 
+func TestProcessorRecordsFailureWithFreshBoundedContextAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	store := &memoryProcessingStore{
+		batch:                     Batch{ID: uuid.New(), Status: BatchStatusProcessing},
+		requireLiveFailureContext: true,
+	}
+	processor := NewProcessor(store, &processorObjectStore{}, &recordingWorkbookParser{}, &recordingImportTarget{}, ProcessLimits{}, nil)
+
+	err := processor.fail(ctx, store.batch.ID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-a"}, "OBJECT_OPEN_FAILED", context.Canceled, false)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("failure cause = %v, want context cancellation", err)
+	}
+	if store.failures != 1 || store.failCode != "OBJECT_OPEN_FAILED" || !store.failureContextHadDeadline {
+		t.Fatalf("fresh failure operation = calls:%d code:%q deadline:%v", store.failures, store.failCode, store.failureContextHadDeadline)
+	}
+}
+
 func TestProcessorRejectsSameSizedObjectWhoseDigestChangedBeforeParsing(t *testing.T) {
 	original := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
 	replacement := append([]byte(nil), original...)
@@ -176,13 +194,15 @@ func TestProcessorCompletesBatchWhenRawPhoneCannotEnterCanonicalDomain(t *testin
 }
 
 type memoryProcessingStore struct {
-	batch     Batch
-	parsed    ParsedWorkbook
-	commits   int
-	failures  int
-	claimErr  error
-	commitErr error
-	failCode  string
+	batch                     Batch
+	parsed                    ParsedWorkbook
+	commits                   int
+	failures                  int
+	claimErr                  error
+	commitErr                 error
+	failCode                  string
+	requireLiveFailureContext bool
+	failureContextHadDeadline bool
 }
 
 func (s *memoryProcessingStore) ClaimProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, now time.Time) (ProcessClaim, bool, error) {
@@ -212,7 +232,13 @@ func (s *memoryProcessingStore) CommitProcess(_ context.Context, batchID uuid.UU
 	return nil
 }
 
-func (s *memoryProcessingStore) FailProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, code string, now time.Time) error {
+func (s *memoryProcessingStore) FailProcess(ctx context.Context, batchID uuid.UUID, _ ProcessAttempt, code string, now time.Time) error {
+	if s.requireLiveFailureContext {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("failure context was already canceled: %w", err)
+		}
+		_, s.failureContextHadDeadline = ctx.Deadline()
+	}
 	if s.batch.ID != batchID {
 		return &DomainError{Code: CodeNotFound}
 	}

@@ -282,6 +282,92 @@ func (q *Queries) GetImportBatch(ctx context.Context, id pgtype.UUID) (ContentPo
 	return i, err
 }
 
+const getImportOperationalSignals = `-- name: GetImportOperationalSignals :many
+WITH signals(signal_group, signal_code, total_count, oldest_at) AS (
+    SELECT 'batch_status'::text, status, count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_batches GROUP BY status
+    UNION ALL
+    SELECT 'record_status', status, count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_records GROUP BY status
+    UNION ALL
+    SELECT 'quality', CASE quality_code
+        WHEN 'missing_coordinates' THEN quality_code
+        WHEN 'missing_media' THEN quality_code
+        WHEN 'invalid_phone' THEN quality_code
+        WHEN 'invalid_price' THEN quality_code
+        WHEN 'invalid_collected_at' THEN quality_code
+        WHEN 'invalid_opening_hours' THEN quality_code
+        WHEN 'building_only_address' THEN quality_code
+        ELSE 'unknown' END,
+        count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_records record
+    CROSS JOIN LATERAL unnest(record.quality_codes) AS quality_code
+    GROUP BY 2
+    UNION ALL
+    SELECT 'flow', 'candidates', count(*)::bigint, NULL::timestamptz FROM content.poi_import_matches
+    UNION ALL
+    SELECT 'flow', 'accepted', count(*)::bigint, NULL::timestamptz FROM content.poi_import_matches WHERE decision='accepted'
+    UNION ALL
+    SELECT 'flow', 'created_drafts', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='create_draft'
+    UNION ALL
+    SELECT 'flow', 'ignored', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='ignore'
+    UNION ALL
+    SELECT 'flow', 'field_suggestions', count(*)::bigint, NULL::timestamptz FROM content.poi_import_field_changes
+    UNION ALL
+    SELECT 'failure_stage', CASE error_code
+        WHEN 'IMPORT_CLAIM_FAILED' THEN 'claim'
+        WHEN 'OBJECT_OPEN_FAILED' THEN 'object_open'
+        WHEN 'OBJECT_READ_FAILED' THEN 'object_read'
+        WHEN 'IMPORT_FILE_INVALID' THEN 'file_validation'
+        WHEN 'IMPORT_TIMEZONE_INVALID' THEN 'timezone_validation'
+        WHEN 'IMPORT_VERSION_MISMATCH' THEN 'version_validation'
+        WHEN 'MATCH_TARGET_UNAVAILABLE' THEN 'match_target'
+        WHEN 'MATCH_GENERATION_FAILED' THEN 'match_generation'
+        WHEN 'IMPORT_COMMIT_FAILED' THEN 'commit'
+        ELSE 'unknown' END,
+        count(*)::bigint, NULL::timestamptz
+    FROM content.poi_import_batches WHERE status='failed' GROUP BY 2
+    UNION ALL
+    SELECT 'oldest_pending', 'age', count(*)::bigint, min(created_at)
+    FROM content.poi_import_batches WHERE status IN ('uploaded','processing','ready_for_review','applying')
+)
+SELECT signal_group, signal_code, total_count, oldest_at
+FROM signals
+ORDER BY signal_group, signal_code
+`
+
+type GetImportOperationalSignalsRow struct {
+	SignalGroup string             `json:"signal_group"`
+	SignalCode  string             `json:"signal_code"`
+	TotalCount  int64              `json:"total_count"`
+	OldestAt    pgtype.Timestamptz `json:"oldest_at"`
+}
+
+func (q *Queries) GetImportOperationalSignals(ctx context.Context) ([]GetImportOperationalSignalsRow, error) {
+	rows, err := q.db.Query(ctx, getImportOperationalSignals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetImportOperationalSignalsRow{}
+	for rows.Next() {
+		var i GetImportOperationalSignalsRow
+		if err := rows.Scan(
+			&i.SignalGroup,
+			&i.SignalCode,
+			&i.TotalCount,
+			&i.OldestAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getImportRecord = `-- name: GetImportRecord :one
 SELECT id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at FROM content.poi_import_records WHERE id = $1
 `
@@ -666,19 +752,21 @@ func (q *Queries) LockImportMatchCandidates(ctx context.Context, ids []pgtype.UU
 }
 
 const lockImportProcessAttempt = `-- name: LockImportProcessAttempt :one
-SELECT id,kind,dedupe_key,status,attempts,lease_owner
+SELECT id,kind,dedupe_key,payload,status,attempts,lease_owner,lease_expires_at
 FROM platform.jobs
 WHERE id = $1
 FOR SHARE
 `
 
 type LockImportProcessAttemptRow struct {
-	ID         pgtype.UUID `json:"id"`
-	Kind       string      `json:"kind"`
-	DedupeKey  string      `json:"dedupe_key"`
-	Status     string      `json:"status"`
-	Attempts   int32       `json:"attempts"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
+	ID             pgtype.UUID        `json:"id"`
+	Kind           string             `json:"kind"`
+	DedupeKey      string             `json:"dedupe_key"`
+	Payload        []byte             `json:"payload"`
+	Status         string             `json:"status"`
+	Attempts       int32              `json:"attempts"`
+	LeaseOwner     pgtype.Text        `json:"lease_owner"`
+	LeaseExpiresAt pgtype.Timestamptz `json:"lease_expires_at"`
 }
 
 func (q *Queries) LockImportProcessAttempt(ctx context.Context, id pgtype.UUID) (LockImportProcessAttemptRow, error) {
@@ -688,9 +776,11 @@ func (q *Queries) LockImportProcessAttempt(ctx context.Context, id pgtype.UUID) 
 		&i.ID,
 		&i.Kind,
 		&i.DedupeKey,
+		&i.Payload,
 		&i.Status,
 		&i.Attempts,
 		&i.LeaseOwner,
+		&i.LeaseExpiresAt,
 	)
 	return i, err
 }

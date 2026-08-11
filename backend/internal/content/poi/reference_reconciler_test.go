@@ -48,15 +48,17 @@ func TestReferenceReconcileJobReportsWithoutRepairing(t *testing.T) {
 	store := &referenceStoreStub{rows: []OrphanFinding{{Family: FamilyCity, Count: 1, SampleIDs: []uuid.UUID{orphanID}}}}
 	observer := &referenceObserverStub{}
 	handler := NewReferenceJobHandler(NewReferenceReconciler(store, 5), observer)
+	jobID := uuid.New()
+	dedupeKey := "reference.reconcile:2026-08-11T08:00:00Z"
 
 	if handler.Kind() != "reference.reconcile" {
 		t.Fatalf("handler kind = %q", handler.Kind())
 	}
-	if err := handler.Handle(context.Background(), jobs.Job{ID: uuid.New(), Kind: "reference.reconcile"}); err != nil {
+	if err := handler.Handle(context.Background(), jobs.Job{ID: jobID, Kind: "reference.reconcile", DedupeKey: dedupeKey}); err != nil {
 		t.Fatal(err)
 	}
-	if observer.calls != 1 || observer.report.Total != 1 || observer.report.Families[0].SampleIDs[0] != orphanID {
-		t.Fatalf("observer = calls:%d report:%#v", observer.calls, observer.report)
+	if observer.calls != 1 || observer.observation.JobID != jobID || observer.observation.DedupeKey != dedupeKey || observer.observation.Report.Total != 1 || observer.observation.Report.Families[0].SampleIDs[0] != orphanID {
+		t.Fatalf("observer = calls:%d observation:%#v", observer.calls, observer.observation)
 	}
 }
 
@@ -73,11 +75,11 @@ func (s *referenceStoreStub) FindOrphans(_ context.Context, sampleLimit int) ([]
 }
 
 type referenceObserverStub struct {
-	report OrphanReport
-	calls  int
+	observation ReferenceObservation
+	calls       int
 }
 
-func (o *referenceObserverStub) ObserveReferenceOrphans(_ context.Context, report OrphanReport) {
+func (o *referenceObserverStub) ObserveReferenceOrphans(_ context.Context, observation ReferenceObservation) {
 	o.calls++
-	o.report = report
+	o.observation = observation
 }

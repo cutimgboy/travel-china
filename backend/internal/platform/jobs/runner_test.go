@@ -180,6 +180,42 @@ func TestRunnerCancelsAndFencesHandlerWhenHeartbeatLosesOwnership(t *testing.T) 
 	}
 }
 
+func TestRunnerLeaseLossDoesNotWaitForHandlerThatIgnoresCancellation(t *testing.T) {
+	store := newMemoryStore(Job{ID: uuid.New(), Kind: "stuck", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 3})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := NewRunner(store, map[string]Handler{"stuck": stubHandler{kind: "stuck", handle: func(context.Context, Job) error {
+		close(started)
+		<-release
+		return nil
+	}}}, "worker-a", time.Minute, time.Millisecond)
+	heartbeats := make(chan time.Time, 1)
+	runner.heartbeatTicks = func(time.Duration) (<-chan time.Time, func()) { return heartbeats, func() {} }
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(context.Background())
+		done <- err
+	}()
+	<-started
+	store.loseLease("worker-b")
+	heartbeats <- time.Now()
+	select {
+	case err := <-done:
+		if err != nil {
+			close(release)
+			t.Fatal(err)
+		}
+	case <-time.After(40 * time.Millisecond):
+		close(release)
+		<-done
+		t.Fatal("lease-loss path waited for a cancellation-ignoring handler")
+	}
+	close(release)
+	if job := store.snapshot(); job.LeaseOwner != "worker-b" || store.completes != 0 || store.failures != 0 {
+		t.Fatalf("abandoned handler mutated reclaimed job = %#v completes:%d failures:%d", job, store.completes, store.failures)
+	}
+}
+
 func TestRunnerFailureObserverReceivesSanitizedStableFields(t *testing.T) {
 	now := time.Date(2026, 8, 11, 8, 0, 0, 0, time.UTC)
 	jobID := uuid.New()
@@ -197,6 +233,33 @@ func TestRunnerFailureObserverReceivesSanitizedStableFields(t *testing.T) {
 	got := observer.failures[0]
 	if got.JobID != jobID || got.Kind != "import" || got.Attempt != 1 || got.Code != CodeHandlerFailed || !got.Dead || got.Outcome != OutcomeDead || got.Duration < 0 {
 		t.Fatalf("sanitized observation = %#v", got)
+	}
+}
+
+func TestRunnerObservesExpiredMaxAttemptSweepExactlyOnce(t *testing.T) {
+	now := time.Date(2026, 8, 11, 8, 0, 0, 0, time.UTC)
+	expired := now.Add(-time.Second)
+	jobID := uuid.New()
+	store := newMemoryStore(Job{
+		ID: jobID, Kind: "poi_import.process", Payload: json.RawMessage(`{}`), Status: StatusRunning,
+		Attempts: 3, MaxAttempts: 3, LeaseOwner: "lost-worker", LeaseExpiresAt: &expired,
+	})
+	observer := &recordingFailureObserver{}
+	runner := testRunner(store, now)
+	runner.failureObserver = observer
+
+	if worked, err := runner.RunOnce(context.Background()); err != nil || !worked {
+		t.Fatalf("first sweep = %v, %v", worked, err)
+	}
+	if worked, err := runner.RunOnce(context.Background()); err != nil || worked {
+		t.Fatalf("second sweep = %v, %v; want no repeated work", worked, err)
+	}
+	if len(observer.failures) != 1 {
+		t.Fatalf("sweep observations = %#v, want exactly one", observer.failures)
+	}
+	got := observer.failures[0]
+	if got.JobID != jobID || got.Kind != "poi_import.process" || got.Attempt != 3 || got.Code != CodeLeaseExpiredMaxAttempts || !got.Dead || got.Outcome != OutcomeDead {
+		t.Fatalf("sweep observation = %#v", got)
 	}
 }
 
@@ -295,6 +358,20 @@ func (s *memoryStore) Claim(_ context.Context, owner string, now time.Time, leas
 	expires := now.Add(lease)
 	s.job.LeaseExpiresAt = &expires
 	return s.job, true, nil
+}
+
+func (s *memoryStore) SweepExpired(_ context.Context, now time.Time) ([]Job, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.hasJob || s.job.Status != StatusRunning || s.job.LeaseExpiresAt == nil || s.job.LeaseExpiresAt.After(now) || s.job.Attempts < s.job.MaxAttempts {
+		return nil, nil
+	}
+	s.job.Status = StatusDead
+	s.job.LeaseOwner, s.job.LeaseExpiresAt = "", nil
+	s.job.LastErrorCode = CodeLeaseExpiredMaxAttempts
+	s.job.CompletedAt = &now
+	s.job.UpdatedAt = now
+	return []Job{s.job}, nil
 }
 
 func (s *memoryStore) Complete(_ context.Context, id uuid.UUID, owner string, now time.Time) (bool, error) {

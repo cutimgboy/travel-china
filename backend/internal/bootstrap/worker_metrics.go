@@ -4,17 +4,27 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
+const workerReadinessProbeTimeout = 100 * time.Millisecond
+
 type workerMetrics struct {
-	registry      *prometheus.Registry
-	jobOutcomes   *prometheus.CounterVec
-	jobDuration   *prometheus.HistogramVec
-	outboxBacklog *prometheus.GaugeVec
+	registry            *prometheus.Registry
+	jobOutcomes         *prometheus.CounterVec
+	jobDuration         *prometheus.HistogramVec
+	outboxBacklog       *prometheus.GaugeVec
+	importBatches       *prometheus.GaugeVec
+	importRecords       *prometheus.GaugeVec
+	importQuality       *prometheus.GaugeVec
+	importFlow          *prometheus.GaugeVec
+	importFailures      *prometheus.GaugeVec
+	importOldestPending prometheus.Gauge
 }
 
 func newWorkerMetrics(ready func(context.Context) error) *workerMetrics {
@@ -33,6 +43,30 @@ func newWorkerMetrics(ready func(context.Context) error) *workerMetrics {
 			Namespace: "travel_china", Subsystem: "worker", Name: "outbox_undispatched",
 			Help: "Undispatched Outbox events by bounded event kind.",
 		}, []string{"event_kind"}),
+		importBatches: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_batches",
+			Help: "Durable import batches by bounded status at the last maintenance snapshot.",
+		}, []string{"status"}),
+		importRecords: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_records",
+			Help: "Durable import records by bounded status at the last maintenance snapshot.",
+		}, []string{"status"}),
+		importQuality: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_quality_issues",
+			Help: "Durable import quality findings by bounded code at the last maintenance snapshot.",
+		}, []string{"code"}),
+		importFlow: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_flow",
+			Help: "Durable import candidate, decision, draft, ignore, and field-suggestion counts.",
+		}, []string{"outcome"}),
+		importFailures: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_failures",
+			Help: "Failed import batches by bounded processing stage at the last maintenance snapshot.",
+		}, []string{"stage"}),
+		importOldestPending: prometheus.NewGauge(prometheus.GaugeOpts{
+			Namespace: "travel_china", Subsystem: "worker", Name: "import_oldest_pending_seconds",
+			Help: "Age in seconds of the oldest non-terminal import batch at the last maintenance snapshot.",
+		}),
 	}
 	registry.MustRegister(
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
@@ -43,7 +77,12 @@ func newWorkerMetrics(ready func(context.Context) error) *workerMetrics {
 			Namespace: "travel_china", Subsystem: "worker", Name: "ready",
 			Help: "Whether the Worker database dependency is ready.",
 		}, func() float64 {
-			if ready == nil || ready(context.Background()) != nil {
+			if ready == nil {
+				return 0
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), workerReadinessProbeTimeout)
+			defer cancel()
+			if ready(ctx) != nil {
 				return 0
 			}
 			return 1
@@ -51,8 +90,82 @@ func newWorkerMetrics(ready func(context.Context) error) *workerMetrics {
 		metrics.jobOutcomes,
 		metrics.jobDuration,
 		metrics.outboxBacklog,
+		metrics.importBatches,
+		metrics.importRecords,
+		metrics.importQuality,
+		metrics.importFlow,
+		metrics.importFailures,
+		metrics.importOldestPending,
 	)
 	return metrics
+}
+
+func (m *workerMetrics) SetImportSnapshot(snapshot importing.OperationalSnapshot) {
+	if m == nil {
+		return
+	}
+	setBoundedGauge(m.importBatches, snapshot.BatchStatuses, boundedImportBatchStatus)
+	setBoundedGauge(m.importRecords, snapshot.RecordStatuses, boundedImportRecordStatus)
+	setBoundedGauge(m.importQuality, snapshot.QualityIssues, boundedImportQualityCode)
+	setBoundedGauge(m.importFlow, snapshot.FlowCounts, boundedImportFlow)
+	setBoundedGauge(m.importFailures, snapshot.FailureStages, boundedImportFailureStage)
+	m.importOldestPending.Set(snapshot.OldestPendingAge.Seconds())
+}
+
+func setBoundedGauge(gauge *prometheus.GaugeVec, values map[string]int64, bound func(string) string) {
+	gauge.Reset()
+	bounded := make(map[string]int64)
+	for key, count := range values {
+		bounded[bound(key)] += count
+	}
+	for key, count := range bounded {
+		gauge.WithLabelValues(key).Set(float64(count))
+	}
+}
+
+func boundedImportBatchStatus(value string) string {
+	switch value {
+	case "uploaded", "processing", "ready_for_review", "applying", "completed", "failed":
+		return value
+	default:
+		return "unknown"
+	}
+}
+
+func boundedImportRecordStatus(value string) string {
+	switch value {
+	case "unmatched", "suggested_match", "create_draft", "link_existing", "ignored", "invalid":
+		return value
+	default:
+		return "unknown"
+	}
+}
+
+func boundedImportQualityCode(value string) string {
+	switch value {
+	case "missing_coordinates", "missing_media", "invalid_phone", "invalid_price", "invalid_collected_at", "invalid_opening_hours", "building_only_address":
+		return value
+	default:
+		return "unknown"
+	}
+}
+
+func boundedImportFlow(value string) string {
+	switch value {
+	case "candidates", "accepted", "created_drafts", "ignored", "field_suggestions":
+		return value
+	default:
+		return "unknown"
+	}
+}
+
+func boundedImportFailureStage(value string) string {
+	switch value {
+	case "claim", "object_open", "object_read", "file_validation", "timezone_validation", "version_validation", "match_target", "match_generation", "commit":
+		return value
+	default:
+		return "unknown"
+	}
 }
 
 func (m *workerMetrics) ObserveJobOutcome(_ context.Context, observation jobs.Observation) {

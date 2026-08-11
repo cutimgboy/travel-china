@@ -61,14 +61,40 @@ curl --fail http://127.0.0.1:8082/readyz
 curl --fail http://127.0.0.1:8082/metrics
 ```
 
-Worker metrics expose bounded job kind/outcome/error-code labels, job duration, and the maintenance snapshot of undispatched Outbox events. Job IDs and raw handler errors are excluded from metric labels.
+Worker metrics expose bounded job kind/outcome/error-code labels, job duration, and five-minute durable maintenance snapshots. `travel_china_worker_outbox_undispatched` maps Outbox event kinds. Import operations map as follows:
 
-To manually replay one durable Job after it reaches `dead`, use its exact UUID. The command refuses jobs in every other state:
+| Metric | Durable source and bounded labels |
+| --- | --- |
+| `travel_china_worker_import_batches` | Batch totals by the six batch statuses, plus `unknown` |
+| `travel_china_worker_import_records` | Record totals by the six review statuses, plus `unknown` |
+| `travel_china_worker_import_quality_issues` | Seven parser quality codes, plus `unknown` |
+| `travel_china_worker_import_flow` | `candidates`, `accepted`, `created_drafts`, `ignored`, and `field_suggestions` |
+| `travel_china_worker_import_oldest_pending_seconds` | Age of the oldest non-terminal batch |
+| `travel_china_worker_import_failures` | `claim`, `object_open`, `object_read`, `file_validation`, `timezone_validation`, `version_validation`, `match_target`, `match_generation`, `commit`, or `unknown` |
+
+The snapshot is one PostgreSQL statement per maintenance round. A database read failure fails that round instead of presenting stale values as fresh. Job IDs, batch IDs, source fields, raw errors, database URLs, and operator identities are excluded from metric labels.
+
+To manually replay one durable Job after it reaches `dead`, use its exact UUID and explicit operator identity/reason. The command refuses jobs in every other state and never falls back to the API/Worker `DATABASE_URL`:
 
 ```bash
 cd backend
-go run ./cmd/jobctl replay 00000000-0000-0000-0000-000000000001
+JOBCTL_DATABASE_URL='postgres://travel_jobctl:...@db/travel_china?sslmode=require' \
+  go run ./cmd/jobctl replay 00000000-0000-0000-0000-000000000001 \
+  --operator-id 10000000-0000-4000-8000-000000000001 \
+  --operator-name 'Li Wei' \
+  --reason 'verified transient object-store outage'
 ```
+
+Replay and its `platform.job.replayed` audit row commit in the same transaction; if audit insertion fails, the Job remains `dead`. The command's normal output contains only the replayed Job ID. In deployed environments, provision a dedicated login rather than an Admin/API/Worker role; its database grants need only:
+
+```sql
+GRANT CONNECT ON DATABASE travel_china TO travel_jobctl;
+GRANT USAGE ON SCHEMA platform TO travel_jobctl;
+GRANT SELECT, UPDATE ON platform.jobs TO travel_jobctl;
+GRANT INSERT ON platform.audit_log TO travel_jobctl;
+```
+
+Do not grant `travel_jobctl` access to content tables, migrations, schema creation, role administration, or destructive Job operations.
 
 The current production bootstrap deliberately mounts the Admin API with deny-all authorization until identity integration is configured. The automated end-to-end test injects its explicit test authorizer; local infrastructure does not weaken that default.
 
