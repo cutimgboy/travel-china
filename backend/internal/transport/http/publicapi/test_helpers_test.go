@@ -117,20 +117,35 @@ func publicTransportRecordForCategory(category poi.Category) poi.PublicPOI {
 	record.Snapshot.Attraction, record.Snapshot.Restaurant, record.Snapshot.Museum, record.Snapshot.Shopping, record.Snapshot.Experience, record.Snapshot.Embassy = nil, nil, nil, nil, nil, nil
 	switch category {
 	case poi.CategoryAttraction:
-		record.Snapshot.Attraction = &poi.SnapshotAttraction{TypeID: referenceID}
+		duration := int32(90)
+		record.Snapshot.Attraction = &poi.SnapshotAttraction{TypeID: referenceID, RecommendedDurationMinutes: &duration}
 	case poi.CategoryRestaurant:
-		record.Snapshot.Restaurant = &poi.SnapshotRestaurant{CuisineID: referenceID}
+		halal, vegetarian, priceRange := true, false, int16(3)
+		record.Snapshot.Restaurant = &poi.SnapshotRestaurant{CuisineID: referenceID, IsHalal: &halal, IsVegetarian: &vegetarian, PriceRange: &priceRange}
 	case poi.CategoryMuseum:
-		record.Snapshot.Museum = &poi.SnapshotMuseum{TypeID: referenceID}
+		record.Snapshot.Museum = &poi.SnapshotMuseum{TypeID: referenceID, IsFree: true}
 	case poi.CategoryShopping:
-		record.Snapshot.Shopping = &poi.SnapshotShopping{ShoppingTypeID: referenceID}
+		hasDining, hasParking := true, false
+		record.Snapshot.Shopping = &poi.SnapshotShopping{ShoppingTypeID: referenceID, RepresentativeBrands: []string{"Alpha", "Beta"}, HasDiningArea: &hasDining, HasParking: &hasParking}
 	case poi.CategoryExperience:
-		record.Snapshot.Experience = &poi.SnapshotExperience{CategoryID: referenceID}
+		duration := int32(120)
+		record.Snapshot.Experience = &poi.SnapshotExperience{CategoryID: referenceID, DurationMinutes: &duration}
 	case poi.CategoryEmbassy:
 		record.CategoryReference = nil
-		record.Snapshot.Embassy = &poi.SnapshotEmbassy{CountryCode: "CN", MissionType: "embassy", VisaService: false}
+		record.Snapshot.Embassy = &poi.SnapshotEmbassy{CountryCode: "US", MissionType: "consulate", Phone: "+86 20 1234 5678", EmergencyPhone: "+86 20 8765 4321", Website: "https://embassy.example.test", Email: "consular@example.test", ConsularHours: "09:00-12:00", VisaService: true, VisaAppointmentURL: "https://embassy.example.test/appointments"}
 	}
 	return record
+}
+
+func removePublicLocaleBundle(t *testing.T, record *poi.PublicPOI, locale poi.Locale) {
+	t.Helper()
+	translations := record.Snapshot.Translations[:0]
+	for _, translation := range record.Snapshot.Translations {
+		if translation.Locale != locale {
+			translations = append(translations, translation)
+		}
+	}
+	record.Snapshot.Translations = translations
 }
 
 func publicLocaleBundle(locale poi.Locale, name string) []poi.SnapshotTranslation {

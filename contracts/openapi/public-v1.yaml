@@ -39,6 +39,11 @@ paths:
       responses:
         "200":
           description: Published POIs only.
+          headers:
+            Content-Language:
+              description: Ordered, de-duplicated actual locales used by the returned POIs.
+              required: true
+              schema: { type: string, minLength: 2 }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicPoiSummaryPage" }
@@ -60,6 +65,11 @@ paths:
       responses:
         "200":
           description: Published localised POI detail.
+          headers:
+            Content-Language:
+              description: Actual locale used by the returned POI after fallback.
+              required: true
+              schema: { $ref: "./common.yaml#/components/schemas/Locale" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicPoiDetail" }

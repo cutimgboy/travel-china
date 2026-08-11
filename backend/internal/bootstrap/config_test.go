@@ -45,7 +45,7 @@ func TestConfigValidateRejectsInvalidS3Endpoint(t *testing.T) {
 
 func TestConfigValidateRequiresSafePublicMediaBaseURL(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{"", "ftp://cdn.example.test/media/", "https://user:pass@cdn.example.test/media/", "https://cdn.example.test/media/?token=secret", "https://cdn.example.test/media/#fragment"} {
+	for _, raw := range []string{"", "ftp://cdn.example.test/media/", "https://user:pass@cdn.example.test/media/", "https://cdn.example.test/media/?token=secret", "https://cdn.example.test/media/#fragment", "https://cdn.example.test/media/?"} {
 		cfg := completeConfig()
 		cfg.PublicMediaBaseURL = raw
 		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "PUBLIC_MEDIA_BASE_URL") {

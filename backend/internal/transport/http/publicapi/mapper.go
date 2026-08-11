@@ -39,6 +39,11 @@ func publicNamedReference(value poi.PublicNamedReference, actual poi.Locale) (ge
 }
 
 func publicMedia(value poi.PublicPOI, actual poi.Locale, resolver PublicMediaURLResolver) ([]generated.PublicPoiMedia, error) {
+	for key, asset := range value.MediaAssets {
+		if asset.ID != key {
+			return nil, fmt.Errorf("published media asset identity mismatch: map key %s has value %s", key, asset.ID)
+		}
+	}
 	result := make([]generated.PublicPoiMedia, 0, len(value.Snapshot.Media))
 	for _, link := range value.Snapshot.Media {
 		if link.Purpose != "cover" && link.Purpose != "gallery" {
@@ -74,7 +79,7 @@ func summaryFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver Pu
 	if err != nil {
 		return generated.PublicPoiSummary{}, "", err
 	}
-	city, err := publicCity(value.City, actual)
+	city, err := publicCityForSnapshot(value.City, value.Snapshot.CityID, actual)
 	if err != nil {
 		return generated.PublicPoiSummary{}, "", err
 	}
@@ -97,7 +102,7 @@ func detailFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver Pub
 	if err != nil {
 		return generated.PublicPoiDetail{}, "", err
 	}
-	city, err := publicCity(value.City, actual)
+	city, err := publicCityForSnapshot(value.City, value.Snapshot.CityID, actual)
 	if err != nil {
 		return generated.PublicPoiDetail{}, "", err
 	}
@@ -109,13 +114,9 @@ func detailFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver Pub
 	if err != nil {
 		return generated.PublicPoiDetail{}, "", err
 	}
-	facilities := make([]generated.PublicNamedReference, 0, len(value.Facilities))
-	for _, facility := range value.Facilities {
-		item, err := publicNamedReference(facility, actual)
-		if err != nil {
-			return generated.PublicPoiDetail{}, "", err
-		}
-		facilities = append(facilities, item)
+	facilities, err := publicFacilities(value.Snapshot.FacilityIDs, value.Facilities, actual)
+	if err != nil {
+		return generated.PublicPoiDetail{}, "", err
 	}
 	detail := generated.PublicPoiDetail{Id: value.Snapshot.POIID, ObjectKind: generated.PublicPoiDetailObjectKindPoi, PoiCategory: generated.PoiCategory(value.Snapshot.Category), Locale: generated.Locale(actual), Name: content.name, City: city, SortOrder: value.Snapshot.SortOrder, UpdatedAt: value.Snapshot.UpdatedAt, Description: content.description, SeoTitle: content.seoTitle, SeoDescription: content.seoDescription, Address: optionalString(content.address), Summary: optionalString(content.summary), Location: publicLocation(value.Snapshot), ReferencePrice: publicMoney(value.Snapshot.PriceCNY), Phone: value.Snapshot.Phone, OpeningPeriods: opening, Media: media, Facilities: facilities, BestTimeToVisit: optionalString(content.bestTimeToVisit), Tips: optionalString(content.tips), FreePolicy: optionalString(content.freePolicy), CollectionHighlights: optionalString(content.collectionHighlights)}
 	for index := range media {
@@ -128,6 +129,44 @@ func detailFromPublicPOI(value poi.PublicPOI, requested poi.Locale, resolver Pub
 		return generated.PublicPoiDetail{}, "", err
 	}
 	return detail, actual, nil
+}
+
+func publicCityForSnapshot(value poi.PublicCityReference, expectedID openapi_types.UUID, actual poi.Locale) (generated.PublicCityReference, error) {
+	if value.ID != expectedID {
+		return generated.PublicCityReference{}, fmt.Errorf("published city identity mismatch: snapshot %s has enriched city %s", expectedID, value.ID)
+	}
+	return publicCity(value, actual)
+}
+
+func publicFacilities(expectedIDs []openapi_types.UUID, values []poi.PublicNamedReference, actual poi.Locale) ([]generated.PublicNamedReference, error) {
+	byID := make(map[openapi_types.UUID]poi.PublicNamedReference, len(values))
+	for _, value := range values {
+		if _, duplicate := byID[value.ID]; duplicate {
+			return nil, fmt.Errorf("published facility %s is duplicated", value.ID)
+		}
+		byID[value.ID] = value
+	}
+	result := make([]generated.PublicNamedReference, 0, len(expectedIDs))
+	seen := make(map[openapi_types.UUID]struct{}, len(expectedIDs))
+	for _, expectedID := range expectedIDs {
+		if _, duplicate := seen[expectedID]; duplicate {
+			return nil, fmt.Errorf("published snapshot facility %s is duplicated", expectedID)
+		}
+		seen[expectedID] = struct{}{}
+		value, exists := byID[expectedID]
+		if !exists {
+			return nil, fmt.Errorf("published snapshot facility %s is missing enriched facts", expectedID)
+		}
+		item, err := publicNamedReference(value, actual)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	if len(byID) != len(seen) {
+		return nil, fmt.Errorf("published facilities contain facts absent from the snapshot")
+	}
+	return result, nil
 }
 
 type localizedContent struct{ name, description, address, summary, seoTitle, seoDescription, bestTimeToVisit, tips, freePolicy, collectionHighlights string }
@@ -189,9 +228,12 @@ func snapshotHasLocalizedBundle(snapshot poi.SnapshotV1, locale poi.Locale) bool
 }
 
 func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.SnapshotV1, reference *poi.PublicNamedReference, actual poi.Locale) error {
-	publicReference := func() (generated.PublicNamedReference, error) {
+	publicReference := func(expectedID openapi_types.UUID) (generated.PublicNamedReference, error) {
 		if reference == nil {
 			return generated.PublicNamedReference{}, fmt.Errorf("public %s snapshot is missing named reference", snapshot.Category)
+		}
+		if reference.ID != expectedID {
+			return generated.PublicNamedReference{}, fmt.Errorf("public %s reference identity mismatch: snapshot %s has enriched reference %s", snapshot.Category, expectedID, reference.ID)
 		}
 		return publicNamedReference(*reference, actual)
 	}
@@ -200,7 +242,7 @@ func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.Snaps
 		if snapshot.Attraction == nil {
 			return fmt.Errorf("public attraction snapshot is missing category details")
 		}
-		ref, err := publicReference()
+		ref, err := publicReference(snapshot.Attraction.TypeID)
 		if err != nil {
 			return err
 		}
@@ -209,7 +251,7 @@ func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.Snaps
 		if snapshot.Restaurant == nil {
 			return fmt.Errorf("public restaurant snapshot is missing category details")
 		}
-		ref, err := publicReference()
+		ref, err := publicReference(snapshot.Restaurant.CuisineID)
 		if err != nil {
 			return err
 		}
@@ -223,7 +265,7 @@ func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.Snaps
 		if snapshot.Museum == nil {
 			return fmt.Errorf("public museum snapshot is missing category details")
 		}
-		ref, err := publicReference()
+		ref, err := publicReference(snapshot.Museum.TypeID)
 		if err != nil {
 			return err
 		}
@@ -232,7 +274,7 @@ func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.Snaps
 		if snapshot.Shopping == nil {
 			return fmt.Errorf("public shopping snapshot is missing category details")
 		}
-		ref, err := publicReference()
+		ref, err := publicReference(snapshot.Shopping.ShoppingTypeID)
 		if err != nil {
 			return err
 		}
@@ -241,7 +283,7 @@ func publicCategoryDetails(detail *generated.PublicPoiDetail, snapshot poi.Snaps
 		if snapshot.Experience == nil {
 			return fmt.Errorf("public experience snapshot is missing category details")
 		}
-		ref, err := publicReference()
+		ref, err := publicReference(snapshot.Experience.CategoryID)
 		if err != nil {
 			return err
 		}

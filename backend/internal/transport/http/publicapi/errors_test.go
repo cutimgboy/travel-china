@@ -96,7 +96,7 @@ func TestPublicHandlerOmitsMediaWithoutLocalizedAltText(t *testing.T) {
 		t.Fatalf("corrupt whitespace snapshot error escaped strict response: %v", err)
 	}
 	detail, ok := response.(generated.GetPoi200JSONResponse)
-	if !ok || detail.Cover != nil || len(detail.Media) != 1 || detail.Name != "中文名称" {
+	if !ok || detail.Body.Cover != nil || len(detail.Body.Media) != 1 || detail.Body.Name != "中文名称" {
 		t.Fatalf("media omission response = %T %#v", response, response)
 	}
 	if len(observer.events) != 0 {

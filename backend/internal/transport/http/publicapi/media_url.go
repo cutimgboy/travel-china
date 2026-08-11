@@ -21,7 +21,7 @@ func NewBaseURLMediaResolver(raw string) (*BaseURLMediaResolver, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse public media base URL: %w", err)
 	}
-	if base.Scheme != "http" && base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+	if base.Scheme != "http" && base.Scheme != "https" || base.Host == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return nil, fmt.Errorf("public media base URL must be an http(s) URL without credentials, query, or fragment")
 	}
 	base.Path = strings.TrimSuffix(base.Path, "/") + "/"

@@ -88,7 +88,7 @@ func (c Config) Validate() error {
 	}
 	if c.PublicMediaBaseURL == "" {
 		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL is required"))
-	} else if base, err := url.Parse(c.PublicMediaBaseURL); err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
+	} else if base, err := url.Parse(c.PublicMediaBaseURL); err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL must be an http(s) URL without credentials, query, or fragment"))
 	}
 	if c.APIAddr == "" {

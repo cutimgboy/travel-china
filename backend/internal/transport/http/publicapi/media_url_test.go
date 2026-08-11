@@ -20,6 +20,7 @@ func TestBaseURLMediaResolverRejectsUnsafeBaseURLs(t *testing.T) {
 	for _, raw := range []string{
 		"", "ftp://cdn.example.test/public/", "https://user:pass@cdn.example.test/public/",
 		"https://cdn.example.test/public/?token=secret", "https://cdn.example.test/public/#anchor",
+		"https://cdn.example.test/public/?",
 	} {
 		t.Run(raw, func(t *testing.T) {
 			if _, err := NewBaseURLMediaResolver(raw); err == nil {

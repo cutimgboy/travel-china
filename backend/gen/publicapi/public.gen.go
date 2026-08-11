@@ -952,15 +952,23 @@ type ListPoisResponseObject interface {
 	VisitListPoisResponse(w http.ResponseWriter) error
 }
 
-type ListPois200JSONResponse PublicPoiSummaryPage
+type ListPois200ResponseHeaders struct {
+	ContentLanguage string
+}
+
+type ListPois200JSONResponse struct {
+	Body    PublicPoiSummaryPage
+	Headers ListPois200ResponseHeaders
+}
 
 func (response ListPois200JSONResponse) VisitListPoisResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Language", fmt.Sprint(response.Headers.ContentLanguage))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
@@ -1005,15 +1013,23 @@ type GetPoiResponseObject interface {
 	VisitGetPoiResponse(w http.ResponseWriter) error
 }
 
-type GetPoi200JSONResponse PublicPoiDetail
+type GetPoi200ResponseHeaders struct {
+	ContentLanguage Locale
+}
+
+type GetPoi200JSONResponse struct {
+	Body    PublicPoiDetail
+	Headers GetPoi200ResponseHeaders
+}
 
 func (response GetPoi200JSONResponse) VisitGetPoiResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Language", fmt.Sprint(response.Headers.ContentLanguage))
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
 	return err
