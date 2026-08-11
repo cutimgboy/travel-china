@@ -119,7 +119,8 @@ components:
         purpose:
           type: string
           enum: [cover, gallery]
-          x-enum-varnames: [PublicPoiMediaPurposeCover, PublicPoiMediaPurposeGallery]
+          x-enum-varnames:
+            [PublicPoiMediaPurposeCover, PublicPoiMediaPurposeGallery]
         sortOrder: { type: integer, format: int32, minimum: 0 }
         url: { type: string, format: uri, maxLength: 2000 }
         width: { type: integer, minimum: 1 }
@@ -128,7 +129,8 @@ components:
     PublicPoiSummary:
       type: object
       additionalProperties: false
-      required: [id, objectKind, poiCategory, locale, name, city, sortOrder, updatedAt]
+      required:
+        [id, objectKind, poiCategory, locale, name, city, sortOrder, updatedAt]
       properties:
         id: { type: string, format: uuid }
         objectKind: { type: string, enum: [poi] }
@@ -195,7 +197,8 @@ components:
         tips: { type: string, maxLength: 2000 }
         freePolicy: { type: string, maxLength: 2000 }
         collectionHighlights: { type: string, maxLength: 4000 }
-        categoryDetails: { $ref: "#/components/schemas/PublicPoiCategoryDetails" }
+        categoryDetails:
+          { $ref: "#/components/schemas/PublicPoiCategoryDetails" }
     PublicPoiSummaryPage:
       type: object
       additionalProperties: false
@@ -272,7 +275,8 @@ components:
       required: [category, experienceCategory]
       properties:
         category: { type: string, enum: [experience] }
-        experienceCategory: { $ref: "#/components/schemas/PublicNamedReference" }
+        experienceCategory:
+          { $ref: "#/components/schemas/PublicNamedReference" }
         durationMinutes: { type: integer, minimum: 1 }
     PublicEmbassyPoiDetails:
       type: object
