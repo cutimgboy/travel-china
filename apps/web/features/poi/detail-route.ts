@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { webLocales, type WebLocale } from "../../lib/i18n/locales";
 import type { PoiDetailOutcome, PoiDetailPage, PoiMedia } from "./model";
-import { canonicalPoiHref } from "./slug";
+import { canonicalPoiHref, parsePoiRouteSegment } from "./slug";
 
 export type PoiDetailRouteAction =
   | { kind: "render"; page: PoiDetailPage }
@@ -30,9 +30,9 @@ export function detailRouteAction(
 export function detailMetadata(
   locale: WebLocale,
   page: PoiDetailPage,
+  languages: Partial<Record<WebLocale, string>>,
 ): Metadata {
   const canonical = canonicalPoiHref(locale, page.id, page.name);
-  const stableSegment = canonical.slice(canonical.lastIndexOf("/") + 1);
   const image = firstPublicMedia(page);
 
   return {
@@ -40,12 +40,7 @@ export function detailMetadata(
     description: page.seoDescription,
     alternates: {
       canonical,
-      languages: Object.fromEntries(
-        webLocales.map((alternateLocale) => [
-          alternateLocale,
-          `/${alternateLocale}/pois/${stableSegment}`,
-        ]),
-      ),
+      languages,
     },
     openGraph: {
       title: page.seoTitle,
@@ -53,6 +48,74 @@ export function detailMetadata(
       ...(image ? { images: [image.url] } : {}),
     },
   };
+}
+
+export async function canonicalLanguageAlternates(
+  routeSegment: string,
+  currentLocale: WebLocale,
+  currentPage: PoiDetailPage,
+  read: (routeSegment: string, locale: WebLocale) => Promise<PoiDetailOutcome>,
+): Promise<Partial<Record<WebLocale, string>>> {
+  const entries = await Promise.all(
+    webLocales.map(
+      async (locale): Promise<readonly [WebLocale, string] | undefined> => {
+        if (locale === currentLocale) {
+          return [
+            locale,
+            canonicalPoiHref(locale, currentPage.id, currentPage.name),
+          ];
+        }
+
+        let outcome: PoiDetailOutcome;
+        try {
+          outcome = await read(routeSegment, locale);
+        } catch {
+          return undefined;
+        }
+
+        switch (outcome.kind) {
+          case "ready":
+            return outcome.page.id === currentPage.id
+              ? [
+                  locale,
+                  canonicalPoiHref(locale, outcome.page.id, outcome.page.name),
+                ]
+              : undefined;
+          case "redirect":
+            return isCanonicalHrefFor(
+              outcome.canonicalHref,
+              locale,
+              currentPage.id,
+            )
+              ? [locale, outcome.canonicalHref]
+              : undefined;
+          case "not-found":
+          case "unavailable":
+            return undefined;
+          default:
+            return assertNever(outcome);
+        }
+      },
+    ),
+  );
+
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is readonly [WebLocale, string] => entry !== undefined,
+    ),
+  );
+}
+
+function isCanonicalHrefFor(
+  href: string,
+  locale: WebLocale,
+  poiId: string,
+): boolean {
+  const prefix = `/${locale}/pois/`;
+  if (!href.startsWith(prefix) || href.includes("?") || href.includes("#")) {
+    return false;
+  }
+  return parsePoiRouteSegment(href.slice(prefix.length))?.id === poiId;
 }
 
 function firstPublicMedia(page: PoiDetailPage): PoiMedia | undefined {

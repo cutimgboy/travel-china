@@ -1,10 +1,29 @@
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import messages from "../../messages/en.json";
+import zhMessages from "../../messages/zh-CN.json";
+import type { WebLocale } from "../../lib/i18n/locales";
 import type { PoiDetailPage } from "./model";
 import { PoiDetail } from "./poi-detail";
+
+vi.mock("../../lib/i18n/routing", () => ({
+  Link: ({
+    children,
+    href,
+    locale,
+    ...props
+  }: {
+    children: React.ReactNode;
+    href: string;
+    locale: string;
+  }) => (
+    <a href={`/${locale}${href}`} {...props}>
+      {children}
+    </a>
+  ),
+}));
 
 const poiId = "6d1f1f1e-1234-4abc-8def-1234567890ab";
 const cityId = "b4fabbcb-1234-4abc-8def-1234567890ab";
@@ -54,6 +73,27 @@ const basePage: Omit<PoiDetailPage, "category" | "categoryDetails"> = {
       url: "https://media.example/gallery-1.jpg",
       altText: "A gallery view",
     },
+    {
+      mediaAssetId: "gallery-two",
+      purpose: "gallery",
+      sortOrder: 2,
+      url: "https://media.example/gallery-2.jpg",
+      altText: "A second gallery view",
+    },
+    {
+      mediaAssetId: "gallery-three",
+      purpose: "gallery",
+      sortOrder: 3,
+      url: "https://media.example/gallery-3.jpg",
+      altText: "A third gallery view",
+    },
+    {
+      mediaAssetId: "gallery-four",
+      purpose: "gallery",
+      sortOrder: 4,
+      url: "https://media.example/gallery-4.jpg",
+      altText: "A fourth gallery view",
+    },
   ],
   facilities: [{ id: "facility-id", code: "wifi", name: "Free Wi-Fi" }],
   bestTimeToVisit: "October to March",
@@ -78,8 +118,8 @@ const pages: readonly PoiDetailPage[] = [
     categoryDetails: {
       category: "restaurant",
       cuisine: { id: "cuisine-id", code: "cantonese", name: "Cantonese" },
-      isHalal: true,
-      isVegetarian: true,
+      isHalal: false,
+      isVegetarian: false,
       priceRange: 3,
     },
   },
@@ -89,7 +129,7 @@ const pages: readonly PoiDetailPage[] = [
     categoryDetails: {
       category: "museum",
       type: { id: "type-id", code: "history", name: "History museum" },
-      isFree: true,
+      isFree: false,
     },
   },
   {
@@ -99,8 +139,8 @@ const pages: readonly PoiDetailPage[] = [
       category: "shopping",
       shoppingType: { id: "mall-id", code: "mall", name: "Shopping mall" },
       representativeBrands: ["Brand One", "Brand Two"],
-      hasDiningArea: true,
-      hasParking: true,
+      hasDiningArea: false,
+      hasParking: false,
     },
   },
   {
@@ -128,31 +168,80 @@ const pages: readonly PoiDetailPage[] = [
       website: "https://example.gov/embassy",
       email: "help@example.gov",
       consularHours: "09:00–16:00",
-      visaService: true,
+      visaService: false,
       visaAppointmentUrl: "https://example.gov/appointment",
     },
   },
 ];
 
-function renderDetail(page: PoiDetailPage) {
+function renderDetail(
+  page: PoiDetailPage,
+  locale: WebLocale = "en",
+  catalog: typeof messages = messages,
+) {
   return render(
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-      <PoiDetail locale="en" page={page} />
+    <NextIntlClientProvider locale={locale} messages={catalog} timeZone="UTC">
+      <PoiDetail locale={locale} page={page} />
     </NextIntlClientProvider>,
   );
 }
 
 describe("PoiDetail", () => {
   it.each([
-    ["attraction", "Coastal landmark", "90 minutes"],
-    ["restaurant", "Cantonese", "Price range: 3"],
-    ["museum", "History museum", "Free admission"],
-    ["shopping", "Shopping mall", "Brand One, Brand Two"],
-    ["experience", "Craft workshop", "120 minutes"],
-    ["embassy", "US", "Consular services available"],
+    [
+      "attraction",
+      [
+        ["Type", "Coastal landmark"],
+        ["Recommended duration", "90 minutes"],
+      ],
+    ],
+    [
+      "restaurant",
+      [
+        ["Cuisine", "Cantonese"],
+        ["Price range", "3"],
+        ["Halal", "No"],
+        ["Vegetarian", "No"],
+      ],
+    ],
+    [
+      "museum",
+      [
+        ["Type", "History museum"],
+        ["Admission", "Paid admission"],
+      ],
+    ],
+    [
+      "shopping",
+      [
+        ["Shopping type", "Shopping mall"],
+        ["Representative brands", "Brand One, Brand Two"],
+        ["Dining area", "No"],
+        ["Parking", "No"],
+      ],
+    ],
+    [
+      "experience",
+      [
+        ["Experience category", "Craft workshop"],
+        ["Duration", "120 minutes"],
+      ],
+    ],
+    [
+      "embassy",
+      [
+        ["Country", "US"],
+        ["Mission type", "Embassy"],
+        ["Phone", "+86 10 1234 5678"],
+        ["Emergency phone", "+86 10 9999 0000"],
+        ["Email", "help@example.gov"],
+        ["Consular hours", "09:00–16:00"],
+        ["Visa service", "No"],
+      ],
+    ],
   ] as const)(
     "renders public shared facts and applicable %s fields",
-    (category, firstCategoryFact, secondCategoryFact) => {
+    (category, categoryFacts) => {
       const page = pages.find((candidate) => candidate.category === category)!;
       renderDetail(page);
 
@@ -168,10 +257,24 @@ describe("PoiDetail", () => {
       expect(
         screen.getByRole("heading", { name: "Reference price" }),
       ).toBeVisible();
-      expect(screen.getByText(/CNY\s+88\.50/)).toBeVisible();
+      expect(
+        screen.getByText(
+          new Intl.NumberFormat("en", {
+            style: "currency",
+            currency: "CNY",
+          }).format(88.5),
+        ),
+      ).toBeVisible();
       expect(screen.getByText("Free Wi-Fi")).toBeVisible();
-      expect(screen.getByText(firstCategoryFact)).toBeVisible();
-      expect(screen.getByText(secondCategoryFact)).toBeVisible();
+      expect(screen.getByText("Children under six enter free.")).toBeVisible();
+      expect(screen.getByText("Ceramics from the Ming dynasty.")).toBeVisible();
+      for (const [label, value] of categoryFacts) {
+        const term = screen
+          .getAllByText(label)
+          .find((candidate) => candidate.tagName === "DT");
+        expect(term).toBeDefined();
+        expect(term!.closest("div")).toHaveTextContent(value);
+      }
     },
   );
 
@@ -183,7 +286,13 @@ describe("PoiDetail", () => {
     );
     expect(screen.getByRole("main").firstElementChild).toHaveClass("max-w-7xl");
     expect(screen.getByLabelText("Gallery")).toHaveClass("h-[360px]");
-    expect(screen.getByLabelText("Gallery")).toHaveClass("lg:grid-cols-2");
+    expect(screen.getByLabelText("Gallery")).toHaveClass(
+      "lg:grid-cols-[3fr_2fr]",
+    );
+    expect(screen.getAllByRole("img")).toHaveLength(5);
+    expect(
+      screen.getByRole("img", { name: "A fourth gallery view" }),
+    ).toBeVisible();
     expect(screen.getByTestId("detail-layout")).toHaveClass("lg:grid-cols-3");
     expect(screen.getByTestId("detail-content")).toHaveClass("lg:col-span-2");
     expect(screen.getByTestId("detail-aside")).toHaveClass("lg:col-span-1");
@@ -200,6 +309,81 @@ describe("PoiDetail", () => {
     expect(
       screen.queryByText(/consultation|purchase/i),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Breadcrumb" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Back to places" }),
+    ).toHaveAttribute("href", "/en/pois");
+  });
+
+  it("uses a full-width gallery with no empty thumbnail pane for one image", () => {
+    renderDetail({ ...pages[0]!, media: [basePage.media[0]!] });
+
+    const gallery = screen.getByLabelText("Gallery");
+    const image = screen.getByRole("img", { name: "Shenzhen Bay at dusk" });
+    expect(gallery).not.toHaveClass("lg:grid-cols-[3fr_2fr]");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(image).toBeVisible();
+    expect(image.parentElement).toHaveClass("h-full");
+    expect(screen.queryByTestId("gallery-thumbnails")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [2, "grid-cols-1", false],
+    [3, "grid-cols-1", false],
+    [4, "grid-cols-2", true],
+    [5, "grid-cols-2", false],
+  ] as const)(
+    "fills the adaptive mosaic without empty gaps for %i images",
+    (count, gridClass, lastSpans) => {
+      renderDetail({ ...pages[0]!, media: basePage.media.slice(0, count) });
+
+      expect(screen.getAllByRole("img")).toHaveLength(count);
+      const thumbnails = screen.getByTestId("gallery-thumbnails");
+      expect(thumbnails).toHaveClass(gridClass);
+      const tiles = screen.getAllByTestId("gallery-thumbnail");
+      expect(tiles).toHaveLength(count - 1);
+      expect(tiles.at(-1)).toHaveClass(lastSpans ? "col-span-2" : "col-span-1");
+    },
+  );
+
+  it("localizes labels, weekday 7, duration, price, and no-image state", () => {
+    const { cover, ...withoutCover } = pages[0]!;
+    expect(cover).toBeDefined();
+    renderDetail(
+      {
+        ...withoutCover,
+        media: [],
+        openingPeriods: [
+          {
+            weekday: 7,
+            opensAt: "09:00",
+            closesAt: "18:00",
+            crossesMidnight: false,
+          },
+        ],
+      },
+      "zh-CN",
+      zhMessages,
+    );
+
+    expect(screen.getByText("暂无图片")).toBeVisible();
+    expect(screen.getByText(/星期日/)).toBeVisible();
+    expect(screen.queryByText(/Sunday/)).not.toBeInTheDocument();
+    expect(screen.getByText("90 分钟")).toBeVisible();
+    expect(
+      screen.getByText(
+        new Intl.NumberFormat("zh-CN", {
+          style: "currency",
+          currency: "CNY",
+        }).format(88.5),
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "返回地点列表" })).toHaveAttribute(
+      "href",
+      "/zh-CN/pois",
+    );
   });
 
   it("hides optional sections and presents a branded no-media state", () => {
@@ -247,6 +431,12 @@ describe("PoiDetail", () => {
       screen.queryByRole("heading", { name: "Reference price" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Children under six enter free."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Ceramics from the Ming dynasty."),
+    ).not.toBeInTheDocument();
   });
 
   it("warns before safe external embassy links and never renders an embassy rating", () => {

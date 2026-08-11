@@ -2,7 +2,7 @@ import { cache } from "react";
 
 import type { WebLocale } from "../../lib/i18n/locales";
 import { createHttpPoiReader } from "./http-adapter";
-import type { PoiReader } from "./model";
+import type { PoiDetailOutcome, PoiReader } from "./model";
 
 let reader: PoiReader | undefined;
 
@@ -11,10 +11,18 @@ export function getPublicPoiReader(): PoiReader {
   return reader;
 }
 
-export const readPoiDetail = cache(
-  async (routeSegment: string, locale: WebLocale) =>
-    getPublicPoiReader().detail(routeSegment, locale),
+export const readPoiDetail = createCachedPoiDetailReader(
+  (routeSegment, locale) => getPublicPoiReader().detail(routeSegment, locale),
 );
+
+export function createCachedPoiDetailReader(
+  detail: (
+    routeSegment: string,
+    locale: WebLocale,
+  ) => Promise<PoiDetailOutcome>,
+) {
+  return cache(detail);
+}
 
 function publicApiBaseURL(): string {
   const value = process.env.PUBLIC_API_BASE_URL;

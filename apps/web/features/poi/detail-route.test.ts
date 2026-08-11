@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { webLocales } from "../../lib/i18n/locales";
 import type { PoiDetailOutcome, PoiDetailPage } from "./model";
-import { detailMetadata, detailRouteAction } from "./detail-route";
+import { canonicalPoiHref } from "./slug";
+import {
+  canonicalLanguageAlternates,
+  detailMetadata,
+  detailRouteAction,
+} from "./detail-route";
 
 const poiId = "6d1f1f1e-1234-4abc-8def-1234567890ab";
 const page: PoiDetailPage = {
@@ -67,27 +72,70 @@ describe("detailRouteAction", () => {
 });
 
 describe("detailMetadata", () => {
-  it("uses public SEO facts, a canonical URL, 13 alternates, and the public image", () => {
-    const metadata = detailMetadata("en", page);
-    const segment = `Shenzhen-Bay-Park-${poiId}`;
+  it("uses localized SEO facts, 13 truly canonical alternates, and the public image", async () => {
+    const localizedPage: PoiDetailPage = {
+      ...page,
+      locale: "zh",
+      name: "深圳湾公园",
+      seoTitle: "深圳湾公园 | 旅迹中国",
+      seoDescription: "规划深圳湾公园之旅。",
+    };
+    const reader = async (
+      _routeSegment: string,
+      locale: (typeof webLocales)[number],
+    ): Promise<PoiDetailOutcome> => {
+      if (locale === "en") {
+        return {
+          kind: "redirect",
+          canonicalHref: `/en/pois/Shenzhen-Bay-Park-${poiId}`,
+        };
+      }
+      return {
+        kind: "ready",
+        page: { ...page, name: `${locale}-park`, locale },
+      };
+    };
+    const languages = await canonicalLanguageAlternates(
+      `深圳湾公园-${poiId}`,
+      "zh-CN",
+      localizedPage,
+      reader,
+    );
+    const metadata = detailMetadata("zh-CN", localizedPage, languages);
 
     expect(metadata).toMatchObject({
-      title: "Shenzhen Bay Park | Travel China",
-      description: "Plan a visit to Shenzhen Bay Park.",
+      title: "深圳湾公园 | 旅迹中国",
+      description: "规划深圳湾公园之旅。",
       alternates: {
-        canonical: `/en/pois/${segment}`,
-        languages: Object.fromEntries(
-          webLocales.map((locale) => [locale, `/${locale}/pois/${segment}`]),
-        ),
+        canonical: `/zh-CN/pois/深圳湾公园-${poiId}`,
+        languages,
       },
       openGraph: {
-        title: "Shenzhen Bay Park | Travel China",
-        description: "Plan a visit to Shenzhen Bay Park.",
+        title: "深圳湾公园 | 旅迹中国",
+        description: "规划深圳湾公园之旅。",
         images: ["https://media.example/shenzhen-bay.jpg"],
       },
     });
     expect(Object.keys(metadata.alternates!.languages!)).toHaveLength(13);
+    expect(languages.en).toBe(`/en/pois/Shenzhen-Bay-Park-${poiId}`);
+    expect(languages.ja).toBe(canonicalPoiHref("ja", poiId, "ja-park"));
     expect(JSON.stringify(metadata)).not.toContain("gallery-id");
+  });
+
+  it("omits a noncanonical alternate when that locale cannot be resolved", async () => {
+    const languages = await canonicalLanguageAlternates(
+      `Shenzhen-Bay-Park-${poiId}`,
+      "en",
+      page,
+      async (_segment, locale) =>
+        locale === "fr"
+          ? { kind: "unavailable", retryable: true }
+          : { kind: "ready", page: { ...page, locale } },
+    );
+
+    expect(languages.en).toBe(`/en/pois/Shenzhen-Bay-Park-${poiId}`);
+    expect(languages.fr).toBeUndefined();
+    expect(Object.keys(languages)).toHaveLength(12);
   });
 
   it("omits Open Graph images when no public media is available", () => {
@@ -96,7 +144,7 @@ describe("detailMetadata", () => {
     expect(cover).toBeUndefined();
 
     expect(
-      detailMetadata("en", { ...withoutMedia, media: [] }).openGraph,
+      detailMetadata("en", { ...withoutMedia, media: [] }, {}).openGraph,
     ).not.toHaveProperty("images");
   });
 });

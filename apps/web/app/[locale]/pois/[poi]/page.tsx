@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 
 import {
+  canonicalLanguageAlternates,
   detailMetadata,
   detailRouteAction,
 } from "../../../../features/poi/detail-route";
@@ -26,7 +27,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const action = detailRouteAction(await readPoiDetail(poi, locale));
   switch (action.kind) {
     case "render":
-      return detailMetadata(locale, action.page);
+      return detailMetadata(
+        locale,
+        action.page,
+        await canonicalLanguageAlternates(
+          poi,
+          locale,
+          action.page,
+          readPoiDetail,
+        ),
+      );
     case "redirect":
       return { alternates: { canonical: action.canonicalHref } };
     case "not-found":

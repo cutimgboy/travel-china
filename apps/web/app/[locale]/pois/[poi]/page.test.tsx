@@ -61,7 +61,15 @@ describe("POI detail route", () => {
   });
 
   it("uses the cached detail read from both the page and Metadata with a 300-second revalidation", async () => {
-    outcome({ kind: "ready", page });
+    mocks.detail.mockImplementation(
+      async (_segment: string, locale: string): Promise<PoiDetailOutcome> =>
+        locale === "en"
+          ? { kind: "ready", page }
+          : {
+              kind: "redirect",
+              canonicalHref: `/${locale}/pois/${locale}-Park-${poiId}`,
+            },
+    );
 
     expect(revalidate).toBe(300);
     await expect(
@@ -70,7 +78,14 @@ describe("POI detail route", () => {
       }),
     ).resolves.toMatchObject({
       title: page.seoTitle,
-      alternates: { canonical: `/en/pois/${canonicalSegment}` },
+      alternates: {
+        canonical: `/en/pois/${canonicalSegment}`,
+        languages: {
+          en: `/en/pois/${canonicalSegment}`,
+          "zh-CN": `/zh-CN/pois/zh-CN-Park-${poiId}`,
+          pt: `/pt/pois/pt-Park-${poiId}`,
+        },
+      },
     });
     render(
       await PoiPage({
@@ -78,9 +93,9 @@ describe("POI detail route", () => {
       }),
     );
 
-    expect(mocks.detail).toHaveBeenCalledTimes(2);
+    expect(mocks.detail).toHaveBeenCalledTimes(14);
     expect(mocks.detail).toHaveBeenNthCalledWith(1, canonicalSegment, "en");
-    expect(mocks.detail).toHaveBeenNthCalledWith(2, canonicalSegment, "en");
+    expect(mocks.detail).toHaveBeenLastCalledWith(canonicalSegment, "en");
     expect(screen.getByRole("heading", { name: page.name })).toBeVisible();
   });
 
@@ -96,11 +111,13 @@ describe("POI detail route", () => {
       `/en/pois/${canonicalSegment}`,
     );
 
+    mocks.detail.mockReset();
     outcome({ kind: "not-found" });
     await PoiPage({
-      params: Promise.resolve({ locale: "en", poi: "malformed" }),
+      params: Promise.resolve({ locale: "en", poi: `missing-${poiId}` }),
     });
     expect(mocks.notFound).toHaveBeenCalledTimes(1);
+    expect(mocks.detail).toHaveBeenCalledWith(`missing-${poiId}`, "en");
   });
 
   it("uses the route error boundary when the public read is unavailable", async () => {

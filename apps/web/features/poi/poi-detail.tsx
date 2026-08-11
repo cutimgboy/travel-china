@@ -1,6 +1,8 @@
 import Image from "next/image";
 import { useFormatter, useTranslations } from "next-intl";
 
+import type { WebLocale } from "../../lib/i18n/locales";
+import { Link } from "../../lib/i18n/routing";
 import type {
   PoiCategoryDetails,
   PoiDetailPage,
@@ -9,7 +11,7 @@ import type {
 } from "./model";
 
 interface PoiDetailProps {
-  locale: string;
+  locale: WebLocale;
   page: PoiDetailPage;
 }
 
@@ -22,12 +24,15 @@ export function PoiDetail({ locale, page }: Readonly<PoiDetailProps>) {
   return (
     <main className="bg-[var(--color-surface-subtle)] py-8 sm:py-10">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <a
-          className="mb-5 inline-flex text-sm font-medium text-[var(--color-action-primary)] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
-          href={`/${locale}/pois`}
-        >
-          {t("detail.back")}
-        </a>
+        <nav aria-label={t("detail.breadcrumb")}>
+          <Link
+            className="mb-5 inline-flex text-sm font-medium text-[var(--color-action-primary)] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)] focus-visible:ring-offset-2 focus-visible:outline-none"
+            href="/pois"
+            locale={locale}
+          >
+            {t("detail.back")}
+          </Link>
+        </nav>
 
         <Gallery categoryName={categoryName} media={gallery} page={page} />
 
@@ -60,24 +65,34 @@ export function PoiDetail({ locale, page }: Readonly<PoiDetailProps>) {
               <p className="mt-4 leading-7 text-[var(--color-text-secondary)]">
                 {page.description}
               </p>
-              {page.bestTimeToVisit || page.tips ? (
+              {page.bestTimeToVisit ||
+              page.tips ||
+              page.freePolicy ||
+              page.collectionHighlights ? (
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   {page.bestTimeToVisit ? (
-                    <InfoTile label="Best time to visit">
+                    <InfoTile label={t("detail.bestTimeToVisit")}>
                       {page.bestTimeToVisit}
                     </InfoTile>
                   ) : null}
                   {page.tips ? (
-                    <InfoTile label="Tips">{page.tips}</InfoTile>
+                    <InfoTile label={t("detail.tips")}>{page.tips}</InfoTile>
+                  ) : null}
+                  {page.freePolicy ? (
+                    <InfoTile label={t("detail.freePolicy")}>
+                      {page.freePolicy}
+                    </InfoTile>
+                  ) : null}
+                  {page.collectionHighlights ? (
+                    <InfoTile label={t("detail.collectionHighlights")}>
+                      {page.collectionHighlights}
+                    </InfoTile>
                   ) : null}
                 </div>
               ) : null}
             </section>
 
-            <CategoryDetails
-              details={page.categoryDetails}
-              formatNumber={(value) => format.number(value)}
-            />
+            <CategoryDetails details={page.categoryDetails} />
           </div>
 
           <aside className="space-y-6 lg:col-span-1" data-testid="detail-aside">
@@ -94,7 +109,7 @@ export function PoiDetail({ locale, page }: Readonly<PoiDetailProps>) {
                   </InfoTile>
                 ) : null}
                 {page.phone ? (
-                  <InfoTile label="Phone">{page.phone}</InfoTile>
+                  <InfoTile label={t("detail.phone")}>{page.phone}</InfoTile>
                 ) : null}
               </section>
             ) : null}
@@ -106,12 +121,13 @@ export function PoiDetail({ locale, page }: Readonly<PoiDetailProps>) {
                 </h2>
                 <p className="mt-2 text-2xl font-semibold text-[var(--color-text-primary)]">
                   {formatReferencePrice(
+                    format,
                     page.referencePrice.amount,
                     page.referencePrice.currency,
                   )}
                 </p>
                 <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-                  Reference information only.
+                  {t("detail.referenceDisclaimer")}
                 </p>
               </section>
             ) : null}
@@ -165,13 +181,28 @@ function Gallery({
     return (
       <section
         aria-label={t("detail.gallery")}
-        className="flex h-[360px] items-end rounded-xl bg-gradient-to-br from-[var(--color-action-primary)] to-[#751124] p-6 shadow-[var(--shadow-raised)]"
+        className="from-action-primary to-action-primary/70 flex h-[360px] items-end rounded-xl bg-gradient-to-br p-6 shadow-[var(--shadow-raised)]"
       >
         <div>
           <p className="text-sm font-medium text-white/80">{categoryName}</p>
           <p className="mt-2 text-2xl font-semibold text-white">{page.name}</p>
-          <p className="mt-3 text-sm text-white/80">No image available</p>
+          <p className="mt-3 text-sm text-white/80">{t("detail.noImage")}</p>
         </div>
+      </section>
+    );
+  }
+
+  if (thumbnails.length === 0) {
+    return (
+      <section
+        aria-label={t("detail.gallery")}
+        className="relative h-[360px] overflow-hidden rounded-xl bg-[var(--color-surface-muted)] shadow-[var(--shadow-raised)]"
+      >
+        <DominantImage
+          categoryName={categoryName}
+          media={dominant}
+          page={page}
+        />
       </section>
     );
   }
@@ -179,75 +210,102 @@ function Gallery({
   return (
     <section
       aria-label={t("detail.gallery")}
-      className="grid h-[360px] overflow-hidden rounded-xl bg-[var(--color-surface-muted)] shadow-[var(--shadow-raised)] lg:grid-cols-2"
+      className="grid h-[360px] overflow-hidden rounded-xl bg-[var(--color-surface-muted)] shadow-[var(--shadow-raised)] lg:grid-cols-[3fr_2fr]"
     >
-      <div className="relative min-h-0 overflow-hidden">
-        <Image
-          alt={dominant.altText}
-          className="h-full w-full object-cover"
-          fill
-          fetchPriority="high"
-          sizes="(min-width: 1024px) 50vw, 100vw"
-          src={dominant.url}
-          unoptimized
-        />
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-6 pt-20 pb-6 text-white">
-          <p className="text-sm font-medium text-white/80">{categoryName}</p>
-          <p className="mt-1 text-2xl font-semibold">{page.name}</p>
-          <p className="mt-1 text-sm text-white/80">{page.city.name}</p>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-px bg-[var(--color-surface-muted)]">
-        {thumbnails.map((item) => (
-          <div className="relative min-h-0" key={item.mediaAssetId}>
-            <Image
-              alt={item.altText}
-              className="object-cover"
-              fill
-              loading="lazy"
-              sizes="(min-width: 1024px) 25vw, 50vw"
-              src={item.url}
-              unoptimized
-            />
-          </div>
-        ))}
+      <DominantImage categoryName={categoryName} media={dominant} page={page} />
+      <div
+        className={`grid ${thumbnailGridClass(thumbnails.length)} gap-px bg-[var(--color-surface-muted)]`}
+        data-testid="gallery-thumbnails"
+      >
+        {thumbnails.map((item, index) => {
+          const spansLastGap = thumbnails.length === 3 && index === 2;
+          return (
+            <div
+              className={`relative min-h-0 ${spansLastGap ? "col-span-2" : "col-span-1"}`}
+              data-testid="gallery-thumbnail"
+              key={item.mediaAssetId}
+            >
+              <Image
+                alt={item.altText}
+                className="object-cover"
+                fill
+                loading="lazy"
+                sizes="(min-width: 1024px) 25vw, 50vw"
+                src={item.url}
+                unoptimized
+              />
+            </div>
+          );
+        })}
       </div>
     </section>
   );
 }
 
+function DominantImage({
+  categoryName,
+  media,
+  page,
+}: Readonly<{
+  categoryName: string;
+  media: PoiMedia;
+  page: PoiDetailPage;
+}>) {
+  return (
+    <div className="relative h-full min-h-0 overflow-hidden">
+      <Image
+        alt={media.altText}
+        className="h-full w-full object-cover"
+        fill
+        fetchPriority="high"
+        sizes="(min-width: 1024px) 60vw, 100vw"
+        src={media.url}
+        unoptimized
+      />
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-6 pt-20 pb-6 text-white">
+        <p className="text-sm font-medium text-white/80">{categoryName}</p>
+        <p className="mt-1 text-2xl font-semibold">{page.name}</p>
+        <p className="mt-1 text-sm text-white/80">{page.city.name}</p>
+      </div>
+    </div>
+  );
+}
+
+function thumbnailGridClass(count: number): string {
+  return count <= 2 ? "grid-cols-1" : "grid-cols-2";
+}
+
 function CategoryDetails({
   details,
-  formatNumber,
-}: Readonly<{
-  details: PoiCategoryDetails;
-  formatNumber(value: number): string;
-}>) {
+}: Readonly<{ details: PoiCategoryDetails }>) {
   const t = useTranslations("Poi");
-  const content = categoryDetailContent(details, formatNumber);
 
   return (
     <section className="bg-surface rounded-xl p-6 shadow-[var(--shadow-raised)]">
       <h2 className="text-xl font-semibold text-[var(--color-text-primary)]">
         {t("detail.categoryDetails")}
       </h2>
-      <dl className="mt-4 grid gap-4 sm:grid-cols-2">{content}</dl>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+        <CategoryDetailContent details={details} />
+      </dl>
     </section>
   );
 }
 
-function categoryDetailContent(
-  details: PoiCategoryDetails,
-  formatNumber: (value: number) => string,
-) {
+function CategoryDetailContent({
+  details,
+}: Readonly<{ details: PoiCategoryDetails }>) {
+  const t = useTranslations("Poi.detail");
   switch (details.category) {
     case "attraction":
       return (
         <>
-          <DetailTile label="Type">{details.type.name}</DetailTile>
+          <DetailTile label={t("type")}>{details.type.name}</DetailTile>
           {details.recommendedDurationMinutes !== undefined ? (
-            <DetailTile label="Recommended duration">
-              {formatNumber(details.recommendedDurationMinutes)} minutes
+            <DetailTile label={t("recommendedDuration")}>
+              {t("minutes", {
+                minutes: details.recommendedDurationMinutes,
+              })}
             </DetailTile>
           ) : null}
         </>
@@ -255,18 +313,20 @@ function categoryDetailContent(
     case "restaurant":
       return (
         <>
-          <DetailTile label="Cuisine">{details.cuisine.name}</DetailTile>
+          <DetailTile label={t("cuisine")}>{details.cuisine.name}</DetailTile>
           {details.priceRange !== undefined ? (
-            <DetailTile label="Price range">
-              Price range: {formatNumber(details.priceRange)}
+            <DetailTile label={t("priceRange")}>
+              {t("number", { value: details.priceRange })}
             </DetailTile>
           ) : null}
-          {details.isHalal ? (
-            <DetailTile label="Dietary">Halal available</DetailTile>
+          {details.isHalal !== undefined ? (
+            <DetailTile label={t("halal")}>
+              {t(details.isHalal ? "yes" : "no")}
+            </DetailTile>
           ) : null}
-          {details.isVegetarian ? (
-            <DetailTile label="Dietary">
-              Vegetarian options available
+          {details.isVegetarian !== undefined ? (
+            <DetailTile label={t("vegetarian")}>
+              {t(details.isVegetarian ? "yes" : "no")}
             </DetailTile>
           ) : null}
         </>
@@ -274,40 +334,44 @@ function categoryDetailContent(
     case "museum":
       return (
         <>
-          <DetailTile label="Type">{details.type.name}</DetailTile>
-          <DetailTile label="Admission">
-            {details.isFree ? "Free admission" : "Paid admission"}
+          <DetailTile label={t("type")}>{details.type.name}</DetailTile>
+          <DetailTile label={t("admission")}>
+            {t(details.isFree ? "freeAdmission" : "paidAdmission")}
           </DetailTile>
         </>
       );
     case "shopping":
       return (
         <>
-          <DetailTile label="Shopping type">
+          <DetailTile label={t("shoppingType")}>
             {details.shoppingType.name}
           </DetailTile>
           {details.representativeBrands.length > 0 ? (
-            <DetailTile label="Representative brands">
+            <DetailTile label={t("representativeBrands")}>
               {details.representativeBrands.join(", ")}
             </DetailTile>
           ) : null}
-          {details.hasDiningArea ? (
-            <DetailTile label="Amenities">Dining area</DetailTile>
+          {details.hasDiningArea !== undefined ? (
+            <DetailTile label={t("diningArea")}>
+              {t(details.hasDiningArea ? "yes" : "no")}
+            </DetailTile>
           ) : null}
-          {details.hasParking ? (
-            <DetailTile label="Amenities">Parking</DetailTile>
+          {details.hasParking !== undefined ? (
+            <DetailTile label={t("parking")}>
+              {t(details.hasParking ? "yes" : "no")}
+            </DetailTile>
           ) : null}
         </>
       );
     case "experience":
       return (
         <>
-          <DetailTile label="Experience category">
+          <DetailTile label={t("experienceCategory")}>
             {details.experienceCategory.name}
           </DetailTile>
           {details.durationMinutes !== undefined ? (
-            <DetailTile label="Duration">
-              {formatNumber(details.durationMinutes)} minutes
+            <DetailTile label={t("duration")}>
+              {t("minutes", { minutes: details.durationMinutes })}
             </DetailTile>
           ) : null}
         </>
@@ -315,42 +379,60 @@ function categoryDetailContent(
     case "embassy":
       return (
         <>
-          <DetailTile label="Country">{details.countryCode}</DetailTile>
-          <DetailTile label="Mission type">{details.missionType}</DetailTile>
+          <DetailTile label={t("country")}>{details.countryCode}</DetailTile>
+          <DetailTile label={t("missionType")}>
+            {t(missionTypeKey(details.missionType))}
+          </DetailTile>
           {details.phone ? (
-            <DetailTile label="Phone">{details.phone}</DetailTile>
+            <DetailTile label={t("phone")}>{details.phone}</DetailTile>
           ) : null}
           {details.emergencyPhone ? (
-            <DetailTile label="Emergency phone">
+            <DetailTile label={t("emergencyPhone")}>
               {details.emergencyPhone}
             </DetailTile>
           ) : null}
           {details.email ? (
-            <DetailTile label="Email">{details.email}</DetailTile>
+            <DetailTile label={t("email")}>{details.email}</DetailTile>
           ) : null}
           {details.consularHours ? (
-            <DetailTile label="Consular hours">
+            <DetailTile label={t("consularHours")}>
               {details.consularHours}
             </DetailTile>
           ) : null}
-          <DetailTile label="Visa service">
-            {details.visaService
-              ? "Consular services available"
-              : "No visa service"}
+          <DetailTile label={t("visaService")}>
+            {t(details.visaService ? "yes" : "no")}
           </DetailTile>
           {details.website ? (
-            <ExternalLink href={details.website} label="Official website" />
+            <ExternalLink href={details.website} label={t("officialWebsite")} />
           ) : null}
           {details.visaAppointmentUrl ? (
             <ExternalLink
               href={details.visaAppointmentUrl}
-              label="Visa appointment"
+              label={t("visaAppointment")}
             />
           ) : null}
         </>
       );
     default:
       return assertNever(details);
+  }
+}
+
+function missionTypeKey(
+  missionType: Extract<
+    PoiCategoryDetails,
+    { category: "embassy" }
+  >["missionType"],
+): "missionEmbassy" | "missionConsulate" | "missionConsulateGeneral" {
+  switch (missionType) {
+    case "embassy":
+      return "missionEmbassy";
+    case "consulate":
+      return "missionConsulate";
+    case "consulate_general":
+      return "missionConsulateGeneral";
+    default:
+      return assertNever(missionType);
   }
 }
 
@@ -407,12 +489,21 @@ function InfoTile({
 function OpeningHours({
   periods,
 }: Readonly<{ periods: readonly PoiOpeningPeriod[] }>) {
+  const format = useFormatter();
+  const t = useTranslations("Poi.detail");
   return (
     <ul className="space-y-1">
       {periods.map((period) => (
         <li key={`${period.weekday}-${period.opensAt}-${period.closesAt}`}>
-          {weekdayName(period.weekday)}: {period.opensAt}–{period.closesAt}
-          {period.crossesMidnight ? " (+1)" : ""}
+          {t("openingPeriod", {
+            weekday: format.dateTime(weekdayDate(period.weekday), {
+              weekday: "long",
+              timeZone: "UTC",
+            }),
+            opensAt: period.opensAt,
+            closesAt: period.closesAt,
+            suffix: period.crossesMidnight ? t("nextDay") : "",
+          })}
         </li>
       ))}
     </ul>
@@ -431,22 +522,25 @@ function galleryMedia(page: PoiDetailPage): readonly PoiMedia[] {
   );
 }
 
-function weekdayName(weekday: number): string {
-  return (
-    [
-      "Sunday",
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-    ][weekday] ?? "Day"
-  );
+function weekdayDate(weekday: number): Date {
+  if (weekday < 1 || weekday > 7) {
+    throw new Error(`Invalid public POI weekday: ${weekday}`);
+  }
+  return new Date(Date.UTC(2024, 0, weekday));
 }
 
-function formatReferencePrice(amount: string, currency: string): string {
-  return `${currency}\u00a0${amount}`;
+function formatReferencePrice(
+  format: ReturnType<typeof useFormatter>,
+  amount: string,
+  currency: string,
+): string {
+  const decimals = amount.includes(".") ? amount.split(".")[1]!.length : 0;
+  return format.number(Number(amount), {
+    style: "currency",
+    currency,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
 }
 
 function assertNever(value: never): never {
