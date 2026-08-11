@@ -8,7 +8,7 @@
   "title": "构建 Admin POI 首期纵向切片",
   "summary": "以视觉等价重建方式，用现有组件库和正式契约实现 Admin Shell、POI 列表、编辑器、草稿预览与首期内容操作。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "needs-input",
   "priority": "high",
   "labels": ["frontend", "admin", "poi", "ui", "accessibility"],
   "source": {
@@ -154,7 +154,7 @@
       {"id": "STEP-004", "title": "实现 POI 列表 RED/GREEN", "description": "测试先行实现 URL 状态、六类页签、统计、筛选、DataTable、分页和页面状态。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/admin/features/poi-management", "apps/admin/app/admin/pois"], "requirementIds": ["REQ-003", "REQ-005"], "acceptanceIds": ["AC-003", "AC-005", "AC-006"], "status": "completed"},
       {"id": "STEP-005", "title": "实现 POI 编辑器 RED/GREEN", "description": "测试先行实现字段组、13 语种、媒体、设施、状态日志、未保存提示和草稿预览。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["apps/admin/features/poi-management", "apps/admin/app/admin/pois"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004", "AC-006"], "status": "completed"},
       {"id": "STEP-006", "title": "接通动作、Gateway 与错误边界", "description": "实现保存、发布、下线、软删除、版本冲突、字段错误和 AdminSession 未授权状态。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["apps/admin/features/poi-management", "apps/admin/lib", "packages/testing"], "requirementIds": ["REQ-005", "REQ-006"], "acceptanceIds": ["AC-005"], "status": "completed"},
-      {"id": "STEP-007", "title": "补齐 Admin 列表契约、接入正式客户端并执行纵向 Smoke", "description": "以 OpenAPI-first 方式实现已批准的关键词/字典/设施/稳定排序、排序专用游标、服务端 total/overview/翻译缺失与 403 增量，重新生成 Go/TypeScript，接入正式 Adapter 与路由，并在显式后端测试身份可用时验证草稿、发布校验、发布和下线。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["contracts/openapi/admin-v1.yaml", "contracts/openapi/common.yaml", "backend/gen/adminapi", "backend/internal/content/poi", "backend/internal/content/queries/pois.sql", "backend/internal/content/postgres", "backend/internal/transport/http/adminapi", "backend/tests/contract", "backend/tests/generatedcontract", "packages/api-client/src/generated/admin", "apps/admin/lib/api", "apps/admin/app/admin/pois", "apps/admin/tests", "apps/admin/package.json", "apps/admin/next.config.ts", "pnpm-lock.yaml"], "requirementIds": ["REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-005", "AC-007", "AC-008"], "status": "completed"},
+      {"id": "STEP-007", "title": "补齐 Admin 列表契约、接入正式客户端并执行纵向 Smoke", "description": "以 OpenAPI-first 方式实现已批准的关键词/字典/设施/稳定排序、排序专用游标、服务端 total/overview/翻译缺失与 403 增量，重新生成 Go/TypeScript，接入正式 Adapter 与路由，并在显式后端测试身份可用时验证草稿、发布校验、发布和下线。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["contracts/openapi/admin-v1.yaml", "contracts/openapi/common.yaml", "backend/gen/adminapi", "backend/internal/content/poi", "backend/internal/content/queries/pois.sql", "backend/internal/content/postgres", "backend/internal/transport/http/adminapi", "backend/tests/contract", "backend/tests/generatedcontract", "packages/api-client/src/generated/admin", "apps/admin/lib/api", "apps/admin/app/admin/pois", "apps/admin/tests", "apps/admin/package.json", "apps/admin/next.config.ts", "pnpm-lock.yaml"], "requirementIds": ["REQ-005", "REQ-006", "REQ-007"], "acceptanceIds": ["AC-005", "AC-007", "AC-008"], "status": "in-progress"},
       {"id": "STEP-008", "title": "集中验证、整体审查与关闭", "description": "运行集中质量门、三张视觉基线、人工视觉验收和一次整体代码审查，记录结果并关闭单一 ticket。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": ["apps/admin", "packages/ui", ".trace/admin-poi/01-build-admin-poi-first-slice", ".scratch/admin-poi"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"], "status": "pending"}
     ]
   },
@@ -168,7 +168,7 @@
     "正式 API Adapter 和纵向 Smoke 必须等待 POI 后端分支安全整合，不得在其活跃脏 worktree 上并发修改。"
   ],
   "dependencies": {"tasks": []},
-  "approval": {"mode": "user", "status": "approved", "reason": "用户于 2026-08-11 逐节确认首期范围、方案 A、Gateway/内存 Adapter、无假登录、草稿预览、数据流、视觉组件和集中测试边界；同日又明确批准 STEP-007 最小 Admin POI 列表 OpenAPI/Go 契约增量。", "approvedAt": "2026-08-11T06:44:24Z"},
+  "approval": {"mode": "user", "status": "needs-input", "reason": "Task 5 复审确认真实生命周期在当前后端中静态不可达：Admin 人工翻译写入为 draft，但发布要求 approved，且新建流程缺少可用媒体关系。继续需要用户批准 V1 人工翻译直接 approved，以及媒体 ID 关联、完整创建保存链和窄状态日志/字典契约修复。", "approvedAt": null},
   "execution": {"baseCommit": "aafa7d3293197ef4b38fd96c1f281a4db50e2ebb", "branch": "codex/admin-poi"},
-  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-11T15:07:22Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-11T15:38:48Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
 }

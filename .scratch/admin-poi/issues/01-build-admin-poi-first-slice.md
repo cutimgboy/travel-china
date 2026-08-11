@@ -1,6 +1,6 @@
 # 构建 Admin POI 首期纵向切片
 
-Status: claimed
+Status: needs-info
 
 Type: feature
 
@@ -34,3 +34,4 @@ Blocked by: none
 - 2026-08-11：正式 API Adapter 与纵向 Smoke 必须等待 POI 后端分支整合；此前里程碑可基于 Gateway 与测试内存 Adapter 独立推进。
 - 2026-08-11：后端整合点 `9fec159` 已提供，准备门确认原契约仍缺列表关键词/字典/设施/排序、服务端 total/overview 和部分 `403`；用户已批准在本 ticket/trace 内以 OpenAPI-first 的最小 Go 增量继续。
 - 2026-08-11：STEP-007 已完成 OpenAPI-first 契约补充、Go/SQL 实现与正式 Admin 路由接线；生成漂移、Admin 单测/类型/lint/build、边界和三张视觉基线通过。真实 PostGIS 测试因当前主机缺少 rootless Docker 而保留为条件门，真实身份 Smoke 因未提供显式测试 Session 而跳过；ticket 保持 claimed，等待 STEP-008。
+- 2026-08-11：Task 5 复审确认当前人工翻译写入始终为 draft，而 V1 发布要求翻译 approved，且新建流程缺少可用媒体关联；真实 Smoke 即使获得测试身份也无法成功。需要用户确认按 V1 语义把后台人工翻译直接标记为 approved，并补齐媒体 ID 关联、完整创建保存链及窄状态日志/字典契约后继续。
