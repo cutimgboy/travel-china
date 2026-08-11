@@ -50,3 +50,43 @@ Travel China 已确认使用两个独立 Next.js 应用，但当前仓库只有�
 
 - [`获批设计`](../../docs/superpowers/specs/2026-08-09-ui-component-library-design.md)
 - [`实施计划`](../../docs/superpowers/plans/2026-08-09-ui-component-library.md)
+
+## DataTable 视觉层级细化
+
+按已批准的[DataTable 视觉细化设计](../../docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md)的方案 A，仅细化 DataTable 的轻边界、左右 gutter、表格滚动区、独立分页底栏与 Story 行操作呈现。此工作不改变公共 props、受控状态、TanStack Adapter、业务列或分页协议。
+
+## UI 质量门审查修正
+
+Task 27 作为 Task 8 的唯一集中修复轮，修复已确认的可执行缺口：让 `on-first-retry` 在 CI 实际可产出 trace，完整覆盖 UI workflow 自身路径，扩展边界 checker 至所有 workspace consumer、组件 CSS、完整导出形式、裸跨应用包名和 sibling-app 相对导入，并把 mutation suite 接入既有 `check:boundaries`，同时保留 Task 8 的精确 `ui:check` 聚合字符串。该修正只保留一种 Next 16.3 首图 preload 策略，并修复 Task 7 map 状态；不改变视觉基线、产品功能或已关闭 trace/result。
+
+## 最终整分支审查修正
+
+Task 28 是 UI component library 分支的唯一 final whole-branch 修复轮，集中关闭最终审查确认的 Server/RSC Seam、已编译 CSS 语义 token、Admin hydration 视觉基线、CI `patches/**` 路径、DataTable `null` cell、Select 受控 open、Next 生成类型、map lifecycle 和 pnpm 11.21.0 lockfile hermeticity 缺口。修正必须逐项保留真实 RED→GREEN，使用 Next 16.3 bundled 官方文档约定，不修改任何已关闭 trace/result 历史，不改变产品文案、业务领域、三大架构或 Task 8 的精确 `ui:check` 顶层命令字符串。
+
+## 最终 scoped re-review 残留修正
+
+Task 29 仅关闭 final scoped re-review 的三个残留：为 Button-as-Next-Link 组合建立可观察的运行时契约、让 UI workflow 与其可执行配置覆盖 `.gitignore` 和 `.scratch/ui-foundation/**`，以及拒绝 lifecycle map 的重复 ticket/编号行。该 corrective task 不改变产品文案、视觉样式、快照、依赖、Next 生成策略、业务逻辑或既有已关闭 trace/result。
+
+## Button slotted marker 稳定性修正
+
+Task 30 仅修正 Task 29 marker 在 Radix `Slot` child 自带普通 `data-slot` 属性时可被覆盖的问题。共享 Button 必须始终拥有 slotted output 的 `data-slot="button"`，同时保持既有 class/style、事件、refs、children 与 loading 契约；不改页面文案、样式、视觉基线或任何已关闭记录。
+
+## UI trace source 可移植性修正
+
+Task 31 修复已关闭 UI trace 的 source references 指向已清理、未跟踪的 SDD 临时文件，导致干净 Git checkout 无法进行 `--check-git` 验证的问题。保留已关闭 trace/result 的不可变历史，在其原引用路径建立最小、可追踪的 Markdown 兼容归档；归档只记录重建来源、原始意图/结论和权威 trace 或 Git 指针，不伪造原始命令输出。质量证明必须来自 implementation commit 的无 hardlink、本地 detached clean clone，覆盖 01–31 的所有 trace、每个 validator-reachable SDD source reference 的 Git 跟踪状态，以及格式与边界质量门；不改变运行时、快照、依赖或 sibling SDD effort。经明确授权，Task 25 已存在的 sibling Task 1 brief 仅原样纳入 Git，以满足其历史 source reference；不修改其内容或 sibling 的其他文件。
+
+## Trace archive tool compatibility 修正
+
+Task 32 supersedes Task 31's tool-policy conclusions without rewriting its closed history. The standard SDD workspace helper writes `.superpowers/sdd/.gitignore` as exactly `*`; durable trace archives remain portable because they are tracked, not because ignore negations preserve them. A load-bearing quality-policy test will enumerate all closed UI trace SDD references, require them to exist and be Git tracked, require temporary artifacts to remain ignored, and exercise a helper roundtrip without a dirty worktree. The UI workflow must trigger when trace/archive policy inputs change. Task 32 also records the prior Task 31 RED command as semantically inaccurate: it described a direct failing validator with exit code zero; Task 32 keeps the immutable history and records a real nonzero/wrapped RED instead.
+
+## Trace archive roundtrip enforcement 修正
+
+Task 33 supersedes only the insufficient executable-proof conclusion in Task 32, without altering any closed Task 31/32 ticket, task, or result. The quality-policy suite must run a real `sdd-workspace`/`review-package` roundtrip inside an isolated temporary Git repository via a repository-versioned helper contract, so a future helper that rewrites a non-standard ignore file fails the gate. Trace SDD source references must be canonical repository-relative paths below `.superpowers/sdd`, with traversal, noncanonical paths, and Git pathspec metacharacters rejected before literal Git pathspec operations. Task 33's result must durably record no-hardlinks detached-clone proof for validators 01–33 and the full required gates.
+
+## Trace archive proof gaps 修正
+
+Task 34 supersedes only Task 33's remaining proof gaps, preserving closed Task31–33 ticket/task/result history. Its isolated helper test first tracks the exact-star SDD ignore file, then runs the v1 review-package/sdd-workspace path and proves the tracked bytes/blob and status remain unchanged while the review artifact stays ignored. SDD source collection must recognize only the exact `.superpowers/sdd` path segment, retaining rejection of malformed SDD values without treating non-SDD filenames as SDD refs. The Task34 trace records explicit durable command, exit-code, count, gate, and clean-status evidence for all 34 validators and a no-hardlinks detached clone through a pre-close evidence commit followed by an immutable close commit.
+
+## Multi-run SDD path normalization 修正
+
+Task 35 corrects only the multi-run separator normalization missed by Task34. Closed trace source collection must identify malformed SDD candidates such as `./.superpowers//sdd/archive.md` and `./.superpowers/sdd//archive.md`, so canonicalization rejects them before they can be silently omitted. The correction is limited to global slash normalization and a regression test; it preserves the closed Task31–34 history, helper behavior, runtime, dependencies, and visual output.

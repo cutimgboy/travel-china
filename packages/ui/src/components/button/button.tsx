@@ -13,11 +13,7 @@ import { mergeClasses } from "../../internal/merge-classes";
 import { buttonStyles } from "./button.styles";
 
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "outline"
-  | "ghost"
-  | "destructive";
+  "primary" | "secondary" | "outline" | "ghost" | "destructive";
 
 export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
@@ -73,17 +69,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         variant = "primary",
         ...slotProps
       } = props;
-      const handleClick = (event: MouseEvent<HTMLElement>) => {
-        if (loading) {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-
-        onClick?.(event);
-      };
+      const clickProps = loading
+        ? {
+            onClick: (event: MouseEvent<HTMLElement>) => {
+              event.preventDefault();
+              event.stopPropagation();
+            },
+          }
+        : onClick === undefined
+          ? {}
+          : { onClick };
       const child = children as ReactElement<{
         children?: ReactNode;
+        "data-slot"?: string;
         onClick?: (event: MouseEvent<HTMLElement>) => void;
       }>;
       const preventSlottedActivation = (event: MouseEvent<HTMLElement>) => {
@@ -94,15 +92,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       return (
         <Slot
           {...slotProps}
+          {...clickProps}
           aria-busy={loading || undefined}
           aria-disabled={loading || undefined}
           className={mergeClasses(buttonStyles({ size, variant }), className)}
-          onClick={handleClick}
+          data-slot="button"
           ref={ref}
         >
           {cloneElement(
             child,
-            loading ? { onClick: preventSlottedActivation } : undefined,
+            {
+              "data-slot": "button",
+              ...(loading ? { onClick: preventSlottedActivation } : {}),
+            },
             withSpinner(child.props.children, loading),
           )}
         </Slot>
@@ -125,6 +127,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...buttonProps}
         aria-busy={loading || undefined}
         className={mergeClasses(buttonStyles({ size, variant }), className)}
+        data-slot="button"
         disabled={disabled || loading}
         ref={ref}
       >

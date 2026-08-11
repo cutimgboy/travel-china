@@ -1,3 +1,7 @@
 export default function HomePage() {
-  return <main>Travel China</main>;
+  return (
+    <main>
+      <a href="/zh-CN/cities">浏览城市</a>
+    </main>
+  );
 }

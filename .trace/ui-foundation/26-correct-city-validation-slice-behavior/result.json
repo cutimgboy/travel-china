@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/26-correct-city-validation-slice-behavior",
+  "effortId": "ui-foundation",
+  "taskId": "26-correct-city-validation-slice-behavior",
+  "title": "修正城市验证切片行为",
+  "outcome": "completed",
+  "summary": "Task 26 independently repairs Task 7 review's four Important behaviors: actionable server-safe Retry, reachable empty CTA, honest default local-only Admin save, and responsive optimized Next Image delivery while retaining the Task 7 package and asset invariants.",
+  "contextCapsule": {
+    "originalIntent": "Correct only the four Important Task 7 review findings without changing the immutable Task 7 trace/result, packages/ui, or approved JPG bytes.",
+    "deliveredBehavior": [
+      "Web Retry is a Server-safe GET form to /zh-CN/cities and the empty CTA points to implemented root /.",
+      "City cards render next/image with 1600×1200 dimensions, responsive sizes and lazy loading while retaining the exact approved public JPG source paths.",
+      "Default Admin Save applies the edit only to local screen rows and exposes a local-only/no-server-persistence status; optional onSubmit still receives the draft.",
+      "Regression suites prove all four corrections through real DOM behavior and all mapped quality gates pass."
+    ],
+    "keyDecisions": [
+      {"decision": "Use a native GET form around the shared native Button for Retry.", "reason": "It provides an actual actionable retry target without forcing CityList across the client boundary.", "alternativesConsidered": ["Add a client click handler", "Leave Retry decorative", "Change packages/ui"]},
+      {"decision": "Store default save overrides in CityManagementScreen and label them local-only.", "reason": "The static validation slice must show a truthful visual outcome without claiming remote persistence.", "alternativesConsidered": ["Close and discard the draft", "Require a callback for all saves", "Introduce API persistence"]},
+      {"decision": "Use next/image rather than native img.", "reason": "It preserves the unchanged approved files while adding explicit layout sizing and Next optimization delivery.", "alternativesConsidered": ["Resize or replace the approved files", "Keep native eager images"]}
+    ],
+    "invariants": [
+      "Task 7 trace/result remain unmodified.",
+      "packages/ui remains unchanged; Web city remains Server Component-only and Admin client directives stay in screen/form.",
+      "Approved destination JPG bytes remain equal to their permitted prototype sources.",
+      "Admin local update is not persistence and must retain its visible local-only cue."
+    ],
+    "futureChangeGuidance": [
+      "Replace local Admin overrides only with an approved API/persistence flow that provides an equally explicit saved/error outcome.",
+      "Retain Next Image explicit dimensions/sizes/loading policy whenever city media layout changes.",
+      "Address review Minor findings only in a separately scoped task."
+    ],
+    "unresolved": ["The Task 7 review Minor findings were explicitly excluded from this fix round."]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Web form/link/image behaviors are regression-tested and production-build successfully without a client directive.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Default Admin Save updates local displayed data and makes non-persistence visible while callback support remains covered.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Root/package/boundary and unchanged asset-byte invariants passed all mapped gates.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Web focused suite passed 5 tests for the corrected retry, CTA and Next Image behavior.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Web typecheck/build passed and approved asset SHA-256 values remain equal.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Admin focused suite passed 7 tests including default local-only save behavior.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Both typechecks/builds and frontend boundary check passed; no package UI change or client-boundary widening occurred.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Corrective report append, diff check and trace/Git validation completed.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md", "changeType": "modified", "purpose": "Appends Fix Round 1/5 RED/GREEN, gates, live response observations and self-review.", "symbols": ["Fix Round 1/5"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "apps/web/features/city/city-list.tsx", "changeType": "modified", "purpose": "Adds actionable GET retry, reachable empty link and optimized sized Next image card media.", "symbols": ["CityList"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "apps/web/features/city/city-list.test.tsx", "changeType": "modified", "purpose": "Adds real DOM regressions for retry target, reachable CTA and optimized image output.", "symbols": ["CityList tests"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.tsx", "changeType": "modified", "purpose": "Makes default save an honest local displayed-row update with local-only status.", "symbols": ["CityManagementScreen", "handleSubmit"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.test.tsx", "changeType": "modified", "purpose": "Adds no-callback local-only save regression coverage.", "symbols": ["CityManagementScreen tests"], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "2aa07a75f9e1d04c173178beeee032a802af38be", "subject": "fix(city): correct validation slice behavior", "role": "implementation"}
+    ]
+  },
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Web corrective feature suite", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx", "status": "passed", "exitCode": 0, "actual": "1 file and 5 tests passed after 3 behavioral REDs.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+    {"id": "CHECK-002", "name": "Web typecheck and build", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/web build", "status": "passed", "exitCode": 0, "actual": "Web typecheck and production build passed.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-003", "name": "Admin corrective feature suite", "command": "pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx", "status": "passed", "exitCode": 0, "actual": "1 file and 7 tests passed after the default-save RED.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+    {"id": "CHECK-004", "name": "Both applications and boundaries", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Both apps typechecked/built and frontend boundary gate passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-005", "name": "Trace and diff validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/26-correct-city-validation-slice-behavior --repo-root . --check-git && git diff --check", "status": "passed", "exitCode": 0, "actual": "Trace/Git validation and diff check passed before close commit.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-003"]}
+  ]},
+  "risks": [
+    {"id": "RISK-001", "description": "Local correction state resets on refresh and must not be mistaken for remote persistence.", "severity": "low", "mitigation": "Visible local-only/no-server cue remains rendered after default save."},
+    {"id": "RISK-002", "description": "In-app browser was unavailable for this corrective live check.", "severity": "low", "mitigation": "Running local route response inspection verified Web server markup and real DOM Admin regression verifies the interaction."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "test-output", "ref": ".trace/ui-foundation/26-correct-city-validation-slice-behavior/evidence/red-green.md", "summary": "Records all four behavioral RED/GREEN results.", "redacted": false},
+    {"id": "EVID-002", "type": "log", "ref": ".trace/ui-foundation/26-correct-city-validation-slice-behavior/evidence/final-gates.md", "summary": "Records final gates and live local response observation.", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:2aa07a75f9e1d04c173178beeee032a802af38be", "summary": "Corrective implementation commit carries exact Task-ID trailer.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "7b1f17293e821d6570b5deb6d4aecec8bf9b8007", "implementationHead": "2aa07a75f9e1d04c173178beeee032a802af38be", "generatedBy": "Codex", "completedAt": "2026-08-11T01:18:00Z"}
+}

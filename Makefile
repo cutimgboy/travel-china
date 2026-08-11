@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev backend-test backend-build backend-check sqlc-generate sqlc-compile api-generate api-check db-test check-no-foreign-keys verify-poi-sample
+.PHONY: frontend-build frontend-check frontend-dev ui-check backend-test backend-build backend-check sqlc-generate sqlc-compile api-generate api-check db-test check-no-foreign-keys verify-poi-sample
 
 frontend-build:
 	pnpm build
@@ -12,6 +12,9 @@ frontend-check:
 
 frontend-dev:
 	pnpm dev
+
+ui-check:
+	pnpm ui:check
 
 backend-test:
 	cd backend && go test -race ./...

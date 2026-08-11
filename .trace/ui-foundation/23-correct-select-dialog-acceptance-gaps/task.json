@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/23-correct-select-dialog-acceptance-gaps",
+  "effortId": "ui-foundation",
+  "taskId": "23-correct-select-dialog-acceptance-gaps",
+  "title": "修复 Select/Dialog 验收缺口",
+  "summary": "以最小 corrective slice 修复 Select 高亮可见性、Dialog 精确焦点环回归覆盖，并在新 trace 中补齐完整 Select 人工浏览器键盘证据。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "ui", "accessibility", "keyboard", "regression"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/23-correct-select-dialog-acceptance-gaps.md",
+    "references": [
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md",
+      ".trace/ui-foundation/05-build-select-and-dialog/result.json",
+      ".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/result.json",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"
+    ]
+  },
+  "intent": {
+    "problem": "Select 删除 native outline 后没有可见的 active-option cue，Dialog 的 focus-loop 回归测试不验证两个精确环回方向，且已关闭 Task 5 缺少 Select Tab-to-trigger 人工浏览器证据。",
+    "objective": "在不改动 Task 5 历史或公共接口的前提下，使用现有语义 alias 修复 Select keyboard highlight、以真实 DOM 精确测试保护 Dialog focus wrap，并由用户补齐完整 Select 浏览器序列。",
+    "userValue": "键盘用户可以看到 Select 中的当前活动项；Dialog 焦点锁定获得双向回归保护；验收记录准确区分已验证事实与尚待人工检查。"
+  },
+  "scope": {
+    "inScope": [
+      "仅在 Select item highlighted state 使用一个现有 semantic background alias，并添加真实渲染的 highlight regression test。",
+      "使用至少三个稳定可访问名称的 focusable Dialog controls，断言 final-to-first Tab 和 first-to-final Shift+Tab 精确环回，并通过临时恢复的 production mutation 记录 RED。",
+      "Task 23 ticket/map/trace/report 和完整 Select 本地 Storybook 人工浏览器证据。"
+    ],
+    "outOfScope": [
+      "任何 public API、focus-outline Option A geometry/colors、Radix privacy、native form、reduced motion、density 或 localization 改动。",
+      "两个 deferred Minor findings、Task 6+、以及 Task 05、18、19、20、21、22 等 closed traces 的修改。"
+    ],
+    "assumptions": [
+      "`bg-[var(--color-surface-subtle)]` 是已批准并且与 `bg-surface` 不同的 semantic background alias。",
+      "用户的 corrective brief 确认了 Select 和 Dialog 的 public rendered-component testing seams。",
+      "若人工浏览器不能由 agent 实际操作，Task 23 将保持 blocked，绝不生成 completed result 或 close commit。"
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Keyboard-highlighted Select option must use an existing semantic background visibly distinct from the normal listbox surface while retaining text-text readability and disabled semantics.", "acceptanceIds": ["AC-001"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md"]},
+    {"id": "REQ-002", "statement": "Dialog real DOM coverage must assert exact final-to-first forward Tab and first-to-final Shift+Tab focus wrapping across multiple named controls, with a documented temporary reverted RED mutation.", "acceptanceIds": ["AC-002"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md"]},
+    {"id": "REQ-003", "statement": "Task 23 must truthfully supplement Task 5's incomplete Select browser record with an actual user-confirmed complete keyboard sequence before it can close.", "acceptanceIds": ["AC-003"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md", ".trace/ui-foundation/05-build-select-and-dialog/result.json"]},
+    {"id": "REQ-004", "statement": "The corrective implementation must preserve bounded scope and pass all mapped automated gates with exact Task 23 Git provenance.", "acceptanceIds": ["AC-004", "AC-005"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "A real rendered Select test first fails because the highlighted option lacks the approved visible semantic background, then passes after the minimal style change while retaining text-text and disabled semantics.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx", "expected": "The focused Select suite records expected RED then exits 0 after the style change."}},
+    {"id": "AC-002", "statement": "A real Dialog test fixture with at least three named focusable controls asserts exact final-to-first Tab and first-to-final Shift+Tab wrapping, and a temporary fully reverted production mutation demonstrates expected RED before GREEN.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "expected": "The focused Dialog suite records expected temporary-mutation RED then exits 0 with correct focus trapping restored."}},
+    {"id": "AC-003", "statement": "A user-operated visible local Storybook Select sequence records Tab-to-trigger, Enter or Space open, visible Arrow movement that skips disabled options, Enter select/focus return, and reopen/Escape/focus return.", "required": true, "verification": {"method": "manual", "command": "pnpm --filter @travel-china/ui storybook", "expected": "Actual user confirmation is saved in Task 23 evidence; no prior incomplete Task 5 observation is reused."}},
+    {"id": "AC-004", "statement": "Focused/full UI tests, typecheck, lint, Storybook with only DEP0205 suppression, frontend boundaries and whitespace checks pass after the corrective changes.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx dialog.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "expected": "Every command exits 0; only the approved DEP0205 warning is suppressed for Storybook."}},
+    {"id": "AC-005", "statement": "The Task 23 trace contract validates before implementation and remains truthful as blocked until manual AC-003 is observed.", "required": true, "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/23-correct-select-dialog-acceptance-gaps --repo-root .", "expected": "The validator exits 0 before implementation and after lifecycle updates; Git-aware validation waits for a terminal result."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "创建并认领 Task 23 corrective trace", "description": "创建 ready ticket/map 与 contract，验证 automatic approval 后认领并将 trace 置为 in-progress。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/23-correct-select-dialog-acceptance-gaps.md", ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-002", "title": "Select highlight RED/GREEN", "description": "先写 real rendered highlight assertion，观察 expected RED，再最小化修改 existing semantic highlighted background 并记录 GREEN。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/select/select.test.tsx", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "Dialog exact wrap RED/GREEN", "description": "扩展 real DOM fixture 并断言双向精确环回；使用临时且完全恢复的 production mutation 观察 RED 后记录 GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/dialog/dialog.test.tsx", "packages/ui/src/components/dialog/dialog.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "运行 automated gates 与记录报告", "description": "运行所有 mapped gates，记录 actual output、computed-style/browser handoff 和 self-review。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-005", "title": "提交 corrective implementation", "description": "以精确 Task-ID trailer 提交 ticket/map/trace、生产样式、回归测试和 report。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", "packages/ui/src/components/select", "packages/ui/src/components/dialog", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-006", "title": "补齐人工 Select browser evidence 并关闭", "description": "仅在用户实际确认完整 Select 序列后记录 evidence、生成 result、resolve ticket/map、Git validate 并 separate close commit；否则保持 blocked。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps", ".scratch/ui-foundation/issues/23-correct-select-dialog-acceptance-gaps.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-005"], "status": "completed"}
+  ]},
+  "constraints": [
+    "Allowed production change is only Select's highlighted-option semantic style; no public API change or global token may be added.",
+    "Use existing semantic aliases only: no hex, opacity hack or palette bypass.",
+    "Do not modify closed Task 05 or any other closed trace, nor the two deferred Minor findings.",
+    "The temporary Dialog production mutation exists only to prove RED and must be fully reverted before GREEN and commit.",
+    "For Storybook verification only, NODE_OPTIONS may suppress exactly DEP0205; no other warning or error may be hidden.",
+    "Do not close or create a completed result until the user actually confirms the full Select manual sequence."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/05-build-select-and-dialog", "ui-foundation/22-fix-focus-outline-tests-and-clean-gates"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The newly created Task 23 ticket is ready-for-agent and the corrective brief explicitly authorizes this exact bounded scope without changing Task 5 acceptance history.", "approvedAt": "2026-08-10T11:33:53Z"},
+  "execution": {"baseCommit": "6b67d24f2bac2ab0eed54a51144b69407e9d33c1", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T11:33:53Z", "updatedAt": "2026-08-10T12:02:09Z", "startedAt": "2026-08-10T11:36:41Z", "closedAt": "2026-08-10T12:02:09Z"}
+}

@@ -27,7 +27,10 @@ export class ApiError extends Error {
 
 export async function toApiError(response: Response): Promise<ApiError> {
   const payload = await response.json().catch(() => undefined);
-  return new ApiError(response.status, isApiErrorPayload(payload) ? payload : fallbackPayload(response));
+  return new ApiError(
+    response.status,
+    isApiErrorPayload(payload) ? payload : fallbackPayload(response),
+  );
 }
 
 function isApiErrorPayload(value: unknown): value is ApiErrorPayload {

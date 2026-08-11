@@ -1,6 +1,6 @@
 # 实现表单原语
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
@@ -28,3 +28,7 @@ Blocked by: 02
 ## Comments
 
 - 2026-08-09：表单基础 Seam 已获批准；React Hook Form Adapter 明确保留在应用层。
+
+## Answer
+
+Input 现在保留原生 input 能力、尺寸、invalid 与无障碍装饰；generic Field 以稳定 id 关联 label、description 与 error，保留 caller id/ARIA tokens 并提供 required、alert 和 label-focus 语义。两者均从 `@travel-china/ui` 根入口导出，并有行为、axe、Storybook 与质量门验证。

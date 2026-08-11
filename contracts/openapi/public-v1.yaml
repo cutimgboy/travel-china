@@ -9,18 +9,18 @@ paths:
     get:
       operationId: listPois
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
         - name: locale
           in: query
           required: true
-          schema: { $ref: './common.yaml#/components/schemas/Locale' }
+          schema: { $ref: "./common.yaml#/components/schemas/Locale" }
         - name: cityId
           in: query
           schema: { type: string, format: uuid }
         - name: category
           in: query
-          schema: { $ref: './common.yaml#/components/schemas/PoiCategory' }
+          schema: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
         - name: cuisineId
           in: query
           schema: { type: string, format: uuid }
@@ -37,13 +37,14 @@ paths:
           in: query
           schema: { type: integer, minimum: 1, maximum: 50000 }
       responses:
-        '200':
+        "200":
           description: Published POIs only.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiSummaryPage' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/PoiSummaryPage" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/v1/pois/{poiId}:
     parameters:
       - name: poiId
@@ -56,16 +57,16 @@ paths:
         - name: locale
           in: query
           required: true
-          schema: { $ref: './common.yaml#/components/schemas/Locale' }
+          schema: { $ref: "./common.yaml#/components/schemas/Locale" }
       responses:
-        '200':
+        "200":
           description: Published localised POI detail.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
 components:
   parameters:
     Limit:
@@ -83,4 +84,4 @@ components:
       description: Stable machine-readable error response.
       content:
         application/problem+json:
-          schema: { $ref: './common.yaml#/components/schemas/ErrorResponse' }
+          schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }

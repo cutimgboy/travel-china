@@ -1,0 +1,191 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/35-reject-multirun-sdd-paths",
+  "effortId": "ui-foundation",
+  "taskId": "35-reject-multirun-sdd-paths",
+  "title": "Reject multi-run SDD paths",
+  "outcome": "completed",
+  "summary": "Closed-trace source collection now globally normalizes slash runs, making malformed multi-run SDD paths reach the existing canonical rejection path.",
+  "contextCapsule": {
+    "originalIntent": "Close the Task34 re-review finding that a non-global separator replacement silently omitted certain malformed SDD source references.",
+    "deliveredBehavior": [
+      "Candidate recognition collapses every forward-slash run before exact `.superpowers/sdd` segment matching.",
+      "The focused suite proves both leading and later duplicate-separator forms are rejected through closed-trace collection before Git pathspec work."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Use the existing canonicalization rejection path after globally normalizing only candidate-recognition separators.",
+        "reason": "It fixes the silent candidate omission without widening source parsing or changing Git safety checks.",
+        "alternativesConsidered": [
+          "Add a separate multi-run validator.",
+          "Treat every .superpowers filename as an SDD candidate."
+        ]
+      }
+    ],
+    "invariants": [
+      "Only exact `.superpowers/sdd` segments qualify as SDD trace candidates.",
+      "Canonicalization remains responsible for rejecting noncanonical and unsafe SDD paths before Git pathspec operations.",
+      "Closed Task31–34 records remain immutable."
+    ],
+    "futureChangeGuidance": [
+      "Keep separator normalization global before segment matching and cover candidate detection through closedTraceSddReferences rather than direct canonicalization alone."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "All slash runs are normalized before exact SDD segment matching.",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Collector-level fixtures reject both malformed duplicate-separator forms.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "Focused, full-gate, all-trace, and detached-clone commands are recorded with successful exits.",
+      "evidenceRefs": ["EVID-003", "EVID-004"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "The 11-test focused policy suite passes, including both multi-run source forms.",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "Formatting, boundary checks, full UI checks, pnpm 11.21 frozen install, diff check, and clean status passed.",
+      "evidenceRefs": ["EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "All 35 trace validators passed with --check-git.",
+      "evidenceRefs": ["EVID-003"]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "The no-hardlinks detached-clone command passed focused policy, all 35 validators, diff check, and clean status.",
+      "evidenceRefs": ["EVID-004"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "scripts/ui-quality-config.mjs",
+        "changeType": "modified",
+        "purpose": "Globally normalizes separator runs before exact SDD candidate matching.",
+        "symbols": ["isSddTraceReferenceCandidate"],
+        "requirementIds": ["REQ-001"]
+      },
+      {
+        "path": "scripts/ui-quality-config.test.mjs",
+        "changeType": "modified",
+        "purpose": "Adds collector-level regression coverage for malformed multi-run SDD paths.",
+        "symbols": ["rejects multi-run SDD paths through closed-trace source collection"],
+        "requirementIds": ["REQ-002"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "812787da5da8be23173b1a1c853b3bfa4e124b87",
+        "subject": "fix(trace): reject multirun sdd paths",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Focused policy behavior",
+        "command": "node --test scripts/ui-quality-config.test.mjs",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Eleven focused tests passed; the multi-run collector fixture covers `./.superpowers//sdd/archive.md` and `./.superpowers/sdd//archive.md`.",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-001"]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Full required gates",
+        "command": "set -e; pnpm format:check; pnpm check:boundaries; pnpm ui:check; pnpm dlx pnpm@11.21.0 install --frozen-lockfile; git diff --check; test -z \"$(git status --short)\"",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Format, 29 boundary/config tests, full UI checks (96 UI unit tests and 2 visual tests), frozen install, diff check, and clean status passed.",
+        "acceptanceIds": ["AC-002"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "All trace validators",
+        "command": "set -e; validator_count=0; for trace_dir in .trace/ui-foundation/*/; do python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py \"$trace_dir\" --repo-root . --check-git; validator_count=$((validator_count + 1)); done; test \"$validator_count\" -eq 35; printf 'validator_count=%s\\n' \"$validator_count\"",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Every 01–35 validator passed and the command printed validator_count=35.",
+        "acceptanceIds": ["AC-003"],
+        "evidenceRefs": ["EVID-003"]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "No-hardlinks detached clone",
+        "command": "set -e; export PATH=\"/Users/zhengwei/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH\"; clone_dir=$(mktemp -d); cleanup() { find \"$clone_dir\" -depth -delete; }; trap cleanup EXIT; git clone --no-hardlinks --no-checkout . \"$clone_dir\"; git -C \"$clone_dir\" checkout --detach HEAD; cd \"$clone_dir\"; node --test scripts/ui-quality-config.test.mjs; validator_count=0; for trace_dir in .trace/ui-foundation/*/; do python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py \"$trace_dir\" --repo-root . --check-git; validator_count=$((validator_count + 1)); done; test \"$validator_count\" -eq 35; git diff --check; test -z \"$(git status --short)\"; printf 'detached_validator_count=%s\\n' \"$validator_count\"",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "A no-hardlinks detached clone passed the focused suite, every 01–35 validator, diff check, and clean status; it printed detached_validator_count=35.",
+        "acceptanceIds": ["AC-004"],
+        "evidenceRefs": ["EVID-004"]
+      }
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:812787da5da8be23173b1a1c853b3bfa4e124b87",
+      "summary": "RED showed the leading duplicate-separator form was silently skipped; GREEN focused suite passed all 11 tests.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "git-commit",
+      "ref": "git:812787da5da8be23173b1a1c853b3bfa4e124b87",
+      "summary": "Full local required gates completed with exit 0 after formatting the new fixture.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:all-35-validators",
+      "summary": "Exact all-35 validator command, count, exit code, and outcome are retained in CHECK-003.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-004",
+      "type": "inspection",
+      "ref": "inspection:no-hardlinks-clone",
+      "summary": "Exact no-hardlinks detached-clone command, count, exit code, and clean-status outcome are retained in CHECK-004.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "090ec7554ee830bc9f7dc65e4a7efe7b93246454",
+    "implementationHead": "812787da5da8be23173b1a1c853b3bfa4e124b87",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-11T06:00:00Z"
+  }
+}

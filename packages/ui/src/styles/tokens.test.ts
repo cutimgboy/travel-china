@@ -106,7 +106,10 @@ test("Tailwind semantic aliases resolve to their public semantic tokens", () => 
   } as const;
 
   for (const [name, target] of Object.entries(aliases)) {
-    expect(themeAliases.get(name), `${name} must target its semantic intermediate`).toBe(`var(${target})`);
+    expect(
+      themeAliases.get(name),
+      `${name} must target its semantic intermediate`,
+    ).toBe(`var(${target})`);
     expect(resolveCustomProperty(target, properties)).toBeDefined();
   }
 });

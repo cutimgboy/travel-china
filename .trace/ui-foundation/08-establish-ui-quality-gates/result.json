@@ -1,0 +1,136 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/08-establish-ui-quality-gates",
+  "effortId": "ui-foundation",
+  "taskId": "08-establish-ui-quality-gates",
+  "title": "建立可重复的 UI 质量门与视觉基线",
+  "outcome": "completed",
+  "summary": "Task 8 establishes deterministic local/CI UI quality gates: three Chromium city baselines, executable frontend boundary rules, exact aggregate commands and workflow, and durable UI consumer guidance.",
+  "contextCapsule": {
+    "originalIntent": "Make city UI changes repeatable and reviewable through deterministic visual baselines plus a complete local/CI quality gate.",
+    "deliveredBehavior": [
+      "Playwright starts Web/Admin local servers and compares exactly three committed deterministic Chromium screenshots.",
+      "The UI aggregate runs formatting, boundaries, lint, typecheck, tests, Storybook, both builds, and visual regression locally and in CI.",
+      "Boundary checks reject all required implementation leaks and report zero current-workspace counts.",
+      "UI consumers have durable import, density, ownership, Storybook, component-addition, and keyboard guidance."
+    ],
+    "keyDecisions": [
+      {"decision": "Use Playwright CLI with local Next development servers.", "reason": "It exercises the actual city routes without adding hosted visual infrastructure.", "alternativesConsidered": ["Hosted visual testing", "In-app browser substitute"]},
+      {"decision": "Make only the deterministic first Web city image eager and preloaded.", "reason": "It resolves the above-fold LCP warning while retaining lazy loading for later cards.", "alternativesConsidered": ["Keep every card lazy", "Eager-load every city image"]},
+      {"decision": "Set screenshot caret to initial.", "reason": "It avoids Playwright's temporary caret-hiding DOM mutation racing React hydration.", "alternativesConsidered": ["Suppress the warning", "Change Admin input markup"]}
+    ],
+    "invariants": [
+      "Web product copy remains unchanged and its current heading is only a readiness selector.",
+      "Exactly three named PNG baselines are committed; browser/build artifacts remain ignored.",
+      "No hosted visual service, deployment, publication, API, or persistence work is introduced.",
+      "Task 7 and Task 26 traces remain immutable dependencies."
+    ],
+    "futureChangeGuidance": [
+      "Regenerate baselines only after reviewing intentional visual changes through the update command.",
+      "Keep the first-card eager policy deterministic if city ordering or layout changes.",
+      "Extend UI boundary rules with controlled mutation coverage, not filename-only checks."
+    ],
+    "unresolved": ["Node runner output may include a non-application NO_COLOR/FORCE_COLOR environment warning."]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Deterministic Chromium configuration, local servers, portable paths, three baselines, and failure artifacts are implemented and exercised.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Boundary scanning reports counts and rejects every required controlled mutation while the workspace passes.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "The exact aggregate script, Make target, frozen-install CI workflow, and failure-only report upload are wired.", "evidenceRefs": ["EVID-002", "EVID-004"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "The UI README records durable consumer and manual keyboard guidance without duplicating the design specification.", "evidenceRefs": ["EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "A real missing-baseline assertion preceded generation; update and unchanged normal runs pass exactly three named baselines.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "The committed configuration provides deterministic Chromium settings, two local servers, portable snapshots, diff limit, trace and screenshot artifacts.", "evidenceRefs": ["EVID-002", "EVID-004"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "The boundary checker reports all required zero counts and has mutation-backed coverage for every forbidden class.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Both exact aggregate entry points completed successfully.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "The UI workflow has limited paths, frozen packageManager-selected install, Chromium dependencies, aggregate gate, and failure-only report upload.", "evidenceRefs": ["EVID-004"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "README inspection confirms public import, density, ownership, Storybook, addition, and keyboard responsibilities.", "evidenceRefs": ["EVID-004"]},
+    {"acceptanceId": "AC-007", "status": "passed", "summary": "Frozen install, full gates, baseline inspection, diff and trace/Git validation passed before closure.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".github/workflows/.gitkeep", "changeType": "deleted", "purpose": "Replaced placeholder workflow directory file.", "symbols": ["workflow placeholder"], "requirementIds": ["REQ-003"]},
+      {"path": ".github/workflows/ui.yml", "changeType": "added", "purpose": "Runs frozen CI UI gate and failure-only Playwright report upload.", "symbols": ["ui workflow"], "requirementIds": ["REQ-003"]},
+      {"path": ".prettierignore", "changeType": "modified", "purpose": "Preserves historical SDD reports during canonical formatting.", "symbols": ["SDD ignore"], "requirementIds": ["REQ-003"]},
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-8-report.md", "changeType": "added", "purpose": "Records scope, RED/GREEN evidence, warning diagnosis, gates, and formatting baseline.", "symbols": ["Task 8 report"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "Makefile", "changeType": "modified", "purpose": "Adds ui-check delegation target.", "symbols": ["ui-check"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/AGENTS.md", "changeType": "added", "purpose": "Commits canonical Next-generated app guidance.", "symbols": ["Next guidance"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/CLAUDE.md", "changeType": "added", "purpose": "Commits canonical Next-generated app guidance.", "symbols": ["Next guidance"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/app/admin/cities/page.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/features/city-management/city-edit-form.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.test.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/next-env.d.ts", "changeType": "modified", "purpose": "Commits canonical Next dev generated references used by the gate.", "symbols": ["Next generated references"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/tests/.gitkeep", "changeType": "deleted", "purpose": "Replaced placeholder test directory file.", "symbols": ["test placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts", "changeType": "added", "purpose": "Covers compact Admin route and city dialog screenshots.", "symbols": ["Admin visual test"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts-snapshots/admin-cities-compact.png", "changeType": "added", "purpose": "Committed compact Admin baseline.", "symbols": ["admin-cities-compact.png"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/tests/city-visual.spec.ts-snapshots/admin-city-dialog.png", "changeType": "added", "purpose": "Committed Admin dialog baseline.", "symbols": ["admin-city-dialog.png"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/tsconfig.json", "changeType": "modified", "purpose": "Excludes Playwright specs from app typecheck and keeps generated declarations canonical.", "symbols": ["tsconfig include/exclude"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/admin/vitest.config.mts", "changeType": "modified", "purpose": "Restricts Vitest collection to unit tests.", "symbols": ["test.include"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/AGENTS.md", "changeType": "added", "purpose": "Commits canonical Next-generated app guidance.", "symbols": ["Next guidance"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/CLAUDE.md", "changeType": "added", "purpose": "Commits canonical Next-generated app guidance.", "symbols": ["Next guidance"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/features/city/city-list.test.tsx", "changeType": "modified", "purpose": "Adds first-card eager/later-card lazy LCP regression coverage and canonical formatting.", "symbols": ["CityList tests"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/features/city/city-list.tsx", "changeType": "modified", "purpose": "Uses deterministic eager/preloaded first media card and server-safe internal link.", "symbols": ["CityList"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "apps/web/next-env.d.ts", "changeType": "modified", "purpose": "Commits canonical Next dev generated references used by the gate.", "symbols": ["Next generated references"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/tests/.gitkeep", "changeType": "deleted", "purpose": "Replaced placeholder test directory file.", "symbols": ["test placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/tests/city-visual.spec.ts", "changeType": "added", "purpose": "Covers default Web city route screenshot.", "symbols": ["Web visual test"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/tests/city-visual.spec.ts-snapshots/web-cities-default.png", "changeType": "added", "purpose": "Committed default Web baseline.", "symbols": ["web-cities-default.png"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/tsconfig.json", "changeType": "modified", "purpose": "Excludes Playwright specs from app typecheck and keeps generated declarations canonical.", "symbols": ["tsconfig include/exclude"], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/vitest.config.mts", "changeType": "modified", "purpose": "Restricts Vitest collection to unit tests.", "symbols": ["test.include"], "requirementIds": ["REQ-003"]},
+      {"path": "package.json", "changeType": "modified", "purpose": "Adds visual scripts and exact ui:check aggregate.", "symbols": ["test:visual", "ui:check"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/testing/.gitkeep", "changeType": "deleted", "purpose": "Replaced placeholder testing package file.", "symbols": ["testing placeholder"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/testing/package.json", "changeType": "added", "purpose": "Owns private pinned Playwright dependency.", "symbols": ["@travel-china/testing"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/README.md", "changeType": "added", "purpose": "Documents UI consumer and keyboard responsibilities.", "symbols": ["UI consumer guide"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/ui/src/components/badge/badge.styles.ts", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/badge/badge.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/button/button.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/button/index.ts", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.stories.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.styles.ts", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/data-table/data-table.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/dialog/dialog.stories.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/dialog/dialog.test.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/dialog/dialog.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.stories.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.tsx", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/styles/tokens.test.ts", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["format baseline"], "requirementIds": ["REQ-003"]},
+      {"path": "playwright.config.ts", "changeType": "added", "purpose": "Defines deterministic visual configuration and local servers.", "symbols": ["Playwright config"], "requirementIds": ["REQ-001"]},
+      {"path": "pnpm-lock.yaml", "changeType": "modified", "purpose": "Pins Playwright dependency and canonical lockfile formatting.", "symbols": ["Playwright lock"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "pnpm-workspace.yaml", "changeType": "modified", "purpose": "Canonical formatter baseline.", "symbols": ["workspace formatting"], "requirementIds": ["REQ-003"]},
+      {"path": "scripts/check-frontend-boundaries.mjs", "changeType": "modified", "purpose": "Enforces and aggregates frontend boundary rules.", "symbols": ["boundary scanner"], "requirementIds": ["REQ-002"]},
+      {"path": "scripts/check-frontend-boundaries.test.mjs", "changeType": "modified", "purpose": "Adds mutation and scoped-scan regressions for boundary enforcement.", "symbols": ["boundary scanner tests"], "requirementIds": ["REQ-002"]},
+      {"path": "turbo.json", "changeType": "modified", "purpose": "Marks visual tests uncacheable.", "symbols": ["test:visual task"], "requirementIds": ["REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "f2cd7acbb6464f3d58fb14022dd1ff11e34d22ac", "subject": "test(ui): establish quality gates", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Visual baseline generation and comparison", "command": "pnpm test:visual:update && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "Exactly three named baselines were generated and unchanged normal visual tests passed.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001", "EVID-002"]},
+      {"id": "CHECK-002", "name": "Deterministic visual configuration inspection", "command": "pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "Visual suite passed using the committed deterministic configuration and baselines.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002", "EVID-004"]},
+      {"id": "CHECK-003", "name": "Frontend boundary checks", "command": "pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Current workspace reported zero violations; controlled mutations are recorded in evidence.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001", "EVID-002"]},
+      {"id": "CHECK-004", "name": "Aggregate UI entry points", "command": "pnpm ui:check && make ui-check", "status": "passed", "exitCode": 0, "actual": "Both entry points completed all aggregate stages successfully.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-005", "name": "CI workflow and README inspection", "command": "git diff --check", "status": "passed", "exitCode": 0, "actual": "Workflow and README contract were inspected; diff check passed.", "acceptanceIds": ["AC-005", "AC-006"], "evidenceRefs": ["EVID-004"]},
+      {"id": "CHECK-006", "name": "Frozen full gate and trace/Git validation", "command": "pnpm install --frozen-lockfile && pnpm ui:check && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/08-establish-ui-quality-gates --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Frozen install, full UI gate, diff check, screenshot inspection, and trace/Git validation passed before closure.", "acceptanceIds": ["AC-007"], "evidenceRefs": ["EVID-002", "EVID-003"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Visual baselines require intentional review when legitimate UI changes occur.", "severity": "low", "mitigation": "Use update only after reviewing route behavior and commit the exact named PNGs."},
+    {"id": "RISK-002", "description": "Node runner logs a NO_COLOR/FORCE_COLOR environment warning.", "severity": "low", "mitigation": "It is non-browser runner output; all application, screenshot, and gate assertions pass."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "test-output", "ref": ".trace/ui-foundation/08-establish-ui-quality-gates/evidence/red-green.md", "summary": "Records visual, boundary, LCP, and caret-hydration RED/GREEN evidence.", "redacted": false},
+    {"id": "EVID-002", "type": "log", "ref": ".trace/ui-foundation/08-establish-ui-quality-gates/evidence/final-gates.md", "summary": "Records final frozen, aggregate, boundary, visual, and inspection results.", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:f2cd7acbb6464f3d58fb14022dd1ff11e34d22ac", "summary": "Implementation commit carries the exact Task-ID trailer.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:ui-gate-contract", "summary": "Inspected Playwright configuration, workflow, README, screenshot dimensions, and clean visual output.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "6f52636b02e43b81737d769e643772dc7a57d548", "implementationHead": "f2cd7acbb6464f3d58fb14022dd1ff11e34d22ac", "generatedBy": "Codex", "completedAt": "2026-08-10T17:52:59Z"}
+}

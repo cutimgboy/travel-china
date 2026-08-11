@@ -1,10 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createRef, type FormEvent } from "react";
+import {
+  createRef,
+  type FormEvent,
+  type MouseEvent,
+  type ReactElement,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { expectNoA11yViolations } from "../../test/a11y";
-import { Button } from "./button";
+import { Button, type ButtonProps } from "./button";
 
 describe("Button", () => {
   it("keeps native submit behavior", async () => {
@@ -108,9 +113,7 @@ describe("Button", () => {
 
     expect(ref.current).toBe(screen.getByRole("button", { name: "保存" }));
     expect(ref.current).toHaveClass("px-1");
-    expect(ref.current).not.toHaveClass(
-      "px-[var(--control-padding-x-md)]",
-    );
+    expect(ref.current).not.toHaveClass("px-[var(--control-padding-x-md)]");
   });
 
   it("preserves link semantics when slotted", () => {
@@ -124,6 +127,62 @@ describe("Button", () => {
       "href",
       "/cities",
     );
+  });
+
+  it("marks native and slotted output as shared Button ownership", () => {
+    const { rerender } = render(<Button>保存</Button>);
+
+    expect(screen.getByRole("button", { name: "保存" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+
+    rerender(
+      <Button asChild>
+        <a href="/cities">浏览城市</a>
+      </Button>,
+    );
+
+    expect(screen.getByRole("link", { name: "浏览城市" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+  });
+
+  it("keeps Button ownership when a slotted child supplies its own marker", () => {
+    render(
+      <Button asChild>
+        <a data-slot="link" href="/cities">
+          浏览城市
+        </a>
+      </Button>,
+    );
+
+    expect(screen.getByRole("link", { name: "浏览城市" })).toHaveAttribute(
+      "data-slot",
+      "button",
+    );
+  });
+
+  it("keeps an idle slotted element free of server-unsafe event handler props", () => {
+    const renderButton = Button as unknown as {
+      render: (
+        props: ButtonProps,
+        ref: null,
+      ) => ReactElement<{
+        onClick?: (event: MouseEvent<HTMLElement>) => void;
+      }>;
+    };
+
+    const element = renderButton.render(
+      {
+        asChild: true,
+        children: <a href="/cities">浏览城市</a>,
+      },
+      null,
+    );
+
+    expect(element.props.onClick).toBeUndefined();
   });
 
   it("prevents loading slotted links from running their child handler or navigating", () => {

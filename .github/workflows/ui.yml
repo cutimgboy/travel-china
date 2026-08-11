@@ -1,0 +1,70 @@
+name: UI quality gate
+
+on:
+  pull_request:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "patches/**"
+      - "scripts/**"
+      - ".github/workflows/ui.yml"
+      - ".gitignore"
+      - ".scratch/ui-foundation/**"
+      - ".trace/ui-foundation/**"
+      - ".superpowers/sdd/**"
+      - ".prettierignore"
+      - "eslint.config.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "playwright.config.ts"
+      - "prettier.config.mjs"
+      - "turbo.json"
+      - "tsconfig.json"
+      - "Makefile"
+  push:
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "patches/**"
+      - "scripts/**"
+      - ".github/workflows/ui.yml"
+      - ".gitignore"
+      - ".scratch/ui-foundation/**"
+      - ".trace/ui-foundation/**"
+      - ".superpowers/sdd/**"
+      - ".prettierignore"
+      - "eslint.config.mjs"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "playwright.config.ts"
+      - "prettier.config.mjs"
+      - "turbo.json"
+      - "tsconfig.json"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+jobs:
+  ui-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @travel-china/testing exec playwright install --with-deps chromium
+      - run: pnpm ui:check
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore

@@ -1,0 +1,124 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/28-correct-final-ui-review-gaps",
+  "effortId": "ui-foundation",
+  "taskId": "28-correct-final-ui-review-gaps",
+  "title": "修正最终 UI 审查缺口",
+  "summary": "在唯一 final whole-branch 波次中修正 Server/RSC Seam、compiled CSS、视觉 hydration、数据表/选择器契约、Next 生成类型、CI 路径、lifecycle 和 pnpm lockfile hermeticity。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "quality-gate", "ui"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md",
+    "references": [
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md",
+      ".trace/ui-foundation/03-build-presentational-primitives/result.json",
+      ".trace/ui-foundation/05-build-select-and-dialog/result.json",
+      ".trace/ui-foundation/06-build-data-table/result.json",
+      ".trace/ui-foundation/08-establish-ui-quality-gates/result.json",
+      ".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "最终整分支审查发现 Server Component Link 组合被规避、若干 Tailwind utility 未进入编译 CSS、视觉截图可能捕获 hydration 前状态，以及配置、受控状态、生成类型、lifecycle 与 lockfile 的可复验性缺口。",
+    "objective": "用一个窄范围 corrective task 修复全部审查 finding，并留下真实 RED→GREEN、浏览器视觉和 fresh 完整门禁证据。",
+    "userValue": "共享 UI 在真实 Next Server/Client 边界、编译样式、管理后台视觉和 CI 安装环境中保持一致且可回归。"
+  },
+  "scope": {
+    "inScope": [
+      "Button asChild event forwarding and Web Next Link composition with Server Component integration coverage",
+      "Compiled semantic text/container utilities and explicit no-animation reduced-motion-safe Select/Dialog policy",
+      "Admin hydration-ready Playwright baselines and manual screenshot inspection",
+      "CI patches path coverage, DataTable null cell preservation and true controlled-open Select harness",
+      "Next 16.3 generated types workflow, map lifecycle checker and pnpm 11.21.0 lockfile hermeticity",
+      "Final report and fresh complete verification"
+    ],
+    "outOfScope": [
+      "Product copy or domain changes",
+      "Dependency upgrades or architecture changes",
+      "Closed trace/result history rewrites",
+      "Unrelated Web visual baseline updates"
+    ],
+    "assumptions": [
+      "The installed Next 16.3.0 bundled documentation is authoritative for next-env.d.ts and next typegen behavior.",
+      "The packageManager declaration pnpm@11.21.0 is the canonical package manager version.",
+      "Removing unimplemented Select/Dialog animation utilities is preferable to adding a new global motion system in this corrective scope."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Button asChild must not create or forward onClick when neither loading nor onClick requires it, and the Web city Server Component must compose Button with Next Link without copied button styling.", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]},
+    {"id": "REQ-002", "statement": "Web, Admin, Select and Dialog must use compiled semantic text and container-radius utilities; unimplemented animation utilities must be removed with a reduced-motion-safe no-animation decision.", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]},
+    {"id": "REQ-003", "statement": "Admin visual capture must wait for hydrated status text before full-page screenshots, then update and normally verify only affected Admin baselines with manual inspection.", "acceptanceIds": ["AC-003"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]},
+    {"id": "REQ-004", "statement": "CI push/pull-request path filters and executable configuration requiredPaths must include patches/**.", "acceptanceIds": ["AC-004"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/result.json"]},
+    {"id": "REQ-005", "statement": "DataTable must preserve a custom cell renderer's null result, and Select controlled-open coverage must pass a real open prop driven by the harness while preserving callback behavior.", "acceptanceIds": ["AC-005"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]},
+    {"id": "REQ-006", "statement": "Both Next applications must ignore untracked generated next-env.d.ts and typecheck fresh route types via next typegen before tsc without stale .next/dev interference.", "acceptanceIds": ["AC-006"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]},
+    {"id": "REQ-007", "statement": "Map rows 01/02/03/09 and Task 28 must match ticket lifecycle, protected by an executable map-to-ticket consistency check that accepts claimed during work and resolved at closure.", "acceptanceIds": ["AC-007"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/agents/issue-tracker.md"]},
+    {"id": "REQ-008", "statement": "pnpm-lock.yaml must be normalized by pnpm 11.21.0 without dependency upgrades, preserve the Radix patch content/hash, stay out of Prettier formatting, and support a fixed-version frozen install.", "acceptanceIds": ["AC-008"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]},
+    {"id": "REQ-009", "statement": "All focused/full quality gates, browser checks, trace Git validation, diff check and clean status must pass, with an auditable final fix report and exact commit SHAs.", "acceptanceIds": ["AC-009"], "sourceRefs": [".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".scratch/ui-foundation/spec.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "A real Next Server Component + Link regression fails when Button forwards an unnecessary handler or Web copies anchor styles, and passes via Web build plus Playwright navigation.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx && pnpm --filter @travel-china/web test -- city-list.test.tsx && pnpm --filter @travel-china/web build && pnpm test:visual", "expected": "Focused component/integration tests, production build and browser Link navigation exit 0."}},
+    {"id": "AC-002", "statement": "Compiled CSS or browser computed styles prove primary/secondary hierarchy and container radius, with no dead named utilities or unimplemented animation classes.", "required": true, "verification": {"method": "automated", "command": "node --test scripts/ui-compiled-css.test.mjs && pnpm --filter @travel-china/ui build-storybook", "expected": "Compiled CSS assertions and Storybook build exit 0; no primitive hardcoding is introduced."}},
+    {"id": "AC-003", "statement": "Admin screenshot waits for hydrated 全部状态, update then normal visual run passes, only Admin baselines change, and human inspection confirms hydration, radius and text hierarchy.", "required": true, "verification": {"method": "manual", "command": "pnpm test:visual:update && pnpm test:visual", "expected": "Exactly the affected Admin baselines update and the fresh normal run passes after manual image inspection."}},
+    {"id": "AC-004", "statement": "Executable config tests require patches/** in both workflow event lists.", "required": true, "verification": {"method": "automated", "command": "node --test scripts/ui-quality-config.test.mjs", "expected": "Configuration suite exits 0 after the missing-path RED."}},
+    {"id": "AC-005", "statement": "Focused DataTable and Select tests prove null cell preservation and genuinely controlled open state/callback behavior.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- data-table.test.tsx select.test.tsx", "expected": "Focused UI regressions exit 0 after their intended REDs."}},
+    {"id": "AC-006", "statement": "Generated next-env files are ignored/untracked and dev, build and typecheck combinations produce fresh route types without tracked artifacts.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build", "expected": "All commands exit 0 and git status contains no generated next-env.d.ts."}},
+    {"id": "AC-007", "statement": "Lifecycle checker parses map and ticket metadata and reports all rows consistent, including claimed Task 28 during implementation and resolved at closure.", "required": true, "verification": {"method": "automated", "command": "node --test scripts/ui-lifecycle.test.mjs && node scripts/check-ui-lifecycle.mjs", "expected": "Mutation coverage and real effort lifecycle scan exit 0."}},
+    {"id": "AC-008", "statement": "A fixed pnpm 11.21.0 command reports the correct version, preserves patch integrity and completes frozen install with lockfile excluded from Prettier.", "required": true, "verification": {"method": "automated", "command": "pnpm dlx pnpm@11.21.0 --version && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && node --test scripts/ui-quality-config.test.mjs", "expected": "Version is exactly 11.21.0, frozen install exits 0, patch applies and configuration guards pass."}},
+    {"id": "AC-009", "statement": "Fresh full UI, trace, diff and repository-clean gates pass and the final report records RED/GREEN evidence, screenshot inspection, gates and commits.", "required": true, "verification": {"method": "automated", "command": "pnpm ui:check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/28-correct-final-ui-review-gaps --repo-root . --check-git && git diff --check && git status --short", "expected": "All commands exit 0 and final status is empty after the separate trace-close/report commit."}}
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并认领 final corrective trace", "description": "登记 spec/map/ticket 和 Task 28 contract，先 validate，再自动审批并 claim。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/spec.md", ".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".trace/ui-foundation/28-correct-final-ui-review-gaps/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-009"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007", "AC-008", "AC-009"], "status": "completed"},
+      {"id": "STEP-002", "title": "写并观察 Server/CSS/视觉 RED", "description": "添加真实 Next Link、compiled CSS 和 hydration readiness/browser assertions，并分别观察旧实现按预期失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.test.tsx", "apps/web/features/city/city-list.test.tsx", "apps/web/tests/city-visual.spec.ts", "apps/admin/tests/city-visual.spec.ts", "scripts/ui-compiled-css.test.mjs"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "实现 Server/CSS/视觉修正", "description": "最小修正 Button/Next Link、semantic utilities、container radius、no-animation policy 和 screenshot readiness。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.tsx", "packages/ui/src/components/select/select.styles.ts", "packages/ui/src/components/dialog/dialog.styles.ts", "apps/web/features/city/city-list.tsx", "apps/admin/features/city-management/city-management-screen.tsx", "apps/admin/tests/city-visual.spec.ts"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "写并观察 component/config RED", "description": "为 patches paths、DataTable null、Select controlled open、Next generated types、lifecycle 和 lockfile config 分别写真实失败检查。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts/ui-quality-config.test.mjs", "packages/ui/src/components/data-table/data-table.test.tsx", "packages/ui/src/components/select/select.test.tsx", "scripts/ui-lifecycle.test.mjs"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008"], "acceptanceIds": ["AC-004", "AC-005", "AC-006", "AC-007", "AC-008"], "status": "completed"},
+      {"id": "STEP-005", "title": "实现 component/config 修正", "description": "最小修正 CI paths、cell fallback、controlled harness、Next typegen/ignore、lifecycle checker 和 Prettier ignore。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".github/workflows/ui.yml", "packages/ui/src/components/data-table/data-table.tsx", "packages/ui/src/components/select/select.test.tsx", "apps/web/package.json", "apps/admin/package.json", ".gitignore", ".prettierignore", "scripts/check-ui-lifecycle.mjs", "package.json"], "requirementIds": ["REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008"], "acceptanceIds": ["AC-004", "AC-005", "AC-006", "AC-007", "AC-008"], "status": "completed"},
+      {"id": "STEP-006", "title": "规范化 pnpm 11.21.0 lockfile", "description": "用固定 pnpm 11.21.0 规范化 lockfile，核对 Radix patch hash/content 并 fresh frozen install。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["pnpm-lock.yaml", "patches/@radix-ui__react-select@2.3.7.patch"], "requirementIds": ["REQ-008"], "acceptanceIds": ["AC-008"], "status": "completed"},
+      {"id": "STEP-007", "title": "更新并人工检查视觉基线", "description": "等待 hydration 后 update→normal，仅接受 Admin baseline 变化，并检查 full-page/Dialog 的层级、圆角和 hydration。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": ["apps/admin/tests/city-visual.spec.ts-snapshots/admin-cities-compact.png", "apps/admin/tests/city-visual.spec.ts-snapshots/admin-city-dialog.png"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-008", "title": "运行 fresh full verification", "description": "运行 focused tests、UI Vitest、Storybook、双应用 typecheck/build、visual normal、boundaries/config/lifecycle、fixed frozen install、ui:check、trace/diff/status gates。", "dependsOn": ["STEP-007"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/28-correct-final-ui-review-gaps/evidence"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-009"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007", "AC-008", "AC-009"], "status": "completed"},
+      {"id": "STEP-009", "title": "提交、报告并关闭 Task 28", "description": "提交带 Task-ID 的实现，生成 result、resolve ticket/map、Git validate，写 final-fix-report 后单独 trace-close commit。", "dependsOn": ["STEP-008"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/28-correct-final-ui-review-gaps/result.json", ".scratch/ui-foundation/issues/28-correct-final-ui-review-gaps.md", ".scratch/ui-foundation/map.md", ".superpowers/sdd/2026-08-09-ui-component-library/final-fix-report.md", ".superpowers/sdd/2026-08-09-ui-component-library/progress.md"], "requirementIds": ["REQ-009"], "acceptanceIds": ["AC-009"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "Do not modify any closed trace/result history.",
+    "Do not change product copy, domain vocabulary, the three architecture boundaries, dependency versions or prototype runtime.",
+    "Preserve the exact Task 8 top-level ui:check command string.",
+    "Every reviewed finding requires an observed focused RED before its minimal implementation GREEN.",
+    "Use apply_patch for text edits and avoid broad unrelated formatting.",
+    "Do not update the Web visual baseline; only explained Admin baseline changes are allowed.",
+    "Every implementation commit must include Task-ID: ui-foundation/28-correct-final-ui-review-gaps."
+  ],
+  "dependencies": {
+    "tasks": [
+      "ui-foundation/03-build-presentational-primitives",
+      "ui-foundation/05-build-select-and-dialog",
+      "ui-foundation/06-build-data-table",
+      "ui-foundation/08-establish-ui-quality-gates",
+      "ui-foundation/27-correct-ui-quality-gate-review-gaps"
+    ]
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "The corrective ticket was ready-for-agent, the initial trace validated, and the contract matches the controller-provided final review without expanding scope.",
+    "approvedAt": "2026-08-10T18:59:22Z"
+  },
+  "execution": {
+    "baseCommit": "7a08bfac109286efbd335ba9185a9363d45d47f7",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-10T18:59:22Z",
+    "updatedAt": "2026-08-10T19:19:51Z",
+    "startedAt": "2026-08-10T18:59:22Z",
+    "closedAt": "2026-08-10T19:19:51Z"
+  }
+}

@@ -11,321 +11,331 @@ paths:
     get:
       operationId: listAdminPois
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
         - name: cityId
           in: query
           schema: { type: string, format: uuid }
         - name: category
           in: query
-          schema: { $ref: './common.yaml#/components/schemas/PoiCategory' }
+          schema: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
         - name: status
           in: query
-          schema: { $ref: './common.yaml#/components/schemas/PoiStatus' }
+          schema: { $ref: "./common.yaml#/components/schemas/PoiStatus" }
       responses:
-        '200':
+        "200":
           description: POI drafts and online records.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiSummaryPage' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/PoiSummaryPage" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
     post:
       operationId: createPoi
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CreatePoiRequest' }
+            schema: { $ref: "#/components/schemas/CreatePoiRequest" }
       responses:
-        '201':
+        "201":
           description: Draft POI created.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     get:
       operationId: getAdminPoi
       responses:
-        '200':
+        "200":
           description: POI draft detail.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
     put:
       operationId: updatePoi
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/UpdatePoiRequest' }
+            schema: { $ref: "#/components/schemas/UpdatePoiRequest" }
       responses:
-        '200':
+        "200":
           description: Updated POI draft.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
     delete:
       operationId: deletePoi
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-        - $ref: '#/components/parameters/Version'
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Version"
       responses:
-        '204': { description: POI soft deleted. }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+        "204": { description: POI soft deleted. }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/translations:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     put:
       operationId: replacePoiTranslations
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ReplaceTranslationsRequest' }
+            schema: { $ref: "#/components/schemas/ReplaceTranslationsRequest" }
       responses:
-        '200':
+        "200":
           description: Replaced POI translations.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/media:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     put:
       operationId: replacePoiMedia
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ReplaceMediaRequest' }
+            schema: { $ref: "#/components/schemas/ReplaceMediaRequest" }
       responses:
-        '200':
+        "200":
           description: Replaced POI media links.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/facilities:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     put:
       operationId: replacePoiFacilities
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ReplaceFacilitiesRequest' }
+            schema: { $ref: "#/components/schemas/ReplaceFacilitiesRequest" }
       responses:
-        '200':
+        "200":
           description: Replaced POI facilities.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/status-log:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     get:
       operationId: listPoiStatusLog
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
-        '200':
+        "200":
           description: Immutable status history.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiStatusLogPage' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/PoiStatusLogPage" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-dictionaries:
     get:
       operationId: listPoiDictionaries
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
         - name: locale
           in: query
           required: true
-          schema: { $ref: './common.yaml#/components/schemas/Locale' }
+          schema: { $ref: "./common.yaml#/components/schemas/Locale" }
       responses:
-        '200':
+        "200":
           description: Applicable POI dictionary entries.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PoiDictionaryPage' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "#/components/schemas/PoiDictionaryPage" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     post:
       operationId: publishPoi
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/VersionedActionRequest' }
+            schema: { $ref: "#/components/schemas/VersionedActionRequest" }
       responses:
-        '200':
+        "200":
           description: New immutable publication version.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/offline:
     parameters:
-      - $ref: '#/components/parameters/PoiId'
+      - $ref: "#/components/parameters/PoiId"
     post:
       operationId: offlinePoi
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/VersionedActionRequest' }
+            schema: { $ref: "#/components/schemas/VersionedActionRequest" }
       responses:
-        '200':
+        "200":
           description: POI is offline and excluded from future public reads.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/PoiDetail' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-imports:
     post:
       operationId: createPoiImport
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/CreatePoiImportRequest' }
+            schema: { $ref: "#/components/schemas/CreatePoiImportRequest" }
       responses:
-        '202':
+        "202":
           description: Import batch accepted for asynchronous processing.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/ImportBatchSummary' }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-imports/{batchId}:
     parameters:
-      - $ref: '#/components/parameters/BatchId'
+      - $ref: "#/components/parameters/BatchId"
     get:
       operationId: getPoiImport
       responses:
-        '200':
+        "200":
           description: Import batch summary.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/ImportBatchSummary' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-imports/{batchId}/records:
     parameters:
-      - $ref: '#/components/parameters/BatchId'
+      - $ref: "#/components/parameters/BatchId"
     get:
       operationId: listPoiImportRecords
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Cursor'
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
         - name: status
           in: query
-          schema: { $ref: './common.yaml#/components/schemas/ImportRecordStatus' }
+          schema:
+            { $ref: "./common.yaml#/components/schemas/ImportRecordStatus" }
       responses:
-        '200':
+        "200":
           description: Import records for review.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/ImportRecordPage' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                { $ref: "./common.yaml#/components/schemas/ImportRecordPage" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-import-records/{recordId}/resolve:
     parameters:
-      - $ref: '#/components/parameters/RecordId'
+      - $ref: "#/components/parameters/RecordId"
     post:
       operationId: resolvePoiImportRecord
       parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ResolvePoiImportRecordRequest' }
+            schema:
+              { $ref: "#/components/schemas/ResolvePoiImportRecordRequest" }
       responses:
-        '200':
+        "200":
           description: Import record decision accepted.
           content:
             application/json:
-              schema: { $ref: './common.yaml#/components/schemas/ImportRecordSummary' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '404': { $ref: '#/components/responses/ApiError' }
-        '409': { $ref: '#/components/responses/ApiError' }
-        '422': { $ref: '#/components/responses/ApiError' }
-        '500': { $ref: '#/components/responses/ApiError' }
+              schema:
+                {
+                  $ref: "./common.yaml#/components/schemas/ImportRecordSummary",
+                }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
 components:
   securitySchemes:
     adminSession:
@@ -373,7 +383,7 @@ components:
       description: Stable machine-readable error response.
       content:
         application/problem+json:
-          schema: { $ref: './common.yaml#/components/schemas/ErrorResponse' }
+          schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }
   schemas:
     CreatePoiRequest:
       type: object
@@ -381,19 +391,20 @@ components:
       required: [cityId, category, translations, categoryDetails]
       properties:
         cityId: { type: string, format: uuid }
-        category: { $ref: './common.yaml#/components/schemas/PoiCategory' }
+        category: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
         sortOrder: { type: integer, format: int32, minimum: 0, default: 0 }
         translations:
           type: array
           minItems: 1
-          items: { $ref: './common.yaml#/components/schemas/PoiTranslation' }
-        location: { $ref: './common.yaml#/components/schemas/GeoPoint' }
-        referencePrice: { $ref: './common.yaml#/components/schemas/MoneyCNY' }
-        phone: { $ref: './common.yaml#/components/schemas/Phone' }
+          items: { $ref: "./common.yaml#/components/schemas/PoiTranslation" }
+        location: { $ref: "./common.yaml#/components/schemas/GeoPoint" }
+        referencePrice: { $ref: "./common.yaml#/components/schemas/MoneyCNY" }
+        phone: { $ref: "./common.yaml#/components/schemas/Phone" }
         openingPeriods:
           type: array
-          items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }
-        categoryDetails: { $ref: './common.yaml#/components/schemas/PoiCategoryDetails' }
+          items: { $ref: "./common.yaml#/components/schemas/PoiOpeningPeriod" }
+        categoryDetails:
+          { $ref: "./common.yaml#/components/schemas/PoiCategoryDetails" }
     UpdatePoiRequest:
       type: object
       additionalProperties: false
@@ -402,8 +413,8 @@ components:
         version: { type: integer, format: int64, minimum: 1 }
         sortOrder: { type: integer, format: int32, minimum: 0 }
         cityId: { type: string, format: uuid }
-        location: { $ref: './common.yaml#/components/schemas/GeoPoint' }
-        referencePrice: { $ref: './common.yaml#/components/schemas/MoneyCNY' }
+        location: { $ref: "./common.yaml#/components/schemas/GeoPoint" }
+        referencePrice: { $ref: "./common.yaml#/components/schemas/MoneyCNY" }
         phone:
           type: string
           nullable: true
@@ -412,8 +423,9 @@ components:
           pattern: '^\+[0-9][0-9 .()\-]*[0-9]$'
         openingPeriods:
           type: array
-          items: { $ref: './common.yaml#/components/schemas/PoiOpeningPeriod' }
-        categoryDetails: { $ref: './common.yaml#/components/schemas/PoiCategoryDetails' }
+          items: { $ref: "./common.yaml#/components/schemas/PoiOpeningPeriod" }
+        categoryDetails:
+          { $ref: "./common.yaml#/components/schemas/PoiCategoryDetails" }
     ReplaceTranslationsRequest:
       type: object
       additionalProperties: false
@@ -423,7 +435,7 @@ components:
         translations:
           type: array
           minItems: 1
-          items: { $ref: './common.yaml#/components/schemas/PoiTranslation' }
+          items: { $ref: "./common.yaml#/components/schemas/PoiTranslation" }
     ReplaceMediaRequest:
       type: object
       additionalProperties: false
@@ -432,7 +444,7 @@ components:
         version: { type: integer, format: int64, minimum: 1 }
         media:
           type: array
-          items: { $ref: './common.yaml#/components/schemas/PoiMedia' }
+          items: { $ref: "./common.yaml#/components/schemas/PoiMedia" }
     ReplaceFacilitiesRequest:
       type: object
       additionalProperties: false
@@ -472,7 +484,11 @@ components:
       required: [id, kind, code, name, active]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [type, cuisine, shopping_type, experience_category, facility] }
+        kind:
+          {
+            type: string,
+            enum: [type, cuisine, shopping_type, experience_category, facility],
+          }
         code: { type: string }
         name: { type: string }
         active: { type: boolean }
@@ -490,4 +506,4 @@ components:
           maximum: 100
         items:
           type: array
-          items: { $ref: '#/components/schemas/PoiDictionaryEntry' }
+          items: { $ref: "#/components/schemas/PoiDictionaryEntry" }

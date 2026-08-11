@@ -4,3 +4,5 @@ packages:
 allowBuilds:
   esbuild: true
   unrs-resolver: true
+patchedDependencies:
+  "@radix-ui/react-select@2.3.7": patches/@radix-ui__react-select@2.3.7.patch

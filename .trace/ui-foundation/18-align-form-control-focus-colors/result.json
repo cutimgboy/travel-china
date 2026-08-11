@@ -1,0 +1,80 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/18-align-form-control-focus-colors",
+  "effortId": "ui-foundation",
+  "taskId": "18-align-form-control-focus-colors",
+  "title": "统一表单控件焦点颜色",
+  "outcome": "completed",
+  "summary": "Input 和 Select 正常焦点现在统一使用 focus blue，invalid 焦点统一使用 danger；四个真实组件回归和两项 Storybook computed-style 检查证明状态不再叠加相冲突的颜色。",
+  "contextCapsule": {
+    "originalIntent": "修正 Task 5 手工 Storybook 验收发现的正常焦点红边蓝圈以及 invalid 焦点红边蓝圈，使 Input 和 Select 每种焦点状态只呈现一套语义颜色。",
+    "deliveredBehavior": [
+      "Normal Input and Select focus border and outer ring both use the existing --color-focus-ring semantic token.",
+      "Invalid Input and Select retain border-danger and use danger for both focus border and outer ring.",
+      "Regression tests exercise real Input and Select output for normal, direct-invalid and Field-invalid states, rejecting contradictory focus classes.",
+      "Local Storybook computed styles confirm a normal Dialog Input resolves blue border/ring and an invalid Input resolves danger border/ring.",
+      "The blocked Task 5 Dialog keyboard acceptance is unchanged."
+    ],
+    "keyDecisions": [
+      {"decision": "Replace only static focus border/ring classes in Input and Select styles.", "reason": "The defect was isolated to inherited base focus classes; static semantic aliases preserve APIs, Tailwind extraction, and all behavior outside color state.", "alternativesConsidered": ["Add a global token", "Use palette hex values", "Construct classes at runtime", "Modify Dialog or Radix behavior"]},
+      {"decision": "Use existing --color-focus-ring for normal focus and --color-danger for invalid focus.", "reason": "These are the user-approved semantic aliases and align the border with the existing ring for each state.", "alternativesConsidered": ["Keep action-primary for normal border", "Keep blue ring for invalid controls", "Introduce a new semantic alias"]},
+      {"decision": "Treat pnpm check:boundaries as the mapped boundary gate.", "reason": "The root package script and original implementation plan define that command; the feedback brief's check:frontend-boundaries name was a confirmed factual typo.", "alternativesConsidered": ["Add a compatibility script alias", "Mark the correction partial"]}
+    ],
+    "invariants": [
+      "Input and Select retain their public interfaces, invalid derivation, density, ARIA, keyboard behavior and Radix encapsulation.",
+      "Button, Dialog behavior, dependencies, global tokens and the blocked Task 5 trace remain unchanged.",
+      "Normal controls have only focus-blue border/ring classes; invalid controls have only danger border/ring classes after Tailwind class merging.",
+      "Focus colors remain static semantic-token Tailwind classes, not palette values, inline styles or runtime construction."
+    ],
+    "futureChangeGuidance": [
+      "When adding form controls, pair normal focus border and ring through --color-focus-ring and pair invalid focus border and ring through --color-danger.",
+      "Add real rendered-component regressions whenever class merging combines base and invalid state styles.",
+      "Do not use Task 18 evidence to close Task 5's separate Dialog keyboard acceptance."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Normal Input and Select use focus-ring semantic border/ring classes and reject action-primary/danger focus classes.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Invalid Input and Field-invalid Select retain danger border and use danger focus border/ring without blue focus-ring classes.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Scope stayed limited to Input/Select styles and tests; browser evidence and corrected mapped gates passed in the independent Task 18 trace.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Input/Select suite passed 12 files and 70 tests after the four intended focus-class RED assertions.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Direct-invalid Input and Field-invalid Select regressions pass danger border/focus border/ring assertions and reject blue focus-ring classes.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Regression assertions prove class merging leaves only the intended semantic focus border/ring branch for normal and invalid states.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Local Storybook computed styles show focus blue for normal Dialog Input and danger for invalid Input, without conflicting brand-red/blue state colors.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Focused/full tests, typecheck, lint, Storybook build, boundaries, trace Git validation and whitespace check passed.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/components/input/input.styles.ts", "changeType": "modified", "purpose": "Use semantic focus-blue border for normal Input and danger ring for invalid Input.", "symbols": ["baseStyles", "inputStyles"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "modified", "purpose": "Use semantic focus-blue border for normal Select and danger ring for invalid Select.", "symbols": ["triggerBaseStyles", "selectStyles.trigger"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/components/input/input.test.tsx", "changeType": "modified", "purpose": "Cover normal and invalid Input focus class branches at the rendered component seam.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Cover normal and Field-invalid Select focus class branches at the rendered component seam.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "17a43e98d73642f326e73eef5a97dd78a8eddcbd", "subject": "fix(ui): unify form-control focus colors", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused form-control focus regression", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "status": "passed", "exitCode": 0, "actual": "12 files and 70 tests passed after a behavioral RED with four expected assertion failures; the existing NVM Node runtime was placed on PATH for execution.", "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Local Storybook computed-style inspection", "command": "pnpm --filter @travel-china/ui storybook", "status": "passed", "exitCode": 0, "actual": "The running localhost:6006 Storybook showed focus-blue normal Dialog Input and danger invalid Input computed border/outer ring states; no Task 5 keyboard acceptance was claimed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-003", "name": "Mapped automated quality gates", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "status": "passed", "exitCode": 0, "actual": "Full UI tests (12 files/70 tests), typecheck, lint, Storybook build, boundaries and whitespace check passed; separate post-provenance trace Git validation also passed.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-001", "EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook retains its documented >500 kB chunk-size warning.", "severity": "low", "mitigation": "The build exits 0; this focused styling correction does not alter bundling."},
+    {"id": "RISK-002", "description": "JSDOM logs existing pseudo-element getComputedStyle notices during accessibility checks.", "severity": "low", "mitigation": "All focused and full tests pass; the notices predate this correction."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:17a43e98d73642f326e73eef5a97dd78a8eddcbd", "summary": "Implementation commit contains the limited Input/Select static focus change, real component regressions, task contract and matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-5-focus-colors-red-green-and-quality-gates", "summary": "Full TDD RED/GREEN command results, corrected quality-gate results and self-review are recorded in the Task 5 feedback correction report.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:local-storybook-focus-computed-styles", "summary": "Storybook at localhost:6006 showed normal Dialog Input border/outer ring rgb(29, 78, 216) and invalid Input border/outer ring rgb(185, 28, 28).", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "bbd1716c0208eea77183f7910a092980abc8975f", "implementationHead": "17a43e98d73642f326e73eef5a97dd78a8eddcbd", "generatedBy": "Codex", "completedAt": "2026-08-10T02:58:05Z"}
+}

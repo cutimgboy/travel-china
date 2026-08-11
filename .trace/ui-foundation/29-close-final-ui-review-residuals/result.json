@@ -1,0 +1,82 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/29-close-final-ui-review-residuals",
+  "effortId": "ui-foundation",
+  "taskId": "29-close-final-ui-review-residuals",
+  "title": "关闭最终 UI 审查残留",
+  "outcome": "completed",
+  "summary": "Task 29 closes the final scoped re-review residuals with an observable Button/Next Link ownership seam, complete UI gate input coverage and lifecycle duplicate-row rejection.",
+  "contextCapsule": {
+    "originalIntent": "Close only the two load-bearing scoped re-review residuals and one lifecycle checker edge case without changing product behavior, visual baselines, dependencies or closed trace history.",
+    "deliveredBehavior": [
+      "Button emits data-slot=button for native and Radix-slotted output, so the real Next city Link exposes shared Button ownership before navigation.",
+      "The UI workflow and its executable required-path contract both trigger for .gitignore and .scratch/ui-foundation changes.",
+      "Lifecycle validation rejects duplicate ticket IDs and independently rejects duplicate map numbers while continuing to accept claimed and resolved real scans."
+    ],
+    "keyDecisions": [
+      {"decision": "Use generic data-slot=button as the observable Button ownership contract.", "reason": "Radix Slot forwards it to Next Link without coupling the test to copied styles, source text or product-specific markup.", "alternativesConsidered": ["Repeat class-string assertions", "Mock Button in the city test", "Add a city-specific marker"]},
+      {"decision": "Reject duplicate ticket IDs before duplicate map numbers.", "reason": "A repeated row otherwise collapses in the mapped-ticket Set and can make issue-set equality pass; the first error identifies the direct duplicate reference.", "alternativesConsidered": ["Keep Set equality only", "Check only map numbers"]}
+    ],
+    "invariants": [
+      "Task 8's exact ui:check aggregate string is unchanged.",
+      "No visual snapshot, product copy, business logic, dependency, lockfile, Next generated policy or application architecture changed.",
+      "Closed trace/result history remains untouched.",
+      "All three Playwright PNG SHA-256 values are unchanged."
+    ],
+    "futureChangeGuidance": [
+      "When a shared primitive's composition matters, assert a stable generic runtime ownership marker at the real framework seam.",
+      "Add all gate-owned root and lifecycle inputs to both workflow paths and executable requiredPaths together.",
+      "Extend lifecycle mutations whenever map parsing gains another uniqueness or metadata rule."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Button and real Next city Link now expose data-slot=button; the CTA navigation remains verified in browser.", "evidenceRefs": ["EVID-001", "EVID-004"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Both workflow event lists and executable requiredPaths include .gitignore and .scratch/ui-foundation/** without changing ui:check.", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Duplicate ticket-ID and map-number mutations are rejected and the actual 29-row claimed lifecycle scan passes.", "evidenceRefs": ["EVID-003"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Focused and fresh full gates, fixed pnpm frozen install, normal visual comparison and trace validation passed with unchanged PNG hashes.", "evidenceRefs": ["EVID-004", "EVID-005"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "The intended unit and real Next browser REDs became 95/95 UI tests and a passing 1/1 CTA navigation seam; Web production build passed.", "evidenceRefs": ["EVID-001", "EVID-004"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "The old workflow failed on missing .gitignore, then all five executable config checks passed after both event lists were completed.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "The old checker false-passed both controlled duplicates; the new mutation suite passes 5/5 and the real map scan accepts Task 29 claimed.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Fresh ui:check, frozen pnpm 11.21.0 install, normal Playwright 2/2 and all unchanged baseline hashes passed before closure.", "evidenceRefs": ["EVID-004", "EVID-005"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".github/workflows/ui.yml", "changeType": "modified", "purpose": "Triggers the UI workflow for gate-owned .gitignore and lifecycle scratch changes.", "symbols": ["pull_request.paths", "push.paths"], "requirementIds": ["REQ-002"]},
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-29-report.md", "changeType": "added", "purpose": "Records Task 29 root causes, RED/GREEN evidence, full gates and baseline hashes.", "symbols": ["Task 29 final scoped re-review residuals"], "requirementIds": ["REQ-004"]},
+      {"path": "apps/web/tests/city-visual.spec.ts", "changeType": "modified", "purpose": "Verifies the real Next city CTA carries shared Button ownership before navigation.", "symbols": ["Web city surface"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.tsx", "changeType": "modified", "purpose": "Emits the stable generic Button ownership marker for native and slotted output.", "symbols": ["Button"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "modified", "purpose": "Covers the Button ownership marker for native and slotted output.", "symbols": ["Button tests"], "requirementIds": ["REQ-001"]},
+      {"path": "scripts/check-ui-lifecycle.mjs", "changeType": "modified", "purpose": "Rejects duplicate ticket IDs and map numbers before Set equality can collapse a duplicate row.", "symbols": ["checkLifecycle"], "requirementIds": ["REQ-003"]},
+      {"path": "scripts/ui-lifecycle.test.mjs", "changeType": "modified", "purpose": "Exercises controlled duplicate ticket-ID and map-number mutations against the real checker.", "symbols": ["lifecycle mutation tests"], "requirementIds": ["REQ-003"]},
+      {"path": "scripts/ui-quality-config.test.mjs", "changeType": "modified", "purpose": "Requires .gitignore and .scratch/ui-foundation/** as workflow inputs.", "symbols": ["requiredPaths"], "requirementIds": ["REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "9a8af3aff83659976b67e81ec441a68177618cc4", "subject": "fix(ui): close final review residuals", "role": "implementation"},
+      {"sha": "be160e8736206eacfb9bfbadfe5f09e028def7e4", "subject": "docs(sdd): record task 29 verification", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Button ownership and Next Link seam", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx && pnpm --filter @travel-china/web build && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "The declared command passed: 95/95 UI tests, Web production build and normal 2/2 Playwright including the real Next city CTA navigation passed after the observed data-slot REDs.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Workflow gate input contract", "command": "node --test scripts/ui-quality-config.test.mjs", "status": "passed", "exitCode": 0, "actual": "5/5 checks passed after the old workflow reported missing .gitignore.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Lifecycle duplicate mutations and real scan", "command": "node --test scripts/ui-lifecycle.test.mjs && node scripts/check-ui-lifecycle.mjs", "status": "passed", "exitCode": 0, "actual": "5/5 mutations passed; the real claimed lifecycle scan reports 29 matching rows.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-004", "name": "Fresh full UI and trace closure verification", "command": "pnpm ui:check && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/29-close-final-ui-review-residuals --repo-root . --check-git && git diff --check && git status --short", "status": "passed", "exitCode": 0, "actual": "Fresh ui:check passed all format, 23 boundary/config/lifecycle checks, lint, typechecks, 107 workspace unit tests, Storybook, both builds and Playwright; pnpm 11.21.0 frozen install, trace Git validation and diff check passed. Normal visual passed 2/2 with unchanged PNG SHA-256 values; final clean status is verified after the separate trace-close commit.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-004", "EVID-005"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:button-next-link-red-green", "summary": "The Task 29 report records the expected Button unit and real Next Playwright data-slot REDs and their focused GREEN results.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:workflow-input-red-green", "summary": "The Task 29 report records the old-workflow missing-.gitignore RED and 5/5 config GREEN.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:lifecycle-duplicate-red-green", "summary": "The Task 29 report records both duplicate mutation false-passes and the 5/5 checker GREEN with the real 29-row scan.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:fresh-ui-check", "summary": "The Task 29 report records fresh full UI quality-gate evidence including 107 workspace unit tests, builds and Storybook.", "redacted": false},
+    {"id": "EVID-005", "type": "inspection", "ref": "inspection:visual-and-frozen-install", "summary": "The Task 29 report records pnpm 11.21.0 frozen install, normal Playwright 2/2 and unchanged PNG SHA-256 values.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "d5478468e3154acf857f19b480691d026ea4213f", "implementationHead": "be160e8736206eacfb9bfbadfe5f09e028def7e4", "generatedBy": "Codex", "completedAt": "2026-08-11T01:02:15Z"}
+}

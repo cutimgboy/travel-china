@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/19-record-task-18-git-trace-validation",
+  "effortId": "ui-foundation",
+  "taskId": "19-record-task-18-git-trace-validation",
+  "title": "记录 Task 18 Git 追踪验证",
+  "outcome": "completed",
+  "summary": "Task 19 在 Task 18 implementation and close provenance 已存在后执行了精确的 --check-git command，并将 exit 0 与 OK output 保存为 durable evidence。",
+  "contextCapsule": {
+    "originalIntent": "补足 reviewer 指出的 Task 18 Git-aware validation 执行证据，而不重写 closed Task 18 history。",
+    "deliveredBehavior": [
+      "Executed the exact Task 18 --check-git validation after Task 18 implementation and close commits existed.",
+      "Preserved the exact command, exit code 0 and OK output in Task 19 evidence.",
+      "Closed Task 19 independently without modifying Task 18 or the blocked Task 5 trace."
+    ],
+    "keyDecisions": [
+      {"decision": "Use a new Task 19 trace rather than amending Task 18.", "reason": "Task 18 is closed immutable history; an independent corrective trace retains accurate provenance and reviewability.", "alternativesConsidered": ["Amend Task 18 result", "Rewrite Task 18 close commit", "Leave validation only in chat"]},
+      {"decision": "Store command output in a committed Task 19 evidence file.", "reason": "The review finding required durable proof of the exact post-provenance command, exit code and output.", "alternativesConsidered": ["Claim a rerun in the report", "Store only a command name in result.json"]}
+    ],
+    "invariants": [
+      "Task 18 and Task 5 trace files remain immutable and unchanged by this correction.",
+      "Task 19 changes no product code, tests, styles, dependencies or configuration.",
+      "The Task 18 command remains exactly the reviewer-required --check-git invocation."
+    ],
+    "futureChangeGuidance": [
+      "For every required trace gate, record the exact post-condition command, exit code and output as committed evidence before closing.",
+      "Use a new corrective trace when a closed trace lacks durable evidence rather than rewriting its history."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Exact Task 18 --check-git validation exited 0 after its implementation provenance existed and is stored in committed evidence.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Task 19 closed independently; only its ticket/map/trace/report records changed and Task 18/Task 5 remain untouched.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Exact Task 18 Git-aware validation returned exit 0 with OK output after Task 18 provenance existed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Task 19 Git trace validation passes; diff inspection confirms Task 18 and Task 5 trace paths were not changed.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".trace/ui-foundation/19-record-task-18-git-trace-validation/evidence/task-18-check-git.md", "changeType": "added", "purpose": "Durably record the exact post-provenance Task 18 Git validation command, exit code and output.", "symbols": [], "requirementIds": ["REQ-001"]}
+    ],
+    "commits": [
+      {"sha": "70a107ee1f4c7c915e20be54076ad3d0d9176f35", "subject": "test(trace): record Task 18 Git validation", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Task 18 post-provenance Git trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/18-align-form-control-focus-colors --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "OK ui-foundation/18-align-form-control-focus-colors", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Task 19 Git trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/19-record-task-18-git-trace-validation --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Task 19 schema, lifecycle and implementation provenance validate; Task 18/Task 5 are unchanged.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "document", "ref": ".trace/ui-foundation/19-record-task-18-git-trace-validation/evidence/task-18-check-git.md", "summary": "Exact requested Task 18 --check-git command ran after provenance exists, exited 0 and returned OK.", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:70a107ee1f4c7c915e20be54076ad3d0d9176f35", "summary": "Task 19 implementation commit contains the independent ticket, contract and committed validation evidence with matching Task-ID trailer.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "173e8c8da72ecb26ae1c710d9f464a80d2f066c5", "implementationHead": "70a107ee1f4c7c915e20be54076ad3d0d9176f35", "generatedBy": "Codex", "completedAt": "2026-08-10T03:07:54Z"}
+}

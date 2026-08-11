@@ -1,0 +1,186 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/35-reject-multirun-sdd-paths",
+  "effortId": "ui-foundation",
+  "taskId": "35-reject-multirun-sdd-paths",
+  "title": "Reject multi-run SDD paths",
+  "summary": "Reject malformed closed-trace SDD references whose repeated slash runs were previously missed by candidate recognition.",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["tooling", "trace", "quality"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/35-reject-multirun-sdd-paths.md",
+    "references": [
+      ".trace/ui-foundation/34-close-trace-archive-proof-gaps/result.json",
+      "scripts/ui-quality-config.mjs",
+      "scripts/ui-quality-config.test.mjs"
+    ]
+  },
+  "intent": {
+    "problem": "A non-global slash replacement misses a later duplicate separator after a leading ./ run, so malformed SDD sources can be silently treated as non-SDD.",
+    "objective": "Normalize every slash run before exact segment matching so existing canonicalization rejects malformed multi-run SDD references.",
+    "userValue": "Trace source validation remains complete and fails closed for malformed SDD archive paths."
+  },
+  "scope": {
+    "inScope": [
+      "Regression coverage for both duplicate-separator SDD candidate forms.",
+      "Global slash-run normalization in SDD candidate recognition.",
+      "Task35 trace, validation, and closure records."
+    ],
+    "outOfScope": [
+      "Changes to closed Task31–34 records.",
+      "Helper, runtime, dependency, UI, or visual changes."
+    ],
+    "assumptions": [
+      "Existing canonicalization remains the authority that rejects noncanonical candidate paths before Git calls."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Candidate recognition must normalize all slash runs before checking for exact .superpowers/sdd segments.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": ["scripts/ui-quality-config.mjs"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Focused behavior must prove that both leading-and-later multi-run SDD references reach canonical rejection before Git pathspec operations.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": ["scripts/ui-quality-config.test.mjs"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Task35 must record actual successful focused, full gate, all-trace, and final detached-clone validation commands.",
+      "acceptanceIds": ["AC-002", "AC-003", "AC-004"],
+      "sourceRefs": [".agents/skills/tracing-code-changes/references/workflow.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "The focused policy suite rejects `./.superpowers` double-separator variants through closed-trace source collection before Git pathspec operations.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "node --test scripts/ui-quality-config.test.mjs",
+        "expected": "Focused policy suite exits 0 and covers both multi-run forms."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "Formatting, boundaries, full UI checks, pnpm 11.21 frozen install, diff check, and clean status pass.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "set -e; pnpm format:check; pnpm check:boundaries; pnpm ui:check; pnpm dlx pnpm@11.21.0 install --frozen-lockfile; git diff --check; test -z \"$(git status --short)\"",
+        "expected": "All commands exit 0 with a clean worktree."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "All 35 trace validators run with --check-git and report count 35.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "set -e; validator_count=0; for trace_dir in .trace/ui-foundation/*/; do python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py \"$trace_dir\" --repo-root . --check-git; validator_count=$((validator_count + 1)); done; test \"$validator_count\" -eq 35; printf 'validator_count=%s\\n' \"$validator_count\"",
+        "expected": "Command exits 0 and prints validator_count=35."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "A no-hardlinks detached clone at the final close revision passes focused policy, all 35 validators, diff check, and clean status.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "set -e; export PATH=\"/Users/zhengwei/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH\"; clone_dir=$(mktemp -d); cleanup() { find \"$clone_dir\" -depth -delete; }; trap cleanup EXIT; git clone --no-hardlinks --no-checkout . \"$clone_dir\"; git -C \"$clone_dir\" checkout --detach HEAD; cd \"$clone_dir\"; node --test scripts/ui-quality-config.test.mjs; validator_count=0; for trace_dir in .trace/ui-foundation/*/; do python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py \"$trace_dir\" --repo-root . --check-git; validator_count=$((validator_count + 1)); done; test \"$validator_count\" -eq 35; git diff --check; test -z \"$(git status --short)\"; printf 'detached_validator_count=%s\\n' \"$validator_count\"",
+        "expected": "Command exits 0, prints detached_validator_count=35, and leaves the detached clone clean."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "Create Task35 contract",
+        "description": "Create and validate the ticket, brief, and trace contract.",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/35-reject-multirun-sdd-paths", ".superpowers/sdd"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "Observe multi-run RED",
+        "description": "Add a collector-level multi-run regression and observe the old candidate matcher silently skip it.",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/ui-quality-config.test.mjs"],
+        "requirementIds": ["REQ-002"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "Globally normalize slash runs",
+        "description": "Make the smallest candidate normalizer correction and rerun the focused suite.",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/ui-quality-config.mjs", "scripts/ui-quality-config.test.mjs"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "Commit and validate",
+        "description": "Commit implementation, run all required gates and validators, then record the result.",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["scripts", ".scratch/ui-foundation", ".trace/ui-foundation/35-reject-multirun-sdd-paths"],
+        "requirementIds": ["REQ-003"],
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "Close then clone validate",
+        "description": "Close the immutable record separately and validate final close in a no-hardlinks detached clone.",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/35-reject-multirun-sdd-paths"],
+        "requirementIds": ["REQ-003"],
+        "acceptanceIds": ["AC-004"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "Keep Task35 limited to the identified global normalization defect.",
+    "Do not modify closed Task31–34 ticket, task, or result history.",
+    "Use RED before production-code changes and preserve existing source validation behavior."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/34-close-trace-archive-proof-gaps"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "The ticket was ready-for-agent, the contract validated, and the user explicitly authorized this scoped re-review finding.",
+    "approvedAt": "2026-08-11T05:37:00Z"
+  },
+  "execution": {
+    "baseCommit": "090ec7554ee830bc9f7dc65e4a7efe7b93246454",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-11T05:35:00Z",
+    "updatedAt": "2026-08-11T06:07:00Z",
+    "startedAt": "2026-08-11T05:37:00Z",
+    "closedAt": "2026-08-11T06:07:00Z"
+  }
+}
