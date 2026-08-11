@@ -56,7 +56,8 @@ func (s *Service) CreateBatch(ctx context.Context, actor poi.Actor, cmd CreateBa
 	if _, err := temp.Seek(0, io.SeekStart); err != nil {
 		return Batch{}, &DomainError{Code: CodeFileInvalid}
 	}
-	if _, err := s.parser.Parse(ctx, temp, count, cmd.ParserOptions); err != nil {
+	parsed, err := s.parser.Parse(ctx, temp, count, cmd.ParserOptions)
+	if err != nil || parsed.ParserVersion != cmd.ParserVersion || parsed.NormalizerVersion != cmd.NormalizerVersion {
 		return Batch{}, &DomainError{Code: CodeFileInvalid}
 	}
 	digest := fmt.Sprintf("%x", hash.Sum(nil))

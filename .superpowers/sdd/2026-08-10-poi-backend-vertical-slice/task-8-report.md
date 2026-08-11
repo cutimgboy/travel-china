@@ -37,10 +37,40 @@ The privacy-safe RED tests define duplicate SHA/parser idempotency and parser re
 - Whitespace validation: `git diff --check` exited 0.
 - Scope inspection found no migration diff and no `foreign key`, `references`, or `cascade` token in the new import SQL/repository files.
 
-### PostgreSQL execution limitation
+### PostgreSQL execution status
 
-The local machine cannot start Testcontainers: `rootless Docker not found`. Per the task instruction, the container-backed repository tests were not repeatedly invoked and are not claimed as passed. They compile and cover batch/outbox/earliest lineage, concurrent same-key insertion, get/list cursor mapping, controlled evidence round-trip, candidate replacement/order/accepted uniqueness, resolution JSON/audit replay/conflicts, and child/audit rollback. A Docker-capable environment must execute `cd backend && go test -count=1 -race ./internal/content/postgres` before the task-wide STEP-006 acceptance claim.
+The initial STEP-004 environment could not discover the Colima socket. During STEP-005, Docker became available and Testcontainers was configured with the explicit Colima `DOCKER_HOST` plus `/var/run/docker.sock` container override. The full PostgreSQL race suite then exited 0 in 409.818s, covering batch/outbox/earliest lineage, concurrent same-key insertion, get/list cursor mapping, controlled evidence and candidate round-trip, candidate replacement/order/accepted uniqueness, resolution JSON/audit replay/conflicts, and child/audit rollback.
 
 ### Concerns
 
-- STEP-004 implementation and test definitions are complete, but runtime PostgreSQL behavior remains unexecuted locally because Testcontainers is unavailable. STEP-005 and STEP-006 remain pending; this report does not claim overall Task 08 completion.
+- STEP-004 implementation and PostgreSQL behavior are now verified. STEP-006 remains pending; this report does not claim overall Task 08 completion.
+
+## STEP-005 Admin and bootstrap evidence — 2026-08-11
+
+### Delivered behavior
+
+- The fixed generated Admin interface now exposes a narrow, optionally injected `ImportApplication`. Upload and resolve authorize as writes; batch and record reads authorize as reads. Existing `NewHandler` callers remain source-compatible.
+- Multipart uploads accept `file`, `parserVersion`, and `scope` in any order, reject duplicates and unknown parts, stream the XLSX into a bounded temporary file, enforce the 32 MiB upload limit before application dispatch, and remove the temporary file after the synchronous application call. The command uses the fixed 10,000-row and 64 MiB expanded-workbook limits, the explicitly requested parser/schema version, normalizer `v1`, matcher `v1`, and `Asia/Shanghai`. The service rejects a parser result whose parser or normalizer provenance differs from the command before object or database persistence.
+- Batch, quality-code, ordered candidate, record cursor, and resolution DTOs contain only controlled data. Invalid uploads and resolution combinations use stable import codes. Malformed or wrong-kind record cursors map to the fixed interface's declared 404 response with `POI_IMPORT_NOT_FOUND`; no OpenAPI or generated Admin file was changed.
+- Record reads now project persisted `quality_codes` and candidate rows ordered by rank and ID. Batch reads project persisted counts, error code, and update time. The added sqlc query was generated; no migration was added.
+- Production bootstrap validates an explicit credential-free HTTP(S) S3 endpoint, region, and private bucket, then constructs the importing service from the PostgreSQL import Store, Task 7 parser, POI ImportTarget, and AWS SDK v2 S3 adapter. The adapter uses an explicit endpoint and path-style requests. Tests inject the SDK-facing and bootstrap factories, perform no network calls, and never resolve credentials.
+- AWS SDK v2 was pinned offline from the locally available module cache: `config v1.32.36`, `service/s3 v1.107.1`, root module `v1.43.5`, and their resolved transitive modules. `GOPROXY=off go mod tidy` and `GOPROXY=off go mod verify` completed; verification reported `all modules verified`.
+
+### RED and GREEN commands
+
+- RED: `cd backend && go test -count=1 ./internal/transport/http/adminapi -run 'TestAdminImport|TestReadImportMultipart'` exited 1 with the intended missing seams: batch summary fields, record quality/candidates, bounded multipart reader, `ImportApplication`, and optional `NewHandler` injection were undefined.
+- RED: `cd backend && GOPROXY=off go test -count=1 ./internal/bootstrap -run '^TestConfigValidateRejectsInvalidS3Endpoint$'` exited 1 because a scheme-less endpoint was accepted.
+- Provenance RED: the focused importing test accepted a parser result labeled `parser-v1` for a declared `parser-v2`; the focused Admin test showed `ParserVersion:"parser-v2"` but `ParserOptions.SchemaVersion:"v1"`. Both exited 1 before correction.
+- GREEN: `cd backend && GOPROXY=off go test -race -count=1 ./internal/content/importing ./internal/adapters/objectstore ./internal/bootstrap` exited 0; the packages passed in 2.542s, 1.703s, and 1.923s.
+- Provenance GREEN: `cd backend && GOPROXY=off go test -count=1 -race ./internal/content/importing ./internal/transport/http/adminapi -run 'Test(CreateBatch|AdminImportHTTP|ReadImportMultipart)'` exited 0 in 1.630s and 2.152s.
+- Full PostgreSQL GREEN: with the explicit Colima socket variables, `cd backend && GOPROXY=off go test -count=1 -race ./internal/content/postgres` exited 0 in 409.818s.
+- Remaining full Task 08 GREEN: with the same Docker variables, `cd backend && GOPROXY=off go test -count=1 -race ./internal/content/importing ./internal/adapters/objectstore ./internal/transport/http/adminapi` exited 0 in 3.261s, 3.821s, and 32.421s. The Admin result includes both PostGIS/Testcontainers vertical slices.
+- Compile-only: `cd backend && GOPROXY=off go test ./... -run '^$'` exited 0 for every backend package.
+- sqlc validation: `cd backend && go tool sqlc generate` and `cd backend && GOPROXY=off go tool sqlc compile` exited 0.
+- Module validation: `cd backend && GOPROXY=off go mod verify` exited 0 with `all modules verified`.
+- Generated API validation: with the bundled Node and pnpm directories prepended to `PATH`, `./scripts/verify-generated.sh` exited 0. The fixed Admin contract and generated clients have no drift.
+- Trace validation: `python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/poi-backend/08-review-and-apply-poi-imports --repo-root .` exited 0.
+
+### STEP-006 handoff
+
+- STEP-005 implementation and its mapped race/generated checks are complete. Overall Task 08 remains open only for the task-wide STEP-006 report/trace closure workflow.

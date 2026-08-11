@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -22,6 +23,9 @@ type Config struct {
 	InternalAddr      string
 	DatabaseURL       string
 	MigrationDir      string
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
 	TrustedProxyCIDRs []netip.Prefix
 	ShutdownTimeout   time.Duration
 	RequestTimeout    time.Duration
@@ -35,6 +39,9 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		InternalAddr:    valueOrDefault(lookup, "INTERNAL_ADDR", defaultInternalAddr),
 		DatabaseURL:     value(lookup, "DATABASE_URL"),
 		MigrationDir:    value(lookup, "MIGRATION_DIR"),
+		S3Endpoint:      value(lookup, "S3_ENDPOINT"),
+		S3Region:        value(lookup, "S3_REGION"),
+		S3Bucket:        value(lookup, "S3_BUCKET"),
 		ShutdownTimeout: durationOrDefault(lookup, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
 		RequestTimeout:  durationOrDefault(lookup, "REQUEST_TIMEOUT", defaultRequestTimeout),
 		JobTimeout:      durationOrDefault(lookup, "JOB_TIMEOUT", defaultJobTimeout),
@@ -65,6 +72,17 @@ func (c Config) Validate() error {
 	}
 	if c.MigrationDir == "" {
 		errs = append(errs, errors.New("MIGRATION_DIR is required"))
+	}
+	if c.S3Endpoint == "" {
+		errs = append(errs, errors.New("S3_ENDPOINT is required"))
+	} else if endpoint, err := url.Parse(c.S3Endpoint); err != nil || endpoint.Host == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil {
+		errs = append(errs, errors.New("S3_ENDPOINT must be an http(s) URL without credentials"))
+	}
+	if c.S3Region == "" {
+		errs = append(errs, errors.New("S3_REGION is required"))
+	}
+	if c.S3Bucket == "" {
+		errs = append(errs, errors.New("S3_BUCKET is required"))
 	}
 	if c.APIAddr == "" {
 		errs = append(errs, errors.New("API_ADDR is required"))

@@ -5,9 +5,32 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/google/uuid"
 )
+
+func encodeImportRecordCursor(value *uuid.UUID) string {
+	if value == nil || *value == uuid.Nil {
+		return ""
+	}
+	return encodeCursor(cursorEnvelope{Version: cursorVersion, Kind: "import_record", ID: value.String()})
+}
+
+func decodeImportRecordCursor(value string) (*uuid.UUID, error) {
+	if value == "" {
+		return nil, nil
+	}
+	envelope, err := decodeCursor(value, "import_record")
+	if err != nil {
+		return nil, &importing.DomainError{Code: importing.CodeNotFound}
+	}
+	id, err := uuid.Parse(envelope.ID)
+	if err != nil || id == uuid.Nil {
+		return nil, &importing.DomainError{Code: importing.CodeNotFound}
+	}
+	return &id, nil
+}
 
 const cursorVersion = 1
 

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
+	"github.com/cutimgboy/travel-china/backend/internal/adapters/objectstore"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
@@ -23,6 +24,31 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/trace"
 )
+
+func TestBuildImportApplicationUsesInjectedS3FactoryWithoutNetwork(t *testing.T) {
+	cfg := completeConfig()
+	called := false
+	application, err := buildImportApplication(context.Background(), nil, cfg, func(_ context.Context, endpoint, region string) (objectstore.S3Client, error) {
+		called = true
+		if endpoint != cfg.S3Endpoint || region != cfg.S3Region {
+			t.Fatalf("factory endpoint/region = %q/%q", endpoint, region)
+		}
+		return &bootstrapS3Client{}, nil
+	})
+	if err != nil || application == nil || !called {
+		t.Fatalf("buildImportApplication = %#v/%v called=%v", application, err, called)
+	}
+}
+
+type bootstrapS3Client struct{}
+
+func (*bootstrapS3Client) PutObject(context.Context, string, string, string, io.Reader, int64) error {
+	return nil
+}
+
+func (*bootstrapS3Client) GetObject(context.Context, string, string) (io.ReadCloser, int64, string, error) {
+	return io.NopCloser(strings.NewReader("")), 0, "", nil
+}
 
 func TestRunHTTPServersStopsPeerAndClosesPoolOnListenerFailure(t *testing.T) {
 	t.Parallel()

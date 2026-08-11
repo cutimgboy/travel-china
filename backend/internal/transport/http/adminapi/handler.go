@@ -25,14 +25,19 @@ type Application interface {
 }
 type Handler struct {
 	app        Application
+	imports    ImportApplication
 	authorizer AdminAuthorizer
 }
 
-func NewHandler(app Application, authorizer AdminAuthorizer) *Handler {
+func NewHandler(app Application, authorizer AdminAuthorizer, imports ...ImportApplication) *Handler {
 	if authorizer == nil {
 		authorizer = DenyAllAdminAuthorizer{}
 	}
-	return &Handler{app: app, authorizer: authorizer}
+	var importApplication ImportApplication
+	if len(imports) != 0 {
+		importApplication = imports[0]
+	}
+	return &Handler{app: app, imports: importApplication, authorizer: authorizer}
 }
 
 var _ generated.StrictServerInterface = (*Handler)(nil)
@@ -427,19 +432,6 @@ func publicationActionInputError(id uuid.UUID, version int64, key string) error 
 	}
 	return nil
 }
-func (h *Handler) CreatePoiImport(ctx context.Context, r generated.CreatePoiImportRequestObject) (generated.CreatePoiImportResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-func (h *Handler) GetPoiImport(ctx context.Context, r generated.GetPoiImportRequestObject) (generated.GetPoiImportResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-func (h *Handler) ListPoiImportRecords(ctx context.Context, r generated.ListPoiImportRecordsRequestObject) (generated.ListPoiImportRecordsResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-func (h *Handler) ResolvePoiImportRecord(ctx context.Context, r generated.ResolvePoiImportRecordRequestObject) (generated.ResolvePoiImportRecordResponseObject, error) {
-	return nil, ErrNotImplemented
-}
-
 func mediaFromAPI(v []generated.PoiMedia) []poi.MediaInput {
 	r := make([]poi.MediaInput, len(v))
 	for i, x := range v {

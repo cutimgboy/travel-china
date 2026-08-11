@@ -63,8 +63,12 @@ type Batch struct {
 	SourceTimezone    string
 	Status            BatchStatus
 	Version           int64
+	TotalRecords      int
+	ValidRecords      int
+	ErrorCode         *string
 	UploadedBy        poi.Actor
 	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 type ProcessRequested struct {
@@ -116,6 +120,8 @@ type Record struct {
 	Version         int64
 	Canonical       ReviewedFields
 	PrivateEvidence PrivateEvidence
+	QualityCodes    []string
+	Matches         []Match
 	FinalDecision   Decision
 	LinkedPOIID     *uuid.UUID
 	DecidedBy       *uuid.UUID

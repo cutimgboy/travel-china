@@ -9,6 +9,8 @@ import (
 
 	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	generatedpublic "github.com/cutimgboy/travel-china/backend/gen/publicapi"
+	"github.com/cutimgboy/travel-china/backend/internal/adapters/objectstore"
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/postgres"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
@@ -43,7 +45,12 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	admin, err := buildAdminRouter(pool, logger)
+	importApplication, err := buildImportApplication(ctx, pool, cfg, objectstore.NewAWSClient)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	admin, err := buildAdminRouter(pool, logger, importApplication)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -76,7 +83,7 @@ func newBusinessRouter(admin, public http.Handler) chi.Router {
 	return business
 }
 
-func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, imports ...admintransport.ImportApplication) (http.Handler, error) {
 	document, err := generatedadmin.GetSwagger()
 	if err != nil {
 		return nil, err
@@ -86,8 +93,23 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, er
 		clientIP, _ := middleware.ClientIPFromContext(request)
 		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
 	})
-	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{})
+	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{}, imports...)
 	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
+}
+
+type s3ClientFactory func(context.Context, string, string) (objectstore.S3Client, error)
+
+func buildImportApplication(ctx context.Context, pool *pgxpool.Pool, cfg Config, factory s3ClientFactory) (admintransport.ImportApplication, error) {
+	client, err := factory(ctx, cfg.S3Endpoint, cfg.S3Region)
+	if err != nil {
+		return nil, err
+	}
+	poiTarget := postgres.NewPOIService(pool, nil, nil, func(request context.Context) poi.RequestMetadata {
+		requestID, _ := middleware.RequestIDFromContext(request)
+		clientIP, _ := middleware.ClientIPFromContext(request)
+		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
+	})
+	return importing.NewService(postgres.NewImportStore(pool), objectstore.NewS3Store(client, cfg.S3Bucket), importing.NewWorkbookParser(), poiTarget, nil, nil), nil
 }
 
 func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {

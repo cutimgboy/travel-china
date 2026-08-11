@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 )
@@ -18,6 +19,21 @@ func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 		response.Code = "UNAUTHORIZED"
 		response.MessageKey = "errors.unauthorized"
 		return http.StatusUnauthorized, response
+	}
+	var importDomain *importing.DomainError
+	if errors.As(err, &importDomain) {
+		response.Code = string(importDomain.Code)
+		switch importDomain.Code {
+		case importing.CodeNotFound:
+			response.MessageKey = "errors.notFound"
+			return http.StatusNotFound, response
+		case importing.CodeStateConflict, importing.CodeAlreadyResolved, importing.CodeVersionConflict:
+			response.MessageKey = "errors.conflict"
+			return http.StatusConflict, response
+		case importing.CodeFileInvalid:
+			response.MessageKey = "errors.validation"
+			return http.StatusUnprocessableEntity, response
+		}
 	}
 	var publicationValidation *poi.PublicationValidationError
 	if errors.As(err, &publicationValidation) {
@@ -78,6 +94,68 @@ func unexpected(err error) bool {
 	}
 	_, _, known := domainErrorResponse(domain.Code)
 	return !known
+}
+
+func unexpectedImport(err error) bool {
+	if errors.Is(err, ErrUnauthorized) {
+		return false
+	}
+	var domain *importing.DomainError
+	return !errors.As(err, &domain)
+}
+
+func createImportProblem(ctx context.Context, err error) generated.CreatePoiImportResponseObject {
+	status, body := problem(requestIDFromContext(ctx), err)
+	switch status {
+	case http.StatusUnauthorized:
+		return generated.CreatePoiImport401ApplicationProblemPlusJSONResponse(body)
+	case http.StatusConflict:
+		return generated.CreatePoiImport409ApplicationProblemPlusJSONResponse(body)
+	case http.StatusUnprocessableEntity:
+		return generated.CreatePoiImport422ApplicationProblemPlusJSONResponse(body)
+	case http.StatusBadRequest:
+		return generated.CreatePoiImport400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	default:
+		return generated.CreatePoiImport500ApplicationProblemPlusJSONResponse(body)
+	}
+}
+
+func getImportProblem(ctx context.Context, err error) generated.GetPoiImportResponseObject {
+	status, body := problem(requestIDFromContext(ctx), err)
+	if status == http.StatusUnauthorized {
+		return generated.GetPoiImport401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	}
+	if status == http.StatusNotFound {
+		return generated.GetPoiImport404ApplicationProblemPlusJSONResponse(body)
+	}
+	return generated.GetPoiImport500ApplicationProblemPlusJSONResponse(body)
+}
+
+func listImportProblem(ctx context.Context, err error) generated.ListPoiImportRecordsResponseObject {
+	status, body := problem(requestIDFromContext(ctx), err)
+	if status == http.StatusUnauthorized {
+		return generated.ListPoiImportRecords401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	}
+	if status == http.StatusNotFound {
+		return generated.ListPoiImportRecords404ApplicationProblemPlusJSONResponse(body)
+	}
+	return generated.ListPoiImportRecords500ApplicationProblemPlusJSONResponse(body)
+}
+
+func resolveImportProblem(ctx context.Context, err error) generated.ResolvePoiImportRecordResponseObject {
+	status, body := problem(requestIDFromContext(ctx), err)
+	switch status {
+	case http.StatusUnauthorized:
+		return generated.ResolvePoiImportRecord401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	case http.StatusNotFound:
+		return generated.ResolvePoiImportRecord404ApplicationProblemPlusJSONResponse(body)
+	case http.StatusConflict:
+		return generated.ResolvePoiImportRecord409ApplicationProblemPlusJSONResponse(body)
+	case http.StatusUnprocessableEntity:
+		return generated.ResolvePoiImportRecord422ApplicationProblemPlusJSONResponse(body)
+	default:
+		return generated.ResolvePoiImportRecord500ApplicationProblemPlusJSONResponse(body)
+	}
 }
 
 func publishProblem(ctx context.Context, err error) generated.PublishPoiResponseObject {

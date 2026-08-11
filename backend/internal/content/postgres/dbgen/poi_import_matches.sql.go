@@ -71,6 +71,47 @@ func (q *Queries) InsertImportMatch(ctx context.Context, arg InsertImportMatchPa
 	return err
 }
 
+const listImportMatchesByRecord = `-- name: ListImportMatchesByRecord :many
+SELECT poi_id, matcher_version, score, reason_codes, candidate_rank
+FROM content.poi_import_matches
+WHERE record_id = $1
+ORDER BY candidate_rank, id
+`
+
+type ListImportMatchesByRecordRow struct {
+	PoiID          pgtype.UUID    `json:"poi_id"`
+	MatcherVersion string         `json:"matcher_version"`
+	Score          pgtype.Numeric `json:"score"`
+	ReasonCodes    []string       `json:"reason_codes"`
+	CandidateRank  int32          `json:"candidate_rank"`
+}
+
+func (q *Queries) ListImportMatchesByRecord(ctx context.Context, recordID pgtype.UUID) ([]ListImportMatchesByRecordRow, error) {
+	rows, err := q.db.Query(ctx, listImportMatchesByRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportMatchesByRecordRow{}
+	for rows.Next() {
+		var i ListImportMatchesByRecordRow
+		if err := rows.Scan(
+			&i.PoiID,
+			&i.MatcherVersion,
+			&i.Score,
+			&i.ReasonCodes,
+			&i.CandidateRank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockImportRecordForMatchReplacement = `-- name: LockImportRecordForMatchReplacement :one
 SELECT id FROM content.poi_import_records WHERE id = $1 FOR UPDATE
 `

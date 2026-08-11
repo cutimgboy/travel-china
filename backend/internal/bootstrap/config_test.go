@@ -15,6 +15,34 @@ func TestLoadConfigRejectsMissingDatabaseURL(t *testing.T) {
 	}
 }
 
+func TestConfigValidateRequiresExplicitS3Settings(t *testing.T) {
+	t.Parallel()
+
+	for _, field := range []string{"S3_ENDPOINT", "S3_REGION", "S3_BUCKET"} {
+		cfg := completeConfig()
+		switch field {
+		case "S3_ENDPOINT":
+			cfg.S3Endpoint = ""
+		case "S3_REGION":
+			cfg.S3Region = ""
+		case "S3_BUCKET":
+			cfg.S3Bucket = ""
+		}
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), field) {
+			t.Fatalf("Validate() error = %v, want %s error", err, field)
+		}
+	}
+}
+
+func TestConfigValidateRejectsInvalidS3Endpoint(t *testing.T) {
+	t.Parallel()
+	cfg := completeConfig()
+	cfg.S3Endpoint = "object-store-without-scheme"
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "S3_ENDPOINT") {
+		t.Fatalf("Validate() error = %v, want S3_ENDPOINT URL error", err)
+	}
+}
+
 func TestConfigValidateRejectsIdenticalAddresses(t *testing.T) {
 	t.Parallel()
 
@@ -83,6 +111,9 @@ func completeConfig() Config {
 		InternalAddr:    ":8081",
 		DatabaseURL:     "postgres://travel:travel@127.0.0.1:5432/travel",
 		MigrationDir:    "migrations",
+		S3Endpoint:      "http://127.0.0.1:9000",
+		S3Region:        "us-east-1",
+		S3Bucket:        "private-imports",
 		ShutdownTimeout: 10 * time.Second,
 		RequestTimeout:  2 * time.Second,
 		JobTimeout:      30 * time.Second,
@@ -96,6 +127,9 @@ func completeEnvironment() map[string]string {
 		"INTERNAL_ADDR":       ":8081",
 		"DATABASE_URL":        "postgres://travel:travel@127.0.0.1:5432/travel",
 		"MIGRATION_DIR":       "migrations",
+		"S3_ENDPOINT":         "http://127.0.0.1:9000",
+		"S3_REGION":           "us-east-1",
+		"S3_BUCKET":           "private-imports",
 		"TRUSTED_PROXY_CIDRS": "127.0.0.0/8",
 		"SHUTDOWN_TIMEOUT":    "10s",
 		"REQUEST_TIMEOUT":     "2s",

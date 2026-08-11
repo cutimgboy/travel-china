@@ -137,8 +137,9 @@ func (r *importRepository) ListRecords(ctx context.Context, query importing.Reco
 		page.Next = &next
 		rows = rows[:limit]
 	}
+	queries := dbgen.New(r.pool)
 	for _, row := range rows {
-		record, err := importRecord(row)
+		record, err := importRecordWithMatches(ctx, queries, row)
 		if err != nil {
 			return importing.RecordPage{}, err
 		}
@@ -155,7 +156,7 @@ func (r *importRepository) GetRecord(ctx context.Context, id uuid.UUID) (importi
 	if err != nil {
 		return importing.Record{}, err
 	}
-	return importRecord(row)
+	return importRecordWithMatches(ctx, dbgen.New(r.pool), row)
 }
 
 func (r *importRepository) ReplaceMatches(ctx context.Context, recordID uuid.UUID, matcherVersion string, matches []importing.Match) error {
@@ -224,7 +225,7 @@ func (r *importRepository) CommitResolution(ctx context.Context, commit importin
 		if readErr != nil {
 			return importing.Record{}, readErr
 		}
-		current, readErr := importRecord(existing)
+		current, readErr := importRecordWithMatches(ctx, queries, existing)
 		if readErr != nil {
 			return importing.Record{}, readErr
 		}
@@ -264,7 +265,34 @@ func (r *importRepository) CommitResolution(ctx context.Context, commit importin
 	if err := tx.Commit(ctx); err != nil {
 		return importing.Record{}, err
 	}
-	return importRecord(row)
+	return r.GetRecord(ctx, uuidValue(row.ID))
+}
+
+type importMatchQueries interface {
+	ListImportMatchesByRecord(context.Context, pgtype.UUID) ([]dbgen.ListImportMatchesByRecordRow, error)
+}
+
+func importRecordWithMatches(ctx context.Context, queries importMatchQueries, value dbgen.ContentPoiImportRecord) (importing.Record, error) {
+	record, err := importRecord(value)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	rows, err := queries.ListImportMatchesByRecord(ctx, value.ID)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	for _, row := range rows {
+		score, err := floatPointer(row.Score)
+		if err != nil || score == nil {
+			return importing.Record{}, fmt.Errorf("decode controlled import match score")
+		}
+		reasons := make([]importing.MatchReason, len(row.ReasonCodes))
+		for index, reason := range row.ReasonCodes {
+			reasons[index] = importing.MatchReason(reason)
+		}
+		record.Matches = append(record.Matches, importing.Match{POIID: uuidValue(row.PoiID), MatcherVersion: row.MatcherVersion, Score: *score, ReasonCodes: reasons, Rank: int(row.CandidateRank)})
+	}
+	return record, nil
 }
 
 func validateImportMatches(version string, matches []importing.Match) error {
@@ -340,7 +368,7 @@ func importRecord(value dbgen.ContentPoiImportRecord) (importing.Record, error) 
 	}
 	record := importing.Record{
 		ID: uuidValue(value.ID), BatchID: uuidValue(value.BatchID), RowNumber: int(value.RowNumber),
-		Status: importing.RecordStatus(value.Status), Version: value.Version,
+		Status: importing.RecordStatus(value.Status), Version: value.Version, QualityCodes: append([]string(nil), value.QualityCodes...),
 		Canonical: importing.ReviewedFields{
 			CityID: payload.Reviewed.CityID, Category: poi.Category(textValue(value.ParsedPoiCategory)),
 			Name: textValue(value.RawName), NormalizedName: textValue(value.NormalizedName),
@@ -371,7 +399,8 @@ func importBatch(value dbgen.ContentPoiImportBatch) importing.Batch {
 		NormalizerVersion: value.NormalizerVersion, MatcherVersion: value.MatcherVersion,
 		Scope: textValue(value.ScopeCity), SourceTimezone: value.SourceTimezone,
 		Status: importing.BatchStatus(value.Status), Version: value.Version,
-		UploadedBy: poi.Actor{ID: uuidValue(value.UploadedByID)}, CreatedAt: value.CreatedAt.Time,
+		TotalRecords: int(value.TotalRecords), ValidRecords: int(value.ValidRecords), ErrorCode: textPointer(value.ErrorCode),
+		UploadedBy: poi.Actor{ID: uuidValue(value.UploadedByID)}, CreatedAt: value.CreatedAt.Time, UpdatedAt: value.UpdatedAt.Time,
 	}
 }
 

@@ -188,12 +188,27 @@ func TestImportRepositoryGetAndListRecordsRoundTripControlledReviewedData(t *tes
 		if index == 2 {
 			status = "invalid"
 		}
+		qualityCodes := []string{}
+		if index == 0 {
+			qualityCodes = []string{"missing_coordinates"}
+		}
 		_, err = pool.Exec(ctx, `insert into content.poi_import_records
             (id,batch_id,row_number,raw_payload,raw_name,normalized_name,normalization_version,raw_address,normalized_address,raw_phone,normalized_phone,raw_rating,raw_ranking,raw_review_count,parsed_poi_category,parsed_price_cny,parsed_opening_periods,status,version,created_at,updated_at)
-            values ($1,$2,$3,$4,'Reviewed Name','reviewed name','v1','Reviewed Address','reviewed address',$5,$5,'4.9','#1','999','restaurant',128.00,$6,$7,1,$8,$8)`, recordID, batchID, index+1, rawPayload, phone, periods, status, now)
+			values ($1,$2,$3,$4,'Reviewed Name','reviewed name','v1','Reviewed Address','reviewed address',$5,$5,'4.9','#1','999','restaurant',128.00,$6,$7,1,$8,$8)`, recordID, batchID, index+1, rawPayload, phone, periods, status, now)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if _, err := pool.Exec(ctx, `update content.poi_import_records set quality_codes=$2 where id=$1`, recordID, qualityCodes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	firstCandidate, secondCandidate := uuid.New(), uuid.New()
+	if _, err := pool.Exec(ctx, `insert into content.poi_import_matches
+		(id,record_id,poi_id,matcher_version,score,reason_codes,candidate_rank)
+		values ($1,$2,$3,'v1',0.75,array['NAME_EXACT'],2),
+		       ($4,$2,$5,'v1',0.95,array['NAME_EXACT','PHONE_EXACT'],1)`,
+		uuid.New(), recordIDs[0], secondCandidate, uuid.New(), firstCandidate); err != nil {
+		t.Fatal(err)
 	}
 
 	batch, err := store.GetBatch(ctx, batchID)
@@ -212,6 +227,9 @@ func TestImportRepositoryGetAndListRecordsRoundTripControlledReviewedData(t *tes
 	}
 	if record.PrivateEvidence.ExternalRating != "4.9" || record.PrivateEvidence.ExternalRanking != "#1" || record.PrivateEvidence.ExternalReviewCount != "999" || record.PrivateEvidence.CommentReferenceCount != 12 {
 		t.Fatalf("private evidence round trip = %#v", record.PrivateEvidence)
+	}
+	if len(record.QualityCodes) != 1 || record.QualityCodes[0] != "missing_coordinates" || len(record.Matches) != 2 || record.Matches[0].POIID != firstCandidate || record.Matches[1].POIID != secondCandidate || record.Matches[0].ReasonCodes[1] != importing.ReasonPhoneExact {
+		t.Fatalf("record quality/candidates = %#v/%#v", record.QualityCodes, record.Matches)
 	}
 	page, err := store.ListRecords(ctx, importing.RecordQuery{BatchID: batchID, Limit: 2})
 	if err != nil {

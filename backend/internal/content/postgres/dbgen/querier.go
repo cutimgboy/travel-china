@@ -54,6 +54,7 @@ type Querier interface {
 	InsertPOIStatusLog(ctx context.Context, arg InsertPOIStatusLogParams) error
 	InsertPOITranslation(ctx context.Context, arg InsertPOITranslationParams) error
 	ListAdminPOIIDs(ctx context.Context, arg ListAdminPOIIDsParams) ([]ListAdminPOIIDsRow, error)
+	ListImportMatchesByRecord(ctx context.Context, recordID pgtype.UUID) ([]ListImportMatchesByRecordRow, error)
 	ListImportRecords(ctx context.Context, arg ListImportRecordsParams) ([]ContentPoiImportRecord, error)
 	ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error)
 	ListPOIFacilities(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiFacilityLink, error)

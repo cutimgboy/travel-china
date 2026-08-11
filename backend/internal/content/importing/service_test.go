@@ -76,6 +76,21 @@ func TestCreateBatchWithNewParserVersionCreatesLinkedReplay(t *testing.T) {
 	}
 }
 
+func TestCreateBatchRejectsParserProvenanceMismatchBeforePersistence(t *testing.T) {
+	store := newMemoryImportStore(testBatchID)
+	objects := newMemoryObjectStore()
+	parser := fakeWorkbookParser{result: ParsedWorkbook{ParserVersion: "parser-v1", NormalizerVersion: NormalizerVersionV1}}
+	service := NewService(store, objects, parser, unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+	command := batchCommand("parser-v2", []byte("synthetic workbook"))
+
+	if _, err := service.CreateBatch(context.Background(), testActor, command); !HasCode(err, CodeFileInvalid) {
+		t.Fatalf("CreateBatch provenance error = %v, want %s", err, CodeFileInvalid)
+	}
+	if store.batchInsertions != 0 || objects.putCalls != 0 {
+		t.Fatalf("mismatched parser persisted batch/object = %d/%d", store.batchInsertions, objects.putCalls)
+	}
+}
+
 // This catches an upload path trusting the declared Content-Length or retaining
 // an over-limit workbook long enough to parse or persist it.
 func TestCreateBatchRejectsDeclaredSizeMismatchAndOverLimitBeforePersistence(t *testing.T) {
@@ -213,19 +228,25 @@ func TestCreateBatchErrorsNeverLeakRawEvidence(t *testing.T) {
 func batchCommand(parserVersion string, body []byte) CreateBatch {
 	return CreateBatch{
 		Filename: "synthetic.xlsx", ContentType: XLSXContentType, Body: bytes.NewReader(body), Size: int64(len(body)),
-		ParserVersion: parserVersion, NormalizerVersion: "normalizer-v1", MatcherVersion: "matcher-v1",
+		ParserVersion: parserVersion, NormalizerVersion: NormalizerVersionV1, MatcherVersion: "matcher-v1",
 		Scope: "synthetic scope", SourceTimezone: "Asia/Shanghai", MaxFileBytes: 1 << 20,
-		ParserOptions: ParserOptions{SchemaVersion: SchemaVersionV1, Timezone: time.FixedZone("CST", 8*60*60), MaxFileBytes: 1 << 20, MaxRows: 100, MaxUnzippedBytes: 1 << 20},
+		ParserOptions: ParserOptions{SchemaVersion: parserVersion, Timezone: time.FixedZone("CST", 8*60*60), MaxFileBytes: 1 << 20, MaxRows: 100, MaxUnzippedBytes: 1 << 20},
 	}
 }
 
 type fakeWorkbookParser struct{ result ParsedWorkbook }
 
 func acceptingWorkbookParser() WorkbookParser {
-	return fakeWorkbookParser{result: ParsedWorkbook{ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1}}
+	return echoingWorkbookParser{}
 }
 func (p fakeWorkbookParser) Parse(context.Context, io.ReaderAt, int64, ParserOptions) (ParsedWorkbook, error) {
 	return p.result, nil
+}
+
+type echoingWorkbookParser struct{}
+
+func (echoingWorkbookParser) Parse(_ context.Context, _ io.ReaderAt, _ int64, options ParserOptions) (ParsedWorkbook, error) {
+	return ParsedWorkbook{ParserVersion: options.SchemaVersion, NormalizerVersion: NormalizerVersionV1}, nil
 }
 
 type rejectingWorkbookParser struct{ err error }
