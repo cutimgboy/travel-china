@@ -23,7 +23,7 @@ Blocked by: 30
 
 ## 验收
 
-- 干净 detached clone 中所有 01–31 UI trace 的 `validate_trace.py --check-git` 通过；21 个 primary `.source.references` 和 Task 02 只在 requirement `sourceRefs` 可达的 `task-2-brief.md` 均存在且被 Git 跟踪。
+- 干净 detached clone 中所有 01–31 UI trace 的 `validate_trace.py --check-git` 通过；22 个 UI component-library plan references（21 primary `.source.references` 加 Task 02 requirement-only brief）和 Task 25 primary sibling brief 均存在且被 Git 跟踪。
 - 新归档明确标识为从 closed trace 重建，而非新的执行证据；已有历史报告内容不改写。
 - `pnpm format:check`、`pnpm check:boundaries`、fresh `pnpm ui:check`、diff check 和 final clean status 通过。
 
@@ -32,3 +32,4 @@ Blocked by: 30
 - 2026-08-11：已确认 cleanup 删除 ignored SDD files 后，clean archive 首先缺少 `task-1-brief.md`；closed trace history 优先于临时 SDD 清理。
 - 2026-08-11：ticket 原状态为 ready-for-agent；初始 Task 31 contract 已验证，范围与用户明确授权一致，自动批准并 claim。
 - 2026-08-11：严格 `.source.references` 枚举为 21（18 缺失、3 已跟踪），但真实 validator 也读取 requirement `sourceRefs`；Task 02 的 `task-2-brief.md` 因此构成第 22 个 validator-reachable reference。为全量 validator 添加该唯一计划 excerpt；总计新增 19 个 archive 文件、保留既有 3 个 reports。
+- 2026-08-11：clean clone 在 Task 25 发现 sibling Task 1 brief 是其 primary source reference。经明确授权，仅原样 Git 跟踪该已有文件；SHA-256 before/after 均为 `8bba58d213759a86aa70a947326036d576920e8f44a4763a30f302d1efd1e4f6`，不修改 sibling report、ledger 或其他文件。
