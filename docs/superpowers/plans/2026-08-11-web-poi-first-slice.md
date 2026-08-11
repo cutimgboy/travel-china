@@ -19,6 +19,8 @@
 - Public routes are exactly `/{locale}/pois` and `/{locale}/pois/{slug}-{uuid}`; UUID identifies the record and stale slugs redirect to the current canonical URL.
 - Public GET requests use a statically analyzable 300-second Next.js revalidation value; this slice does not claim publication-event cache invalidation.
 - Synthetic POIs and city names may be used only by the development seed, test Adapter, or test fixture process. Production failures never fall back to them.
+- `/Users/zhengwei/Downloads/旅迹中国` is the approved visual, interaction, and static-asset reference for the Web UI. Match its header rhythm, China-red palette (`#C41E3A`), typography, spacing, responsive breakpoints, cards, gallery, content panels, and hover/focus behavior while reimplementing them in the current Next.js architecture; never copy its routing, state, Supabase, mock-data, or service implementation.
+- For this slice, use the prototype's `src/components/layout/Header.tsx` for the in-scope shell treatment, `src/pages/Cities.tsx` plus `src/components/map/PoiCard.tsx` for the POI-list visual language, and `src/pages/POIDetail.tsx` for POI-detail composition. Omit prototype controls that this plan explicitly excludes instead of rendering inert placeholders.
 - The existing React/Vite-era city fixture route is reference material, not an implementation baseline; remove its production route when the POI shell replaces it.
 - Do not add Redis, a broker, a media proxy, a Next.js business Route Handler, a global store, search, maps, accounts, favorites, consultation, commerce, city CRUD, or city pages.
 - Every implementation commit includes `Task-ID: web-poi/01-build-web-poi-first-slice`.
@@ -54,6 +56,7 @@
 - `apps/web/proxy.ts`: performs Accept-Language negotiation and always-prefixed locale routing.
 - `apps/web/app/[locale]/layout.tsx`: owns `<html lang>`, UI catalog provider, shell, and static locale params.
 - `apps/web/features/web-shell/web-shell.tsx`: renders only the brand, current POI navigation, and locale switcher.
+- `apps/web/public/icons/logo.svg`, `apps/web/public/icons/logo-white.svg`: approved brand assets copied from the prototype without modification.
 - `apps/web/features/poi/model.ts`: owns the small `PoiReader` Interface and page models.
 - `apps/web/features/poi/slug.ts`: owns Unicode slug and trailing UUID behavior.
 - `apps/web/features/poi/query.ts`: owns strict URL query parsing/serialization.
@@ -464,6 +467,8 @@ git commit -m "feat(api): deliver localized public POIs" -m "Task-ID: web-poi/01
 - Create: `apps/web/app/[locale]/layout.tsx`
 - Create: `apps/web/features/web-shell/web-shell.tsx`
 - Create: `apps/web/features/web-shell/web-shell.test.tsx`
+- Create: `apps/web/public/icons/logo.svg`
+- Create: `apps/web/public/icons/logo-white.svg`
 - Delete: `apps/web/app/layout.tsx`
 - Delete: `apps/web/app/page.tsx`
 - Delete: `apps/web/app/[locale]/cities/page.tsx`
@@ -538,7 +543,7 @@ export default async function LocaleLayout({children, params}: Props) {
 }
 ```
 
-The shell renders only brand, POI navigation, and a labeled locale selector/list. Preserve the current path when switching locale. Do not render search, currency, login, favorites, or consultation placeholders.
+The shell renders only brand, POI navigation, and a labeled locale selector/list. Preserve the current path when switching locale. Reproduce the in-scope visual treatment from the approved prototype `Header.tsx`: 64px white sticky header on POI routes, centered `max-w-7xl` content, logo at the left, medium-weight navigation, China-red active/hover state, subtle shadow, and a compact responsive menu at the same `md` breakpoint. Copy the prototype logo assets into `apps/web/public/icons/` and use them directly. Do not render search, currency, login, favorites, customer service, or consultation placeholders.
 
 - [ ] **Step 6: Remove the production city fixture route**
 
@@ -722,6 +727,7 @@ Render explicit outcomes and assert:
 - empty retains a clear-filter link;
 - invalid query names the field without echoing unsafe input;
 - unavailable exposes `role=alert` and a GET retry preserving the URL.
+- the page preserves the approved prototype's recognizable visual language: China-red-to-red-700 introduction banner, `max-w-7xl` container, responsive one/two/three-column grid, rounded-2xl image cards, dark bottom image gradient, white overlaid title, red category pills, restrained shadow, image zoom and card lift on hover, and equivalent visible keyboard focus.
 
 - [ ] **Step 2: Run list tests and verify RED**
 
@@ -731,7 +737,7 @@ Expected: FAIL because the list renderer does not exist.
 
 - [ ] **Step 3: Implement the list renderer**
 
-Use semantic `main/section/article`, a real GET form for category, localized labels, server-safe links, `loading="eager"` plus `fetchPriority="high"` for the deterministic first cover, and lazy loading thereafter. Render API-provided media URLs as controlled `<img>` elements with explicit width/height or aspect ratio; never derive URLs from IDs.
+Use semantic `main/section/article`, a real GET form for category, localized labels, server-safe links, `loading="eager"` plus `fetchPriority="high"` for the deterministic first cover, and lazy loading thereafter. Render API-provided media URLs as controlled `<img>` elements with explicit width/height or aspect ratio; never derive URLs from IDs. Reimplement the list visuals from the prototype rather than importing prototype React components or Tailwind configuration.
 
 - [ ] **Step 4: Compose the App Router list page**
 
@@ -768,6 +774,8 @@ git commit -m "feat(web): render published POI list" -m "Task-ID: web-poi/01-bui
 
 Use one fixture per category and assert the shared title/city/category/gallery/description/address/price/opening/facility sections, then exact applicable fields for each category. Assert missing optional blocks disappear, embassy rating is absent, external website/appointment links use `target="_blank" rel="noreferrer"` and include the localized departure warning, and no favorite/consultation/map/share/purchase controls appear.
 
+Also assert the approved prototype composition: gray page canvas, centered `max-w-7xl` content, 360px responsive mosaic gallery with a dominant left image and up to four thumbnails, bottom title/category/rating overlay, rounded-xl white panels, two-column information tiles, and desktop `2:1` content/sidebar layout collapsing to one column. Controls omitted by scope must not leave visual gaps or empty cards.
+
 - [ ] **Step 2: Run detail tests and verify RED**
 
 Run: `pnpm --filter @travel-china/web test -- poi-detail.test.tsx`
@@ -776,7 +784,7 @@ Expected: FAIL because the detail renderer does not exist.
 
 - [ ] **Step 3: Implement the detail renderer and states**
 
-Render semantic heading order, breadcrumb back to `/{locale}/pois`, a responsive gallery with alt text, conditional content sections, local date/number formatting through next-intl, and explicit “reference” wording for prices. Use the discriminated `categoryDetails.category` switch with an exhaustive `never` check.
+Render semantic heading order, breadcrumb back to `/{locale}/pois`, a responsive gallery with alt text, conditional content sections, local date/number formatting through next-intl, and explicit “reference” wording for prices. Use the discriminated `categoryDetails.category` switch with an exhaustive `never` check. Recreate the approved prototype `POIDetail.tsx` hierarchy and responsive styling, but source every field from the page model and keep excluded interactive features absent.
 
 - [ ] **Step 4: Write route/Metadata tests around outcome helpers**
 
@@ -844,7 +852,7 @@ Add the Go fixture as the first `webServer`, wait for `http://127.0.0.1:18081/he
 
 - [ ] **Step 5: Add visual tests and capture baselines**
 
-At `1440x900`, reset the fixture, open `/zh-CN/pois`, disable animation, and capture `web-pois-list.png`; open the first canonical detail and capture `web-pois-detail.png`. At width `1024`, assert navigation, category selector, next/detail links, gallery, and back link remain visible/operable with no horizontal document overflow.
+Before capturing baselines, inspect the approved prototype at `1440x900` and `1024px` using `/cities`, `/poi/attraction/a1`, `Header.tsx`, `Cities.tsx`, `PoiCard.tsx`, and `POIDetail.tsx` as the visual oracle. At `1440x900`, reset the fixture, open `/zh-CN/pois`, disable animation, and capture `web-pois-list.png`; open the first canonical detail and capture `web-pois-detail.png`. At width `1024`, assert navigation, category selector, next/detail links, gallery, and back link remain visible/operable with no horizontal document overflow. The visual review must explicitly compare palette, header height/container, banner, grid/card geometry, gallery geometry, panel radius/shadow, typography hierarchy, hover/focus states, and responsive collapse; content and omitted out-of-scope controls may differ.
 
 Run: `pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-visual.spec.ts --config=../../playwright.config.ts --update-snapshots`
 
@@ -914,7 +922,7 @@ Expected: every command exits 0 and generated outputs remain clean.
 
 - [ ] **Step 3: Review Standards and Spec coverage**
 
-Review `execution.baseCommit..HEAD` against repository instructions and the approved design. Explicitly verify: database/OpenAPI/Web field mappings; no production fixture fallback; no storage key leak; six-category exhaustiveness; 13 locale catalogs and `zh-CN→zh`; 300-second cache semantics; canonical/404/Metadata behavior; semantic HTML, keyboard access, and 1024px operability. Correct findings within the approved scope and rerun affected checks.
+Review `execution.baseCommit..HEAD` against repository instructions and the approved design. Explicitly verify: database/OpenAPI/Web field mappings; no production fixture fallback; no storage key leak; six-category exhaustiveness; 13 locale catalogs and `zh-CN→zh`; 300-second cache semantics; canonical/404/Metadata behavior; semantic HTML, keyboard access, and 1024px operability; and faithful in-scope visual parity with `/Users/zhengwei/Downloads/旅迹中国` at 1440px and 1024px. Correct findings within the approved scope and rerun affected checks.
 
 - [ ] **Step 4: Commit any review corrections**
 
