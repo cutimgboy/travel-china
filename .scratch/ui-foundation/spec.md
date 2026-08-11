@@ -74,3 +74,7 @@ Task 30 仅修正 Task 29 marker 在 Radix `Slot` child 自带普通 `data-slot`
 ## UI trace source 可移植性修正
 
 Task 31 修复已关闭 UI trace 的 source references 指向已清理、未跟踪的 SDD 临时文件，导致干净 Git checkout 无法进行 `--check-git` 验证的问题。保留已关闭 trace/result 的不可变历史，在其原引用路径建立最小、可追踪的 Markdown 兼容归档；归档只记录重建来源、原始意图/结论和权威 trace 或 Git 指针，不伪造原始命令输出。质量证明必须来自 implementation commit 的无 hardlink、本地 detached clean clone，覆盖 01–31 的所有 trace、每个 validator-reachable SDD source reference 的 Git 跟踪状态，以及格式与边界质量门；不改变运行时、快照、依赖或 sibling SDD effort。经明确授权，Task 25 已存在的 sibling Task 1 brief 仅原样纳入 Git，以满足其历史 source reference；不修改其内容或 sibling 的其他文件。
+
+## Trace archive tool compatibility 修正
+
+Task 32 supersedes Task 31's tool-policy conclusions without rewriting its closed history. The standard SDD workspace helper writes `.superpowers/sdd/.gitignore` as exactly `*`; durable trace archives remain portable because they are tracked, not because ignore negations preserve them. A load-bearing quality-policy test will enumerate all closed UI trace SDD references, require them to exist and be Git tracked, require temporary artifacts to remain ignored, and exercise a helper roundtrip without a dirty worktree. The UI workflow must trigger when trace/archive policy inputs change. Task 32 also records the prior Task 31 RED command as semantically inaccurate: it described a direct failing validator with exit code zero; Task 32 keeps the immutable history and records a real nonzero/wrapped RED instead.

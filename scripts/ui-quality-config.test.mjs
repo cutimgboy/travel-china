@@ -16,6 +16,31 @@ function workflowPaths(source, event) {
   ].map(([, path]) => path);
 }
 
+function closedTraceSddReferences() {
+  const taskFiles = spawnSync(
+    "git",
+    ["ls-files", ".trace/ui-foundation/*/task.json"],
+    { encoding: "utf8" },
+  );
+  assert.equal(taskFiles.status, 0);
+
+  const references = new Set();
+  for (const taskFile of taskFiles.stdout.trim().split("\n")) {
+    if (!taskFile) continue;
+    const task = JSON.parse(readFileSync(taskFile, "utf8"));
+    if (task.status !== "closed") continue;
+    for (const reference of task.source.references) {
+      if (reference.startsWith(".superpowers/sdd/")) references.add(reference);
+    }
+    for (const requirement of task.requirements) {
+      for (const reference of requirement.sourceRefs) {
+        if (reference.startsWith(".superpowers/sdd/")) references.add(reference);
+      }
+    }
+  }
+  return [...references].sort();
+}
+
 test("uses one CI retry so on-first-retry tracing can produce an artifact", () => {
   const config = readFileSync(
     new URL("../playwright.config.ts", import.meta.url),
@@ -39,6 +64,8 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
     ".github/workflows/ui.yml",
     ".gitignore",
     ".scratch/ui-foundation/**",
+    ".trace/ui-foundation/**",
+    ".superpowers/sdd/**",
     ".prettierignore",
     "eslint.config.mjs",
     "package.json",
@@ -56,6 +83,30 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
     for (const path of requiredPaths) {
       assert.ok(paths.includes(path), `${event} paths omit ${path}`);
     }
+  }
+});
+
+test("keeps durable trace sources tracked while standard SDD artifacts stay ignored", () => {
+  const sddIgnore = readFileSync(
+    new URL("../.superpowers/sdd/.gitignore", import.meta.url),
+    "utf8",
+  );
+  assert.equal(sddIgnore, "*\n");
+
+  const references = closedTraceSddReferences();
+  assert.ok(references.length > 0, "closed traces must reference SDD sources");
+  for (const reference of references) {
+    assert.doesNotThrow(() => readFileSync(reference, "utf8"), reference);
+    const tracked = spawnSync("git", ["ls-files", "--error-unmatch", reference]);
+    assert.equal(tracked.status, 0, `${reference} must be Git tracked`);
+  }
+
+  for (const temporaryPath of [
+    ".superpowers/sdd/2026-08-09-ui-component-library/progress.md",
+    ".superpowers/sdd/2026-08-10-data-table-visual-refinement/review-example.diff",
+  ]) {
+    const ignored = spawnSync("git", ["check-ignore", "-q", temporaryPath]);
+    assert.equal(ignored.status, 0, `${temporaryPath} must remain ignored`);
   }
 });
 
