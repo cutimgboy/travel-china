@@ -51,3 +51,13 @@ Implementation commit: `9a8af3aff83659976b67e81ec441a68177618cc4`
 The first aggregate attempt stopped at Prettier's single-line wrapping of the
 new duplicate-number assertion. Formatting that one file, then restarting the
 entire aggregate, produced the successful fresh result above.
+
+## Closure evidence
+
+With the Codex bundled Node directory prepended to `PATH`, these commands were
+rerun after the trace-close commit:
+
+- `node scripts/check-ui-lifecycle.mjs` exited 0 and reported `29 ui-foundation map rows match ticket lifecycle metadata.`
+- `python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/29-close-final-ui-review-residuals --repo-root . --check-git` exited 0 and reported `OK ui-foundation/29-close-final-ui-review-residuals`.
+- `git diff --check` exited 0.
+- `git status --short` produced no output.
