@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -57,17 +59,65 @@ function withTemporaryGitRepository(run) {
     const plan = "docs/superpowers/plans/roundtrip.md";
     mkdirSync(join(repository, "docs/superpowers/plans"), { recursive: true });
     writeFileSync(join(repository, plan), "# Roundtrip\n", "utf8");
+    const sddIgnore = ".superpowers/sdd/.gitignore";
+    mkdirSync(join(repository, ".superpowers/sdd"), { recursive: true });
+    writeFileSync(join(repository, sddIgnore), "*\n", "utf8");
     git(repository, ["add", plan]);
+    git(repository, ["add", "-f", sddIgnore]);
     git(repository, ["commit", "-m", "test: add roundtrip plan"]);
 
     run({
       repository,
       plan,
+      sddIgnore,
       commit: git(repository, ["rev-parse", "HEAD"]).trim(),
     });
   } finally {
     rmSync(repository, { recursive: true, force: true });
   }
+}
+
+function trackedBlob(repository, path) {
+  return git(repository, ["hash-object", path]).trim();
+}
+
+function assertTrackedIgnoreRoundtrip({
+  repository,
+  plan,
+  commit,
+  sddIgnore,
+  helper = reviewPackage,
+}) {
+  const before = git(repository, ["status", "--porcelain"]);
+  const beforeBytes = readFileSync(join(repository, sddIgnore), "utf8");
+  const beforeBlob = trackedBlob(repository, sddIgnore);
+  assert.equal(
+    git(repository, ["rev-parse", `HEAD:${sddIgnore}`]).trim(),
+    beforeBlob,
+  );
+
+  const result = spawnSync(helper, [plan, commit, commit], {
+    cwd: repository,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+
+  const workspace = join(repository, ".superpowers/sdd/roundtrip");
+  const review = join(
+    workspace,
+    `review-${commit.slice(0, 7)}..${commit.slice(0, 7)}.diff`,
+  );
+  assert.equal(readFileSync(join(repository, sddIgnore), "utf8"), beforeBytes);
+  assert.equal(trackedBlob(repository, sddIgnore), beforeBlob);
+  assert.ok(existsSync(review), "review-package must produce its artifact");
+  assert.equal(
+    spawnSync("git", ["check-ignore", "-q", "--", review], {
+      cwd: repository,
+    }).status,
+    0,
+    "generated review artifact must remain ignored",
+  );
+  assert.equal(git(repository, ["status", "--porcelain"]), before);
 }
 
 test("uses one CI retry so on-first-retry tracing can produce an artifact", () => {
@@ -146,33 +196,70 @@ test("keeps durable trace sources tracked while standard SDD artifacts stay igno
   }
 });
 
-test("executes the versioned SDD review-package roundtrip in an isolated Git repository", () => {
-  withTemporaryGitRepository(({ repository, plan, commit }) => {
-    const before = git(repository, ["status", "--porcelain"]);
-    const result = spawnSync(reviewPackage, [plan, commit, commit], {
-      cwd: repository,
-      encoding: "utf8",
-    });
+test("preserves a tracked exact-star SDD ignore file through the real v1 roundtrip", () => {
+  withTemporaryGitRepository((context) => {
+    assertTrackedIgnoreRoundtrip(context);
+  });
+});
 
-    assert.equal(result.status, 0, result.stderr);
-    const workspace = join(repository, ".superpowers/sdd/roundtrip");
-    const review = join(
-      workspace,
-      `review-${commit.slice(0, 7)}..${commit.slice(0, 7)}.diff`,
+test("the tracked-ignore roundtrip detects a helper that rewrites different bytes", () => {
+  withTemporaryGitRepository((context) => {
+    const helperDirectory = mkdtempSync(
+      join(tmpdir(), "travel-china-sdd-mutant-"),
     );
-    assert.equal(
-      readFileSync(join(repository, ".superpowers/sdd/.gitignore"), "utf8"),
-      "*\n",
+    try {
+      const mutatedReviewPackage = join(helperDirectory, "review-package");
+      const mutatedWorkspace = join(helperDirectory, "sdd-workspace");
+      copyFileSync(reviewPackage, mutatedReviewPackage);
+      writeFileSync(
+        mutatedWorkspace,
+        '#!/usr/bin/env bash\nset -euo pipefail\nroot=$(git rev-parse --show-toplevel)\nmkdir -p "$root/.superpowers/sdd/roundtrip"\nprintf \'mutated\\n\' > "$root/.superpowers/sdd/.gitignore"\nprintf \'%s\\n\' "$root/.superpowers/sdd/roundtrip"\n',
+      );
+      chmodSync(mutatedReviewPackage, 0o755);
+      chmodSync(mutatedWorkspace, 0o755);
+
+      assert.throws(
+        () =>
+          assertTrackedIgnoreRoundtrip({
+            ...context,
+            helper: mutatedReviewPackage,
+          }),
+        /Expected values to be strictly equal/,
+      );
+    } finally {
+      rmSync(helperDirectory, { recursive: true, force: true });
+    }
+  });
+});
+
+test("collects only exact SDD path segments from closed trace sources", () => {
+  withTemporaryGitRepository(({ repository }) => {
+    const archive = ".superpowers/sdd/fixture.md";
+    const note = "docs/.superpowers-notes.md";
+    const sibling = ".superpowers/sdd-notes.md";
+    const task = ".trace/ui-foundation/fixture/task.json";
+    mkdirSync(join(repository, ".superpowers/sdd"), { recursive: true });
+    mkdirSync(join(repository, "docs"), { recursive: true });
+    mkdirSync(join(repository, ".trace/ui-foundation/fixture"), {
+      recursive: true,
+    });
+    writeFileSync(join(repository, archive), "archive\n", "utf8");
+    writeFileSync(join(repository, note), "note\n", "utf8");
+    writeFileSync(join(repository, sibling), "sibling\n", "utf8");
+    writeFileSync(
+      join(repository, task),
+      JSON.stringify({
+        status: "closed",
+        source: { references: [archive, note, sibling] },
+        requirements: [],
+      }),
+      "utf8",
     );
-    assert.ok(existsSync(review), "review-package must produce its artifact");
-    assert.equal(
-      spawnSync("git", ["check-ignore", "-q", "--", review], {
-        cwd: repository,
-      }).status,
-      0,
-      "generated review artifact must remain ignored",
-    );
-    assert.equal(git(repository, ["status", "--porcelain"]), before);
+    git(repository, ["add", "-f", archive]);
+    git(repository, ["add", note, sibling, task]);
+    git(repository, ["commit", "-m", "test: add source fixture"]);
+
+    assert.deepEqual(closedTraceSddReferences(repository), [archive]);
   });
 });
 

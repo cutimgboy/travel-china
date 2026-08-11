@@ -57,6 +57,23 @@ function traceReferenceValues(task) {
   ];
 }
 
+function isSddTraceReferenceCandidate(reference) {
+  if (typeof reference !== "string") return false;
+  const normalizedSeparators = reference
+    .replaceAll("\\", "/")
+    .replace(/\/+/, "/");
+  const segments = normalizedSeparators.split("/");
+  if (
+    segments.some(
+      (segment, index) =>
+        segment === ".superpowers" && segments[index + 1] === "sdd",
+    )
+  ) {
+    return true;
+  }
+  return /(?:^|\/)\.superpowers\/sdd[*?\[]/.test(reference);
+}
+
 export function closedTraceSddReferences(repoRoot) {
   const taskFiles = git(repoRoot, [
     "--literal-pathspecs",
@@ -74,7 +91,7 @@ export function closedTraceSddReferences(repoRoot) {
     const task = JSON.parse(readFileSync(resolve(repoRoot, taskFile), "utf8"));
     if (task.status !== "closed") continue;
     for (const reference of traceReferenceValues(task)) {
-      if (reference.includes(".superpowers")) {
+      if (isSddTraceReferenceCandidate(reference)) {
         references.add(canonicalizeSddTraceReference(reference, repoRoot));
       }
     }
