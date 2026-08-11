@@ -1,0 +1,88 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/31-make-ui-trace-sources-portable",
+  "effortId": "ui-foundation",
+  "taskId": "31-make-ui-trace-sources-portable",
+  "title": "使 UI trace source 可移植",
+  "outcome": "completed",
+  "summary": "Closed UI trace sources are now portable from Git: 22 component-library and one Task 25 sibling validator-reachable SDD references are tracked without rewriting closed trace history.",
+  "contextCapsule": {
+    "originalIntent": "Repair clean-checkout trace validation after SDD cleanup removed ignored historical source files.",
+    "deliveredBehavior": [
+      "The 21 primary component-library source.references and Task 02's requirement-only brief resolve to tracked files; 19 missing files were added and three existing reports were preserved.",
+      "Original planned briefs are approved-plan excerpts; specialized missing reports/reviews are concise archives marked as reconstruction rather than execution evidence.",
+      "Task 25's existing sibling brief is tracked byte-for-byte under a narrow explicit allowlist exception, enabling all UI traces to validate from a clean checkout."
+    ],
+    "keyDecisions": [
+      {"decision": "Keep closed task/result files immutable and restore sources at their exact referenced paths.", "reason": "Historical trace contracts are the durable authority; rewriting their source references would erase historical context.", "alternativesConsidered": ["Rewrite closed trace references", "Depend on an ignored local SDD workspace"]},
+      {"decision": "Use per-file allowlists rather than a Markdown-wide exception.", "reason": "Only validator-required historical sources should become durable; progress, review packages and other ephemeral artifacts remain ignored.", "alternativesConsidered": ["Unignore all Markdown", "Track the entire completed SDD workspace"]},
+      {"decision": "Track only the already-existing Task 25 sibling brief under explicit authorization.", "reason": "Task 25 has a primary source reference outside the component-library SDD directory; clean all-trace validation otherwise fails.", "alternativesConsidered": ["Leave Task 25 dependent on a local ignored file", "Track sibling reports, ledgers or review artifacts"]}
+    ],
+    "invariants": [
+      "Existing closed task.json and result.json files remain unchanged.",
+      "The Task 25 sibling brief SHA-256 remains 8bba58d213759a86aa70a947326036d576920e8f44a4763a30f302d1efd1e4f6.",
+      "Runtime code, snapshots, dependencies and sibling artifacts other than the referenced brief remain unchanged.",
+      "Clean detached checkout validation, rather than working-tree residue, is the portability proof."
+    ],
+    "futureChangeGuidance": [
+      "Before deleting an SDD workspace, enumerate both task source.references and requirement sourceRefs used by closed trace validators.",
+      "When a closed trace requires a temporary source, retain a minimal exact-path archive with provenance; do not recreate raw logs or chat transcripts.",
+      "Keep new allowlist entries file-specific and verify them from a no-hardlinks detached local clone."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "All required component-library sources plus the one existing Task 25 sibling brief are present, tracked and provenance-labelled where reconstructed.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "The SDD policy uses exact allowlists while progress and review artifacts remain ignored.", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Fresh quality gates pass and the implementation-head clean clone validates all closed UI traces; Task 31 joins the final clean-clone proof after this close record is committed.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "21 primary component-library references, 22 component-library validator-reachable references, and one Task 25 sibling brief are tracked; closed trace history is unchanged.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Only listed durable files are unignored; both efforts' progress artifacts remain ignored.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "No-hardlinks detached clone at implementation head validates Tasks 01–30; the final close-commit clone supplies Task 31's required result-aware validation.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Fresh format, boundary and full UI gates passed, including 96 UI tests and normal Playwright 2/2.", "evidenceRefs": ["EVID-004"]}
+  ],
+  "changes": {"files": [
+    {"path": ".superpowers/sdd/.gitignore", "changeType": "added", "purpose": "Precisely allowlists durable compatibility sources while retaining ephemeral SDD ignores.", "symbols": ["UI trace source allowlist"], "requirementIds": ["REQ-001", "REQ-002"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-1-brief.md", "changeType": "added", "purpose": "Approved-plan Task 1 source excerpt.", "symbols": ["Task 1 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-2-brief.md", "changeType": "added", "purpose": "Approved-plan Task 2 requirement-only source excerpt.", "symbols": ["Task 2 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-3-brief.md", "changeType": "added", "purpose": "Approved-plan Task 3 source excerpt.", "symbols": ["Task 3 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md", "changeType": "added", "purpose": "Reconstructed closed-trace archive for Task 3 findings.", "symbols": ["Task 3 durable source archive"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-4-brief.md", "changeType": "added", "purpose": "Approved-plan Task 4 source excerpt.", "symbols": ["Task 4 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md", "changeType": "added", "purpose": "Reconstructed closed-trace archive for Task 4 findings.", "symbols": ["Task 4 durable source archive"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-brief.md", "changeType": "added", "purpose": "Approved-plan Task 5 source excerpt.", "symbols": ["Task 5 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-brief.md", "changeType": "added", "purpose": "Reconstructed Task 23 corrective intent archive.", "symbols": ["Task 5 corrective brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-corrective-acceptance-report.md", "changeType": "added", "purpose": "Reconstructed Task 23/24 acceptance archive.", "symbols": ["Task 5 corrective report"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-brief.md", "changeType": "added", "purpose": "Reconstructed Task 18 focus-color intent archive.", "symbols": ["Task 5 focus colors brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-focus-colors-report.md", "changeType": "added", "purpose": "Reconstructed Task 18/19 focus-color evidence archive.", "symbols": ["Task 5 focus colors report"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-brief.md", "changeType": "added", "purpose": "Reconstructed Task 21 focus-outline intent archive.", "symbols": ["Task 5 refined outline brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-single-focus-outline-brief.md", "changeType": "added", "purpose": "Reconstructed Task 20 focus-outline intent archive.", "symbols": ["Task 5 single outline brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-5-wrap-mutation-evidence-brief.md", "changeType": "added", "purpose": "Reconstructed Task 24 wrap-mutation intent archive.", "symbols": ["Task 5 wrap evidence brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-6-brief.md", "changeType": "added", "purpose": "Approved-plan Task 6 source excerpt.", "symbols": ["Task 6 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-7-brief.md", "changeType": "added", "purpose": "Approved-plan Task 7 source excerpt.", "symbols": ["Task 7 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md", "changeType": "added", "purpose": "Reconstructed Task 26 review findings archive.", "symbols": ["Task 7 review archive"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-8-brief.md", "changeType": "added", "purpose": "Approved-plan Task 8 source excerpt.", "symbols": ["Task 8 brief"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-8-review.md", "changeType": "added", "purpose": "Reconstructed Task 27 review findings archive.", "symbols": ["Task 8 review archive"], "requirementIds": ["REQ-001"]},
+    {"path": ".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-brief.md", "changeType": "added", "purpose": "Byte-identical existing Task 25 primary source brief.", "symbols": ["Task 25 brief"], "requirementIds": ["REQ-001"]}
+  ], "commits": [
+    {"sha": "f82ca8c78f95362c6f268e8595e83b67554728e7", "subject": "fix(trace): archive UI trace sources", "role": "implementation"},
+    {"sha": "79af63a3ecde97c7e9e842dd900e39f82535ca6f", "subject": "fix(trace): preserve sibling trace brief", "role": "implementation"}
+  ]},
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Clean checkout RED", "command": "git clone --no-hardlinks --no-checkout . <clone> && git -C <clone> checkout --detach e2864ec && validate Task 01 --check-git", "status": "passed", "exitCode": 0, "actual": "The controlled baseline clone failed exactly because task-1-brief.md did not exist, establishing the source-portability RED.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+    {"id": "CHECK-002", "name": "Implementation clean checkout", "command": "git clone --no-hardlinks --no-checkout . <clone> && git -C <clone> checkout --detach 79af63a && validate Tasks 01–30 --check-git", "status": "passed", "exitCode": 0, "actual": "The implementation-head clean clone passed Tasks 01–30; it exposed no remaining missing source paths.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-003", "name": "Exact SDD allowlist", "command": "git check-ignore -v .superpowers/sdd/2026-08-09-ui-component-library/progress.md", "status": "passed", "exitCode": 0, "actual": "Component-library and sibling progress artifacts remain ignored while only exact compatibility sources are tracked.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-004", "name": "Fresh repository quality gates", "command": "pnpm format:check && pnpm check:boundaries && pnpm ui:check && git diff --check", "status": "passed", "exitCode": 0, "actual": "Fresh formatting and boundary gates passed; ui:check completed with 96 UI tests and normal Playwright 2/2 passing, and the diff check passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-004"]}
+  ]},
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:clean-clone-baseline-red", "summary": "Detached baseline clone reported the missing task-1-brief source path.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:clean-clone-implementation-traces", "summary": "Detached implementation clone passed all closed UI trace validators and source/ignore checks through Task 30.", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:79af63a3ecde97c7e9e842dd900e39f82535ca6f", "summary": "Second implementation commit adds only the authorized byte-identical sibling brief and its allowlist/Task 31 records.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:fresh-ui-quality-gates", "summary": "Fresh format, boundary and full UI verification output completed successfully.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "e2864ec7ba31edbe8e6873671f5f2ed956e62662", "implementationHead": "79af63a3ecde97c7e9e842dd900e39f82535ca6f", "generatedBy": "Codex", "completedAt": "2026-08-11T02:10:00Z"}
+}

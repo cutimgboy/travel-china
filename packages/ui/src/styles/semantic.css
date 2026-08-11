@@ -1,0 +1,37 @@
+:root {
+  --color-surface-canvas: var(--palette-neutral-0);
+  --color-surface-subtle: var(--palette-neutral-50);
+  --color-surface-raised: var(--palette-neutral-0);
+  --color-surface-inverse: var(--palette-neutral-900);
+  --color-text-primary: var(--palette-neutral-900);
+  --color-text-secondary: var(--palette-neutral-600);
+  --color-text-muted: var(--palette-neutral-500);
+  --color-text-inverse: var(--palette-neutral-0);
+  --color-border-default: var(--palette-neutral-500);
+  --color-border-strong: var(--palette-neutral-600);
+  --color-border-action: var(--palette-brand-600);
+  --semantic-action-primary: var(--palette-brand-600);
+  --color-action-primary: var(--semantic-action-primary);
+  --color-on-action-primary: var(--palette-neutral-0);
+  --color-action-secondary: var(--palette-neutral-800);
+  --color-on-action-secondary: var(--palette-neutral-0);
+  --color-action-danger: var(--palette-danger-700);
+  --color-on-action-danger: var(--palette-neutral-0);
+  --color-status-success: var(--palette-success-700);
+  --color-on-status-success: var(--palette-neutral-0);
+  --color-status-warning: var(--palette-warning-800);
+  --color-on-status-warning: var(--palette-neutral-0);
+  --color-status-danger: var(--palette-danger-700);
+  --color-on-status-danger: var(--palette-neutral-0);
+  --color-status-info: var(--palette-info-700);
+  --color-on-status-info: var(--palette-neutral-0);
+  --color-focus-ring: var(--palette-info-700);
+  --color-decorative-gold: var(--palette-decorative-gold-500);
+  --semantic-radius-control: var(--radius-md);
+  --radius-control: var(--semantic-radius-control);
+  --radius-container: var(--radius-lg);
+  --border-width-control: var(--border-width-default);
+  --shadow-raised: var(--shadow-sm);
+  --semantic-shadow-overlay: var(--shadow-lg);
+  --shadow-overlay: var(--semantic-shadow-overlay);
+}

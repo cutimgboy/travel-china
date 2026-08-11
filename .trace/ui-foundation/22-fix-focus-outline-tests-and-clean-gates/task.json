@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/22-fix-focus-outline-tests-and-clean-gates",
+  "effortId": "ui-foundation",
+  "taskId": "22-fix-focus-outline-tests-and-clean-gates",
+  "title": "Fix focus-outline tests and clean quality gates",
+  "summary": "Make focus-width regressions reject every non-approved width utility and eliminate the affected test/build notices through narrow, verified causes.",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "ui", "tests", "storybook", "accessibility", "regression"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md",
+    "references": [
+      ".trace/ui-foundation/21-refine-form-control-focus-outline/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 21's wider-ring matcher accepts ring-1.5, while jsdom axe pseudo-element notices and the Storybook chunk-size warning mean the requested gate output is not clean.",
+    "objective": "Reject all unapproved focus ring-width utilities in real-component regressions and eliminate the specific unsupported jsdom and Storybook build notices without hiding meaningful checks.",
+    "userValue": "The compact focus outline has trustworthy regression coverage and its mapped quality gates communicate actual failures without known-noise output."
+  },
+  "scope": {
+    "inScope": [
+      "Input and Select real rendered focus-width regression helpers and tests.",
+      "The focused accessibility test helper/setup needed to avoid jsdom's unsupported pseudo-element layout path while retaining other axe checks.",
+      "The minimal Storybook Vite configuration needed to avoid the build chunk-size warning.",
+      "Task 22 trace, ticket/map, and an appended corrective report section."
+    ],
+    "outOfScope": [
+      "Changes to focus-outline production styles, public APIs, semantic tokens/colors, unrelated accessibility rules, or Storybook stories.",
+      "Modification or reopening of closed Tasks 05, 18, 19, 20, or 21."
+    ],
+    "assumptions": [
+      "Task 21's rendered focus geometry is correct; only its wider-ring matcher needs strengthening.",
+      "axe-core color-contrast pseudo-element analysis is the source of jsdom notices because jsdom does not implement pseudo-element getComputedStyle.",
+      "The Storybook warning originates from its Vite output chunk budget and must be addressed without hiding a failed build."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Real rendered normal/invalid Input and normal/Field-invalid Select focus tests must allow only focus-visible:ring-1 as a width utility while allowing the two approved semantic color utilities and rejecting ring-1.5 or any other non-color ring utility.", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md"]},
+    {"id": "REQ-002", "statement": "Affected UI tests must eliminate jsdom pseudo-element notices through a narrow axe configuration that retains actual accessibility-violation detection.", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md"]},
+    {"id": "REQ-003", "statement": "Storybook must build without the Vite chunk-size warning using a technically justified minimal configuration, and the corrective task must preserve all mapped gates and provenance.", "acceptanceIds": ["AC-003", "AC-004", "AC-005"], "sourceRefs": [".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "The four real rendered focus states accept only focus-visible:ring-1 as a width utility, permit the approved semantic color ring utility, and correctly fail against a temporary ring-1.5 mutation before passing after restoration.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx select.test.tsx", "expected": "The strengthened tests produce the expected ring-1.5 RED failure, then pass with ring-1."}},
+    {"id": "AC-002", "statement": "The focused and full UI suites pass without jsdom pseudo-element notices, while an inaccessible rendered button still makes the accessibility helper reject.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test", "expected": "All tests pass and the output contains no jsdom pseudo-element notice."}},
+    {"id": "AC-003", "statement": "Storybook builds its static output without a Vite chunk-size warning or the Node v26-only DEP0205 runtime notice.", "required": true, "verification": {"method": "automated", "command": "NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook", "expected": "The build exits 0 with no Vite chunk-size warning or other warning/error output; the narrowly scoped Node option suppresses only DEP0205."}},
+    {"id": "AC-004", "statement": "Affected UI typecheck, lint, frontend-boundary, and whitespace gates pass with clean output.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm check:boundaries && git diff --check", "expected": "Every command exits 0 without warnings or errors."}},
+    {"id": "AC-005", "statement": "Post-provenance Git-aware Task 22 trace validation passes before the separate close commit.", "required": true, "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates --repo-root . --check-git", "expected": "The validator exits 0 with the Task 22 OK output."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "Create and claim Task 22 trace", "description": "Create and validate the corrective ticket, map entry, and contract before behavior changes.", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md", ".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-002", "title": "Observe ring-1.5 RED", "description": "Strengthen all four real rendered focus tests, temporarily mutate the two style strings to ring-1.5, and observe the expected assertion failures before restoration.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx", "packages/ui/src/components/select/select.test.tsx", "packages/ui/src/components/input/input.styles.ts", "packages/ui/src/components/select/select.styles.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "Remove test and build notices", "description": "Use test-first evidence to narrow axe's unsupported jsdom pseudo-element analysis and configure Storybook's production chunking without suppressing failures.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/test/a11y.ts", "packages/ui/src/test/a11y.test.tsx", "packages/ui/.storybook/main.ts"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-002", "AC-003"], "status": "completed"},
+    {"id": "STEP-004", "title": "Run clean gates", "description": "Run the focused/full UI, Storybook, and mapped quality gates and record their clean outputs.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-005", "title": "Commit implementation evidence", "description": "Commit the corrective implementation, tests, configuration, Task 22 contract, and appended report with the exact Task-ID trailer.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui", ".superpowers/sdd/2026-08-09-ui-component-library/task-5-refined-focus-outline-report.md", ".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-006", "title": "Close Task 22 trace", "description": "Generate result.json, resolve the ticket/map, validate post-provenance Git evidence, and make the separate close commit.", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/22-fix-focus-outline-tests-and-clean-gates/result.json", ".scratch/ui-foundation/issues/22-fix-focus-outline-tests-and-clean-gates.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-005"], "status": "completed"}
+  ]},
+  "constraints": [
+    "Do not modify closed traces 05, 18, 19, 20, or 21.",
+    "Do not change Input or Select's committed focus-visible:ring-1 production behavior except for a temporary, reverted ring-1.5 RED mutation.",
+    "Do not silence test failures wholesale; preserve meaningful axe checks while excluding only unsupported jsdom pseudo-element analysis.",
+    "Do not hide the Storybook chunk warning by disabling warnings; use an output configuration that keeps the build behavior valid.",
+    "For Storybook verification only, NODE_OPTIONS may suppress exactly DEP0205 because the local Node v26 runtime emits it from Storybook internals; do not use --no-warnings or suppress any other warning.",
+    "Append, rather than replace, the existing Task 5 report."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/21-refine-form-control-focus-outline"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The newly created ticket is ready-for-agent in the reviewer-authorized corrective scope. The user additionally authorized only the precise DEP0205 verification suppression after confirming no compatible local Node runtime exists.", "approvedAt": "2026-08-10T05:55:00Z"},
+  "execution": {"baseCommit": "e3012544c7c217ba49b54474946088db89b1f80d", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T05:46:00Z", "updatedAt": "2026-08-10T05:58:00Z", "startedAt": "2026-08-10T05:46:00Z", "closedAt": "2026-08-10T05:58:00Z"}
+}

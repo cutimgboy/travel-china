@@ -1,0 +1,107 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/17-fix-form-primitive-visual-states",
+  "effortId": "ui-foundation",
+  "taskId": "17-fix-form-primitive-visual-states",
+  "title": "修复表单原语视觉状态",
+  "summary": "修复 Field 传入的 aria-invalid 未驱动 Input danger 样式，以及 sm/lg decoration gutter 错用 md density token 的 Task 4 回归。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "ui", "forms", "regression", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md",
+    "references": [
+      ".trace/ui-foundation/04-build-form-primitives/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"
+    ]
+  },
+  "intent": {
+    "problem": "Field invalid currently reaches Input only as aria-invalid and therefore misses the danger style branch; decoration containers also always consume md horizontal padding even for sm/lg Inputs.",
+    "objective": "Make Input visual invalid state derive from all true semantic invalid sources and make decoration gutters consume the selected Input size's density token.",
+    "userValue": "Composed form controls communicate invalid state consistently through semantics and visuals, while decorated inputs keep aligned spacing across default and compact density."
+  },
+  "scope": {
+    "inScope": [
+      "Input visual invalid derivation from explicit invalid or true boolean/string aria-invalid while preserving output ARIA precedence.",
+      "Composed Field invalid plus Input danger-border/focus regression coverage.",
+      "Prefix/suffix decoration gutter mapping for sm/md/lg density padding and decorated sm/lg regression coverage.",
+      "Task 4 report fix-round evidence and independent Task 17 trace lifecycle."
+    ],
+    "outOfScope": [
+      "Field public interface changes, validation behavior, form-library adapters, new tokens, Stories, dependencies or other components.",
+      "Modifying the immutable Task 4 trace or implementation commits."
+    ],
+    "assumptions": [
+      "Task 4 is the current closed baseline and its public Input/Field interfaces remain stable.",
+      "Existing semantic danger and density custom properties are sufficient; no new global token is needed."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Input must derive danger visual classes from explicit invalid or boolean/string true aria-invalid, preserve caller false and explicit invalid precedence, and make composed Field invalid semantic and visual state agree.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md", ".trace/ui-foundation/04-build-form-primitives/result.json"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Prefix and suffix containers must use the selected sm/md/lg horizontal density token, including inside compact density scope, while matching the input's existing size-specific reservation.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Corrective changes must stay within Input/Field tests and styles, pass all UI quality gates, append durable report evidence, and close an independent trace with matching Git provenance.",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Composed Field invalid and direct true aria-invalid drive Input danger border/focus classes; caller false stays non-danger; explicit invalid still outputs true and danger styling.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx input.test.tsx", "expected": "Focused real DOM class/ARIA regressions exit 0 after a recorded behavioral RED."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Decorated sm prefix and lg suffix containers and input reservation classes use matching size-specific density tokens, including a compact density scope case.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx", "expected": "Focused decorated-size regressions exit 0 after recorded sm/lg gutter RED failures."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Focused/full UI tests, typecheck, lint, Storybook, frontend boundaries and Task 17 trace Git validation pass with no scope expansion.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx input.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "expected": "All commands exit 0; the documented Storybook >500 kB warning may remain."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证 corrective trace", "description": "新增 Task 17 ticket/map/trace，自动批准 reviewer-defined scope 并认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md", ".trace/ui-foundation/17-fix-form-primitive-visual-states/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-002", "title": "观察 composed invalid visual RED", "description": "先添加 composed Field/Input 与 direct aria-invalid visual behavior assertions，再运行 focused tests 观察现有 style derivation failure。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/field/field.test.tsx", "packages/ui/src/components/input/input.test.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "修复 invalid visual derivation", "description": "从 explicit invalid 或 true aria-invalid 派生单一 Input visual invalid state，保持 output ARIA precedence 并观察 GREEN。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-004", "title": "观察 decorated gutter RED", "description": "先添加 decorated sm/lg 与 compact density scope class assertions，再运行 focused Input test 观察 md gutter mismatch。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+      {"id": "STEP-005", "title": "修复 size-specific decoration gutter", "description": "为 decoration containers 使用 inputSize 对应的 existing density padding token，并观察 focused GREEN。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input/input.tsx", "packages/ui/src/components/input/input.styles.ts"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+      {"id": "STEP-006", "title": "验证并提交 correction", "description": "运行 mapped quality gates，追加 Task 4 report evidence，并以 matching Task-ID 提交 implementation。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/input", "packages/ui/src/components/field/field.test.tsx", ".superpowers/sdd/2026-08-09-ui-component-library/task-4-report.md", ".trace/ui-foundation/17-fix-form-primitive-visual-states/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-007", "title": "压缩并关闭 corrective trace", "description": "生成 result，resolve Task 17 ticket/map，完成 lifecycle，Git validate 并单独提交 close record。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/17-fix-form-primitive-visual-states/result.json", ".scratch/ui-foundation/issues/17-fix-form-primitive-visual-states.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "Task 4 trace and commits are immutable; this correction uses Task 17 only.",
+    "Use real composed DOM and literal class expectations; do not mock Input, Field or derive expected classes with production helpers.",
+    "Preserve Input/Field public interfaces and caller aria-invalid precedence.",
+    "Use only existing semantic danger and sm/md/lg density tokens; add no dependencies, Stories, global tokens or other component changes.",
+    "Record genuine assertion RED failures before each production behavior change and keep later Task scope untouched."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/04-build-form-primitives"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The reviewer findings and user direction define two reproducible Task 4 regressions; the Task 17 ticket was ready-for-agent before claim, and this contract limits changes to those visual-state fixes and their tests.", "approvedAt": "2026-08-09T18:33:43Z"},
+  "execution": {"baseCommit": "5d872d02007698d30cf7fbd7f7e3e00b20b60e2a", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-09T18:33:43Z", "updatedAt": "2026-08-09T18:39:27Z", "startedAt": "2026-08-09T18:33:43Z", "closedAt": "2026-08-09T18:39:27Z"}
+}

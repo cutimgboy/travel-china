@@ -1,0 +1,126 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/07-build-city-validation-slice",
+  "effortId": "ui-foundation",
+  "taskId": "07-build-city-validation-slice",
+  "title": "实现城市验证切片",
+  "outcome": "completed",
+  "summary": "Web /zh-CN/cities 与 Admin /admin/cities 以本地确定性城市 fixtures 验证 @travel-china/ui 根入口、Server/Client seam、默认/compact 密度、四态、编辑基础表单和可访问交互；全部映射门禁已通过。",
+  "contextCapsule": {
+    "originalIntent": "用一个媒体化 Web 城市列表和一个紧凑 Admin 城市表格/编辑表单，证明两个独立 Next.js 应用能只通过 @travel-china/ui 根入口共享基础 UI，同时保持各自页面职责和 Server/Client 边界。",
+    "deliveredBehavior": [
+      "Web /zh-CN/cities awaits params/searchParams, restricts this validation slice to zh-CN, deterministically exposes ready/loading/empty/error fixtures, and renders media cards, localized tags and real city links without a client directive.",
+      "Admin /admin/cities renders beneath one Server layout data-density=compact scope; its client screen owns only local filter, controlled table sorting, dialog selection and draft form state.",
+      "CityEditForm composes shared Field/Input/Select/Button, validates required city name, invokes only a supplied local callback, and has no persistence claim.",
+      "App-local jsdom/Vitest harnesses execute real DOM integration coverage for the two mandated feature suites; three approved source images were copied byte-for-byte and SHA-256 verified."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Keep CityList a Server Component and replace its link-shaped Button asChild compositions with semantic styled anchors.",
+        "reason": "The existing Button asChild implementation always passes an onClick handler to its child, which Next rejects when rendered through the Server Component boundary. The correction preserves actual link semantics without changing packages/ui.",
+        "alternativesConsidered": ["Make CityList a client component", "Change packages/ui Button outside the approved task scope", "Use non-semantic buttons for navigation"]
+      },
+      {
+        "decision": "Add the smallest app-local jsdom/Testing Library Vitest harness mirroring packages/ui dependency versions.",
+        "reason": "The app packages' existing Vitest installations could not resolve the dependencies required for the brief's real DOM interaction suites.",
+        "alternativesConsidered": ["Treat missing test setup as RED evidence", "Add a shared testing package", "Replace interaction tests with source inspection"]
+      },
+      {
+        "decision": "Keep filter/sort/dialog/draft state inside CityManagementScreen and CityEditForm.",
+        "reason": "This static seam validation intentionally excludes API, auth, persistence and URL business state.",
+        "alternativesConsidered": ["App global state", "URL-synchronized filters", "A shared city business component"]
+      }
+    ],
+    "invariants": [
+      "Shared application component imports remain root-only @travel-china/ui imports; packages/ui has no city business knowledge.",
+      "apps/web/features/city remains free of use client; Admin city client directives remain limited to the interactive screen and form files.",
+      "Admin compact density is provided only by app/admin/layout.tsx data-density=compact, not component forks.",
+      "Fixture state is deterministic only for this static validation slice and must not be presented as persisted city management.",
+      "Server Component navigation links should not use the current Button asChild implementation until a reviewed shared-interface change makes its injected handler server-safe."
+    ],
+    "futureChangeGuidance": [
+      "When API work begins, replace fixtures at the application data boundary without moving domain/API logic into packages/ui or changing the local component contracts without tests.",
+      "Retain four-state coverage and real-DOM tests when adding city fields, permissions or persistence; backend business state belongs outside this slice.",
+      "Run standalone typechecks from one generated Next output mode; next dev creates .next/dev route declarations that conflict with production declarations if both are included."
+    ],
+    "unresolved": [
+      "The existing shared Button asChild server-boundary behavior is documented for future reviewed UI work; it was intentionally not changed in this task."
+    ]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "The server-rendered Web list covers localized media cards, links and all four fixture states, and the local allowed locale/query mapping builds successfully.", "evidenceRefs": ["EVID-001", "EVID-003", "EVID-006"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "The compact Admin screen/form implements the scoped client interaction seam, localized table/form behavior, focus return and all four state slots.", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-006"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Root-only imports, boundary rules, production builds and approved asset hash pairs were verified; packages/ui was unchanged.", "evidenceRefs": ["EVID-003", "EVID-004", "EVID-005"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Web feature suite passed 4 real DOM assertions for cards/links/badges and loading/empty/error states.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Web typecheck/build passed and source inspection found no use client in the Web city feature.", "evidenceRefs": ["EVID-003", "EVID-006"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused Admin suite passed 6 real UI interactions/state-slot tests including form validation, submit and focus return.", "evidenceRefs": ["EVID-002", "EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Admin typecheck/build passed; layout is Server-rendered and the only Admin city client directives are the interactive screen and form.", "evidenceRefs": ["EVID-003", "EVID-006"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "All component imports are root-only and each approved prototype-image source/destination SHA-256 pair matches.", "evidenceRefs": ["EVID-003", "EVID-004"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "All seven mapped brief gates passed freshly after the final Server Component correction.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-007", "status": "passed", "summary": "Live browser inspection confirmed media-led generous Web presentation and compact table/form-led Admin presentation; neither copied prototype runtime/source styling.", "evidenceRefs": ["EVID-005"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md", "changeType": "added", "purpose": "Records Task 7 behavioral RED/GREEN, asset hashes, gates, visual observations and concerns.", "symbols": ["Task 7 report"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "apps/web/app/[locale]/cities/.gitkeep", "changeType": "deleted", "purpose": "Replaced Web city route placeholder.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/app/[locale]/cities/page.tsx", "changeType": "added", "purpose": "Provides locale guard and deterministic Web route state mapping.", "symbols": ["CitiesPage", "cityListState"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/app/page.tsx", "changeType": "modified", "purpose": "Adds root link to the city validation route.", "symbols": ["HomePage"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/features/city/.gitkeep", "changeType": "deleted", "purpose": "Replaced Web city feature placeholder.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/features/city/cities.fixture.ts", "changeType": "added", "purpose": "Defines deterministic localized Web city summaries.", "symbols": ["citySummaries"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/features/city/city-list.tsx", "changeType": "added", "purpose": "Implements server-renderable Web media cards and four states.", "symbols": ["CityList", "CitySummary", "CityListState"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "apps/web/features/city/city-list.test.tsx", "changeType": "added", "purpose": "Protects Web visible card/link/badge and four-state behavior.", "symbols": ["CityList tests"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/package.json", "changeType": "modified", "purpose": "Adds app-local dependencies for mandated real DOM tests.", "symbols": ["devDependencies"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/public/images/cities/beijing.jpg", "changeType": "added", "purpose": "Approved static Beijing card media.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/public/images/cities/chongqing.jpg", "changeType": "added", "purpose": "Approved static Chongqing card media.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/public/images/cities/shanghai.jpg", "changeType": "added", "purpose": "Approved static Shanghai card media.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "apps/web/tests/setup.ts", "changeType": "added", "purpose": "Sets up app-local Testing Library cleanup.", "symbols": ["afterEach cleanup"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/vitest.config.mts", "changeType": "added", "purpose": "Enables app-local jsdom React feature tests.", "symbols": ["Vitest config"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/admin/app/admin/cities/.gitkeep", "changeType": "deleted", "purpose": "Replaced Admin city route placeholder.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/app/admin/cities/page.tsx", "changeType": "added", "purpose": "Maps deterministic Admin route state to the client feature.", "symbols": ["AdminCitiesPage", "cityManagementState"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/app/admin/layout.tsx", "changeType": "added", "purpose": "Scopes compact density once at the Server layout.", "symbols": ["AdminLayout"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/app/page.tsx", "changeType": "modified", "purpose": "Adds root link to the Admin city validation route.", "symbols": ["HomePage"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/features/city-management/.gitkeep", "changeType": "deleted", "purpose": "Replaced Admin city feature placeholder.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/features/city-management/cities.fixture.ts", "changeType": "added", "purpose": "Defines deterministic Admin city rows.", "symbols": ["managedCities"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/features/city-management/city-edit-form.tsx", "changeType": "added", "purpose": "Implements local CityEditDraft validation and submit/cancel contract.", "symbols": ["CityEditForm", "CityEditDraft"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.test.tsx", "changeType": "added", "purpose": "Protects final Admin table/filter/select/dialog/form/focus and four-state behavior.", "symbols": ["CityManagementScreen tests"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/features/city-management/city-management-screen.tsx", "changeType": "added", "purpose": "Implements the bounded Admin client feature boundary, column definitions and status mapping.", "symbols": ["CityManagementScreen", "ManagedCity", "CityManagementState"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "apps/admin/package.json", "changeType": "modified", "purpose": "Adds app-local dependencies for mandated real DOM tests.", "symbols": ["devDependencies"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/tests/setup.ts", "changeType": "added", "purpose": "Sets up Testing Library cleanup and Radix browser API shims.", "symbols": ["afterEach cleanup", "PointerEvent", "scrollIntoView"], "requirementIds": ["REQ-002"]},
+      {"path": "apps/admin/vitest.config.mts", "changeType": "added", "purpose": "Enables app-local jsdom React feature tests.", "symbols": ["Vitest config"], "requirementIds": ["REQ-002"]},
+      {"path": "pnpm-lock.yaml", "changeType": "modified", "purpose": "Locks the app-local test prerequisite dependencies.", "symbols": ["workspace importers"], "requirementIds": ["REQ-001", "REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "9ecb0fd466c5777073884c1cedd10f54b575f3e5", "subject": "feat(ui): add city validation slice", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Web city feature tests", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx", "status": "passed", "exitCode": 0, "actual": "1 test file and 4 tests passed.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Admin city feature tests", "command": "pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx", "status": "passed", "exitCode": 0, "actual": "1 test file and 6 tests passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Web typecheck and production build", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/web build", "status": "passed", "exitCode": 0, "actual": "Web tsc --noEmit and production build passed; city route is server-rendered on demand.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-004", "name": "Admin typecheck and production build", "command": "pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/admin build", "status": "passed", "exitCode": 0, "actual": "Admin tsc --noEmit and production build passed; city route is server-rendered on demand.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-005", "name": "Root UI imports and asset hashes", "command": "rg -n '@travel-china/ui/' apps/web apps/admin; shasum -a 256 prototype-and-destination-assets", "status": "passed", "exitCode": 0, "actual": "No deep UI imports were found and all three source/destination asset SHA-256 pairs matched.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-004"]},
+      {"id": "CHECK-006", "name": "Full mapped automated gate", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx && pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx && pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "All seven Task 7 gates exited 0 after the final Server Component correction.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-007", "name": "Live route visual inspection", "command": "Run both Next.js apps and inspect /zh-CN/cities and /admin/cities against /Users/zhengwei/Downloads/旅迹中国", "status": "passed", "exitCode": 0, "actual": "Live DOM and screenshots confirmed the Web media-card route and the Admin compact table/dialog route after correcting the Server Component link composition.", "acceptanceIds": ["AC-007"], "evidenceRefs": ["EVID-005"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Button asChild currently passes an event handler to slotted children and is not server-safe for navigation links composed from Server Components.", "severity": "low", "mitigation": "Use native anchors in Server Component features and evaluate a shared Button interface change only in separately approved UI scope."},
+    {"id": "RISK-002", "description": "Next dev and production generated route declarations conflict when both remain in .next during standalone typecheck.", "severity": "low", "mitigation": "Run gates from a single generated output mode and do not commit generated dev artifacts."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "test-output", "ref": ".trace/ui-foundation/07-build-city-validation-slice/evidence/red-green.md", "summary": "Recorded Web behavioral RED and final 4-test GREEN output.", "redacted": false},
+    {"id": "EVID-002", "type": "test-output", "ref": ".trace/ui-foundation/07-build-city-validation-slice/evidence/red-green.md", "summary": "Recorded Admin behavioral RED and final 6-test GREEN output.", "redacted": false},
+    {"id": "EVID-003", "type": "log", "ref": ".trace/ui-foundation/07-build-city-validation-slice/evidence/final-gates.md", "summary": "Recorded final focused suites, typechecks, builds and boundary gate results.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:root-imports-and-assets", "summary": "Recorded approved asset source/destination SHA-256 pairs and root-import/client-boundary inspection.", "redacted": false},
+    {"id": "EVID-005", "type": "inspection", "ref": "inspection:route-visuals", "summary": "Recorded concise live DOM/screenshot observations for both validation routes and edit dialog.", "redacted": false},
+    {"id": "EVID-006", "type": "git-commit", "ref": "git:9ecb0fd466c5777073884c1cedd10f54b575f3e5", "summary": "Implementation commit carries the exact required Task-ID trailer.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "a0e43a6467cad65ba73149dd5f49679ba3ffcbb3", "implementationHead": "9ecb0fd466c5777073884c1cedd10f54b575f3e5", "generatedBy": "Codex", "completedAt": "2026-08-11T00:52:00Z"}
+}

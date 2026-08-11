@@ -1,0 +1,128 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/25-refine-data-table-visual-hierarchy",
+  "effortId": "ui-foundation",
+  "taskId": "25-refine-data-table-visual-hierarchy",
+  "title": "细化 DataTable 视觉层级",
+  "summary": "在不改变 DataTable 公共接口或受控行为的前提下，实施获批方案 A 的视觉层级、边缘 gutter、滚动区/分页底栏分离与 Story 行操作呈现。",
+  "taskType": "refactor",
+  "status": "closed",
+  "priority": "normal",
+  "labels": ["frontend", "ui", "data-table", "accessibility"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/25-refine-data-table-visual-hierarchy.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md",
+      ".trace/ui-foundation/06-build-data-table/task.json",
+      ".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "DataTable 当前把分页置于横向滚动区内，边框和行分隔线过重，且首末列、状态行与分页缺少稳定边缘留白。",
+    "objective": "将表格滚动区与分页底栏拆成同一轻量 shell 的兄弟区域，为 Default/Compact 提供精确边缘 gutter，并保留现有行为与无障碍语义。",
+    "userValue": "运营列表在默认与紧凑密度下具有更清晰、克制且不贴边的视觉层级，同时不会影响既有键盘和受控交互。"
+  },
+  "scope": {
+    "inScope": [
+      "DataTable 私有 presentation variable、shell、region、表头/行分隔线、边缘 gutter 与分页底栏样式。",
+      "保持原有 native table、sorting、selection、pagination、状态槽、本地化标签与 TanStack 内部 Adapter 的结构调整。",
+      "DataTable DOM/style 合约测试与现有 Story 中调用方拥有的简短行操作呈现。"
+    ],
+    "outOfScope": [
+      "公共 props、受控状态形状、TanStack Adapter、业务列、分页协议、页码按钮或全局 token。",
+      "Task 7+、进度 ledger、闭合 trace 或人工视觉/键盘结果的代填。"
+    ],
+    "assumptions": [
+      "Task 6 trace 已为 implemented，DataTable 现有行为套件可作为回归基线。",
+      "人工 Default/Compact 视觉与键盘验收只能由用户确认，自动化检查不能替代该结果。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "DataTable 以单层轻描边和微阴影 shell 建立克制视觉层级，表头与行分隔线使用低强调语义样式。",
+      "acceptanceIds": ["AC-001", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Default 与 Compact 分别为首末内容、选择列、状态行和分页底栏提供 24px 与 20px 的稳定边缘 gutter。",
+      "acceptanceIds": ["AC-002", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "命名表格 region 仅包裹横向滚动表格，分页 nav 作为同一 shell 的兄弟底栏，保留现有分页行为与标签。",
+      "acceptanceIds": ["AC-003", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "Story 的调用方列 renderer 使用简短可见操作和包含完整行名的 aria-label，保留多语言、长文本、Default 与 Compact 场景。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-10-data-table-visual-refinement-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "DataTable shell 具有单层轻边界、微阴影和低强调表头/行分隔线。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx", "expected": "结构与 class 合约测试通过。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Default 和 Compact 的 edge gutter 分别映射为 24px 和 20px，并覆盖首末单元格、选择列和状态行。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx --testNamePattern \"separates|edge gutter\"", "expected": "新结构/样式测试通过。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "分页 nav 位于命名滚动 region 外、shell 内，并继续保留零基受控分页、禁用边界和本地化标签。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui exec vitest run src/components/data-table/data-table.test.tsx", "expected": "完整 DataTable 行为与 axe 套件通过。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Stories 保留中文、英文、俄文、长单元格、Default 与 Compact，并以简短可见行操作和完整可访问名称展示调用方责任。",
+      "required": true,
+      "verification": {"method": "automated", "command": "NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook", "expected": "Storybook 静态构建退出 0。"}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Default 与 Compact Story 的视觉和仅键盘 Tab、Shift+Tab、Space、Enter 验收由用户确认 shell、gutter、footer、溢出、焦点顺序、名称与激活均符合设计。",
+      "required": true,
+      "verification": {"method": "manual", "command": "User-confirmed Storybook inspection of Components/DataTable/Controlled Sorting Selection And Pagination and Components/DataTable/Compact", "expected": "用户明确确认，或 trace 保留 non-terminal 并记录人工 blocker。"}
+    },
+    {
+      "id": "AC-006",
+      "statement": "所有规定自动化质量门、trace schema 验证和 diff 空白检查都通过，且实现提交含精确 Task-ID trailer。",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && python3 /Users/zhengwei/code/travel-china/.agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/25-refine-data-table-visual-hierarchy --repo-root . && git diff --check", "expected": "每项命令退出 0。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "创建并验证 corrective work item 与 trace", "description": "创建 spec、map、ticket 和 task contract，验证 schema、观察 ready ticket 与 implemented Task 6 后自动审批并认领。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/spec.md", ".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/25-refine-data-table-visual-hierarchy.md", ".trace/ui-foundation/25-refine-data-table-visual-hierarchy/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "写结构与样式 RED 测试", "description": "先以真实 DOM 添加 region/footer 和 edge gutter 断言，并观察可执行的行为 RED。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.test.tsx"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-003", "title": "实施最小视觉结构", "description": "分离 shell、scroll region 与 footer，应用获批语义/density classes，不改变行为。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.styles.ts", "packages/ui/src/components/data-table/data-table.tsx"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "更新调用方 Story 行操作", "description": "在 ControlledDataTable 与 RowActions 中缩短可见操作，保留完整 aria-label 和已有场景。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/data-table/data-table.stories.tsx"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "运行自动化质量门", "description": "运行聚焦、完整和仓库级门禁、trace schema 与 whitespace 检查，记录实际退出码。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-006"], "status": "completed"},
+      {"id": "STEP-006", "title": "提交实现并等待人工验收", "description": "提交 ticket、trace、tests、component、Story 与 report，并保留 ticket claimed 和 trace non-terminal，直到用户确认人工结果。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation", ".trace/ui-foundation/25-refine-data-table-visual-hierarchy", "packages/ui/src/components/data-table", ".superpowers/sdd/2026-08-10-data-table-visual-refinement/task-1-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "Do not change public exports, public props, TanStack state logic, business behavior, pagination protocol or root use client boundary.",
+    "Use only approved semantic and density tokens and the private --data-table-edge-padding presentation variable.",
+    "A real executable behavioral assertion failure is required before production code changes; missing module, Node PATH or configuration failures are invalid RED evidence.",
+    "Do not alter the progress ledger, close the trace, resolve ticket 25, generate result.json or substitute automated tests for user manual acceptance."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/06-build-data-table"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 25 was created ready-for-agent and the prerequisite ui-foundation/06-build-data-table task is observed as implemented; this contract stays within the approved visual-only design.", "approvedAt": "2026-08-10T15:32:59Z"},
+  "execution": {"baseCommit": "2deb53120a07f6bf52c58f5a75a9d4f3e7b66878", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-10T15:32:59Z", "updatedAt": "2026-08-10T16:08:42Z", "startedAt": "2026-08-10T15:34:00Z", "closedAt": "2026-08-10T16:08:42Z"}
+}

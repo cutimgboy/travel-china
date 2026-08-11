@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/24-prove-dialog-wrap-regressions",
+  "effortId": "ui-foundation",
+  "taskId": "24-prove-dialog-wrap-regressions",
+  "title": "证明 Dialog 精确焦点环回回归",
+  "outcome": "completed",
+  "summary": "Task 24 保留既有 Dialog production code 与 exact-wrap test，不持久改变运行时行为；它以两个独立临时 mutation 精确证明 forward last-to-first 和 backward first-to-last assertions 分别捕获对应的 loop regression。",
+  "contextCapsule": {
+    "originalIntent": "补足 Task 23 mutation 在初始焦点即失败的过程证据缺口，证明每一条新的 Dialog exact-wrap boundary assertion 都实际敏感。",
+    "deliveredBehavior": [
+      "Forward-only temporary mutation preserved initial and interior focus, then caused the unchanged test to fail exactly at line 46: expected close, received trigger.",
+      "Backward-only temporary mutation preserved initial/interior focus and forward wrap, then caused the unchanged test to fail exactly at line 48: expected save draft, received trigger.",
+      "Both mutations were fully restored; Dialog source and test byte-match the Task 24 base, and restored focused/full tests pass.",
+      "Only Task 24 ticket/map/trace evidence persists; no runtime, test, style, config or dependency diff was committed."
+    ],
+    "keyDecisions": [
+      {"decision": "Use capture-phase boundary interception plus temporary non-modal root only during RED runs.", "reason": "It preserves all earlier oracle assertions while sending only the selected boundary direction to the trigger, yielding target-specific evidence.", "alternativesConsidered": ["Bare Content replacement", "Weaken the test expectation", "Change fixture focus order", "Mock Radix FocusScope"]},
+      {"decision": "Use the current Dialog test unchanged as the oracle.", "reason": "The review requires evidence that the existing exact assertions—not a modified fixture or expected value—catch each regression.", "alternativesConsidered": ["Add test-only mutation hooks", "Alter accessible names", "Replace exact focus assertions with containment"]}
+    ],
+    "invariants": [
+      "dialog.tsx and dialog.test.tsx must remain byte-for-byte identical to base 418bc7e69dc9962e419759b2975e9e5fcf8bb8b8 after mutation runs.",
+      "No temporary mutation code may be committed or broadened into a production feature.",
+      "Task 05, Task 23 and all other closed traces remain immutable.",
+      "Task 24 persists only trace/ticket/map records and does not rerun browser/manual work."
+    ],
+    "futureChangeGuidance": [
+      "If Dialog focus trapping changes, retain both exact line-of-behavior assertions and use targeted boundary mutations rather than a broad mutation that fails before the boundary.",
+      "For mutation-evidence-only work, record expected/received focus targets, assertion location, restoration proof and commit no runtime diff.",
+      "Do not convert temporary focus interception into a public Dialog option."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Forward-only temporary evidence reached the exact last-to-first assertion after every earlier focus assertion passed and received trigger instead of close.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Backward-only temporary evidence reached the exact first-to-last assertion only after the forward wrap passed and received trigger instead of save draft.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Both Dialog files byte-match base after restoration, all required gates passed and the implementation commit contains only trace/ticket/map evidence.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Dialog RED failed exactly at line 46 with expected `关闭` and received trigger `打开编辑`; initial/interior focus had already passed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused Dialog RED passed the forward boundary at line 46, then failed exactly at line 48 with expected `保存草稿` and received trigger `打开编辑`.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Base byte comparison passed and restored focused Dialog/full UI suites each passed 12 files and 73 tests.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Typecheck, lint, boundaries, whitespace and post-provenance Git-aware trace validation passed with no persistent component or test diff.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence/targeted-wrap-mutations.md", "changeType": "added", "purpose": "Durably record exact forward/backward mutation RED locations, focus targets and restoration/GREEN proof.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "ed2e6fd237d05792a12f5424077d8080b09996ad", "subject": "test(ui): record Dialog wrap mutation evidence", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Forward-only targeted Dialog mutation", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "status": "passed", "exitCode": 0, "actual": "The temporary forward-only RED reached line 46 with expected close and received trigger; after restoration the same focused Dialog suite passed 12 files/73 tests.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Backward-only targeted Dialog mutation", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "status": "passed", "exitCode": 0, "actual": "The temporary backward-only RED passed forward line 46 then reached line 48 with expected save draft and received trigger; after restoration the focused Dialog suite passed 12 files/73 tests.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Dialog restoration and UI suites", "command": "git diff --exit-code 418bc7e69dc9962e419759b2975e9e5fcf8bb8b8 -- packages/ui/src/components/dialog/dialog.tsx packages/ui/src/components/dialog/dialog.test.tsx && pnpm --filter @travel-china/ui test -- dialog.test.tsx && pnpm --filter @travel-china/ui test", "status": "passed", "exitCode": 0, "actual": "Both Dialog files byte-match base; focused and full UI suites each passed 12 files/73 tests.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-004", "name": "Task 24 final static and trace validation", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm check:boundaries && git diff --check", "status": "passed", "exitCode": 0, "actual": "Typecheck, lint, boundary and whitespace gates passed; the required Git-aware trace validation also passed before close.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001", "EVID-002"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "document", "ref": ".trace/ui-foundation/24-prove-dialog-wrap-regressions/evidence/targeted-wrap-mutations.md", "summary": "Records both targeted RED failures, their exact assertion lines and expected/received focus targets, followed by byte restoration and GREEN results.", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:ed2e6fd237d05792a12f5424077d8080b09996ad", "summary": "Task 24 implementation evidence commit contains only ticket/map/trace records and the exact Task-ID trailer; no runtime or test file changed.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "418bc7e69dc9962e419759b2975e9e5fcf8bb8b8", "implementationHead": "ed2e6fd237d05792a12f5424077d8080b09996ad", "generatedBy": "Codex", "completedAt": "2026-08-10T12:17:28Z"}
+}

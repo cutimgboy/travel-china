@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/13-correct-task-12-ticket-status",
+  "effortId": "ui-foundation",
+  "taskId": "13-correct-task-12-ticket-status",
+  "title": "更正 Task 12 ticket 状态",
+  "outcome": "completed",
+  "summary": "Task 12 ticket Status 已更正为 resolved，并由独立 Task 13 trace 记录而不修改 Task 12 trace。",
+  "contextCapsule": {
+    "originalIntent": "纠正 Task 12 closed trace 与 resolved map row 不一致的 stale ticket Status。",
+    "deliveredBehavior": ["Task 12 source ticket now says Status: resolved.", "Map Task 12 row remains resolved and Task 12 trace remains closed and unmodified.", "Task 13 records the minimal correction and closes in separate implementation/trace commits."],
+    "keyDecisions": [{"decision": "Use a new Task 13 corrective trace instead of mutating Task 12 trace.", "reason": "Closed traces are immutable history; source-ticket lifecycle correction needs independent provenance.", "alternativesConsidered": ["Edit Task 12 trace", "Leave conflicting tracker state"]}],
+    "invariants": ["Task 12 trace/result are immutable.", "No component source or test files change for bookkeeping-only corrections."],
+    "futureChangeGuidance": ["When closing a trace, verify the corresponding source ticket Status line matches the map and task lifecycle before committing closure."],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Ticket, map and Task 12 trace lifecycle assertion passes with resolved/resolved/closed states.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Task 13 provides the corrective implementation and separate closure provenance.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "The lifecycle assertion was first observed failing for claimed, then passed for resolved/resolved/closed.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Task 13 trace validates against Git with the intended corrective implementation commit.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {"files": [{"path": ".scratch/ui-foundation/issues/12-fix-presentational-primitives.md", "changeType": "modified", "purpose": "Align the stale Task 12 ticket Status with its resolved map row and closed trace.", "symbols": [], "requirementIds": ["REQ-001"]}], "commits": [{"sha": "b8299981440e82d0ec1e81a4d563be579a281d58", "subject": "chore(trace): correct task 12 ticket status", "role": "implementation"}]},
+  "validation": {"status": "passed", "checks": [
+    {"id": "CHECK-001", "name": "Task 12 lifecycle consistency", "command": "python3 -c \"from pathlib import Path; ticket=Path('.scratch/ui-foundation/issues/12-fix-presentational-primitives.md').read_text(); mapping=Path('.scratch/ui-foundation/map.md').read_text(); trace=Path('.trace/ui-foundation/12-fix-presentational-primitives/task.json').read_text(); assert 'Status: resolved' in ticket; assert '| 12 | [修复展示原语回归](issues/12-fix-presentational-primitives.md) | resolved | 03 |' in mapping; assert '\\\"status\\\": \\\"closed\\\"' in trace\"", "status": "passed", "exitCode": 0, "actual": "The previous claimed state failed this assertion; resolved ticket, resolved map row and closed Task 12 trace now satisfy it.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+    {"id": "CHECK-002", "name": "Task 13 Git trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/13-correct-task-12-ticket-status --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Trace schema and implementation provenance validated successfully.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]}
+  ]},
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:b8299981440e82d0ec1e81a4d563be579a281d58", "summary": "Task 13 implementation commit with required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-13-lifecycle-red-green", "summary": "Observed stale claimed assertion failure and restored lifecycle consistency assertion success; Task 3 report records the same evidence.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "ee5a7cde3e9c7a3eaf6250255c74eaf1d728ba67", "implementationHead": "b8299981440e82d0ec1e81a4d563be579a281d58", "generatedBy": "Codex", "completedAt": "2026-08-09T17:40:00Z"}
+}

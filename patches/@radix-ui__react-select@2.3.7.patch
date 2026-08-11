@@ -1,0 +1,15 @@
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+index 151e643780e28dfc9f9948be46f2dc34d34f7f09..100b99387b7a79b2f010be6c222a92e587f102a0 100644
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -73,9 +73,7 @@ interface SelectContentProps extends SelectContentImplProps {
+ declare const SelectContent: React.ForwardRefExoticComponent<SelectContentProps & React.RefAttributes<HTMLDivElement>>;
+ type DismissableLayerProps = React.ComponentPropsWithoutRef<typeof DismissableLayer>;
+ type FocusScopeProps = React.ComponentPropsWithoutRef<typeof FocusScope>;
+-type SelectPopperPrivateProps = {
+-    onPlaced?: PopperContentProps['onPlaced'];
+-};
++type SelectPopperPrivateProps = {};
+ interface SelectContentImplProps extends Omit<SelectPopperPositionProps, keyof SelectPopperPrivateProps>, Omit<SelectItemAlignedPositionProps, keyof SelectPopperPrivateProps> {
+     /**
+      * Event handler called when auto-focusing on close.

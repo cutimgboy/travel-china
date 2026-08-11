@@ -1,0 +1,9 @@
+.agents/
+.superpowers/
+.scratch/
+.trace/
+docs/
+AGENTS.md
+CONTEXT.md
+README.md
+pnpm-lock.yaml

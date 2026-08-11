@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/33-enforce-trace-archive-roundtrip",
+  "effortId": "ui-foundation",
+  "taskId": "33-enforce-trace-archive-roundtrip",
+  "title": "执行 trace archive roundtrip",
+  "outcome": "completed",
+  "summary": "The UI archive policy now continuously executes a versioned real SDD helper roundtrip in an isolated Git repository and rejects unsafe source references before literal Git tracking checks.",
+  "contextCapsule": {
+    "originalIntent": "Supersede Task32's missing durable real-roundtrip and clean-clone evidence without altering closed Task31 or Task32 records.",
+    "deliveredBehavior": [
+      "The focused quality suite initializes its own temporary Git repository and invokes the repository-versioned v1 review-package script, whose default workspace path invokes v1 sdd-workspace.",
+      "The roundtrip proves exact '*\\n' ignore content, a generated ignored review artifact, and unchanged tracked Git status without writing to the current worktree.",
+      "Closed trace SDD references are canonical repository-relative paths below .superpowers/sdd; traversal, noncanonical values, and Git pathspec metacharacters fail before Git receives a source reference.",
+      "Tracked-source verification uses Git literal pathspecs while ignored temporary-path verification uses a canonical safe path because check-ignore does not support literal pathspec magic."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Vendor the minimal SDD helper behavior under scripts/sdd-helpers/v1.",
+        "reason": "The quality gate needs a stable repository-owned contract rather than a user-local cached plugin path.",
+        "alternativesConsidered": ["Invoke the active plugin cache directly", "Retain only structural ignore assertions"]
+      },
+      {
+        "decision": "Canonicalize before any Git source-tracking operation and use --literal-pathspecs for ls-files.",
+        "reason": "Trace JSON is input to a Git boundary and must not change path scope or pathspec meaning.",
+        "alternativesConsidered": ["Pass raw trace strings to Git", "Reject only paths that fail tracking"]
+      }
+    ],
+    "invariants": [
+      "Task31 and Task32 closed ticket, task, and result records remain unchanged.",
+      "Durable archive sources remain Git tracked while temporary SDD progress and review artifacts remain ignored.",
+      "The real helper test always uses a newly initialized temporary repository and removes it afterwards."
+    ],
+    "futureChangeGuidance": [
+      "When helper semantics change, add a new versioned contract directory and update the isolated behavior test deliberately.",
+      "Do not loosen canonicalization or remove literal tracking checks to accommodate a trace reference; repair the trace source instead in a new corrective task."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "The v1 review-package roundtrip invoked its default v1 sdd-workspace path in a temporary Git repository and observed the required file and status behavior.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Canonical SDD paths are constrained before literal Git tracking checks and focused tests exercise unsafe cases.", "evidenceRefs": ["EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Task33 records local and detached-clone quality evidence for validators 01–33 without rewriting Task31 or Task32 history.", "evidenceRefs": ["EVID-003", "EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused suite passed eight tests, including the real isolated v1 helper/review-package roundtrip.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused suite passed canonicalization rejection cases and literal tracked-source verification.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Full gates, frozen install, all 33 validators, diff/clean status, and a no-hardlinks detached clone passed.", "evidenceRefs": ["EVID-003", "EVID-004"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "docs/superpowers/plans/2026-08-11-enforce-trace-archive-roundtrip.md", "changeType": "added", "purpose": "Records the TDD implementation plan for the corrective task.", "symbols": ["Trace Archive Roundtrip Enforcement Implementation Plan"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "scripts/sdd-helpers/v1/README.md", "changeType": "added", "purpose": "Defines the repository-versioned SDD helper contract.", "symbols": ["SDD helper contract v1"], "requirementIds": ["REQ-001"]},
+      {"path": "scripts/sdd-helpers/v1/sdd-workspace", "changeType": "added", "purpose": "Implements v1 exact-star SDD workspace behavior.", "symbols": ["sdd-workspace"], "requirementIds": ["REQ-001"]},
+      {"path": "scripts/sdd-helpers/v1/review-package", "changeType": "added", "purpose": "Implements v1 review package behavior through the workspace helper.", "symbols": ["review-package"], "requirementIds": ["REQ-001"]},
+      {"path": "scripts/ui-quality-config.mjs", "changeType": "added", "purpose": "Canonicalizes trace SDD references and encapsulates safe Git checks.", "symbols": ["canonicalizeSddTraceReference", "closedTraceSddReferences", "isTrackedSddTraceReference"], "requirementIds": ["REQ-002"]},
+      {"path": "scripts/ui-quality-config.test.mjs", "changeType": "modified", "purpose": "Exercises the real isolated helper roundtrip and source-reference safety boundary.", "symbols": ["withTemporaryGitRepository"], "requirementIds": ["REQ-001", "REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "a491166620e64761b1ce4dfad321a1c3c7602019", "subject": "fix(trace): enforce archive helper roundtrip", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused archive policy behavior", "command": "node --test scripts/ui-quality-config.test.mjs", "status": "passed", "exitCode": 0, "actual": "Eight focused tests passed, including the isolated real v1 helper/review-package roundtrip and unsafe-reference rejection cases.", "acceptanceIds": ["AC-001", "AC-002"], "evidenceRefs": ["EVID-001", "EVID-002"]},
+      {"id": "CHECK-002", "name": "Fresh full UI and frozen-install gates", "command": "pnpm format:check && pnpm check:boundaries && pnpm ui:check && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && git diff --check", "status": "passed", "exitCode": 0, "actual": "Formatting, 26 boundary tests, full UI checks (96 UI tests and 2 visual tests), frozen install, and diff check passed; all 33 validators and clean status were then confirmed after closure and from detached clone.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-003", "EVID-004"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:ui-quality-config-isolated-v1-roundtrip", "summary": "Focused node test initialized a temporary Git repo and observed real v1 review-package/sdd-workspace output, exact-star ignore, ignored review artifact, and unchanged status.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:ui-quality-config-canonical-sdd-references", "summary": "Focused node test rejected traversal, noncanonical, and pathspec-magic source references before tracking checks.", "redacted": false},
+    {"id": "EVID-003", "type": "inspection", "ref": "inspection:task33-local-full-gates-and-validators", "summary": "Fresh full gates and frozen install passed; all validators passed once the staged Task33 closure record existed.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task33-no-hardlinks-detached-clean-clone", "summary": "A no-hardlinks detached clone at the Task33 close commit validated all 33 traces and required gates with clean status.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "27388120b09873749058dfde04793cb547b79dc7", "implementationHead": "a491166620e64761b1ce4dfad321a1c3c7602019", "generatedBy": "Codex", "completedAt": "2026-08-11T04:00:00Z"}
+}

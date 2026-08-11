@@ -1,0 +1,80 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/23-correct-select-dialog-acceptance-gaps",
+  "effortId": "ui-foundation",
+  "taskId": "23-correct-select-dialog-acceptance-gaps",
+  "title": "修复 Select/Dialog 验收缺口",
+  "outcome": "completed",
+  "summary": "Task 23 以现有 semantic surface-subtle alias 恢复了 Select keyboard-highlight 的可见对比，补充 Dialog 双向精确 focus-wrap 回归，并用新的实际浏览器证据补齐 Task 5 的 Select 验收缺口。",
+  "contextCapsule": {
+    "originalIntent": "在不修改 Task 5 历史、公共接口或其余组件行为的前提下，修复独立审查发现的 Select active cue、Dialog exact wrap coverage 和 Select browser evidence 三项 Important 缺口。",
+    "deliveredBehavior": [
+      "Keyboard-highlighted Select option now uses the existing `--color-surface-subtle` background rather than the listbox's normal surface, while retaining readable text and disabled semantics.",
+      "Dialog real DOM coverage now verifies close-to-input-to-save forward focus order, exact final-to-first Tab wrap, and exact first-to-final Shift+Tab wrap with an outside focus target.",
+      "Actual user-operated Storybook Select evidence confirms Tab-to-trigger, open, visible Arrow movement that skips disabled options, selection/focus return, and reopen/Escape/focus return.",
+      "Independent browser inspection confirms highlighted `低` uses rgb(248, 250, 252), distinct from the white listbox and transparent normal option, with readable rgb(15, 23, 42) text."
+    ],
+    "keyDecisions": [
+      {"decision": "Use `data-[highlighted]:bg-[var(--color-surface-subtle)]` for Select active state.", "reason": "It is an existing approved semantic alias that produces a visible contrast from normal `bg-surface` without new tokens, opacity or an API change.", "alternativesConsidered": ["Keep bg-surface", "Add a global highlight token", "Use a palette or hard-coded color", "Use opacity as the cue"]},
+      {"decision": "Keep the Dialog focus regression at the public rendered-component seam with exact named-control transitions.", "reason": "The test protects observable keyboard behavior instead of Radix implementation details.", "alternativesConsidered": ["Assert only dialog containment", "Mock Radix focus internals", "Test private FocusScope implementation"]},
+      {"decision": "Record human keyboard observation and controller computed-style observation as separate evidence.", "reason": "The user executed the required keyboard sequence while the controller independently inspected actual styles; neither is misrepresented as the other.", "alternativesConsidered": ["Reuse Task 5's incomplete browser record", "Claim IAB injected the user sequence", "Close without browser evidence"]}
+    ],
+    "invariants": [
+      "Select's public exactly-one options/groups interface and Radix-private boundary remain unchanged.",
+      "Dialog keeps Radix portal/focus behavior and its public API unchanged; the temporary RED mutation was fully reverted.",
+      "Highlight styling uses only existing semantic aliases and preserves text/disabled behavior.",
+      "Task 5 and every other closed trace remain immutable; Task 23 is the only corrective provenance record.",
+      "The two deferred Minor review findings remain out of scope."
+    ],
+    "futureChangeGuidance": [
+      "When changing Select item state styling, retain a visible keyboard-highlight contrast against both listbox and normal item, then verify it in a real browser and rendered test.",
+      "When altering Dialog composition, preserve the exact two-direction focus-wrap tests rather than weakening them to generic containment.",
+      "Keep manual user-browser evidence distinct from automation or controller inspection in future traces."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Select now has a visible existing-semantic active background, retained readable text/disabled utilities, a rendered RED/GREEN regression and actual browser style evidence.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Dialog has a three-control exact forward/backward wrap regression with a documented, fully reverted focus-implementation RED mutation.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "The Task 5 Select browser gap is truthfully supplemented by a new user-operated complete sequence in Task 23 evidence.", "evidenceRefs": ["EVID-003"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "The bounded corrective implementation has exact Task 23 provenance and all current mapped automated/trace gates passed.", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Select RED/GREEN evidence verifies the highlighted semantic class, retained readable/disabled classes and real rendered highlighted state.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused Dialog evidence verifies exact final-to-first Tab and first-to-final Shift+Tab wrapping among three named controls; the temporary Radix Content removal RED was restored before commit.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "User-operated local Storybook evidence covers body-to-trigger Tab, Enter open, visible Arrow movement and disabled skip, Enter selection/focus return, Space reopen and Escape/focus return.", "evidenceRefs": ["EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Focused/full tests, typecheck, lint, approved-suppression Storybook build, boundaries and whitespace check all passed on the current branch.", "evidenceRefs": ["EVID-002", "EVID-004"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "The Task 23 contract, lifecycle and implementation provenance validate normally and with Git-aware validation before the separate close record.", "evidenceRefs": ["EVID-004"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/components/dialog/dialog.test.tsx", "changeType": "modified", "purpose": "Add exact real DOM forward/backward Dialog focus-wrap regression coverage with an external focus target.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "modified", "purpose": "Use the existing semantic surface-subtle background for keyboard-highlighted Select options.", "symbols": ["selectStyles.item"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "modified", "purpose": "Add a real rendered Select highlighted-option semantic cue regression.", "symbols": [], "requirementIds": ["REQ-001"]}
+    ],
+    "commits": [
+      {"sha": "5feff3c9e907e2aead0e24c55c933465b14f9b72", "subject": "fix(ui): correct Select and Dialog acceptance gaps", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused Select highlight regression", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx", "status": "passed", "exitCode": 0, "actual": "The final focused Select/Dialog run passed 12 test files and 73 tests; prior RED/GREEN evidence records the focused Select assertion change.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002", "EVID-004"]},
+      {"id": "CHECK-002", "name": "Focused Dialog focus-wrap regression", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "status": "passed", "exitCode": 0, "actual": "The final focused Select/Dialog run passed 12 test files and 73 tests; prior RED/GREEN evidence records the exact Dialog wrap mutation proof.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002", "EVID-004"]},
+      {"id": "CHECK-003", "name": "User-operated Select Storybook keyboard check", "command": "pnpm --filter @travel-china/ui storybook", "status": "passed", "exitCode": 0, "actual": "The local Storybook command was available and the user completed the full visible local sequence from body focus through Tab, Enter, Arrow disabled skip, selection/focus return, Space reopen and Escape/focus return.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-004", "name": "Final mapped UI quality gate", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx dialog.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && NODE_OPTIONS=--disable-warning=DEP0205 pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries && git diff --check", "status": "passed", "exitCode": 0, "actual": "Focused/full UI tests each passed 12 files/73 tests; typecheck, lint, Storybook with only DEP0205 suppression, boundaries and whitespace check all exited 0.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-004"]},
+      {"id": "CHECK-005", "name": "Task 23 trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/23-correct-select-dialog-acceptance-gaps --repo-root .", "status": "passed", "exitCode": 0, "actual": "The trace contract passed before implementation and after lifecycle updates; the required Git-aware invocation also passed before the separate close commit.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-004"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:5feff3c9e907e2aead0e24c55c933465b14f9b72", "summary": "The sole Task 23 implementation commit contains the Select semantic style fix, Select/Dialog rendered regressions, initial ticket/map/trace and exact Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "document", "ref": ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps/evidence/automated-red-green-and-gates.md", "summary": "Compact Select and Dialog RED/GREEN evidence, semantic alias rationale, bounded temporary mutation and automated gate history.", "redacted": false},
+    {"id": "EVID-003", "type": "document", "ref": ".trace/ui-foundation/23-correct-select-dialog-acceptance-gaps/evidence/manual-browser-observation.md", "summary": "Separates the actual user-operated full Select keyboard sequence from controller-observed actual browser computed styles.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task-23-final-gates-and-provenance", "summary": "Fresh final mapped gates passed; Task 23 implementation range is 6b67d24f2bac2ab0eed54a51144b69407e9d33c1..5feff3c9e907e2aead0e24c55c933465b14f9b72 and excludes the later trace-only blocker and close records.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "6b67d24f2bac2ab0eed54a51144b69407e9d33c1", "implementationHead": "5feff3c9e907e2aead0e24c55c933465b14f9b72", "generatedBy": "Codex", "completedAt": "2026-08-10T12:02:09Z"}
+}

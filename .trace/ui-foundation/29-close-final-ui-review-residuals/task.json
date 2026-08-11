@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/29-close-final-ui-review-residuals",
+  "effortId": "ui-foundation",
+  "taskId": "29-close-final-ui-review-residuals",
+  "title": "关闭最终 UI 审查残留",
+  "summary": "以一个追加窄范围 corrective task 建立 Button/Next Link 运行时组合契约，补齐 UI gate 输入路径，并拒绝 lifecycle map 重复行。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "quality-gate", "ui"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md",
+    "references": [
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      ".trace/ui-foundation/28-correct-final-ui-review-gaps/result.json",
+      "packages/ui/README.md"
+    ]
+  },
+  "intent": {
+    "problem": "最终 scoped re-review 发现 Button/Next Link 的共享组件组合、CI gate 输入范围与 lifecycle map 重复行检测仍有可绕过的残留。",
+    "objective": "以真实 RED→GREEN 的窄范围修正关闭两项 load-bearing 残留和一项 checker edge case。",
+    "userValue": "共享 UI 的 Next Server/Link seam、门禁触发范围与任务生命周期记录都能在真实运行时可靠回归。"
+  },
+  "scope": {
+    "inScope": [
+      "Button data-slot runtime contract and real Next Link Playwright coverage",
+      "UI workflow and executable configuration coverage for .gitignore and .scratch/ui-foundation/**",
+      "Lifecycle checker duplicate ticket ID and map number rejection with real mutation coverage",
+      "Focused and full verification plus compact task report"
+    ],
+    "outOfScope": [
+      "Product copy, visual styling, snapshots, dependencies, lockfile, Next generated policy or business logic",
+      "Web/Admin/Storybook architecture changes",
+      "Closed trace/result history changes"
+    ],
+    "assumptions": [
+      "data-slot=button is a stable, generic component ownership marker that Radix Slot forwards to a Next Link.",
+      "The user-authorized ticket matches the specified three residuals without expanding Task 28's closed scope."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Button must expose the stable generic data-slot=button marker for native and slotted output, and the Web city CTA must prove Button-as-Next-Link composition through a real Next browser seam while preserving navigation.", "acceptanceIds": ["AC-001"], "sourceRefs": [".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".trace/ui-foundation/28-correct-final-ui-review-gaps/result.json"]},
+    {"id": "REQ-002", "statement": "Both UI workflow event path lists and the executable requiredPaths test must include .gitignore and .scratch/ui-foundation/** without changing Task 8's ui:check aggregate string.", "acceptanceIds": ["AC-002"], "sourceRefs": [".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".trace/ui-foundation/27-correct-ui-quality-gate-review-gaps/result.json"]},
+    {"id": "REQ-003", "statement": "Lifecycle validation must reject duplicate map ticket IDs and duplicate map numbers while accepting the actual Task 29 claimed and resolved lifecycle scans.", "acceptanceIds": ["AC-003"], "sourceRefs": [".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", "docs/agents/issue-tracker.md"]},
+    {"id": "REQ-004", "statement": "All scoped and full acceptance gates must pass with unchanged visual PNG hashes, fixed pnpm install, trace Git validation and an auditable report.", "acceptanceIds": ["AC-004"], "sourceRefs": [".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".scratch/ui-foundation/spec.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "A real Button test and Next Playwright city CTA check fail before data-slot is emitted, then pass with data-slot=button and successful navigation; copied anchor styling alone cannot satisfy the browser contract.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx && pnpm --filter @travel-china/web build && pnpm test:visual", "expected": "Focused regression, Web production build and browser navigation exit 0."}},
+    {"id": "AC-002", "statement": "Configuration regression fails while old workflow paths omit the two gate-owned inputs, then passes after both event lists include them and ui:check remains exact.", "required": true, "verification": {"method": "automated", "command": "node --test scripts/ui-quality-config.test.mjs", "expected": "All configuration checks exit 0 after the intended old-workflow RED."}},
+    {"id": "AC-003", "statement": "Controlled duplicate map mutations make the real lifecycle checker throw with specific errors, and real map scans pass for Task 29 claimed and resolved statuses.", "required": true, "verification": {"method": "automated", "command": "node --test scripts/ui-lifecycle.test.mjs && node scripts/check-ui-lifecycle.mjs", "expected": "Mutation suite and actual lifecycle scan exit 0 after the intended duplicate-row RED."}},
+    {"id": "AC-004", "statement": "Scoped and full UI verification, Storybook, frozen install, trace Git validation, diff check and final clean status pass without changing the three PNG SHA-256 values.", "required": true, "verification": {"method": "automated", "command": "pnpm ui:check && pnpm dlx pnpm@11.21.0 install --frozen-lockfile && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/29-close-final-ui-review-residuals --repo-root . --check-git && git diff --check && git status --short", "expected": "All commands exit 0 and status is empty after the separate trace-close commit."}}
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并认领 scoped corrective trace", "description": "追加 narrow intent、map、ticket 和 Task 29 contract，validate 后自动审批并 claim。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/spec.md", ".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".trace/ui-foundation/29-close-final-ui-review-residuals/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-002", "title": "建立 Button/Next Link RED 并最小修正", "description": "先写 data-slot unit/browser assertions 并观察 RED，再为 Button 输出通用 marker，验证真实 Next Link seam。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["packages/ui/src/components/button/button.tsx", "packages/ui/src/components/button/button.test.tsx", "apps/web/tests/city-visual.spec.ts"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+      {"id": "STEP-003", "title": "建立 CI path RED 并最小修正", "description": "先让 requiredPaths 加入两个缺失输入并观察旧 workflow RED，再补 push/pull_request paths。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["scripts/ui-quality-config.test.mjs", ".github/workflows/ui.yml"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
+      {"id": "STEP-004", "title": "建立 duplicate lifecycle RED 并最小修正", "description": "对真实 checker 增加 controlled duplicate mutation，观察旧 Set equality false-pass，再显式拒绝重复 ID/编号。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts/ui-lifecycle.test.mjs", "scripts/check-ui-lifecycle.mjs"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-005", "title": "提交实现并运行 fresh gates", "description": "提交所有 production/test/config changes，运行 scoped/full gates、固定安装、PNG hash、全 trace validation 与 diff。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-29-report.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"},
+      {"id": "STEP-006", "title": "生成结果并关闭 trace", "description": "生成 result、resolve ticket/map、validate --check-git，并以独立 trace-close commit 完成闭合。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/29-close-final-ui-review-residuals/result.json", ".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "Do not modify closed trace/result history.",
+    "Do not change product copy, visual styling, snapshots, dependencies, lockfile, Next generated policy, business logic or application architecture.",
+    "Preserve the exact Task 8 top-level ui:check command string.",
+    "Observe a real RED before every minimal production/config/checker implementation change.",
+    "Use apply_patch for text edits.",
+    "Every implementation commit must include Task-ID: ui-foundation/29-close-final-ui-review-residuals."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/28-correct-final-ui-review-gaps"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket was ready-for-agent, the initial trace validated, and the user explicitly authorized this exact narrow scope without expanded acceptance.", "approvedAt": "2026-08-11T00:53:35Z"},
+  "execution": {"baseCommit": "d5478468e3154acf857f19b480691d026ea4213f", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-11T00:52:42Z", "updatedAt": "2026-08-11T01:02:15Z", "startedAt": "2026-08-11T00:53:35Z", "closedAt": "2026-08-11T01:02:15Z"}
+}

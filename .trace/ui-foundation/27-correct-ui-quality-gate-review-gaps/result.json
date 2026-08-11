@@ -1,0 +1,87 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/27-correct-ui-quality-gate-review-gaps",
+  "effortId": "ui-foundation",
+  "taskId": "27-correct-ui-quality-gate-review-gaps",
+  "title": "修正 UI 质量门审查缺口",
+  "outcome": "completed",
+  "summary": "Task 27 closes the sole concentrated Task 8 review round: CI retry and trigger coverage are executable, boundary blind spots have independent mutations inside the aggregate gate, first-image delivery uses one preload strategy, and bookkeeping is consistent.",
+  "contextCapsule": {
+    "originalIntent": "Correct the confirmed Task 8 review gaps without modifying its closed trace/result, exact ui:check aggregate, formatting baseline, visual assets, or product behavior.",
+    "deliveredBehavior": [
+      "CI uses one Playwright retry with on-first-retry tracing, while local runs use zero retries.",
+      "Both workflow events cover scripts and every root configuration consumed by the UI gate.",
+      "The boundary command executes 15 config/mutation tests before scanning the real workspace.",
+      "Syntax-aware and path-aware scanning rejects every reviewed deep-import, CSS-token, exported-domain and cross-app import form.",
+      "The first city image uses preload without redundant eager loading; later images remain lazy and all screenshot bytes are unchanged."
+    ],
+    "keyDecisions": [
+      {"decision": "Use the TypeScript syntax tree for exported identifiers.", "reason": "It covers export declarations, lists, aliases, assignments, variables and named declarations without extending a brittle declaration regex.", "alternativesConsidered": ["Add one export-list regex", "Resolve every re-exported module recursively"]},
+      {"decision": "Resolve relative application imports against the importing file.", "reason": "Package-prefix matching cannot detect paths that cross into the sibling app.", "alternativesConsidered": ["Reject every parent relative import", "Filename substring matching"]},
+      {"decision": "Keep Next preload and omit explicit loading only for index zero.", "reason": "Next 16.3 preload already expresses the above-fold priority policy; later cards retain explicit lazy delivery.", "alternativesConsidered": ["Keep eager plus preload", "Remove preload and keep eager"]}
+    ],
+    "invariants": [
+      "Task 7, Task 8 and Task 26 closed trace/result/ticket content remains unchanged.",
+      "The Task 8 ui:check string remains byte-for-byte unchanged.",
+      "The three committed visual snapshots remain byte-identical.",
+      "No product feature, visual design or formatting baseline is expanded."
+    ],
+    "futureChangeGuidance": [
+      "Add independent temporary-workspace mutations whenever a new boundary rule is introduced.",
+      "Keep all gate-owning scripts and root configurations in both workflow event path lists.",
+      "Preserve a positive retry count wherever on-first-retry trace collection is expected."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Config tests prove one CI retry with first-retry tracing and complete pull_request/push gate path coverage.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Five independent new mutations cover all reviewed checker blind spots and syntax/path-aware implementation rejects them.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "check:boundaries runs config/mutation suites before the real scan and the exact ui:check value is protected.", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Focused Web behavior uses preload-only first media, later lazy cards, unchanged screenshots, and resolved Task 7 map state.", "evidenceRefs": ["EVID-002", "EVID-003"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Fresh full gate, diff, snapshot hashes, and trace/Git validation passed.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Three configuration assertions pass for CI retry/trace and both workflow path lists.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Twelve boundary tests and the real workspace scan pass after five independent false-pass REDs.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "The advertised boundary command runs 15 tests before a zero-violation workspace scan and keeps ui:check exact.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Web 5/5 and Playwright 2/2 pass; all three pre/post PNG SHA-256 values match.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Fresh aggregate UI gate, diff and git-aware trace validation complete the corrective round.", "evidenceRefs": ["EVID-002", "EVID-003"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": ".github/workflows/ui.yml", "changeType": "modified", "purpose": "Adds scripts and gate-owning root configuration paths to both UI workflow events.", "symbols": ["pull_request.paths", "push.paths"], "requirementIds": ["REQ-001"]},
+      {"path": "apps/web/features/city/city-list.test.tsx", "changeType": "modified", "purpose": "Proves preload-only first media and lazy later media through rendered behavior.", "symbols": ["CityList tests"], "requirementIds": ["REQ-004"]},
+      {"path": "apps/web/features/city/city-list.tsx", "changeType": "modified", "purpose": "Removes redundant eager loading from the preloaded first image while preserving later lazy loading.", "symbols": ["CityList"], "requirementIds": ["REQ-004"]},
+      {"path": "package.json", "changeType": "modified", "purpose": "Runs config/mutation Node suites before the real boundary scan without changing ui:check.", "symbols": ["check:boundaries"], "requirementIds": ["REQ-003"]},
+      {"path": "playwright.config.ts", "changeType": "modified", "purpose": "Adds one CI retry and zero local retries so first-retry trace collection is reachable.", "symbols": ["retries"], "requirementIds": ["REQ-001"]},
+      {"path": "scripts/check-frontend-boundaries.mjs", "changeType": "modified", "purpose": "Adds workspace-wide deep imports, CSS tokens, syntax-aware exports and path-aware cross-app enforcement.", "symbols": ["findCrossAppImports", "findDeepUiImports", "findHardcodedComponentTokens", "exportedIdentifiers"], "requirementIds": ["REQ-002"]},
+      {"path": "scripts/check-frontend-boundaries.test.mjs", "changeType": "modified", "purpose": "Adds five independent controlled mutations for reviewed checker false passes.", "symbols": ["boundary mutation tests"], "requirementIds": ["REQ-002"]},
+      {"path": "scripts/ui-quality-config.test.mjs", "changeType": "added", "purpose": "Protects retry/trace, workflow path and exact gate-command configuration contracts.", "symbols": ["UI quality config tests"], "requirementIds": ["REQ-001", "REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "409ca83e5cec2aea8a2d4c50b70b38bbc8f8de5e", "subject": "fix(ui): close quality gate review gaps", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "UI quality configuration regressions", "command": "node --test scripts/ui-quality-config.test.mjs", "status": "passed", "exitCode": 0, "actual": "3 tests passed after retry/path/gate command REDs.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Boundary mutations and workspace scan", "command": "node --test scripts/check-frontend-boundaries.test.mjs && node scripts/check-frontend-boundaries.mjs", "status": "passed", "exitCode": 0, "actual": "12 tests passed and the workspace reported zero violations after five independent false-pass REDs.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Advertised boundary gate", "command": "pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "15 Node tests ran before a successful real workspace scan; exact ui:check assertion passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-004", "name": "Web preload and unchanged visual baselines", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx && pnpm test:visual", "status": "passed", "exitCode": 0, "actual": "Web 5/5 and Playwright 2/2 passed; three snapshot hashes are unchanged.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-005", "name": "Fresh aggregate and trace/Git validation", "command": "pnpm ui:check && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/27-correct-ui-quality-gate-review-gaps --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Full UI gate, diff check and git-aware trace validation passed before closure.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-002", "EVID-003"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "The checker now depends on the pinned TypeScript compiler API for export parsing.", "severity": "low", "mitigation": "TypeScript is an existing exact root dependency and the 12-test mutation fixture exercises parsing in every aggregate gate."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "inspection", "ref": "inspection:focused-red-green", "summary": "Observed three config REDs, five independent boundary false-pass REDs, and their focused green suites.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:fresh-gates-and-snapshots", "summary": "Observed fresh full gate and identical pre/post SHA-256 values for all three snapshots.", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:409ca83e5cec2aea8a2d4c50b70b38bbc8f8de5e", "summary": "Implementation commit carries the exact Task 27 trailer.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "99b3a3252008f89b6cc3d97992ce10d03e4f5208", "implementationHead": "409ca83e5cec2aea8a2d4c50b70b38bbc8f8de5e", "generatedBy": "Codex", "completedAt": "2026-08-10T18:19:25Z"}
+}

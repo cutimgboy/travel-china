@@ -1,0 +1,14 @@
+node_modules/
+.turbo/
+.next/
+next-env.d.ts
+storybook-static/
+coverage/
+playwright-report/
+test-results/
+.superpowers/brainstorm/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+!.env.example

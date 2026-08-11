@@ -1,0 +1,77 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/26-correct-city-validation-slice-behavior",
+  "effortId": "ui-foundation",
+  "taskId": "26-correct-city-validation-slice-behavior",
+  "title": "修正城市验证切片行为",
+  "summary": "独立修复 Task 7 review 确认的 Retry、empty CTA、默认 local save 和 Next Image 四项 Important 缺口，不修改已关闭 Task 7 trace/result 或 packages/ui。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "city", "bugfix", "review-followup"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/26-correct-city-validation-slice-behavior.md",
+    "references": [
+      ".trace/ui-foundation/07-build-city-validation-slice/result.json",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md",
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 7's static city seam has four confirmed important defects: inert retry, broken empty navigation, deceptive default save and native unoptimized media.",
+    "objective": "Repair exactly those behaviors through regression tests while preserving the approved Server/Client and package boundaries.",
+    "userValue": "The validation slice must demonstrate actions that work honestly and public city media that is delivered with safe responsive optimization behavior."
+  },
+  "scope": {
+    "inScope": [
+      "Server-safe retry GET form, reachable empty-state link, local-only default Admin row update/cue, and Next Image card delivery.",
+      "Focused regression tests, app route inspection, approved asset checksum verification and an appended Fix Round 1/5 report section."
+    ],
+    "outOfScope": [
+      "packages/ui changes, API/auth/persistence, full city workflows, asset-byte modification, Task 7 trace/result changes and the two review Minor findings."
+    ],
+    "assumptions": [
+      "Task 7 is closed with a completed result and is immutable history.",
+      "The root Web route / exists and is a valid empty-state destination.",
+      "Admin local row overrides remain an honest static validation behavior when explicitly labelled local-only."
+    ]
+  },
+  "requirements": [
+    {"id": "REQ-001", "statement": "Web error Retry must be actionable without a client boundary, empty CTA must target an implemented route, and city cards must use next/image with explicit dimensions, responsive sizes and intentional loading behavior.", "acceptanceIds": ["AC-001", "AC-002"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md"]},
+    {"id": "REQ-002", "statement": "Admin's default composition without onSubmit must locally update the edited row and visibly state that this validation action is local-only, while optional callback behavior remains supported.", "acceptanceIds": ["AC-003"], "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md"]},
+    {"id": "REQ-003", "statement": "The correction must retain Task 7's root-import, Server/Client and asset-byte invariants and pass focused/full mapped gates with trace/Git validation.", "acceptanceIds": ["AC-004", "AC-005"], "sourceRefs": [".trace/ui-foundation/07-build-city-validation-slice/result.json", ".superpowers/sdd/2026-08-09-ui-component-library/task-7-review.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id": "AC-001", "statement": "Web feature tests demonstrate an actual GET Retry target for /zh-CN/cities, an empty CTA to existing /, and next/image responsive/sized/loading output rather than native img delivery.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web test -- city-list.test.tsx", "expected": "Focused Web regression suite exits 0 after recorded behavioral RED."}},
+    {"id": "AC-002", "statement": "Web production build retains CityList as a Server Component and produces the optimized city route without changing the approved JPG bytes.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/web build", "expected": "Web typecheck/build exit 0 and SHA-256 pairs remain identical."}},
+    {"id": "AC-003", "statement": "Admin feature tests demonstrate that default no-callback Save updates the displayed city locally and presents an honest local-only cue, while injected callback behavior remains covered.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/admin test -- city-management-screen.test.tsx", "expected": "Focused Admin regression suite exits 0 after recorded behavioral RED."}},
+    {"id": "AC-004", "statement": "Both app typechecks/builds and frontend boundary gate pass; Web city has no client directive, Admin city directives stay limited to screen/form, and packages/ui remains unchanged.", "required": true, "verification": {"method": "automated", "command": "pnpm --filter @travel-china/web typecheck && pnpm --filter @travel-china/admin typecheck && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries", "expected": "All commands exit 0."}},
+    {"id": "AC-005", "statement": "Corrective trace validation, Git validation and diff check pass; report records each finding's RED/GREEN, gates, live observations and self-review.", "required": true, "verification": {"method": "automated", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/26-correct-city-validation-slice-behavior --repo-root . --check-git && git diff --check", "expected": "Trace/Git validation and whitespace diff check exit 0."}}
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "建立并认领 corrective trace", "description": "验证 Task 7 closed result 与 review findings，创建/验证 task contract，自动批准 ready corrective ticket 后 claim。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/issues/26-correct-city-validation-slice-behavior.md", ".scratch/ui-foundation/map.md", ".trace/ui-foundation/26-correct-city-validation-slice-behavior/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-002", "title": "写 Web corrective RED", "description": "为 GET retry、reachable empty CTA 和 Next Image responsive delivery 写真实 DOM tests 并观察行为失败。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["apps/web/features/city/city-list.test.tsx"], "requirementIds": ["REQ-001"], "acceptanceIds": ["AC-001"], "status": "completed"},
+    {"id": "STEP-003", "title": "实现 Web corrective behavior", "description": "保持 CityList Server Component，增加 server-safe form action/root empty link 和 Next Image props，绿化 Web tests。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["apps/web/features/city/city-list.tsx"], "requirementIds": ["REQ-001", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "写 Admin default-save RED", "description": "以 no-callback production composition 写 displayed-row local update/local-only cue regression test 并观察失败。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.test.tsx"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+    {"id": "STEP-005", "title": "实现 honest local Admin save", "description": "引入限定 local row override 与 visible local-only cue，保留 optional onSubmit callback 并绿化 tests。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["apps/admin/features/city-management/city-management-screen.tsx"], "requirementIds": ["REQ-002", "REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-006", "title": "运行 corrective gates 与检查路由", "description": "运行 focused/full mapped gates、SHA/boundary/diff/trace validation并检查 live routes，append Fix Round 1/5 evidence。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-7-report.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"},
+    {"id": "STEP-007", "title": "提交并关闭 corrective trace", "description": "提交 with exact Task-ID，生成 result、resolve ticket/map row、Git validate并单独提交 close trace。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/26-correct-city-validation-slice-behavior/result.json", ".scratch/ui-foundation/issues/26-correct-city-validation-slice-behavior.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
+  ]},
+  "constraints": [
+    "Do not modify Task 7 task.json or result.json; they are closed immutable history.",
+    "Do not change packages/ui, prototype-owned source files, or the approved destination image bytes.",
+    "Keep CityList free of use client and Admin directives restricted to interactive screen/form.",
+    "No API, auth, persistence or full city-management expansion; local updates must be visibly labelled local-only.",
+    "Missing module/config/PATH failures are not TDD RED evidence; each review finding needs a real observable regression failure first.",
+    "Do not fold the Task 7 review Minor findings into this corrective task."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/07-build-city-validation-slice"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The new source ticket is ready-for-agent, Task 7 has an observed closed completed result, and this contract exactly isolates the four user-provided Important review findings without expanding scope.", "approvedAt": "2026-08-11T01:00:00Z"},
+  "execution": {"baseCommit": "7b1f17293e821d6570b5deb6d4aecec8bf9b8007", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-11T01:00:00Z", "updatedAt": "2026-08-11T01:18:00Z", "startedAt": "2026-08-11T01:00:00Z", "closedAt": "2026-08-11T01:18:00Z"}
+}

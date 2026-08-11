@@ -1,0 +1,192 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-task-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/09-harden-frontend-boundary-check",
+  "effortId": "ui-foundation",
+  "taskId": "09-harden-frontend-boundary-check",
+  "title": "加固前端边界检查",
+  "summary": "补齐边界检查对 CommonJS、TypeScript import-equals 以及两个应用导入方向的可执行覆盖。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "tooling", "boundary", "regression"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md",
+    "references": [
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/01-bootstrap-frontend-workspace/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "当前边界检查扫描 CommonJS 和 TypeScript 文件却只识别 ESM import/export，因而可漏过跨应用 require 导入。",
+    "objective": "使检查器拒绝两种应用方向的 ESM、CommonJS require 和 TypeScript import-equals 跨应用导入。",
+    "userValue": "共享 UI 包建立后，Web 与 Admin 的独立部署边界仍能由可执行检查可靠保护。"
+  },
+  "scope": {
+    "inScope": [
+      "边界检查脚本的导入说明符识别",
+      "受控临时工作区的 CommonJS、TypeScript import-equals 和双向应用导入回归测试",
+      "Task 1 前端质量门重新验证"
+    ],
+    "outOfScope": [
+      "修改 Web、Admin 或共享 UI 包产品实现",
+      "修改关闭的 01 trace 或结果记录",
+      "扩展到包名以外的通用 JavaScript 解析器"
+    ],
+    "assumptions": [
+      "仅需识别静态字符串说明符的 require() 和 import-equals，因为边界检查不能可靠判定动态计算的模块路径。",
+      "原 Task 1 的依赖和应用工具链保持不变。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "边界检查必须拒绝 Admin→Web 与 Web→Admin 的静态跨应用导入。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [
+        ".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md",
+        "docs/architecture/system-architecture.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "边界检查必须在扫描的 .cjs/.cts/.ts 文件中识别 CommonJS require() 与 TypeScript import = require() 跨应用导入。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "现有工作区边界检查和 Task 1 格式、lint、类型、测试与双应用构建质量门必须继续通过。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [
+        ".trace/ui-foundation/01-bootstrap-frontend-workspace/result.json",
+        ".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md"
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "受控工作区测试确认 CommonJS require、TypeScript import-equals、Admin→Web 和 Web→Admin 跨应用导入均使检查器失败。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "node --test scripts/check-frontend-boundaries.test.mjs",
+        "expected": "所有回归测试通过；每个跨应用案例观察到非零检查器退出状态和跨应用导入诊断。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "真实工作区边界检查仍报告三个有效包并且没有跨应用导入。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm check:boundaries",
+        "expected": "命令退出 0 并报告三个有效工作区包和没有跨应用导入。"
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "完整 Task 1 前端质量门和两个独立生产构建均通过。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build",
+        "expected": "每个命令退出 0。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证后续追踪契约",
+        "description": "建立独立票据、任务契约和自动批准记录，不修改关闭的原 trace。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/ui-foundation/map.md",
+          ".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md",
+          ".trace/ui-foundation/09-harden-frontend-boundary-check/task.json"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "写入并观察导入回归 RED",
+        "description": "先添加 CommonJS、TypeScript import-equals 和反向应用导入的行为测试，并针对当前检查器确认断言失败。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/check-frontend-boundaries.test.mjs"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "最小化实现说明符识别",
+        "description": "仅扩展边界检查器以识别静态 require() 和 import-equals 说明符。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/check-frontend-boundaries.mjs"],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "验证并提交实现",
+        "description": "运行边界回归、真实边界检查和完整 Task 1 质量门后提交实现。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["scripts/check-frontend-boundaries.mjs", "scripts/check-frontend-boundaries.test.mjs"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "压缩并关闭后续追踪",
+        "description": "记录实际结果、解决票据、Git 验证并通过独立提交关闭 trace。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/ui-foundation/09-harden-frontend-boundary-check/result.json",
+          ".scratch/ui-foundation/issues/09-harden-frontend-boundary-check.md"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "关闭的 01-bootstrap-frontend-workspace trace 保持不可变。",
+    "Web 和 Admin 作为独立部署应用，不得互相导入应用路径。",
+    "测试必须运行真实检查器并断言退出行为；不通过源文本存在性检查替代。",
+    "不添加新的运行时依赖或通用 JavaScript 解析器。"
+  ],
+  "dependencies": {"tasks": ["ui-foundation/01-bootstrap-frontend-workspace"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "新票据为 ready-for-agent，任务仅落实审查指出的边界检查缺口，且明确不扩展原票据的已关闭范围。",
+    "approvedAt": "2026-08-09T16:08:07Z"
+  },
+  "execution": {
+    "baseCommit": "bbae7446104af9ef03d55cd1f4e977d3d476f6c5",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T16:08:07Z",
+    "updatedAt": "2026-08-09T16:13:00Z",
+    "startedAt": "2026-08-09T16:09:00Z",
+    "closedAt": "2026-08-09T16:13:00Z"
+  }
+}

@@ -1,6 +1,6 @@
 # 实现 DataTable
 
-Status: ready-for-agent
+Status: resolved
 
 Type: feature
 
@@ -28,3 +28,7 @@ Blocked by: 03, 04
 ## Comments
 
 - 2026-08-09：DataTable 作为首期最深 Module 的 Interface 和非职责已获批准。
+
+## Answer
+
+DataTable 的项目自有泛型接口、受控排序/选择/分页、语义 table、四态、Stories 与自动化门禁均已完成。用户已明确确认 Default/Compact 场景的视觉与键盘验收，包括 Tab、Shift+Tab、Space、Enter、单层焦点环、本地化控件以及排序、选择、行操作和分页。

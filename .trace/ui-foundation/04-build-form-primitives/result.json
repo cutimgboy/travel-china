@@ -1,0 +1,92 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/04-build-form-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "04-build-form-primitives",
+  "title": "实现表单原语",
+  "outcome": "completed",
+  "summary": "@travel-china/ui 现在从根入口提供 native Input 与 generic Field：两者以 semantic/density styles 提供原生 input 能力、稳定 label/description/error 关联、invalid/required 语义、焦点和无障碍测试以及 Stories。",
+  "contextCapsule": {
+    "originalIntent": "为 Web 与 Admin 建立无业务知识、可组合且可访问的 Input 和 Field 基础表单原语。",
+    "deliveredBehavior": [
+      "Input forwards its documented native input attributes and ref, supports sm/md/lg density-backed styles, applies invalid semantics, and renders optional prefix/suffix in aria-hidden containers without replacing the accessible name.",
+      "Field is independent from Input and uses one stable useId-derived association set to label exactly one FieldControlProps child, preserving a caller id and aria-describedby tokens while adding description/error ids.",
+      "Field propagates required and invalid control semantics, provides an aria-hidden required marker, renders errors as alerts, and lets a native label click focus the associated control.",
+      "Input and Field each include local real DOM/axe tests and Stories covering states, default/compact density, long English and Thai content, and keyboard/focus guidance.",
+      "Focused and full UI tests, typecheck, lint, Storybook, frontend boundaries and trace validation passed; Storybook retains its documented Vite large-chunk warning."
+    ],
+    "keyDecisions": [
+      {"decision": "Input uses a wrapper only when a prefix or suffix is present and keeps the native input as the ref target.", "reason": "Decorations can be positioned without altering the simple no-decoration DOM or leaking into the accessible name.", "alternativesConsidered": ["Always render a wrapper", "treat decoration text as the input label", "make decorations interactive"]},
+      {"decision": "Field clones a documented FieldControlProps child rather than importing Input.", "reason": "The association module remains reusable for future controls such as Select and does not require a form-library adapter.", "alternativesConsidered": ["Hard-code Input as the only Field control", "put association logic into Input", "add React Hook Form context"]},
+      {"decision": "Description and error ids append to caller aria-describedby tokens in deterministic order.", "reason": "Existing application guidance remains available while Field adds its own accessible detail and alert state.", "alternativesConsidered": ["Replace caller aria-describedby", "associate error only through a visual class", "omit the error from the control description"]}
+    ],
+    "invariants": [
+      "Input owns no validation rules, schema, business formatting, API error parsing or form-library integration.",
+      "Field accepts exactly one FieldControlProps React element and remains independent from Input, Select implementations and application business terminology.",
+      "Root index.ts has no use client directive; Field declares it only in the smallest stateful association module.",
+      "Component styles consume only existing semantic/density values, with no palette bypass, hex colors, new global tokens or application coupling.",
+      "Caller-supplied ids and aria-describedby tokens must remain intact when Field adds its generated associations."
+    ],
+    "futureChangeGuidance": [
+      "New controls should satisfy FieldControlProps and use Field rather than duplicating id/description/error logic or adding a UI-package form-library adapter.",
+      "When adding Input visual variants, retain native attribute/ref passthrough, aria-hidden decorations and static semantic/density class strings; add real DOM RED tests first.",
+      "Keep application-specific required validation, localized error mapping and save behavior above this package boundary.",
+      "Do not hide the Storybook Vite >500 kB warning as part of component work; address it only in a separately approved Storybook performance effort."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Input implements its bounded native contract, invalid/decorations/sizes and semantic/density styles with real DOM, ref and axe coverage.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Field provides a reusable deep association seam with stable ids, preserved caller tokens, required/invalid semantics, alert errors and label focus behavior.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Root exports, Stories and all mapped UI/build/boundary checks passed without application or business coupling.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Input coverage verifies native attributes, invalid, aria preservation, decorations, all sizes, disabled, ref and axe.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Typecheck and lint passed with Input's static semantic/density styles and bounded public interface.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused Field coverage verifies label/description/error association, required/invalid semantics, alert, label focus, caller ids/tokens, stable rerender ids and axe.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Field's exported generic FieldControlProps interface typechecks and the implementation does not import Input or a form library.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Root exports and local Input/Field Stories build in Storybook with required state, density, localized content and keyboard/focus notes.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Focused/full tests, typecheck, lint, Storybook and boundaries exited 0; trace Git validation passed before closure.", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/index.ts", "changeType": "modified", "purpose": "Explicitly re-export project Input and Field symbols from local indexes.", "symbols": ["Input", "InputProps", "InputSize", "Field", "FieldControlProps", "FieldProps"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/input/input.tsx", "changeType": "added", "purpose": "Implement bounded native Input behavior, decoration accessibility and ref forwarding.", "symbols": ["Input", "InputProps", "InputSize"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/input/input.styles.ts", "changeType": "added", "purpose": "Provide static semantic/density Input classes for sizes, decorations and invalid state.", "symbols": ["inputStyles"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/input/input.test.tsx", "changeType": "added", "purpose": "Exercise real Input DOM attributes, states, ref, decorations and axe behavior.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/input/input.stories.tsx", "changeType": "added", "purpose": "Document Input sizes, decorations, states, localized content, density and keyboard guidance.", "symbols": ["Sizes", "DecorationsAndStates", "LongLocalizedContent", "Compact"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/components/input/index.ts", "changeType": "added", "purpose": "Expose only project Input symbols to the root entrypoint.", "symbols": ["Input", "InputProps", "InputSize"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/components/field/field.tsx", "changeType": "added", "purpose": "Implement generic Field label/control/detail/error association and semantic propagation.", "symbols": ["Field", "FieldControlProps", "FieldProps"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/field/field.styles.ts", "changeType": "added", "purpose": "Provide semantic Field layout, label, required-marker, description and error classes.", "symbols": ["fieldStyles"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/field/field.test.tsx", "changeType": "added", "purpose": "Exercise generic Field associations, caller token preservation, focus, stable ids and axe behavior.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/field/field.stories.tsx", "changeType": "added", "purpose": "Document Field states, localized content, density and keyboard/focus guidance.", "symbols": ["Normal", "RequiredWithDescription", "Invalid", "LongLocalizedContent", "Compact"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/field/index.ts", "changeType": "added", "purpose": "Expose only project Field symbols to the root entrypoint.", "symbols": ["Field", "FieldControlProps", "FieldProps"], "requirementIds": ["REQ-002", "REQ-003"]}
+    ],
+    "commits": [
+      {"sha": "9af9b35b9ba746f13d67a3d694258ef697dabc2d", "subject": "feat(ui): add form primitives", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused Input behavior", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx", "status": "passed", "exitCode": 0, "actual": "10 files and 48 tests passed after the recorded Input behavioral RED/GREEN cycle.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "Input static verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "status": "passed", "exitCode": 0, "actual": "TypeScript typecheck and ESLint both exited 0.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Focused Field behavior", "command": "pnpm --filter @travel-china/ui test -- field.test.tsx", "status": "passed", "exitCode": 0, "actual": "10 files and 48 tests passed after the recorded Field behavioral RED/GREEN cycle.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-004", "name": "Field generic-control verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui test -- field.test.tsx", "status": "passed", "exitCode": 0, "actual": "Typecheck and focused Field suite both exited 0 with the generic FieldControlProps contract.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-005", "name": "Storybook static build", "command": "pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Storybook built successfully; the documented Vite >500 kB chunk warning remained visible.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-006", "name": "Final UI quality gate", "command": "pnpm --filter @travel-china/ui test -- input.test.tsx field.test.tsx && pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Focused and full UI tests each passed 10 files/48 tests; typecheck, lint, Storybook and boundaries all exited 0.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook Vite retains the documented >500 kB preview chunk warning.", "severity": "low", "mitigation": "The static build succeeds; no unrelated bundling change was made."},
+    {"id": "RISK-002", "description": "JSDOM/axe logs existing pseudo-element getComputedStyle notices during accessibility checks.", "severity": "low", "mitigation": "The focused and full UI suites complete with no axe violations or test failures."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:9af9b35b9ba746f13d67a3d694258ef697dabc2d", "summary": "Implementation commit contains all Input/Field source, tests, Stories, root exports and the required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-4-red-green-and-final-verification", "summary": "The ignored Task 4 report records both setup-only module-load failures, Input/Field behavioral RED assertions, their GREEN results, self-review and final command evidence.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "1d76dd4e3cec7bd7111ae32d5377ee89de256b56", "implementationHead": "9af9b35b9ba746f13d67a3d694258ef697dabc2d", "generatedBy": "Codex", "completedAt": "2026-08-09T18:21:29Z"}
+}

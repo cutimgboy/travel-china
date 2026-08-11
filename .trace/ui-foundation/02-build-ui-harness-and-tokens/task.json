@@ -1,0 +1,229 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/02-build-ui-harness-and-tokens",
+  "effortId": "ui-foundation",
+  "taskId": "02-build-ui-harness-and-tokens",
+  "title": "建立 UI Harness 与设计令牌",
+  "summary": "建立私有 @travel-china/ui 包的根 Seam、语义设计令牌、密度 scope、Vitest/a11y 测试 Harness 与 Storybook 空工作台。",
+  "taskType": "tooling",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "ui", "tooling", "tokens"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-09-ui-component-library-design.md",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/ui-foundation/01-bootstrap-frontend-workspace/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "两个独立 Next.js 应用缺少共享且可验证的 UI 根入口、设计令牌和组件测试/文档基础，后续原语会重复实现样式和交互底座。",
+    "objective": "创建源码所有的 @travel-china/ui Harness，提供受保护的语义 token、默认与 compact 密度、内部工具、测试 Harness 和 Storybook 工作台。",
+    "userValue": "后续基础组件能够以同一稳定 Seam 被 Web 和 Admin 消费，并在不复制组件的前提下保持可访问、可测试且密度适配。"
+  },
+  "scope": {
+    "inScope": [
+      "packages/ui 包清单、显式根导出和单一样式入口。",
+      "primitive、semantic、density、globals 样式层及 Tailwind 语义映射。",
+      "class 合并和 ref 组合内部工具及其行为测试。",
+      "Vitest、Testing Library、axe、必要浏览器 API polyfill 和 Storybook 空工作台。",
+      "Web/Admin 对共享样式入口与依赖的消费配置。"
+    ],
+    "outOfScope": [
+      "首批八个基础组件和城市验证切片。",
+      "业务 API、Next.js 路由、应用词典或全局业务 Store。",
+      "应用品牌 Hero、业务领域知识、真实保存流程或 Ant Design 运行时。",
+      "对已关闭的 ui-foundation/01 trace 的修改。"
+    ],
+    "assumptions": [
+      "Task 1 固定的 pnpm 11.21.0、TypeScript 6.0.3、ESLint 9.39.5 和应用独立边界保持不变。",
+      "Task 1 已配置 Web/Admin 透传 @travel-china/ui，且两个应用能够仅导入共享样式完成本任务的消费验证。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "@travel-china/ui 必须提供私有根入口和 @travel-china/ui/styles.css 样式入口，并可由 Web、Admin 与 Storybook 消费。",
+      "acceptanceIds": ["AC-001", "AC-005"],
+      "sourceRefs": [".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "设计 token 必须分离 primitive、semantic、density 与 globals 层，组件/桥接仅消费语义或密度 token，且 compact scope 只覆盖密度变量。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "token 契约必须以解析后的公开 CSS 行为验证行动/状态对比度、焦点/边框指示器和禁止组件绕过语义层。",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-2-brief.md", ".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "测试 Harness 必须支持 jsdom、Testing Library、axe、必要 Radix 浏览器 shim，以及 mergeClasses 和 composeRefs 的稳定行为。",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".superpowers/sdd/2026-08-09-ui-component-library/task-2-brief.md", "docs/superpowers/specs/2026-08-09-ui-component-library-design.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "UI 包 typecheck、Storybook 静态构建、两个 Next.js 生产构建和前端边界检查必须继续通过。",
+      "acceptanceIds": ["AC-005"],
+      "sourceRefs": [".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md", ".superpowers/sdd/2026-08-09-ui-component-library/task-2-brief.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Web、Admin 与 Storybook 均可导入 @travel-china/ui/styles.css，且 UI 包暴露明确根入口与单一样式入口。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/ui build-storybook && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build",
+        "expected": "三个构建命令均以 0 退出。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "Admin compact scope 只改变固定的密度变量，不 fork 颜色、圆角或阴影语义。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/ui test",
+        "expected": "token 契约测试通过，并证明 compact scope 只包含密度变量。"
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "解析/解析后的 token 契约验证语义层、行动与状态文本对比度不低于 4.5:1，焦点/边框指示器不低于 3:1，且组件源码不绕过语义 token。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/ui test",
+        "expected": "所有内部工具与 token 行为测试通过。"
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "Vitest/Testing Library/axe Harness 在 jsdom 中运行，mergeClasses 保留 tailwind 冲突合并，composeRefs 同步 callback 和对象 ref 并在清理时传递 null。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/ui test",
+        "expected": "所有测试以 0 退出。"
+      }
+    },
+    {
+      "id": "AC-005",
+      "statement": "UI 包 typecheck、Storybook 静态构建、Web/Admin 独立生产构建和前端边界检查均以 0 退出。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui build-storybook && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build && pnpm check:boundaries",
+        "expected": "每个命令以 0 退出，应用之间没有跨应用导入。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证追踪契约",
+        "description": "建立任务追踪、确认自动批准条件并认领票据。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [".trace/ui-foundation/02-build-ui-harness-and-tokens/task.json", ".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "先写并观察工具与 token 契约 RED",
+        "description": "在最小非行为 Harness 脚手架可运行后，先写真实工具与已解析 CSS 行为断言，并在对应实现前观察失败。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["packages/ui/src/internal", "packages/ui/src/styles/tokens.test.ts"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "建立 UI 包、Harness 与令牌层",
+        "description": "按 RED 测试最小实现依赖、内部工具、测试配置、样式层、Tailwind 映射与 Storybook。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["packages/ui", "tsconfig.json", "pnpm-lock.yaml"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "接入独立应用与验证",
+        "description": "接入 Web/Admin 样式和工作区依赖，运行所有 Task 2 验收命令。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web/package.json", "apps/web/app/globals.css", "apps/admin/package.json", "apps/admin/app/globals.css"],
+        "requirementIds": ["REQ-001", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "提交实现",
+        "description": "检查范围和验收结果，并以匹配 Task-ID 的提交记录实现。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["."],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "压缩并关闭追踪",
+        "description": "生成 result.json、解决票据、Git 验证 trace 并创建独立关闭提交。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": [".trace/ui-foundation/02-build-ui-harness-and-tokens/result.json", ".scratch/ui-foundation/issues/02-build-ui-harness-and-tokens.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "Web 与 Admin 必须保持独立 Next.js 应用，不能相互导入应用代码。",
+    "根入口不得统一声明 use client，也不得暴露 Radix 或 TanStack Table 类型。",
+    "原始 palette token 是私有视觉材料；通用组件与 Tailwind 桥接只能消费语义或密度 token。",
+    "#C41E3A 是品牌行动锚点；#D4AF37 仅作装饰，不能成为正文、链接、行动、焦点或唯一状态 token。",
+    "不实现 Task 3 组件、城市、POI、酒店、路线或发布流程知识。",
+    "保持 Task 1 锁定的 pnpm、TypeScript 与 ESLint 版本。"
+  ],
+  "dependencies": {"tasks": ["ui-foundation/01-bootstrap-frontend-workspace"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "源票据为 ready-for-agent，已关闭的 Task 1 结果证明依赖完成，且本契约只落实票据、已批准设计和任务 brief 的既定范围与验收，未扩展架构边界。",
+    "approvedAt": "2026-08-10T00:01:00Z"
+  },
+  "execution": {
+    "baseCommit": "66e3f1cff57be369038127f7e3358a47865c4236",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-10T00:00:00Z",
+    "updatedAt": "2026-08-10T00:36:00Z",
+    "startedAt": "2026-08-10T00:01:00Z",
+    "closedAt": "2026-08-10T00:36:00Z"
+  }
+}

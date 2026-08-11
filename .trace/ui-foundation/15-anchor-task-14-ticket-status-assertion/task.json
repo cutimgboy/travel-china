@@ -1,0 +1,199 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/15-anchor-task-14-ticket-status-assertion",
+  "effortId": "ui-foundation",
+  "taskId": "15-anchor-task-14-ticket-status-assertion",
+  "title": "收紧 Task 14 ticket Status 断言",
+  "summary": "以独立 Task 15 corrective trace 证明并修复 Task 14 lifecycle assertion 对 malformed ticket Status 的 false pass。",
+  "taskType": "test",
+  "status": "closed",
+  "priority": "normal",
+  "labels": ["trace", "bookkeeping", "regression", "acceptance"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md",
+    "references": [
+      ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json",
+      ".trace/ui-foundation/14-correct-task-13-ticket-status/result.json",
+      ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md",
+      ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"
+    ]
+  },
+  "intent": {
+    "problem": "Task 14's claimed exact lifecycle assertion only searches for the substring `Status: resolved`, so a malformed Status value or a prose occurrence can pass.",
+    "objective": "Record behavioral RED/GREEN evidence and make the corrective acceptance require exactly one actual `Status: resolved` field line.",
+    "userValue": "Lifecycle traces cannot report terminal ticket consistency when a non-terminal Status value is present."
+  },
+  "scope": {
+    "inScope": [
+      "Task 15 ticket/map/trace lifecycle",
+      "Task 15 acceptance assertions for Tasks 13 and 14 ticket Status fields",
+      "Task 3 report fix round 4 evidence"
+    ],
+    "outOfScope": [
+      "Task 13 and Task 14 closed trace artifacts",
+      "component code and component tests",
+      "general trace validation tooling"
+    ],
+    "assumptions": [
+      "A ticket has exactly one top-level Status field and terminal resolution requires the complete line `Status: resolved`.",
+      "Closed Task 14 remains immutable; Task 15 is the sole corrective record."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Demonstrate with a temporary uncommitted Task 14 ticket mutation that the closed Task 14 substring assertion exits 0 for `Status: resolved-but-not-terminal`, then restore the source data.",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [
+        ".trace/ui-foundation/14-correct-task-13-ticket-status/task.json",
+        ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Task 15 must use line-anchored validation that accepts exactly one `Status: resolved` field for Tasks 13 and 14, rejects malformed Status values, and does not accept prose occurrences.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".trace/ui-foundation/14-correct-task-13-ticket-status/task.json"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Task 15 ticket and map row must be exactly resolved in the implementation commit before the separate trace-close commit, and its closed trace must validate with Git.",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Against a temporary uncommitted `Status: resolved-but-not-terminal` in Task 14's ticket, Task 14's current substring assertion exits 0, proving the false pass; the ticket is then restored.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -c \"from pathlib import Path; import json; mapping=Path('.scratch/ui-foundation/map.md').read_text(); pairs=[('13-correct-task-12-ticket-status', '更正 Task 12 ticket 状态', '12'), ('14-correct-task-13-ticket-status', '更正 Task 13 ticket 状态', '13')]; [(_ for _ in ()).throw(AssertionError(task)) if 'Status: resolved' not in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text() or f'| {number} | [{title}](issues/{task}.md) | resolved | {dependency} |' not in mapping or json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] != 'closed' else None for number, (task, title, dependency) in enumerate(pairs, start=13)]\"",
+        "expected": "The old command exits 0 despite the temporary malformed Task 14 Status value; the mutation is restored before any commit."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "The Task 15 assertion requires the complete, unique Status field `Status: resolved` for Tasks 13 and 14: it exits nonzero for malformed data and exits 0 after restoration.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -c \"from pathlib import Path; tasks=('13-correct-task-12-ticket-status', '14-correct-task-13-ticket-status'); assert all([line for line in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text().splitlines() if line.startswith('Status:')] == ['Status: resolved'] for task in tasks)\"",
+        "expected": "Only one full `Status: resolved` line is accepted per ticket; malformed values and additional Status-like prose fail."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "Before Task 15 closure, its ticket has exactly one `Status: resolved` line and its map row is exactly resolved.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -c \"from pathlib import Path; ticket=Path('.scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md'); statuses=[line for line in ticket.read_text().splitlines() if line.startswith('Status:')]; row='| 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |'; assert statuses == ['Status: resolved']; assert Path('.scratch/ui-foundation/map.md').read_text().count(row) == 1\"",
+        "expected": "Task 15 ticket/map resolution assertion exits 0 before the trace-close commit."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "After Task 15 closure, exact ticket/map assertions and Task 15 trace Git validation pass while Tasks 13 and 14 retain their resolved/closed lifecycle states.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 -c \"from pathlib import Path; import json; tasks=('13-correct-task-12-ticket-status', '14-correct-task-13-ticket-status', '15-anchor-task-14-ticket-status-assertion'); assert all([line for line in Path(f'.scratch/ui-foundation/issues/{task}.md').read_text().splitlines() if line.startswith('Status:')] == ['Status: resolved'] for task in tasks); mapping=Path('.scratch/ui-foundation/map.md').read_text(); row='| 15 | [收紧 Task 14 ticket Status 断言](issues/15-anchor-task-14-ticket-status-assertion.md) | resolved | 14 |'; assert mapping.count(row) == 1; assert all(json.loads(Path(f'.trace/ui-foundation/{task}/task.json').read_text())['status'] == 'closed' for task in tasks)\" && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/15-anchor-task-14-ticket-status-assertion --repo-root . --check-git",
+        "expected": "All three lifecycle triples and Task 15 Git trace validation exit 0."
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "创建并验证 Task 15 trace",
+        "description": "创建 Task 15 ticket/map/contract，自动批准并认领后验证 schema。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/ui-foundation/map.md",
+          ".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md",
+          ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "执行 Status mutation RED/GREEN",
+        "description": "临时篡改 Task 14 Status，证明旧 assertion false-pass 且新 assertion RED，随后还原并验证新 assertion GREEN。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/ui-foundation/issues/14-correct-task-13-ticket-status.md",
+          ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002"],
+        "acceptanceIds": ["AC-001", "AC-002"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "提交 Task 15 corrective acceptance",
+        "description": "在 implementation commit 中将 Task 15 ticket/map 设为 resolved，并提交 Task 15 contract 与 fix round 4 evidence。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".scratch/ui-foundation/issues/15-anchor-task-14-ticket-status-assertion.md",
+          ".scratch/ui-foundation/map.md",
+          ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json",
+          ".superpowers/sdd/2026-08-09-ui-component-library/task-3-report.md"
+        ],
+        "requirementIds": ["REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "关闭 Task 15 trace",
+        "description": "生成 result，关闭 trace，执行 post-close exact assertion 和 Git validation，再单独 commit closure。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/result.json",
+          ".trace/ui-foundation/15-anchor-task-14-ticket-status-assertion/task.json"
+        ],
+        "requirementIds": ["REQ-003"],
+        "acceptanceIds": ["AC-004"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "Closed Task 14 trace is immutable.",
+    "Restore every temporary malformed Status mutation before committing.",
+    "Do not modify components, component tests, or general validation tooling.",
+    "Task 15 ticket/map resolution must precede its separate trace-close commit."
+  ],
+  "dependencies": {
+    "tasks": ["ui-foundation/14-correct-task-13-ticket-status"]
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "Task 15 begins from a ready-for-agent corrective ticket and is limited to the user-specified acceptance false-pass without expanding component or tooling scope.",
+    "approvedAt": "2026-08-09T17:50:00Z"
+  },
+  "execution": {
+    "baseCommit": "9229b90e03101e4ef9f7c6fa6abc65fc44cf8be7",
+    "branch": "codex/ui-component-library"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-09T17:50:00Z",
+    "updatedAt": "2026-08-09T17:55:00Z",
+    "startedAt": "2026-08-09T17:50:00Z",
+    "closedAt": "2026-08-09T17:55:00Z"
+  }
+}

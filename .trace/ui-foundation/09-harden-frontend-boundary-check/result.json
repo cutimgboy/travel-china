@@ -1,0 +1,80 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/09-harden-frontend-boundary-check",
+  "effortId": "ui-foundation",
+  "taskId": "09-harden-frontend-boundary-check",
+  "title": "加固前端边界检查",
+  "outcome": "completed",
+  "summary": "边界检查现已拒绝 ESM、CommonJS require 和 TypeScript import-equals 的双向跨应用导入，并通过完整 Task 1 质量门。",
+  "contextCapsule": {
+    "originalIntent": "修复 Task 1 边界检查遗漏 CommonJS 和 TypeScript import-equals 跨应用导入的缺口，同时补齐 Web/Admin 两个方向的行为覆盖。",
+    "deliveredBehavior": [
+      "检查器从静态 ESM、动态 import() 和静态 require() 中提取模块说明符。",
+      "Admin→Web 和 Web→Admin 跨应用导入均产生非零检查器退出状态与路径诊断。",
+      "受控工作区回归测试覆盖有效工作区、两个 ESM 方向、CommonJS require 和 TypeScript import-equals。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "扩展现有正则说明符提取以支持静态 require()。",
+        "reason": "CommonJS 与 import-equals 最终都包含相同的静态 require(\"specifier\") 语法，单一最小扩展即可覆盖二者。",
+        "alternativesConsidered": ["停止扫描 .cjs/.cts 文件", "添加完整 JavaScript/TypeScript AST 解析器"]
+      },
+      {
+        "decision": "回归测试使用临时真实工作区启动检查器子进程。",
+        "reason": "测试直接观察检查器的退出状态和诊断，而非模拟检查器或匹配其实现文本。",
+        "alternativesConsidered": ["源文本存在性断言", "仅在真实仓库手动试验"]
+      }
+    ],
+    "invariants": [
+      "Web 和 Admin 不得相互导入应用路径。",
+      "检查器仅保证静态字符串模块说明符；动态计算的说明符不能可靠判定。",
+      "原 ui-foundation/01-bootstrap-frontend-workspace trace 保持关闭且未改动。"
+    ],
+    "futureChangeGuidance": [
+      "若将来扫描新的文件扩展名，必须为其受支持的模块语法加入行为测试。",
+      "若需要解析动态或复杂语法，再评估引入 AST 解析器；不要把不可靠的动态推断当作边界保证。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "两个方向的 ESM 跨应用导入均由回归测试验证被拒绝。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "CommonJS require 与 TypeScript import-equals 均由真实检查器拒绝。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "真实工作区边界检查和完整 Task 1 前端质量门均通过。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "五个受控工作区行为测试通过，覆盖两个方向和两种 require 语法。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "真实工作区边界检查报告三个有效包且没有跨应用导入。", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "格式、lint、类型、应用测试与两个生产构建均以 0 退出。", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "scripts/check-frontend-boundaries.mjs", "changeType": "modified", "purpose": "检测静态 require() 模块说明符并将其纳入跨应用边界规则。", "symbols": ["importSpecifierPattern", "assertNoCrossAppImports"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "scripts/check-frontend-boundaries.test.mjs", "changeType": "modified", "purpose": "新增 Web→Admin、CommonJS require 与 TypeScript import-equals 的行为回归覆盖。", "symbols": ["runBoundaryCheck"], "requirementIds": ["REQ-001", "REQ-002"]}
+    ],
+    "commits": [
+      {"sha": "5038ca45c724570160a9def6f4a28191cfba5a1c", "subject": "fix(frontend): harden app boundary checker", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "boundary regression suite", "command": "node --test scripts/check-frontend-boundaries.test.mjs", "status": "passed", "exitCode": 0, "actual": "Five controlled-workspace tests passed, including Web→Admin, CommonJS require and TypeScript import-equals cases.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "real workspace boundary check", "command": "pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Reported 3 valid workspace packages and no cross-app imports.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Task 1 frontend quality gate", "command": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @travel-china/web build && pnpm --filter @travel-china/admin build", "status": "passed", "exitCode": 0, "actual": "Formatting, lint, typecheck, tests and both independent Next.js production builds passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:5038ca45c724570160a9def6f4a28191cfba5a1c", "summary": "Implementation commit with the required Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:boundary-hardening-validation", "summary": "Genuine RED captured two behavioral assertions against the executable current checker, then all regression and Task 1 quality checks passed after the minimal fix.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "bbae7446104af9ef03d55cd1f4e977d3d476f6c5",
+    "implementationHead": "5038ca45c724570160a9def6f4a28191cfba5a1c",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-09T16:13:00Z"
+  }
+}

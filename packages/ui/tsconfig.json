@@ -1,0 +1,8 @@
+{
+  "extends": "@travel-china/config/typescript/react-library.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.stories.tsx", ".storybook"]
+}

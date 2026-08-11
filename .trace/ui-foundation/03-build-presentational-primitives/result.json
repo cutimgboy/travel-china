@@ -1,0 +1,109 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/03-build-presentational-primitives",
+  "effortId": "ui-foundation",
+  "taskId": "03-build-presentational-primitives",
+  "title": "实现展示与动作原语",
+  "outcome": "completed",
+  "summary": "@travel-china/ui 现在提供具备语义样式、实际 DOM/a11y 行为与 Stories 的 Button、Card 和 Badge；它们从显式根入口导出且不包含业务状态映射。",
+  "contextCapsule": {
+    "originalIntent": "为两个独立 Next.js 应用建立可访问、密度适配且无业务知识的共享 Button、Card 和 Badge 原语。",
+    "deliveredBehavior": [
+      "Button 提供五种 semantic variants、四种 density-backed sizes、native submit、disabled/loading 防重复激活、可访问 loading spinner、ref 转发和 slotted link 语义。",
+      "Card、CardHeader、CardContent 和 CardFooter 都是 ref-forwarding structural div primitives；它们不添加 role、tabIndex 或 click behavior。",
+      "Badge 提供 six static semantic variants、保留调用方可见文本、转发 span attributes 并以 data-variant 暴露所选语义。",
+      "每个组件都有 local behavior/a11y tests 和 Stories，Stories 覆盖 variants、states、多语言或长文本、default/compact density 与键盘说明。",
+      "根入口只 re-exports 项目 Button/Card/Badge symbols，继续保留既有内部 helper exports。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Button 的 asChild 分支使用 Radix Slot 并在 loading 时以 aria-disabled 和 cancelable click interception 阻止 slotted link activation。",
+        "reason": "保留真实 link 语义，同时在 loading 状态消除重复导航或重复动作。",
+        "alternativesConsidered": ["把链接渲染为 button", "向 slotted link 写入无效的 disabled attribute"]
+      },
+      {
+        "decision": "Card 仅以 four structural div primitives 公开，不创建 city/statistics variants 或 card-level interaction API。",
+        "reason": "业务组合留在调用应用，真实 Link/Button 承担交互和键盘语义。",
+        "alternativesConsidered": ["可点击 Card", "业务状态 Card variants"]
+      },
+      {
+        "decision": "所有 component styles 使用已存在 semantic/density utilities 或 semantic custom properties，并让每个 Badge variant 保持完整 static class string。",
+        "reason": "遵守 token governance，避免组件直接依赖 private palette 或创建未批准的 token。",
+        "alternativesConsidered": ["hard-coded hex colors", "直接使用 --palette-*", "按 props 拼接 class fragments"]
+      }
+    ],
+    "invariants": [
+      "Button public types 不导出 CVA 或 Radix types；asChild 是 discriminated union，slotted callers 不能传 native disabled/type semantics。",
+      "loading 必须保留可见 children、提供 aria-busy 和 aria-hidden spinner，并阻止 native/slotted activation。",
+      "Card 继续 structural/noninteractive；应用自行组合真实 link 或 button，不新增业务 variants。",
+      "Badge 不保存 POI、发布或其他业务 status dictionary；visible text 始终由调用方提供。",
+      "组件只能消费 semantic/density token，不能使用 hex、--palette-* 或新 global token。"
+    ],
+    "futureChangeGuidance": [
+      "新增 Button variant 或 size 时，先增加真实 DOM behavior/a11y RED test，并在 button.styles.ts 加完整 static strings。",
+      "需要可点击卡片时，在应用中把真实 link/button 放入 CardContent，而非扩展 Card 的交互 API。",
+      "应用应将业务状态映射到 Badge variant 和本地化文本后再传入；不要把映射迁入 UI package。",
+      "保留 Storybook 目前的 Vite >500 kB warning 记录；除非独立 workbench performance scope 获批，不要通过扩展本任务来隐藏它。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Button public contract、native/slotted DOM behavior、a11y、refs 和 semantic/density styles 已实现并自动化验证。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Card 四个 primitives 输出 structural div，保持不聚焦、无隐式 button role，并让真实 anchor 保留在 caller composition。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Badge 的六种 static semantic variants、visible text、data-variant 和 axe validation 均已实现。", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "根入口、component-local Stories、typecheck、lint、Storybook 和 frontend boundary validation 均通过。", "evidenceRefs": ["EVID-001", "EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused suite validates submit/loading/icon name/variants/sizes/disabled/ref/class merge/asChild behavior.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "UI typecheck and lint passed with the public types and static semantic/density styles.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Card tests validate structural composition, forwarded attributes, no implicit interactive semantics, and caller anchor composition.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Badge tests validate all six variants, visible multilingual labels, span attributes, and axe.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Root exports and all required component stories built successfully in Storybook.", "evidenceRefs": ["EVID-002"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Task 3 test suite, UI typecheck/lint, Storybook and frontend boundary check all exited 0.", "evidenceRefs": ["EVID-002"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/index.ts", "changeType": "modified", "purpose": "Explicitly re-export Button, Card and Badge project symbols from their local indexes.", "symbols": ["Button", "Badge", "Card"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "packages/ui/src/components/button/button.tsx", "changeType": "added", "purpose": "Implement native/slotted Button behavior and public types.", "symbols": ["Button", "ButtonProps", "ButtonVariant", "ButtonSize"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.styles.ts", "changeType": "added", "purpose": "Provide static semantic/density Button classes.", "symbols": ["buttonStyles"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.test.tsx", "changeType": "added", "purpose": "Verify actual Button DOM, a11y, native, loading, ref and slotted-link behavior.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/button/button.stories.tsx", "changeType": "added", "purpose": "Document Button variants, sizes, states, localizations and density.", "symbols": ["Variants", "Sizes", "LoadingAndDisabled", "AsChild", "LongLocalizedLabels", "Compact"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "packages/ui/src/components/button/index.ts", "changeType": "added", "purpose": "Expose only Button project symbols to the root entrypoint.", "symbols": ["Button"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "packages/ui/src/components/card/card.tsx", "changeType": "added", "purpose": "Implement four ref-forwarding noninteractive Card structural primitives.", "symbols": ["Card", "CardHeader", "CardContent", "CardFooter"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/card/card.styles.ts", "changeType": "added", "purpose": "Provide semantic surface/border/radius/shadow structural Card classes.", "symbols": ["cardStyles"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/card/card.test.tsx", "changeType": "added", "purpose": "Verify Card structural composition, forwarding, no implicit interaction, and anchor composition.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/card/card.stories.tsx", "changeType": "added", "purpose": "Document Card composition, real anchor usage and compact density.", "symbols": ["Composition", "Compact"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "packages/ui/src/components/card/index.ts", "changeType": "added", "purpose": "Expose only Card structural symbols to the root entrypoint.", "symbols": ["Card", "CardHeader", "CardContent", "CardFooter"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "packages/ui/src/components/badge/badge.tsx", "changeType": "added", "purpose": "Implement semantic Badge variants and span attribute forwarding.", "symbols": ["Badge", "BadgeProps", "BadgeVariant"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/badge/badge.styles.ts", "changeType": "added", "purpose": "Provide complete static semantic classes for all Badge variants.", "symbols": ["badgeStyles"], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/badge/badge.test.tsx", "changeType": "added", "purpose": "Verify all Badge variant labels, attributes and axe behavior.", "symbols": [], "requirementIds": ["REQ-003"]},
+      {"path": "packages/ui/src/components/badge/badge.stories.tsx", "changeType": "added", "purpose": "Document all Badge variants, multilingual labels and compact density.", "symbols": ["Variants", "Compact"], "requirementIds": ["REQ-003", "REQ-004"]},
+      {"path": "packages/ui/src/components/badge/index.ts", "changeType": "added", "purpose": "Expose only Badge project symbols to the root entrypoint.", "symbols": ["Badge"], "requirementIds": ["REQ-003", "REQ-004"]}
+    ],
+    "commits": [
+      {"sha": "c76b569d8a39a390f86235de92c88d0cbdc72a9f", "subject": "feat(ui): add presentational primitives", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Button behavior and accessibility", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx", "status": "passed", "exitCode": 0, "actual": "8 test files and 35 tests passed, including the focused Button behavior and axe tests.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-002", "name": "UI static verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "status": "passed", "exitCode": 0, "actual": "TypeScript typecheck and ESLint completed with exit 0.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-003", "name": "Card structural behavior", "command": "pnpm --filter @travel-china/ui test -- card.test.tsx", "status": "passed", "exitCode": 0, "actual": "8 test files and 35 tests passed, including the focused Card structural suite.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-004", "name": "Badge variants and accessibility", "command": "pnpm --filter @travel-china/ui test -- badge.test.tsx", "status": "passed", "exitCode": 0, "actual": "8 test files and 35 tests passed, including all Badge variants and axe assertions.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-005", "name": "Storybook static build", "command": "pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Storybook built successfully; the documented Vite chunk-size warning remains visible.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-006", "name": "Task 3 final verification", "command": "pnpm --filter @travel-china/ui test -- button.test.tsx card.test.tsx badge.test.tsx && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook && pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "8 test files and 35 tests passed; UI typecheck/lint and Storybook succeeded; boundaries reported 3 valid packages and no cross-app imports.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-002"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "Storybook Vite emits the documented >500 kB chunk warning for internal docs/axe preview assets.", "severity": "low", "mitigation": "The static build succeeds; retain the warning until a separately approved Storybook performance effort evaluates code splitting."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:c76b569d8a39a390f86235de92c88d0cbdc72a9f", "summary": "Implementation commit contains the required Task-ID trailer and all Task 3 source/test/story changes.", "redacted": false},
+    {"id": "EVID-002", "type": "inspection", "ref": "inspection:task-3-final-verification", "summary": "Focused RED/GREEN evidence is in the Task 3 report; final focused suite, UI typecheck/lint, Storybook and boundaries all exited 0.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "c6f86511b28d9fe471480cbe51dacb3b0dd792e7", "implementationHead": "c76b569d8a39a390f86235de92c88d0cbdc72a9f", "generatedBy": "Codex", "completedAt": "2026-08-09T17:18:00Z"}
+}

@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "ui-foundation/05-build-select-and-dialog",
+  "effortId": "ui-foundation",
+  "taskId": "05-build-select-and-dialog",
+  "title": "实现 Select 与 Dialog",
+  "outcome": "completed",
+  "summary": "@travel-china/ui 现在从根入口提供 project-owned Select 与 Dialog：Select 覆盖单选、分组、表单与键盘行为；Dialog 覆盖受控状态、焦点约束、关闭与内容布局。Radix 只作为实现内部 adapter。",
+  "contextCapsule": {
+    "originalIntent": "为 Web 与 Admin 提供无业务知识的共享单选与对话框，而不让调用方处理 Portal、焦点、键盘、ARIA 或 Radix 类型。",
+    "deliveredBehavior": [
+      "Select 提供 exactly-one options/groups public union、受控或非受控 value/open、placeholder、disabled items、Field association 与 native form name/required 行为。",
+      "Dialog 提供受控或非受控 open、中文 close label、title/optional description、overlay dismiss、Esc close、focus return、long scroll content 与原生 nested form bubbling。",
+      "Select 和 Dialog 均有 component-local semantic/density/reduced-motion styles、real DOM/axe tests、Stories 及根入口的显式 project exports。",
+      "人工本地浏览器已验证 Dialog 的 Tab/Shift+Tab focus wrap、Enter/Space trigger、Escape close 和 trigger focus return。"
+    ],
+    "keyDecisions": [
+      {"decision": "将 Radix Select 与 Dialog 限制在最小 implementation modules 内部。", "reason": "调用者获得稳定的项目接口，同时由已验证的 adapter 处理 portal、focus 和 keyboard 细节。", "alternativesConsidered": ["导出 Radix subcomponents 或 types", "自建 overlay、焦点锁定与 listbox 行为"]},
+      {"decision": "将 Task 5 的 implementation provenance 固定在 6e22e6e488d73e685aa0a4ca338c249902b38e39。", "reason": "Tasks 18–22 在该实现提交之后独立追踪，不能被纳入 Task 5 的实现范围。", "alternativesConsidered": ["将当前分支 HEAD 视为 Task 5 implementation head", "将后续任务的提交列为 Task 5 changes"]}
+    ],
+    "invariants": [
+      "Select 的公开类型必须保持 exactly-one options/groups union，且不泄漏 Radix 类型。",
+      "Dialog 仍是无业务 workflow 的通用 overlay；不在此组件中加入确认、删除或发布语义。",
+      "Radix imports 只可存在于最小 client implementation module，根入口不声明 use client。",
+      "组件样式只使用现有 semantic/density tokens 与 reduced-motion variants。",
+      "Task 5 的实施范围与后续 Tasks 18–22 的修改及其 closed traces 保持分离。"
+    ],
+    "futureChangeGuidance": [
+      "新增 Select 变体时，先添加真实 DOM 键盘/axe RED 测试，并继续保持 Radix 私有。",
+      "若扩展 Dialog，需要保持 focus return、localized close label、native form bubbling 与无业务 workflow 的边界。",
+      "不要将 Storybook 或焦点样式的后续独立任务回填到 Task 5 的 provenance。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Select 的 project-owned union、状态、group、disabled、Field/native form 与 keyboard/focus 行为由实现和 focused tests 覆盖。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Dialog 的受控状态、可访问 close、focus containment/return、Escape、overlay、scroll 与 nested form 行为由实现、tests 和人工浏览器观察覆盖。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-003"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "root exports、Stories、styles、自动化质量门、trace Git validation 和本地浏览器键盘检查均已完成。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-004"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Focused Select tests verify controlled/default state、groups/placeholder、disabled skip、Arrow/Enter、Escape/focus return、Field/native form/ARIA 与 axe。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Typecheck 与 lint 通过，且 implementation 将 Radix types 保持私有并使用 static semantic/density/reduced-motion styles。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused Dialog tests verify initial focus、Tab containment、Escape、localized close、state modes、description、scroll、nested form、overlay dismiss、focus return 与 axe。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Dialog implementation typechecks and lints with Radix portal/focus logic internal, semantic/density/reduced-motion styles and no business workflow。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Storybook static build passed with component-local Select/Dialog Stories for state、density、localized content、groups/disabled/Field and nested form/footer guidance。", "evidenceRefs": ["EVID-001", "EVID-003"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "Focused/full tests、typecheck、lint、Storybook、boundaries、trace Git validation all passed; user-observed local Storybook Dialog keyboard sequence passed separately from earlier IAB injection limitations。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-004"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "packages/ui/src/components/dialog/dialog.stories.tsx", "changeType": "added", "purpose": "Document Dialog state, localized content, density and keyboard/focus usage.", "symbols": [], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/dialog/dialog.styles.ts", "changeType": "added", "purpose": "Provide Dialog semantic, density and reduced-motion styles.", "symbols": ["dialogStyles"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/dialog/dialog.test.tsx", "changeType": "added", "purpose": "Exercise Dialog real DOM focus, keyboard, form and axe behavior.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/dialog/dialog.tsx", "changeType": "added", "purpose": "Implement the project-owned Dialog adapter around private Radix behavior.", "symbols": ["Dialog", "DialogProps"], "requirementIds": ["REQ-002"]},
+      {"path": "packages/ui/src/components/dialog/index.ts", "changeType": "added", "purpose": "Expose only project Dialog symbols.", "symbols": ["Dialog", "DialogProps"], "requirementIds": ["REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/components/select/index.ts", "changeType": "added", "purpose": "Expose only project Select symbols.", "symbols": ["Select", "SelectGroup", "SelectOption", "SelectProps"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.stories.tsx", "changeType": "added", "purpose": "Document Select state, groups, Field association, density and keyboard usage.", "symbols": [], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.styles.ts", "changeType": "added", "purpose": "Provide Select semantic, density and reduced-motion styles.", "symbols": ["selectStyles"], "requirementIds": ["REQ-001", "REQ-003"]},
+      {"path": "packages/ui/src/components/select/select.test.tsx", "changeType": "added", "purpose": "Exercise Select real DOM keyboard, form, accessibility and axe behavior.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/components/select/select.tsx", "changeType": "added", "purpose": "Implement the project-owned Select adapter and exactly-one options/groups contract.", "symbols": ["Select", "SelectGroup", "SelectOption", "SelectProps"], "requirementIds": ["REQ-001"]},
+      {"path": "packages/ui/src/index.ts", "changeType": "modified", "purpose": "Explicitly re-export project Select and Dialog symbols from local indexes.", "symbols": ["Select", "SelectGroup", "SelectOption", "SelectProps", "Dialog", "DialogProps"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "packages/ui/src/test/setup.ts", "changeType": "modified", "purpose": "Add the DOM scrollIntoView test-environment shim required by component behavior tests.", "symbols": ["HTMLElement.prototype.scrollIntoView"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "patches/@radix-ui__react-select@2.3.7.patch", "changeType": "added", "purpose": "Patch the installed Radix Select package for the strict workspace type boundary.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "pnpm-lock.yaml", "changeType": "modified", "purpose": "Record the workspace dependency patch resolution.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "pnpm-workspace.yaml", "changeType": "modified", "purpose": "Register the Radix Select patched dependency.", "symbols": ["patchedDependencies"], "requirementIds": ["REQ-001"]}
+    ],
+    "commits": [
+      {"sha": "6e22e6e488d73e685aa0a4ca338c249902b38e39", "subject": "feat(ui): add Select and Dialog", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Focused Select behavior", "command": "pnpm --filter @travel-china/ui test -- select.test.tsx", "status": "passed", "exitCode": 0, "actual": "The fresh focused run included select.test.tsx and dialog.test.tsx; 12 test files and 72 tests passed on the current branch.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-002", "name": "Focused Dialog behavior", "command": "pnpm --filter @travel-china/ui test -- dialog.test.tsx", "status": "passed", "exitCode": 0, "actual": "The fresh focused run included select.test.tsx and dialog.test.tsx; 12 test files and 72 tests passed on the current branch.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-003", "name": "Full UI test suite", "command": "pnpm --filter @travel-china/ui test", "status": "passed", "exitCode": 0, "actual": "12 test files and 72 tests passed on the current branch.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-004", "name": "UI static verification", "command": "pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint", "status": "passed", "exitCode": 0, "actual": "TypeScript typecheck and ESLint both exited 0.", "acceptanceIds": ["AC-002", "AC-004", "AC-006"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-005", "name": "Storybook static build", "command": "pnpm --filter @travel-china/ui build-storybook", "status": "passed", "exitCode": 0, "actual": "Storybook static build exited 0 with the approved DEP0205 warning suppression only; no other warning or error was hidden.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-006", "name": "Frontend boundary check", "command": "pnpm check:boundaries", "status": "passed", "exitCode": 0, "actual": "Reported 3 valid workspace packages and no cross-app imports.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-003"]},
+      {"id": "CHECK-007", "name": "Human local-browser Dialog keyboard sequence", "command": null, "status": "passed", "exitCode": null, "actual": "User-operated visible local Storybook Dialog: Tab reached 打开编辑; Enter opened; forward Tab and Shift+Tab wrapped within the Dialog; Escape returned focus to trigger; Space opened again and Escape closed.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-002"]},
+      {"id": "CHECK-008", "name": "Git-aware trace validation", "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/ui-foundation/05-build-select-and-dialog --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "Task lifecycle, result schema and Task 5 implementation provenance validated before closure.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-004"]},
+      {"id": "CHECK-009", "name": "Working-tree whitespace check", "command": "git diff --check", "status": "passed", "exitCode": 0, "actual": "No whitespace errors in the Task 5 close record.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-004"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:6e22e6e488d73e685aa0a4ca338c249902b38e39", "summary": "The sole Task 5 implementation commit contains Select/Dialog source, tests, Stories, root exports, test shim and Radix Select patch with the matching Task-ID trailer.", "redacted": false},
+    {"id": "EVID-002", "type": "document", "ref": ".trace/ui-foundation/05-build-select-and-dialog/evidence/manual-browser-observation.md", "summary": "Records earlier IAB synthetic-input limits separately from the user-observed local Storybook Dialog keyboard completion sequence.", "redacted": false},
+    {"id": "EVID-003", "type": "test-output", "ref": ".trace/ui-foundation/05-build-select-and-dialog/evidence/current-branch-quality-gates.md", "summary": "Fresh current-branch focused/full UI tests (12 files/72 tests), typecheck, lint, approved-suppression Storybook build and boundaries all exited 0.", "redacted": false},
+    {"id": "EVID-004", "type": "inspection", "ref": "inspection:task-5-provenance-and-trace-validation", "summary": "Base-to-implementation range is 3bcee92b6a4f0d2f6477976bec2675c8e1e4d033..6e22e6e488d73e685aa0a4ca338c249902b38e39; later Tasks 18–22 are excluded and Git-aware trace validation passed.", "redacted": false}
+  ],
+  "provenance": {"baseCommit": "3bcee92b6a4f0d2f6477976bec2675c8e1e4d033", "implementationHead": "6e22e6e488d73e685aa0a4ca338c249902b38e39", "generatedBy": "Codex", "completedAt": "2026-08-10T11:20:34Z"}
+}

@@ -1,6 +1,6 @@
 # 建立 UI Harness 与设计令牌
 
-Status: ready-for-agent
+Status: resolved
 
 Type: tooling
 
@@ -29,3 +29,7 @@ Blocked by: 01
 ## Comments
 
 - 2026-08-09：用户批准 CSS 变量 + Tailwind、Storybook 起步和 Admin 密度 scope；范围未扩大。
+
+## Answer
+
+已建立私有 `@travel-china/ui` Harness、语义设计令牌、default/compact 密度 scope、Vitest/axe 测试基线与 Storybook 工作台；Web/Admin 已消费共享样式并通过独立构建和边界检查。
