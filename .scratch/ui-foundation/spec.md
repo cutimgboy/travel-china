@@ -70,3 +70,7 @@ Task 29 仅关闭 final scoped re-review 的三个残留：为 Button-as-Next-Li
 ## Button slotted marker 稳定性修正
 
 Task 30 仅修正 Task 29 marker 在 Radix `Slot` child 自带普通 `data-slot` 属性时可被覆盖的问题。共享 Button 必须始终拥有 slotted output 的 `data-slot="button"`，同时保持既有 class/style、事件、refs、children 与 loading 契约；不改页面文案、样式、视觉基线或任何已关闭记录。
+
+## UI trace source 可移植性修正
+
+Task 31 修复已关闭 UI trace 的 source references 指向已清理、未跟踪的 SDD 临时文件，导致干净 Git checkout 无法进行 `--check-git` 验证的问题。保留已关闭 trace/result 的不可变历史，在其原引用路径建立最小、可追踪的 Markdown 兼容归档；归档只记录重建来源、原始意图/结论和权威 trace 或 Git 指针，不伪造原始命令输出。质量证明必须来自 implementation commit 的无 hardlink、本地 detached clean clone，覆盖 01–31 的所有 trace、每个唯一 SDD source reference 的 Git 跟踪状态，以及格式与边界质量门；不改变运行时、快照、依赖或 sibling SDD effort。

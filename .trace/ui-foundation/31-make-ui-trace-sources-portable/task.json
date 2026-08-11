@@ -1,0 +1,109 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "ui-foundation/31-make-ui-trace-sources-portable",
+  "effortId": "ui-foundation",
+  "taskId": "31-make-ui-trace-sources-portable",
+  "title": "使 UI trace source 可移植",
+  "summary": "为 closed UI trace 的 SDD source references 建立可追踪兼容归档，并以干净 detached Git checkout 证明全部历史 trace 可验证。",
+  "taskType": "tooling",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["trace", "tooling", "quality-gate"],
+  "source": {
+    "spec": ".scratch/ui-foundation/spec.md",
+    "map": ".scratch/ui-foundation/map.md",
+    "ticket": ".scratch/ui-foundation/issues/31-make-ui-trace-sources-portable.md",
+    "references": [
+      ".trace/ui-foundation/01-bootstrap-frontend-workspace/task.json",
+      ".trace/ui-foundation/30-stabilize-button-slot-marker/result.json",
+      "docs/superpowers/plans/2026-08-09-ui-component-library.md"
+    ]
+  },
+  "intent": {
+    "problem": "Closed UI traces retain source references to SDD files that cleanup treated as ignored workspace artifacts, so a clean Git checkout fails source-path validation.",
+    "objective": "Make every historical UI trace source reference durable, tracked and verifiable from a clean detached Git checkout without rewriting closed trace history.",
+    "userValue": "Future agents and reviewers can reproduce the complete trace validation from Git alone instead of depending on an unrecoverable local workspace."
+  },
+  "scope": {
+    "inScope": [
+      "A minimal compatibility archive at the exact historical SDD source-reference paths",
+      "An exact SDD allowlist for those durable Markdown files",
+      "Clean detached-checkout validation of UI traces 01 through 31 and mapped quality gates"
+    ],
+    "outOfScope": [
+      "Changes to closed task.json or result.json history",
+      "Runtime, snapshot, dependency, product, architecture or sibling SDD-effort changes",
+      "Recreating raw historical logs, command output or chat transcripts"
+    ],
+    "assumptions": [
+      "The approved UI component-library plan remains authoritative for original Tasks 1, 3, 4, 5, 6, 7 and 8 excerpts.",
+      "Closed trace result records and Git commits are authoritative for concise reconstruction of other missing source files."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "All 21 primary source.references plus the Task 02 task-2-brief.md reachable only through requirement sourceRefs must exist at their exact paths and be Git tracked, with plan briefs generated from the approved plan and other missing files marked as reconstructed durable archives.",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [".trace/ui-foundation/01-bootstrap-frontend-workspace/task.json", "docs/superpowers/plans/2026-08-09-ui-component-library.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "The SDD ignore policy must allow only the exact durable source files required by closed UI traces while preserving ignored ephemeral artifacts and the sibling effort.",
+      "acceptanceIds": ["AC-002"],
+      "sourceRefs": [".scratch/ui-foundation/issues/31-make-ui-trace-sources-portable.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "A clean no-hardlinks local clone checked out detached at the implementation commit must validate all UI traces 01 through 31 with --check-git, and fresh repository quality gates must pass.",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": [".scratch/ui-foundation/issues/31-make-ui-trace-sources-portable.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "All 21 primary SDD source.references plus Task 02's requirement-only task-2-brief.md exist at their exact paths and are Git tracked, without changes to closed traces.",
+      "required": true,
+      "verification": {"method": "automated", "command": "python3 scripts/verify-ui-trace-sources.py", "expected": "The source set reports 21 primary and 22 validator-reachable existing tracked paths with no closed trace diffs."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "The SDD ignore policy allows only the compatibility archive files required for portable UI trace validation and continues to ignore ephemeral artifacts.",
+      "required": true,
+      "verification": {"method": "inspection", "command": "git check-ignore -v .superpowers/sdd/2026-08-09-ui-component-library/progress.md", "expected": "Exact required Markdown is tracked while progress and review artifacts remain ignored."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "A clean no-hardlinks local clone checked out detached at the implementation commit validates every UI trace 01 through 31 with --check-git.",
+      "required": true,
+      "verification": {"method": "automated", "command": "git clone --no-hardlinks --no-checkout . <temporary-clone> && git -C <temporary-clone> checkout --detach <implementation-sha> && <temporary-clone>/validate-all-ui-traces", "expected": "All 31 validators exit 0 from a clean checkout without relying on the working tree."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Fresh formatting, boundary and full UI quality gates plus trace Git validation, diff check and clean status pass.",
+      "required": true,
+      "verification": {"method": "automated", "command": "pnpm format:check && pnpm check:boundaries && pnpm ui:check && git diff --check", "expected": "Each command exits 0; final worktree is clean after separate trace-close commit."}
+    }
+  ],
+  "plan": {"steps": [
+    {"id": "STEP-001", "title": "建立并认领 portability trace", "description": "创建 Task 31 human/machine records，validate 后自动批准并 claim。", "dependsOn": [], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/spec.md", ".scratch/ui-foundation/map.md", ".scratch/ui-foundation/issues/31-make-ui-trace-sources-portable.md", ".trace/ui-foundation/31-make-ui-trace-sources-portable/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"},
+    {"id": "STEP-002", "title": "复现 clean checkout 缺失 source", "description": "从基线 no-hardlinks detached local clone 运行 UI trace validator，记录预期 source-path RED。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": [".trace/ui-foundation"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
+    {"id": "STEP-003", "title": "重建 durable source archive", "description": "枚举 21 primary references 及 Task 02 requirement-only reference，从获批计划生成 briefs，并从 immutable records/Git 重建其余最小归档及 exact ignore allowlist。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": [".superpowers/sdd/.gitignore", ".superpowers/sdd/2026-08-09-ui-component-library"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+    {"id": "STEP-004", "title": "提交 portability implementation 并验证", "description": "提交兼容归档，运行 clean detached checkout all-trace proof 与 fresh mapped gates。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": [".superpowers/sdd", ".scratch/ui-foundation", ".trace/ui-foundation/31-make-ui-trace-sources-portable"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"},
+    {"id": "STEP-005", "title": "压缩结果并关闭 trace", "description": "记录 durable context capsule，resolve ticket/map，Git validate Task 31，并单独提交 close record。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".scratch/ui-foundation/issues/31-make-ui-trace-sources-portable.md", ".scratch/ui-foundation/map.md", ".trace/ui-foundation/31-make-ui-trace-sources-portable/result.json"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003", "AC-004"], "status": "pending"}
+  ]},
+  "constraints": [
+    "Do not modify any existing closed trace task.json or result.json.",
+    "Use apply_patch for text edits.",
+    "Do not create a new SDD report source dependency for Task 31.",
+    "Every implementation commit must include Task-ID: ui-foundation/31-make-ui-trace-sources-portable.",
+    "Clean detached-checkout validation, not current-worktree files, is the portability proof."
+  ],
+  "dependencies": {"tasks": ["ui-foundation/30-stabilize-button-slot-marker"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The ticket was ready-for-agent, the initial contract validated, and the user explicitly authorized this exact corrective scope.", "approvedAt": "2026-08-11T01:31:00Z"},
+  "execution": {"baseCommit": "e2864ec7ba31edbe8e6873671f5f2ed956e62662", "branch": "codex/ui-component-library"},
+  "timestamps": {"createdAt": "2026-08-11T01:30:00Z", "updatedAt": "2026-08-11T01:45:00Z", "startedAt": "2026-08-11T01:31:00Z", "closedAt": null}
+}
