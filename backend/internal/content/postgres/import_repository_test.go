@@ -1,0 +1,448 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/content/postgres/dbgen"
+	platformaudit "github.com/cutimgboy/travel-china/backend/internal/platform/audit"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestImportRecordMapperRoundTripsControlledReviewedDataAndRedactsDecodeErrors(t *testing.T) {
+	cityID, recordID, batchID := uuid.New(), uuid.New(), uuid.New()
+	now := time.Now().UTC()
+	payload, err := json.Marshal(map[string]any{
+		"reviewed":        map[string]any{"cityId": cityID, "location": map[string]any{"longitude": 114.0579, "latitude": 22.5431}},
+		"privateEvidence": map[string]any{"commentReferenceCount": 12},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	periods, err := json.Marshal([]poi.OpeningPeriodInput{{Weekday: 1, OpensAt: now, ClosesAt: now.Add(8 * time.Hour)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var price pgtype.Numeric
+	if err := price.Scan("128.00"); err != nil {
+		t.Fatal(err)
+	}
+	phone := "+8675512345678"
+	row := dbgen.ContentPoiImportRecord{
+		ID: pgUUID(recordID), BatchID: pgUUID(batchID), RowNumber: 1, RawPayload: payload,
+		RawName: pgText("Reviewed Name"), NormalizedName: pgText("reviewed name"),
+		RawAddress: pgText("Reviewed Address"), NormalizedAddress: pgText("reviewed address"),
+		NormalizedPhone: pgText(phone), RawRating: pgText("4.9"), RawRanking: pgText("#1"),
+		RawReviewCount: pgText("999"), ParsedPoiCategory: pgText("restaurant"),
+		ParsedPriceCny: price, ParsedOpeningPeriods: periods, Status: "suggested_match", Version: 3,
+	}
+	record, err := importRecord(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.ID != recordID || record.BatchID != batchID || record.Canonical.CityID != cityID || record.Canonical.Category != poi.CategoryRestaurant || record.Canonical.Location == nil || record.Canonical.Phone == nil || *record.Canonical.Phone != phone || record.Canonical.PriceCNY == nil || *record.Canonical.PriceCNY != 12800 || len(record.Canonical.OpeningPeriods) != 1 || record.PrivateEvidence.CommentReferenceCount != 12 {
+		t.Fatalf("mapped record = %#v", record)
+	}
+
+	const privateValue = "private-cell-must-not-leak"
+	row.RawPayload = []byte(`{"reviewed":{"cityId":"` + privateValue + `"}}`)
+	if _, err := importRecord(row); err == nil || strings.Contains(err.Error(), privateValue) {
+		t.Fatalf("controlled decode error = %v", err)
+	}
+}
+
+func TestImportRepositoryBatchUpsertOutboxAndParserReplay(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "import test"}
+	now := time.Now().UTC()
+	first := importing.Batch{ID: uuid.New(), StorageKey: "poi-imports/sha256/a.xlsx", FileSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Filename: "a.xlsx", ContentType: importing.XLSXContentType, Size: 1, ParserVersion: "v1", NormalizerVersion: "v1", MatcherVersion: "v1", SourceTimezone: "Asia/Shanghai", UploadedBy: actor, CreatedAt: now}
+	got, created, err := store.UpsertBatch(ctx, first, importing.ProcessRequested{BatchID: first.ID, OccurredAt: now})
+	if err != nil || !created {
+		t.Fatalf("first upsert = %#v/%v", created, err)
+	}
+	replay, created, err := store.UpsertBatch(ctx, first, importing.ProcessRequested{BatchID: first.ID, OccurredAt: now})
+	if err != nil || created || replay.ID != got.ID {
+		t.Fatalf("same parser replay = %#v/%v/%v", replay, created, err)
+	}
+	second := first
+	second.ID = uuid.New()
+	second.ParserVersion = "v2"
+	got2, created, err := store.UpsertBatch(ctx, second, importing.ProcessRequested{BatchID: second.ID, OccurredAt: now})
+	if err != nil || !created || got2.SourceBatchID == nil || *got2.SourceBatchID != got.ID {
+		t.Fatalf("parser replay = %#v/%v/%v", got2, created, err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, "select count(*) from platform.outbox_events where event_kind='poi_import.process.requested'").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("outbox = %d/%v", count, err)
+	}
+	if err := pool.QueryRow(ctx, "select count(*) from content.poi_import_batches").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("batches = %d/%v", count, err)
+	}
+}
+
+func TestImportRepositoryBatchUpsertResolvesConcurrentInsertRace(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	now := time.Now().UTC()
+	actor := poi.Actor{ID: uuid.New(), Name: "concurrent importer"}
+	base := importing.Batch{StorageKey: "poi-imports/sha256/c.xlsx", FileSHA256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", Filename: "c.xlsx", ContentType: importing.XLSXContentType, Size: 1, ParserVersion: "v1", NormalizerVersion: "v1", MatcherVersion: "v1", SourceTimezone: "UTC", UploadedBy: actor, CreatedAt: now}
+
+	type result struct {
+		batch   importing.Batch
+		created bool
+		err     error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	var callers sync.WaitGroup
+	for range 2 {
+		callers.Add(1)
+		go func() {
+			defer callers.Done()
+			candidate := base
+			candidate.ID = uuid.New()
+			<-start
+			batch, created, err := store.UpsertBatch(ctx, candidate, importing.ProcessRequested{BatchID: candidate.ID, OccurredAt: now})
+			results <- result{batch: batch, created: created, err: err}
+		}()
+	}
+	close(start)
+	callers.Wait()
+	close(results)
+
+	var firstID uuid.UUID
+	createdCount := 0
+	for result := range results {
+		if result.err != nil {
+			t.Fatalf("concurrent UpsertBatch: %v", result.err)
+		}
+		if firstID == uuid.Nil {
+			firstID = result.batch.ID
+		} else if result.batch.ID != firstID {
+			t.Fatalf("concurrent batch IDs = %s and %s", firstID, result.batch.ID)
+		}
+		if result.created {
+			createdCount++
+		}
+	}
+	if createdCount != 1 {
+		t.Fatalf("created results = %d, want 1", createdCount)
+	}
+	var batches, outbox int
+	if err := pool.QueryRow(ctx, "select count(*) from content.poi_import_batches where file_sha256=$1", base.FileSHA256).Scan(&batches); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, "select count(*) from platform.outbox_events where aggregate_id=$1", firstID).Scan(&outbox); err != nil {
+		t.Fatal(err)
+	}
+	if batches != 1 || outbox != 1 {
+		t.Fatalf("batches/outbox = %d/%d, want 1/1", batches, outbox)
+	}
+}
+
+func TestImportRepositoryGetAndListRecordsRoundTripControlledReviewedData(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	now := time.Now().UTC()
+	batchID, actorID, cityID := uuid.New(), uuid.New(), uuid.New()
+	_, err := pool.Exec(ctx, `insert into content.poi_import_batches
+        (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,uploaded_by_id,status,version,created_at,updated_at)
+        values ($1,'poi-imports/sha256/d.xlsx','d.xlsx','dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',2,$2,'crawler_spreadsheet','unverified','Shenzhen','Asia/Shanghai','v1','v1','v1',$3,'ready_for_review',3,$4,$4)`, batchID, importing.XLSXContentType, actorID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := "+8675512345678"
+	rawPayload, err := json.Marshal(map[string]any{
+		"reviewed": map[string]any{
+			"cityId":   cityID.String(),
+			"location": map[string]any{"longitude": 114.0579, "latitude": 22.5431},
+		},
+		"privateEvidence": map[string]any{"commentReferenceCount": 12},
+		"privateComment":  "must-never-appear-in-errors",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	periods, err := json.Marshal([]poi.OpeningPeriodInput{{Weekday: 1, OpensAt: now, ClosesAt: now.Add(8 * time.Hour)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordIDs := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
+	for index, recordID := range recordIDs {
+		status := "unmatched"
+		if index == 2 {
+			status = "invalid"
+		}
+		_, err = pool.Exec(ctx, `insert into content.poi_import_records
+            (id,batch_id,row_number,raw_payload,raw_name,normalized_name,normalization_version,raw_address,normalized_address,raw_phone,normalized_phone,raw_rating,raw_ranking,raw_review_count,parsed_poi_category,parsed_price_cny,parsed_opening_periods,status,version,created_at,updated_at)
+            values ($1,$2,$3,$4,'Reviewed Name','reviewed name','v1','Reviewed Address','reviewed address',$5,$5,'4.9','#1','999','restaurant',128.00,$6,$7,1,$8,$8)`, recordID, batchID, index+1, rawPayload, phone, periods, status, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	batch, err := store.GetBatch(ctx, batchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if batch.ID != batchID || batch.Scope != "Shenzhen" || batch.UploadedBy.ID != actorID || batch.Version != 3 {
+		t.Fatalf("batch round trip = %#v", batch)
+	}
+	record, err := store.GetRecord(ctx, recordIDs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Canonical.CityID != cityID || record.Canonical.Category != poi.CategoryRestaurant || record.Canonical.Name != "Reviewed Name" || record.Canonical.Phone == nil || *record.Canonical.Phone != phone || record.Canonical.PriceCNY == nil || *record.Canonical.PriceCNY != 12800 || record.Canonical.Location == nil || len(record.Canonical.OpeningPeriods) != 1 {
+		t.Fatalf("record canonical round trip = %#v", record.Canonical)
+	}
+	if record.PrivateEvidence.ExternalRating != "4.9" || record.PrivateEvidence.ExternalRanking != "#1" || record.PrivateEvidence.ExternalReviewCount != "999" || record.PrivateEvidence.CommentReferenceCount != 12 {
+		t.Fatalf("private evidence round trip = %#v", record.PrivateEvidence)
+	}
+	page, err := store.ListRecords(ctx, importing.RecordQuery{BatchID: batchID, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Items[0].RowNumber != 1 || page.Items[1].RowNumber != 2 || page.Next == nil || *page.Next != recordIDs[1] {
+		t.Fatalf("first page = %#v", page)
+	}
+	second, err := store.ListRecords(ctx, importing.RecordQuery{BatchID: batchID, Limit: 2, After: page.Next})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Items) != 1 || second.Items[0].ID != recordIDs[2] || second.Next != nil {
+		t.Fatalf("second page = %#v", second)
+	}
+	status := importing.RecordStatusInvalid
+	filtered, err := store.ListRecords(ctx, importing.RecordQuery{BatchID: batchID, Status: &status, Limit: 10})
+	if err != nil || len(filtered.Items) != 1 || filtered.Items[0].ID != recordIDs[2] {
+		t.Fatalf("filtered page = %#v/%v", filtered, err)
+	}
+	for _, missingID := range []uuid.UUID{uuid.New()} {
+		if _, err := store.GetBatch(ctx, missingID); !importing.HasCode(err, importing.CodeNotFound) || len(err.Error()) != len(string(importing.CodeNotFound)) {
+			t.Fatalf("GetBatch missing error = %v", err)
+		}
+		if _, err := store.GetRecord(ctx, missingID); !importing.HasCode(err, importing.CodeNotFound) || len(err.Error()) != len(string(importing.CodeNotFound)) {
+			t.Fatalf("GetRecord missing error = %v", err)
+		}
+		if _, err := store.ListRecords(ctx, importing.RecordQuery{BatchID: missingID, Limit: 10}); !importing.HasCode(err, importing.CodeNotFound) {
+			t.Fatalf("ListRecords missing batch error = %v", err)
+		}
+	}
+}
+
+func TestImportRepositoryReplaceCandidatesPreservesOrderAndEnforcesOneAccepted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	_, recordID := seedImportRecord(t, ctx, pool, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+	firstPOI, secondPOI, replacementPOI := uuid.New(), uuid.New(), uuid.New()
+	first := []importing.Match{
+		{POIID: firstPOI, MatcherVersion: "matcher-v1", Score: .95, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact, importing.ReasonPhoneExact}, Rank: 1},
+		{POIID: secondPOI, MatcherVersion: "matcher-v1", Score: .75, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 2},
+	}
+	if err := store.ReplaceMatches(ctx, recordID, "matcher-v1", first); err != nil {
+		t.Fatalf("first ReplaceMatches: %v", err)
+	}
+	var gotPOIs []uuid.UUID
+	var gotRanks []int
+	rows, err := pool.Query(ctx, "select poi_id,candidate_rank from content.poi_import_matches where record_id=$1 and matcher_version='matcher-v1' order by candidate_rank,id", recordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id uuid.UUID
+		var rank int
+		if err := rows.Scan(&id, &rank); err != nil {
+			t.Fatal(err)
+		}
+		gotPOIs, gotRanks = append(gotPOIs, id), append(gotRanks, rank)
+	}
+	rows.Close()
+	if len(gotPOIs) != 2 || gotPOIs[0] != firstPOI || gotPOIs[1] != secondPOI || gotRanks[0] != 1 || gotRanks[1] != 2 {
+		t.Fatalf("ordered candidates = %v/%v", gotPOIs, gotRanks)
+	}
+
+	replacement := []importing.Match{{POIID: replacementPOI, MatcherVersion: "matcher-v1", Score: .60, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1}}
+	if err := store.ReplaceMatches(ctx, recordID, "matcher-v1", replacement); err != nil {
+		t.Fatalf("replacement ReplaceMatches: %v", err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, "select count(*) from content.poi_import_matches where record_id=$1 and matcher_version='matcher-v1'", recordID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("replacement count = %d/%v", count, err)
+	}
+	if _, err := pool.Exec(ctx, "update content.poi_import_matches set decision='accepted',decided_by_id=$2,decided_at=now() where record_id=$1 and poi_id=$3", recordID, uuid.New(), replacementPOI); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceMatches(ctx, recordID, "matcher-v1", first); !importing.HasCode(err, importing.CodeAlreadyResolved) {
+		t.Fatalf("replace accepted candidate error = %v, want %s", err, importing.CodeAlreadyResolved)
+	}
+	var acceptedPOI uuid.UUID
+	if err := pool.QueryRow(ctx, "select poi_id from content.poi_import_matches where record_id=$1 and decision='accepted'", recordID).Scan(&acceptedPOI); err != nil || acceptedPOI != replacementPOI {
+		t.Fatalf("accepted candidate after refused replacement = %s/%v", acceptedPOI, err)
+	}
+	if err := store.ReplaceMatches(ctx, recordID, "matcher-v2", []importing.Match{
+		{POIID: firstPOI, MatcherVersion: "matcher-v2", Score: .9, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1},
+		{POIID: secondPOI, MatcherVersion: "matcher-v2", Score: .8, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 2},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "update content.poi_import_matches set decision='accepted',decided_by_id=$2,decided_at=now() where record_id=$1 and poi_id=$3", recordID, uuid.New(), firstPOI); err == nil {
+		t.Fatal("accepted a second candidate, want unique-constraint failure")
+	}
+}
+
+func TestImportRepositoryResolutionIsAtomicIdempotentAndCASProtected(t *testing.T) {
+	var count int
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	batchID, recordID, poiID, actorID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	now := time.Now().UTC()
+	raw, _ := json.Marshal(map[string]any{"cityId": uuid.New().String(), "category": "restaurant", "name": "safe"})
+	_, err := pool.Exec(ctx, "insert into content.poi_import_batches (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at) values ($1,'k','f','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',1,$2,'crawler_spreadsheet','unverified','UTC','v1','v1','v1','ready_for_review',1,$3,$3)", batchID, importing.XLSXContentType, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pool.Exec(ctx, "insert into content.poi_import_records (id,batch_id,row_number,raw_payload,normalization_version,status,version,created_at,updated_at) values ($1,$2,1,$3,'v1','suggested_match',1,$4,$4)", recordID, batchID, raw, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := poiID
+	actor := poi.Actor{ID: actorID, Name: "operator"}
+	resolved, err := importing.DecideRecord(importing.Record{ID: recordID, BatchID: batchID, Status: importing.RecordStatusSuggestedMatch, Version: 1}, actor, importing.DecisionLinkExisting, &linked, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{{ID: uuid.New(), RecordID: recordID, POIID: poiID, FieldCode: importing.FieldPhone, CurrentValue: json.RawMessage(`"old"`), SuggestedValue: json.RawMessage(`"new"`), SuggestionVersion: 1, SourcePOIVersion: 1, Decision: importing.FieldChangePending}}, Audit: platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeVersion: 1, AfterVersion: 2, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: "request-import-resolution", OccurredAt: now}}
+	got, err := store.CommitResolution(ctx, commit)
+	if err != nil || got.FinalDecision != importing.DecisionLinkExisting {
+		t.Fatalf("atomic resolution = %#v/%v", got, err)
+	}
+	var version int64
+	var decision string
+	var linkedID uuid.UUID
+	if err := pool.QueryRow(ctx, "select version, final_decision, linked_poi_id from content.poi_import_records where id=$1", recordID).Scan(&version, &decision, &linkedID); err != nil || version != 2 || decision != "link_existing" || linkedID != poiID {
+		t.Fatalf("record=%d/%q/%s/%v", version, decision, linkedID, err)
+	}
+	var current, suggested []byte
+	var suggestion int32
+	var source int64
+	if err := pool.QueryRow(ctx, "select current_value,suggested_value,suggestion_version,source_poi_version from content.poi_import_field_changes where record_id=$1", recordID).Scan(&current, &suggested, &suggestion, &source); err != nil || string(current) != `"old"` || string(suggested) != `"new"` || suggestion != 1 || source != 1 {
+		t.Fatalf("change=%s/%s/%d/%d/%v", current, suggested, suggestion, source, err)
+	}
+	if err := pool.QueryRow(ctx, "select count(*) from platform.audit_log where object_id=$1", recordID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("audit=%d/%v", count, err)
+	}
+	replayed, err := store.CommitResolution(ctx, commit)
+	if err != nil || replayed.ID != recordID {
+		t.Fatalf("replay=%#v/%v", replayed, err)
+	}
+	if err := pool.QueryRow(ctx, "select count(*) from content.poi_import_field_changes where record_id=$1", recordID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("duplicate changes=%d/%v", count, err)
+	}
+	different := commit
+	different.Record.FinalDecision = importing.DecisionIgnore
+	different.Record.LinkedPOIID = nil
+	if _, err := store.CommitResolution(ctx, different); !importing.HasCode(err, importing.CodeAlreadyResolved) {
+		t.Fatalf("different resolved outcome error = %v, want %s", err, importing.CodeAlreadyResolved)
+	}
+}
+
+func TestImportRepositoryResolutionRollsBackOnChildOrAuditFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+
+	for _, test := range []struct {
+		name   string
+		digest string
+		change importing.FieldChange
+		audit  platformaudit.Entry
+	}{
+		{name: "invalid field change", digest: "1111111111111111111111111111111111111111111111111111111111111111", change: importing.FieldChange{FieldCode: importing.FieldRating, CurrentValue: json.RawMessage(`"old"`), SuggestedValue: json.RawMessage(`"new"`), SuggestionVersion: 1, SourcePOIVersion: 1}},
+		{name: "invalid audit", digest: "2222222222222222222222222222222222222222222222222222222222222222", change: importing.FieldChange{FieldCode: importing.FieldPhone, CurrentValue: json.RawMessage(`"old"`), SuggestedValue: json.RawMessage(`"new"`), SuggestionVersion: 1, SourcePOIVersion: 1}, audit: platformaudit.Entry{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, recordID := seedImportRecord(t, ctx, pool, test.digest)
+			poiID, actorID := uuid.New(), uuid.New()
+			resolved, err := importing.DecideRecord(importing.Record{ID: recordID, Status: importing.RecordStatusSuggestedMatch, Version: 1}, poi.Actor{ID: actorID, Name: "operator"}, importing.DecisionLinkExisting, &poiID, time.Now().UTC())
+			if err != nil {
+				t.Fatal(err)
+			}
+			change := test.change
+			change.ID, change.RecordID, change.POIID = uuid.New(), recordID, poiID
+			audit := test.audit
+			if audit.ID == uuid.Nil && test.name != "invalid audit" {
+				audit = platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: uuid.NewString(), OccurredAt: time.Now().UTC()}
+			}
+			if _, err := store.CommitResolution(ctx, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{change}, Audit: audit}); err == nil {
+				t.Fatal("CommitResolution succeeded, want child failure")
+			}
+			var version int64
+			var finalDecision *string
+			if err := pool.QueryRow(ctx, "select version,final_decision from content.poi_import_records where id=$1", recordID).Scan(&version, &finalDecision); err != nil {
+				t.Fatal(err)
+			}
+			if version != 1 || finalDecision != nil {
+				t.Fatalf("record committed after child failure: version=%d decision=%v", version, finalDecision)
+			}
+			var children, audits int
+			_ = pool.QueryRow(ctx, "select count(*) from content.poi_import_field_changes where record_id=$1", recordID).Scan(&children)
+			_ = pool.QueryRow(ctx, "select count(*) from platform.audit_log where object_id=$1", recordID).Scan(&audits)
+			if children != 0 || audits != 0 {
+				t.Fatalf("children/audits after rollback = %d/%d", children, audits)
+			}
+		})
+	}
+}
+
+func TestImportRepositoryResolutionReturnsVersionConflictForStaleUnresolvedRecord(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	_, recordID := seedImportRecord(t, ctx, pool, "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")
+	actorID := uuid.New()
+	resolved, err := importing.DecideRecord(importing.Record{ID: recordID, Status: importing.RecordStatusSuggestedMatch, Version: 1}, poi.Actor{ID: actorID, Name: "operator"}, importing.DecisionIgnore, nil, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CommitResolution(ctx, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 9}); !importing.HasCode(err, importing.CodeVersionConflict) {
+		t.Fatalf("stale unresolved error = %v, want %s", err, importing.CodeVersionConflict)
+	}
+}
+
+func seedImportRecord(t *testing.T, ctx context.Context, pool *pgxpool.Pool, digest string) (uuid.UUID, uuid.UUID) {
+	t.Helper()
+	batchID, recordID := uuid.New(), uuid.New()
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `insert into content.poi_import_batches
+        (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
+        values ($1,'k','f',$2,1,$3,'crawler_spreadsheet','unverified','UTC','v1','v1','v1','ready_for_review',1,$4,$4)`, batchID, digest, importing.XLSXContentType, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `insert into content.poi_import_records
+        (id,batch_id,row_number,raw_payload,normalization_version,status,version,created_at,updated_at)
+        values ($1,$2,1,'{}','v1','suggested_match',1,$3,$3)`, recordID, batchID, now); err != nil {
+		t.Fatal(err)
+	}
+	return batchID, recordID
+}

@@ -35,6 +35,80 @@ type ContentPoiFacilityLink struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type ContentPoiImportBatch struct {
+	ID                     pgtype.UUID        `json:"id"`
+	StorageKey             string             `json:"storage_key"`
+	OriginalFilename       string             `json:"original_filename"`
+	FileSha256             string             `json:"file_sha256"`
+	FileSize               int64              `json:"file_size"`
+	MimeType               string             `json:"mime_type"`
+	SourceKind             string             `json:"source_kind"`
+	TrustLevel             string             `json:"trust_level"`
+	ScopeCity              pgtype.Text        `json:"scope_city"`
+	ScopePrimaryCategory   pgtype.Text        `json:"scope_primary_category"`
+	ScopeSecondaryCategory pgtype.Text        `json:"scope_secondary_category"`
+	SourceTimezone         string             `json:"source_timezone"`
+	ParserVersion          string             `json:"parser_version"`
+	NormalizerVersion      string             `json:"normalizer_version"`
+	MatcherVersion         string             `json:"matcher_version"`
+	UploadedByID           pgtype.UUID        `json:"uploaded_by_id"`
+	SourceBatchID          pgtype.UUID        `json:"source_batch_id"`
+	JobID                  pgtype.UUID        `json:"job_id"`
+	Status                 string             `json:"status"`
+	TotalRecords           int32              `json:"total_records"`
+	ValidRecords           int32              `json:"valid_records"`
+	PendingReviewRecords   int32              `json:"pending_review_records"`
+	IgnoredRecords         int32              `json:"ignored_records"`
+	FailedRecords          int32              `json:"failed_records"`
+	ErrorCode              pgtype.Text        `json:"error_code"`
+	ErrorSummary           pgtype.Text        `json:"error_summary"`
+	Version                int64              `json:"version"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	StartedAt              pgtype.Timestamptz `json:"started_at"`
+	CompletedAt            pgtype.Timestamptz `json:"completed_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ContentPoiImportRecord struct {
+	ID                       pgtype.UUID        `json:"id"`
+	BatchID                  pgtype.UUID        `json:"batch_id"`
+	RowNumber                int32              `json:"row_number"`
+	SourceRecordID           pgtype.Text        `json:"source_record_id"`
+	RawPayload               []byte             `json:"raw_payload"`
+	RawName                  pgtype.Text        `json:"raw_name"`
+	NormalizedName           pgtype.Text        `json:"normalized_name"`
+	NormalizationVersion     string             `json:"normalization_version"`
+	RawAddress               pgtype.Text        `json:"raw_address"`
+	NormalizedAddress        pgtype.Text        `json:"normalized_address"`
+	RawPhone                 pgtype.Text        `json:"raw_phone"`
+	NormalizedPhone          pgtype.Text        `json:"normalized_phone"`
+	RawCity                  pgtype.Text        `json:"raw_city"`
+	RawPrimaryCategory       pgtype.Text        `json:"raw_primary_category"`
+	RawSecondaryCategory     pgtype.Text        `json:"raw_secondary_category"`
+	RawTags                  []string           `json:"raw_tags"`
+	RawOpeningHours          pgtype.Text        `json:"raw_opening_hours"`
+	RawPrice                 pgtype.Text        `json:"raw_price"`
+	RawRating                pgtype.Text        `json:"raw_rating"`
+	RawRanking               pgtype.Text        `json:"raw_ranking"`
+	RawReviewCount           pgtype.Text        `json:"raw_review_count"`
+	RawSummary               pgtype.Text        `json:"raw_summary"`
+	CollectedAt              pgtype.Timestamptz `json:"collected_at"`
+	ParsedPoiCategory        pgtype.Text        `json:"parsed_poi_category"`
+	ParsedExploreCategory    pgtype.Text        `json:"parsed_explore_category"`
+	ParsedExploreSubcategory pgtype.Text        `json:"parsed_explore_subcategory"`
+	ParsedPriceCny           pgtype.Numeric     `json:"parsed_price_cny"`
+	ParsedOpeningPeriods     []byte             `json:"parsed_opening_periods"`
+	QualityCodes             []string           `json:"quality_codes"`
+	Status                   string             `json:"status"`
+	FinalDecision            pgtype.Text        `json:"final_decision"`
+	LinkedPoiID              pgtype.UUID        `json:"linked_poi_id"`
+	DecidedByID              pgtype.UUID        `json:"decided_by_id"`
+	DecidedAt                pgtype.Timestamptz `json:"decided_at"`
+	Version                  int64              `json:"version"`
+	CreatedAt                pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ContentPoiMediaTranslation struct {
 	ID          pgtype.UUID        `json:"id"`
 	PoiMediaID  pgtype.UUID        `json:"poi_media_id"`

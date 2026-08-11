@@ -113,14 +113,3 @@ WHERE p.city_id = sqlc.arg(city_id)
   )
 ORDER BY p.id, name.locale
 LIMIT sqlc.arg(row_limit);
-
--- name: GetCurrentComparableFields :one
-SELECT
-    id, city_id, poi_category, version,
-    (location IS NOT NULL)::boolean AS has_location,
-    COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
-    COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
-    phone,
-    price_cny
-FROM content.pois
-WHERE id = sqlc.arg(id) AND deleted_at IS NULL;

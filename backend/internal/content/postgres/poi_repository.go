@@ -217,21 +217,11 @@ func optionalTextValue(v pgtype.Text) string {
 }
 
 func (r *poiRepository) CurrentComparableFields(ctx context.Context, id uuid.UUID) (poi.ComparableFields, error) {
-	row, err := r.queries.GetCurrentComparableFields(ctx, pgUUID(id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return poi.ComparableFields{}, &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "id", Detail: id.String()}
-	}
+	value, err := r.GetPOI(ctx, id)
 	if err != nil {
 		return poi.ComparableFields{}, err
 	}
-	price, err := moneyValue(row.PriceCny)
-	if err != nil {
-		return poi.ComparableFields{}, err
-	}
-	return poi.ComparableFields{
-		ID: uuidValue(row.ID), CityID: uuidValue(row.CityID), Category: poi.Category(row.PoiCategory),
-		Version: row.Version, Location: pointValue(row.HasLocation, row.Longitude, row.Latitude), PriceCNY: price, Phone: textPointer(row.Phone),
-	}, nil
+	return poi.ComparableFieldsFromPOI(value), nil
 }
 
 type poiTxStore struct {

@@ -195,47 +195,6 @@ func (q *Queries) FindPOICandidates(ctx context.Context, arg FindPOICandidatesPa
 	return items, nil
 }
 
-const getCurrentComparableFields = `-- name: GetCurrentComparableFields :one
-SELECT
-    id, city_id, poi_category, version,
-    (location IS NOT NULL)::boolean AS has_location,
-    COALESCE(ST_X(location::geometry), 0)::double precision AS longitude,
-    COALESCE(ST_Y(location::geometry), 0)::double precision AS latitude,
-    phone,
-    price_cny
-FROM content.pois
-WHERE id = $1 AND deleted_at IS NULL
-`
-
-type GetCurrentComparableFieldsRow struct {
-	ID          pgtype.UUID    `json:"id"`
-	CityID      pgtype.UUID    `json:"city_id"`
-	PoiCategory string         `json:"poi_category"`
-	Version     int64          `json:"version"`
-	HasLocation bool           `json:"has_location"`
-	Longitude   float64        `json:"longitude"`
-	Latitude    float64        `json:"latitude"`
-	Phone       pgtype.Text    `json:"phone"`
-	PriceCny    pgtype.Numeric `json:"price_cny"`
-}
-
-func (q *Queries) GetCurrentComparableFields(ctx context.Context, id pgtype.UUID) (GetCurrentComparableFieldsRow, error) {
-	row := q.db.QueryRow(ctx, getCurrentComparableFields, id)
-	var i GetCurrentComparableFieldsRow
-	err := row.Scan(
-		&i.ID,
-		&i.CityID,
-		&i.PoiCategory,
-		&i.Version,
-		&i.HasLocation,
-		&i.Longitude,
-		&i.Latitude,
-		&i.Phone,
-		&i.PriceCny,
-	)
-	return i, err
-}
-
 const getPOI = `-- name: GetPOI :one
 SELECT
     id, city_id, poi_category, status, version,

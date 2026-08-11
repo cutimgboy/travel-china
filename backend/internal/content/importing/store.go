@@ -2,6 +2,7 @@ package importing
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"time"
 
@@ -32,6 +33,7 @@ type Store interface {
 	GetBatch(ctx context.Context, id uuid.UUID) (Batch, error)
 	ListRecords(ctx context.Context, query RecordQuery) (RecordPage, error)
 	GetRecord(ctx context.Context, id uuid.UUID) (Record, error)
+	ReplaceMatches(ctx context.Context, recordID uuid.UUID, matcherVersion string, matches []Match) error
 	CommitResolution(ctx context.Context, commit ResolutionCommit) (Record, error)
 }
 
@@ -155,12 +157,15 @@ const (
 )
 
 type FieldChange struct {
-	ID               uuid.UUID
-	RecordID         uuid.UUID
-	POIID            uuid.UUID
-	FieldCode        FieldCode
-	SourcePOIVersion int64
-	Decision         FieldChangeDecision
+	ID                uuid.UUID
+	RecordID          uuid.UUID
+	POIID             uuid.UUID
+	FieldCode         FieldCode
+	CurrentValue      json.RawMessage
+	SuggestedValue    json.RawMessage
+	SuggestionVersion int32
+	SourcePOIVersion  int64
+	Decision          FieldChangeDecision
 }
 type ResolutionCommit struct {
 	Record          Record

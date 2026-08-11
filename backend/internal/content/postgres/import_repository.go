@@ -1,0 +1,392 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+
+	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/content/postgres/dbgen"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const importMatchIdentityPrefix = "travel-china:poi-import-match:"
+
+type importRepository struct{ pool *pgxpool.Pool }
+
+func NewImportStore(pool *pgxpool.Pool) importing.Store { return &importRepository{pool: pool} }
+
+func (r *importRepository) UpsertBatch(ctx context.Context, value importing.Batch, event importing.ProcessRequested) (importing.Batch, bool, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	if err := queries.LockImportBatchSHA(ctx, value.FileSHA256); err != nil {
+		return importing.Batch{}, false, err
+	}
+
+	lookup := dbgen.FindImportBatchParams{FileSha256: value.FileSHA256, ParserVersion: value.ParserVersion}
+	row, err := queries.FindImportBatch(ctx, lookup)
+	if err == nil {
+		if err := tx.Commit(ctx); err != nil {
+			return importing.Batch{}, false, err
+		}
+		return importBatch(row), false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return importing.Batch{}, false, err
+	}
+
+	var sourceBatchID *uuid.UUID
+	earliest, err := queries.FindEarliestImportBatchBySHA(ctx, value.FileSHA256)
+	if err == nil {
+		id := uuidValue(earliest.ID)
+		sourceBatchID = &id
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return importing.Batch{}, false, err
+	}
+	row, err = queries.InsertImportBatch(ctx, dbgen.InsertImportBatchParams{
+		ID: pgUUID(value.ID), StorageKey: value.StorageKey, OriginalFilename: value.Filename,
+		FileSha256: value.FileSHA256, FileSize: value.Size, MimeType: value.ContentType,
+		ScopeCity: pgOptionalText(value.Scope), SourceTimezone: value.SourceTimezone,
+		ParserVersion: value.ParserVersion, NormalizerVersion: value.NormalizerVersion,
+		MatcherVersion: value.MatcherVersion, UploadedByID: pgUUID(value.UploadedBy.ID),
+		SourceBatchID: pgUUIDPointer(sourceBatchID), CreatedAt: pgTime(value.CreatedAt),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The unique constraint remains the final arbiter even though the SHA
+		// advisory lock serializes normal callers.
+		row, err = queries.FindImportBatch(ctx, lookup)
+		if err != nil {
+			return importing.Batch{}, false, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return importing.Batch{}, false, err
+		}
+		return importBatch(row), false, nil
+	}
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	payload, err := json.Marshal(map[string]string{"batchId": uuidValue(row.ID).String()})
+	if err != nil {
+		return importing.Batch{}, false, err
+	}
+	if err := queries.InsertImportOutbox(ctx, dbgen.InsertImportOutboxParams{
+		ID: pgUUID(uuid.New()), AggregateID: row.ID, Payload: payload, OccurredAt: pgTime(event.OccurredAt),
+	}); err != nil {
+		return importing.Batch{}, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return importing.Batch{}, false, err
+	}
+	return importBatch(row), true, nil
+}
+
+func (r *importRepository) GetBatch(ctx context.Context, id uuid.UUID) (importing.Batch, error) {
+	row, err := dbgen.New(r.pool).GetImportBatch(ctx, pgUUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Batch{}, importNotFound()
+	}
+	if err != nil {
+		return importing.Batch{}, err
+	}
+	return importBatch(row), nil
+}
+
+func (r *importRepository) ListRecords(ctx context.Context, query importing.RecordQuery) (importing.RecordPage, error) {
+	if _, err := r.GetBatch(ctx, query.BatchID); err != nil {
+		return importing.RecordPage{}, err
+	}
+	limit := query.Limit
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	var afterRowNumber *int32
+	if query.After != nil {
+		cursor, err := r.GetRecord(ctx, *query.After)
+		if err != nil {
+			return importing.RecordPage{}, err
+		}
+		if cursor.BatchID != query.BatchID {
+			return importing.RecordPage{}, importNotFound()
+		}
+		rowNumber := int32(cursor.RowNumber)
+		afterRowNumber = &rowNumber
+	}
+	rows, err := dbgen.New(r.pool).ListImportRecords(ctx, dbgen.ListImportRecordsParams{
+		BatchID: pgUUID(query.BatchID), Status: pgRecordStatus(query.Status),
+		AfterRowNumber: pgInt4(afterRowNumber), AfterID: pgUUIDPointer(query.After),
+		RowLimit: int32(limit + 1),
+	})
+	if err != nil {
+		return importing.RecordPage{}, err
+	}
+	page := importing.RecordPage{Limit: limit}
+	if len(rows) > limit {
+		next := uuidValue(rows[limit-1].ID)
+		page.Next = &next
+		rows = rows[:limit]
+	}
+	for _, row := range rows {
+		record, err := importRecord(row)
+		if err != nil {
+			return importing.RecordPage{}, err
+		}
+		page.Items = append(page.Items, record)
+	}
+	return page, nil
+}
+
+func (r *importRepository) GetRecord(ctx context.Context, id uuid.UUID) (importing.Record, error) {
+	row, err := dbgen.New(r.pool).GetImportRecord(ctx, pgUUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Record{}, importNotFound()
+	}
+	if err != nil {
+		return importing.Record{}, err
+	}
+	return importRecord(row)
+}
+
+func (r *importRepository) ReplaceMatches(ctx context.Context, recordID uuid.UUID, matcherVersion string, matches []importing.Match) error {
+	if err := validateImportMatches(matcherVersion, matches); err != nil {
+		return err
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	if _, err := queries.LockImportRecordForMatchReplacement(ctx, pgUUID(recordID)); errors.Is(err, pgx.ErrNoRows) {
+		return importNotFound()
+	} else if err != nil {
+		return err
+	}
+	_, err = queries.FindAcceptedImportMatchForVersion(ctx, dbgen.FindAcceptedImportMatchForVersionParams{RecordID: pgUUID(recordID), MatcherVersion: matcherVersion})
+	if err == nil {
+		return &importing.DomainError{Code: importing.CodeAlreadyResolved}
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if err := queries.DeleteImportMatchesForVersion(ctx, dbgen.DeleteImportMatchesForVersionParams{RecordID: pgUUID(recordID), MatcherVersion: matcherVersion}); err != nil {
+		return err
+	}
+	for _, match := range matches {
+		score, err := pgMatchScore(match.Score)
+		if err != nil {
+			return err
+		}
+		reasons := make([]string, len(match.ReasonCodes))
+		for index, reason := range match.ReasonCodes {
+			reasons[index] = string(reason)
+		}
+		if err := queries.InsertImportMatch(ctx, dbgen.InsertImportMatchParams{
+			ID: pgUUID(importMatchID(recordID, matcherVersion, match.POIID)), RecordID: pgUUID(recordID),
+			PoiID: pgUUID(match.POIID), MatcherVersion: matcherVersion, Score: score,
+			ReasonCodes: reasons, CandidateRank: int32(match.Rank),
+		}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *importRepository) CommitResolution(ctx context.Context, commit importing.ResolutionCommit) (importing.Record, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	queries := dbgen.New(tx)
+	row, err := queries.ResolveImportRecordCAS(ctx, dbgen.ResolveImportRecordCASParams{
+		ID: pgUUID(commit.Record.ID), Status: string(commit.Record.Status),
+		FinalDecision: pgText(string(commit.Record.FinalDecision)), LinkedPoiID: pgUUIDPointer(commit.Record.LinkedPOIID),
+		DecidedByID: pgUUIDPointer(commit.Record.DecidedBy), DecidedAt: pgTimePointer(commit.Record.DecidedAt),
+		Version: commit.ExpectedVersion,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing, readErr := queries.GetImportRecord(ctx, pgUUID(commit.Record.ID))
+		if errors.Is(readErr, pgx.ErrNoRows) {
+			return importing.Record{}, importNotFound()
+		}
+		if readErr != nil {
+			return importing.Record{}, readErr
+		}
+		current, readErr := importRecord(existing)
+		if readErr != nil {
+			return importing.Record{}, readErr
+		}
+		if current.FinalDecision == "" {
+			return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
+		}
+		if current.FinalDecision == commit.Record.FinalDecision && sameUUID(current.LinkedPOIID, commit.Record.LinkedPOIID) {
+			if err := tx.Commit(ctx); err != nil {
+				return importing.Record{}, err
+			}
+			return current, nil
+		}
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+	}
+	if err != nil {
+		return importing.Record{}, err
+	}
+	for _, change := range commit.FieldChanges {
+		if err := queries.InsertImportFieldChange(ctx, dbgen.InsertImportFieldChangeParams{
+			ID: pgUUID(change.ID), RecordID: pgUUID(change.RecordID), PoiID: pgUUID(change.POIID),
+			FieldCode: string(change.FieldCode), CurrentValue: change.CurrentValue,
+			SuggestedValue: change.SuggestedValue, SuggestionVersion: change.SuggestionVersion,
+			SourcePoiVersion: change.SourcePOIVersion,
+		}); err != nil {
+			return importing.Record{}, err
+		}
+	}
+	audit := commit.Audit
+	if err := queries.InsertAuditLog(ctx, dbgen.InsertAuditLogParams{
+		ID: pgUUID(audit.ID), ActorID: pgUUIDPointer(audit.ActorID), ActorName: pgOptionalText(audit.ActorName),
+		Action: audit.Action, ObjectKind: audit.ObjectKind, ObjectID: pgUUID(audit.ObjectID),
+		BeforeState: audit.BeforeState, AfterState: audit.AfterState, RequestID: audit.RequestID,
+		OccurredAt: pgTime(audit.OccurredAt),
+	}); err != nil {
+		return importing.Record{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return importing.Record{}, err
+	}
+	return importRecord(row)
+}
+
+func validateImportMatches(version string, matches []importing.Match) error {
+	if version == "" {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	seenPOIs := make(map[uuid.UUID]struct{}, len(matches))
+	for index, match := range matches {
+		if match.POIID == uuid.Nil || match.MatcherVersion != version || match.Rank != index+1 || math.IsNaN(match.Score) || math.IsInf(match.Score, 0) || match.Score < 0 || match.Score > 1 || len(match.ReasonCodes) == 0 {
+			return &importing.DomainError{Code: importing.CodeStateConflict}
+		}
+		if _, exists := seenPOIs[match.POIID]; exists {
+			return &importing.DomainError{Code: importing.CodeStateConflict}
+		}
+		seenPOIs[match.POIID] = struct{}{}
+		for _, reason := range match.ReasonCodes {
+			switch reason {
+			case importing.ReasonNameExact, importing.ReasonPhoneExact, importing.ReasonAddressExact, importing.ReasonCoordinateNear:
+			default:
+				return &importing.DomainError{Code: importing.CodeStateConflict}
+			}
+		}
+	}
+	return nil
+}
+
+func importMatchID(recordID uuid.UUID, matcherVersion string, poiID uuid.UUID) uuid.UUID {
+	key := importMatchIdentityPrefix + recordID.String() + ":" + matcherVersion + ":" + poiID.String()
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(key))
+}
+
+func pgMatchScore(score float64) (pgtype.Numeric, error) {
+	var result pgtype.Numeric
+	if err := result.Scan(strconv.FormatFloat(score, 'f', 6, 64)); err != nil {
+		return pgtype.Numeric{}, err
+	}
+	return result, nil
+}
+
+func sameUUID(left, right *uuid.UUID) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
+}
+
+type controlledImportPayload struct {
+	Reviewed struct {
+		CityID   uuid.UUID     `json:"cityId"`
+		Location *poi.GeoPoint `json:"location"`
+	} `json:"reviewed"`
+	PrivateEvidence struct {
+		CommentReferenceCount int `json:"commentReferenceCount"`
+	} `json:"privateEvidence"`
+}
+
+func importRecord(value dbgen.ContentPoiImportRecord) (importing.Record, error) {
+	var payload controlledImportPayload
+	if len(value.RawPayload) != 0 {
+		if err := json.Unmarshal(value.RawPayload, &payload); err != nil {
+			return importing.Record{}, fmt.Errorf("decode controlled import record")
+		}
+	}
+	price, err := moneyValue(value.ParsedPriceCny)
+	if err != nil {
+		return importing.Record{}, fmt.Errorf("decode controlled import price")
+	}
+	var periods []poi.OpeningPeriodInput
+	if len(value.ParsedOpeningPeriods) != 0 {
+		if err := json.Unmarshal(value.ParsedOpeningPeriods, &periods); err != nil {
+			return importing.Record{}, fmt.Errorf("decode controlled import opening periods")
+		}
+	}
+	record := importing.Record{
+		ID: uuidValue(value.ID), BatchID: uuidValue(value.BatchID), RowNumber: int(value.RowNumber),
+		Status: importing.RecordStatus(value.Status), Version: value.Version,
+		Canonical: importing.ReviewedFields{
+			CityID: payload.Reviewed.CityID, Category: poi.Category(textValue(value.ParsedPoiCategory)),
+			Name: textValue(value.RawName), NormalizedName: textValue(value.NormalizedName),
+			Address: textValue(value.RawAddress), NormalizedAddress: textValue(value.NormalizedAddress),
+			Phone: textPointer(value.NormalizedPhone), PriceCNY: price,
+			Location: payload.Reviewed.Location, OpeningPeriods: periods,
+		},
+		PrivateEvidence: importing.PrivateEvidence{
+			ExternalRating: textValue(value.RawRating), ExternalRanking: textValue(value.RawRanking),
+			ExternalReviewCount:   textValue(value.RawReviewCount),
+			CommentReferenceCount: payload.PrivateEvidence.CommentReferenceCount,
+		},
+		FinalDecision: importing.Decision(textValue(value.FinalDecision)),
+		LinkedPOIID:   uuidPointer(value.LinkedPoiID), DecidedBy: uuidPointer(value.DecidedByID),
+	}
+	if value.DecidedAt.Valid {
+		at := value.DecidedAt.Time
+		record.DecidedAt = &at
+	}
+	return record, nil
+}
+
+func importBatch(value dbgen.ContentPoiImportBatch) importing.Batch {
+	return importing.Batch{
+		ID: uuidValue(value.ID), SourceBatchID: uuidPointer(value.SourceBatchID),
+		StorageKey: value.StorageKey, FileSHA256: value.FileSha256, Filename: value.OriginalFilename,
+		ContentType: value.MimeType, Size: value.FileSize, ParserVersion: value.ParserVersion,
+		NormalizerVersion: value.NormalizerVersion, MatcherVersion: value.MatcherVersion,
+		Scope: textValue(value.ScopeCity), SourceTimezone: value.SourceTimezone,
+		Status: importing.BatchStatus(value.Status), Version: value.Version,
+		UploadedBy: poi.Actor{ID: uuidValue(value.UploadedByID)}, CreatedAt: value.CreatedAt.Time,
+	}
+}
+
+func importNotFound() error { return &importing.DomainError{Code: importing.CodeNotFound} }
+
+func pgOptionalText(value string) pgtype.Text {
+	if value == "" {
+		return pgtype.Text{}
+	}
+	return pgText(value)
+}
+
+func pgRecordStatus(value *importing.RecordStatus) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgText(string(*value))
+}

@@ -21,7 +21,7 @@ func compatibleImportPOI(existing POI, cmd ImportDraft) bool {
 	return existing.CityID == cmd.CityID && existing.Category == cmd.Category
 }
 
-func comparableFields(value POI) ComparableFields {
+func ComparableFieldsFromPOI(value POI) ComparableFields {
 	result := ComparableFields{
 		ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version,
 		Location: clonePoint(value.Location), PriceCNY: cloneMoney(value.PriceCNY), PriceRange: cloneInt16(value.PriceRange), Phone: cloneString(value.Phone),

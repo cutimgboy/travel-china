@@ -92,13 +92,7 @@ func (s *Service) FindCandidates(ctx context.Context, query CandidateQuery) ([]C
 
 func (s *Service) CreateDraftFromImport(ctx context.Context, actor Actor, cmd ImportDraft) (POI, error) {
 	if cmd.ImportRecordID == uuid.Nil {
-		// Older internal callers have no import-record durability requirement.
-		// Task 8 always supplies the ID and therefore takes the stable branch.
-		return s.CreateDraft(ctx, actor, CreateDraft{
-			CityID: cmd.CityID, Category: cmd.Category, Location: cmd.Location, Phone: cmd.Phone, PriceCNY: cmd.PriceCNY, PriceRange: cmd.PriceRange,
-			SubTypeID: cmd.SubTypeID, CuisineID: cmd.CuisineID, ShoppingID: cmd.ShoppingID, ExperienceID: cmd.ExperienceID, IsHalal: cmd.IsHalal,
-			IsVegetarian: cmd.IsVegetarian, SortOrder: cmd.SortOrder, Translations: cmd.Translations, OpeningPeriods: cmd.OpeningPeriods,
-		})
+		return POI{}, domainError(CodeFieldInvalid, "importRecordId", "required")
 	}
 	id := importPOIID(cmd.ImportRecordID)
 	if existing, err := s.LoadDraft(ctx, id); err == nil {
@@ -139,9 +133,5 @@ func (s *Service) CreateDraftFromImport(ctx context.Context, actor Actor, cmd Im
 }
 
 func (s *Service) CurrentComparableFields(ctx context.Context, id uuid.UUID) (ComparableFields, error) {
-	value, err := s.LoadDraft(ctx, id)
-	if err != nil {
-		return ComparableFields{}, err
-	}
-	return comparableFields(value), nil
+	return s.store.CurrentComparableFields(ctx, id)
 }

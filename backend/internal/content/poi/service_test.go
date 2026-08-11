@@ -314,16 +314,18 @@ func TestCreateDraftFromImportCanOnlyCreateANewDraft(t *testing.T) {
 	var _ ImportTarget = (*Service)(nil)
 	tx := newMemoryTx()
 	service := newTestService(tx)
+	importRecordID := uuid.MustParse("84000000-0000-5000-8000-000000000010")
 	created, err := service.CreateDraftFromImport(context.Background(), testActor(), ImportDraft{
-		CityID:       testCityID,
-		Category:     CategoryRestaurant,
-		Location:     nil,
-		PriceCNY:     money(8800),
-		CuisineID:    id(testCuisineID),
-		IsHalal:      boolValue(false),
-		IsVegetarian: boolValue(false),
-		SortOrder:    5,
-		Translations: []TranslationInput{{Locale: "zh", FieldCode: "name", Content: "已核验名称"}},
+		ImportRecordID: importRecordID,
+		CityID:         testCityID,
+		Category:       CategoryRestaurant,
+		Location:       nil,
+		PriceCNY:       money(8800),
+		CuisineID:      id(testCuisineID),
+		IsHalal:        boolValue(false),
+		IsVegetarian:   boolValue(false),
+		SortOrder:      5,
+		Translations:   []TranslationInput{{Locale: "zh", FieldCode: "name", Content: "已核验名称"}},
 		OpeningPeriods: []OpeningPeriodInput{{
 			Weekday: 1, OpensAt: testTimeOfDay(9, 0), ClosesAt: testTimeOfDay(17, 0),
 		}},
@@ -331,7 +333,7 @@ func TestCreateDraftFromImportCanOnlyCreateANewDraft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDraftFromImport() error = %v", err)
 	}
-	if created.ID != testPOIID || created.Status != StatusDraft || created.Version != 1 {
+	if created.ID != importPOIID(importRecordID) || created.Status != StatusDraft || created.Version != 1 {
 		t.Fatalf("created = %#v, want a new version-1 draft", created)
 	}
 	if len(created.Translations) != 1 || created.Translations[0].Content != "已核验名称" || len(created.OpeningPeriods) != 1 || created.OpeningPeriods[0].Weekday != 1 {
@@ -382,7 +384,7 @@ func TestImportAndCandidatePhoneUsePublicAndNormalizedValues(t *testing.T) {
 	store := &memoryStore{tx: tx}
 	service := NewService(store, func() uuid.UUID { return testPOIID }, func() time.Time { return testNow }, nil)
 	phone := "+86 (755) 1234-5678"
-	created, err := service.CreateDraftFromImport(context.Background(), testActor(), ImportDraft{CityID: testCityID, Category: CategoryRestaurant, Phone: &phone})
+	created, err := service.CreateDraftFromImport(context.Background(), testActor(), ImportDraft{ImportRecordID: uuid.MustParse("84000000-0000-5000-8000-000000000011"), CityID: testCityID, Category: CategoryRestaurant, Phone: &phone})
 	if err != nil {
 		t.Fatalf("CreateDraftFromImport() error = %v", err)
 	}
@@ -439,6 +441,11 @@ func TestCreateDraftFromImportReturnsOneDurablePOIForTheSameImportRecord(t *test
 	if len(tx.pois) != 1 || len(tx.statusLogs) != 1 || len(tx.audits) != 1 || len(tx.outbox) != 1 {
 		t.Fatalf("retry created duplicate aggregate side effects: pois=%d logs=%d audits=%d outbox=%d", len(tx.pois), len(tx.statusLogs), len(tx.audits), len(tx.outbox))
 	}
+}
+
+func TestCreateDraftFromImportRejectsNilImportRecordID(t *testing.T) {
+	_, err := newTestService(newMemoryTx()).CreateDraftFromImport(context.Background(), testActor(), ImportDraft{CityID: testCityID, Category: CategoryRestaurant})
+	assertDomainError(t, err, CodeFieldInvalid, "importRecordId")
 }
 
 // This catches link_existing comparisons silently omitting Chinese reviewed
@@ -536,11 +543,11 @@ func (s *memoryStore) AppendAudit(_ context.Context, entry AuditEntry) error {
 }
 
 func (s *memoryStore) CurrentComparableFields(_ context.Context, id uuid.UUID) (ComparableFields, error) {
-	value, ok := s.tx.pois[id]
-	if !ok {
-		return ComparableFields{}, &DomainError{Code: CodeReferenceNotFound, Field: "id"}
+	value, err := s.tx.GetPOI(context.Background(), id)
+	if err != nil {
+		return ComparableFields{}, err
 	}
-	return ComparableFields{ID: value.ID, CityID: value.CityID, Category: value.Category, Version: value.Version, Location: value.Location, PriceCNY: value.PriceCNY, Phone: value.Phone}, nil
+	return ComparableFieldsFromPOI(value), nil
 }
 func (s *memoryStore) ListDrafts(context.Context, AdminListFilter) (POIPage, error) {
 	values := make([]POI, 0, len(s.tx.pois))

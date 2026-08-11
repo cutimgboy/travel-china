@@ -3,6 +3,7 @@ package importing
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"testing"
@@ -69,8 +70,11 @@ func TestResolveLinkExistingCreatesFieldSuggestionsWithoutUpdatingPOI(t *testing
 		t.Fatalf("comparable calls/field changes = %d/%#v", target.comparableCalls, store.fieldChanges)
 	}
 	for _, change := range store.fieldChanges {
-		if change.Decision != FieldChangePending || change.SourcePOIVersion != 7 {
+		if change.Decision != FieldChangePending || change.SourcePOIVersion != 7 || change.SuggestionVersion != 1 {
 			t.Fatalf("field suggestion = %#v", change)
+		}
+		if !json.Valid(change.CurrentValue) || !json.Valid(change.SuggestedValue) {
+			t.Fatalf("field suggestion JSON = current:%q suggested:%q", change.CurrentValue, change.SuggestedValue)
 		}
 		if change.FieldCode == FieldRating || change.FieldCode == FieldRanking || change.FieldCode == FieldReviews {
 			t.Fatalf("private evidence became a canonical suggestion: %#v", change)
@@ -78,6 +82,29 @@ func TestResolveLinkExistingCreatesFieldSuggestionsWithoutUpdatingPOI(t *testing
 	}
 	if !hasFieldChange(store.fieldChanges, FieldName) || !hasFieldChange(store.fieldChanges, FieldAddress) {
 		t.Fatalf("link suggestions omitted reviewed Chinese name/address comparison: %#v", store.fieldChanges)
+	}
+}
+
+func TestSuggestedOpeningPeriodChangeCarriesCompleteCurrentAndSuggestedJSON(t *testing.T) {
+	record := reviewedRecord()
+	record.Canonical.OpeningPeriods = []poi.OpeningPeriodInput{{Weekday: 1, OpensAt: testNow, ClosesAt: testNow.Add(8 * time.Hour)}}
+	fields := poi.ComparableFields{
+		ID: uuid.New(), Version: 7,
+		OpeningPeriods: []poi.OpeningPeriod{{Weekday: 1, PeriodOrder: 1, OpensAt: testNow, ClosesAt: testNow.Add(7 * time.Hour)}},
+	}
+	changes := suggestedChanges(uuid.New, record, fields)
+	var opening *FieldChange
+	for index := range changes {
+		if changes[index].FieldCode == FieldOpeningPeriods {
+			opening = &changes[index]
+			break
+		}
+	}
+	if opening == nil {
+		t.Fatalf("opening-period suggestion missing: %#v", changes)
+	}
+	if opening.SuggestionVersion != 1 || !json.Valid(opening.CurrentValue) || !json.Valid(opening.SuggestedValue) || string(opening.CurrentValue) == "null" || string(opening.SuggestedValue) == "null" {
+		t.Fatalf("opening-period suggestion = %#v", opening)
 	}
 }
 
@@ -108,6 +135,27 @@ func TestResolveIgnoreWritesAuditWithoutPOICall(t *testing.T) {
 	}
 	if len(store.audits) != 1 || store.audits[0].Action != "poi_import.record.ignored" || store.audits[0].ObjectID != record.ID {
 		t.Fatalf("ignore audits = %#v", store.audits)
+	}
+	if !json.Valid(store.audits[0].BeforeState) || !json.Valid(store.audits[0].AfterState) || bytes.Contains(store.audits[0].BeforeState, []byte(record.PrivateEvidence.ExternalRating)) || bytes.Contains(store.audits[0].AfterState, []byte(record.PrivateEvidence.ExternalRanking)) {
+		t.Fatalf("audit state is missing or contains private evidence: %#v", store.audits[0])
+	}
+}
+
+func TestResolveRecordRejectsDifferentReplayOfFinalOutcome(t *testing.T) {
+	store := newMemoryImportStore(testBatchID, testReplayBatchID)
+	record := reviewedRecord()
+	firstTarget := uuid.New()
+	resolved, err := DecideRecord(record, testActor, DecisionLinkExisting, &firstTarget, testNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.records[record.ID] = resolved
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+
+	secondTarget := uuid.New()
+	_, err = service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionLinkExisting, TargetPOIID: &secondTarget, IdempotencyKey: "different-replay"})
+	if !HasCode(err, CodeAlreadyResolved) {
+		t.Fatalf("different replay error = %v, want %s", err, CodeAlreadyResolved)
 	}
 }
 
@@ -242,6 +290,9 @@ func (s *memoryImportStore) GetRecord(_ context.Context, id uuid.UUID) (Record, 
 		return Record{}, &DomainError{Code: CodeNotFound}
 	}
 	return record, nil
+}
+func (s *memoryImportStore) ReplaceMatches(context.Context, uuid.UUID, string, []Match) error {
+	return nil
 }
 func (s *memoryImportStore) CommitResolution(_ context.Context, commit ResolutionCommit) (Record, error) {
 	if len(s.commitErrors) > 0 {
