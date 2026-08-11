@@ -57,7 +57,24 @@ func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker,
 		pool.Close()
 		return nil, err
 	}
-	objects := objectstore.NewS3Store(client, cfg.S3Bucket)
+	worker, err := NewWorker(pool, objectstore.NewS3Store(client, cfg.S3Bucket), cfg.JobTimeout, cfg.ShutdownTimeout, logger)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return worker, nil
+}
+
+// NewWorker composes the production dispatcher, runner, stores, and handlers
+// around caller-provided infrastructure. BuildWorker supplies the S3 adapter;
+// integration tests use the same durable worker with an in-memory private store.
+func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, shutdownTimeout time.Duration, logger *slog.Logger) (*Worker, error) {
+	if pool == nil || objects == nil {
+		return nil, errors.New("worker database and private object store are required")
+	}
+	if jobTimeout <= 0 || shutdownTimeout <= 0 {
+		return nil, errors.New("worker timeouts must be positive")
+	}
 	processor := importing.NewProcessor(
 		contentpostgres.NewImportProcessingStore(pool),
 		objects,
@@ -68,20 +85,18 @@ func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker,
 	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 10)
 	handlers := jobs.NewRegistry()
 	if err := registerWorkerHandlers(handlers, processor, reconciler, newSlogReferenceObserver(logger)); err != nil {
-		pool.Close()
 		return nil, err
 	}
 	mappers := outbox.NewRegistry()
 	if err := registerWorkerMappers(mappers); err != nil {
-		pool.Close()
 		return nil, err
 	}
-	lease := cfg.JobTimeout
+	lease := jobTimeout
 	return &Worker{
 		DB:              pool,
 		dispatcher:      outbox.NewDispatcher(outboxpostgres.NewStore(pool), mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
 		runner:          jobs.NewRunner(jobspostgres.NewStore(pool), handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
-		shutdownTimeout: cfg.ShutdownTimeout,
+		shutdownTimeout: shutdownTimeout,
 		closeDB:         pool.Close,
 	}, nil
 }

@@ -44,10 +44,10 @@ func translationsFromAPI(values []generated.PoiTranslation) ([]poi.TranslationIn
 		}
 		add := func(field string, content *string) {
 			if content != nil {
-				result = append(result, poi.TranslationInput{Locale: string(value.Locale), FieldCode: field, Content: *content})
+				result = append(result, approvedManualTranslation(value.Locale, field, *content))
 			}
 		}
-		result = append(result, poi.TranslationInput{Locale: string(value.Locale), FieldCode: "name", Content: value.Name})
+		result = append(result, approvedManualTranslation(value.Locale, "name", value.Name))
 		add("address", value.Address)
 		add("summary", value.Summary)
 		add("description", value.Description)
@@ -60,6 +60,13 @@ func translationsFromAPI(values []generated.PoiTranslation) ([]poi.TranslationIn
 		add("collection_highlights", value.CollectionHighlights)
 	}
 	return result, nil
+}
+
+func approvedManualTranslation(locale generated.Locale, field, content string) poi.TranslationInput {
+	return poi.TranslationInput{
+		Locale: string(locale), FieldCode: field, Content: content,
+		SourceKind: "manual", TranslationStatus: "approved", IsManuallyEdited: true,
+	}
 }
 func openingFromAPI(values *[]generated.PoiOpeningPeriod) ([]poi.OpeningPeriodInput, error) {
 	if values == nil {

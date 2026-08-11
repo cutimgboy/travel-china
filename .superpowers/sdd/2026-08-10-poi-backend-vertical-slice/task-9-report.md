@@ -95,3 +95,14 @@ Status: in-progress (implementation only; trace closure remains pending controll
 - With the Colima Docker environment, `cd backend && go test -race -p=1 ./internal/content/postgres -run TestImportProcessingStore -count=1` exited 0 in 31.557s.
 - With the same environment, `cd backend && go test -race -p=1 ./internal/content/postgres -run TestReferenceStore -count=1` exited 0 in 19.262s.
 - `make sqlc-compile` and `make sqlc-generate` both exited 0; generation produced no unexpected drift.
+
+### Generated HTTP to Worker to Public end to end
+
+- RED: `cd backend && go test ./tests/integration -run TestPOIEndToEnd -count=1`
+- Observed first compile failure: `bootstrap.NewWorker` did not exist, so the production dispatcher/runner could not be composed with the test's in-memory private object store.
+- After adding the infrastructure-injection constructor, the first runtime RED reached the real publish endpoint and returned 422 with all 65 required translation fields marked `not_approved`.
+- Root cause and V1 decision: the approved API/PRD has no separate translation-approval endpoint or review workflow. Authenticated Admin manual translation writes are therefore persisted as `source_kind=manual`, `translation_status=approved`, and `is_manually_edited=true`. Import-created/machine translations still use their existing `import`/`draft` semantics; this decision only affects Admin manual input.
+- Focused REDs proved the decision at both boundaries: the mapper produced empty metadata, and `TestAdminHTTPVerticalSlice` persisted 5 rows with zero approved. After the minimal mapper change, the focused mapper test exited 0 in 3.095s and the PostgreSQL HTTP persistence test exited 0 in 15.126s.
+- The E2E test uploads the privacy-safe 14-row/229-comment workbook through the generated Admin handler and injected authorizer; runs the production PostgreSQL dispatcher, runner, stores, handlers, and in-memory private-object adapter; proves incomplete publication is rejected with missing location/translation/media errors without advancing version; resolves a restaurant draft; supplies cuisine, 13 approved locales, 13 cover alt texts, media, and location; publishes; proves immutable Public snapshot isolation; offlines; and proves Public get/list exclusion.
+- The existing 28-family orphan SQL fixture was extracted into `tests/fixtures` and reused by both the store test and E2E. The completed normal flow first reports exactly zero orphans; after injection E2E requires exactly one count and the exact sample UUID for all 28 families.
+- GREEN with the Colima Docker environment: `cd backend && go test ./internal/content/postgres -run TestReferenceStore -count=1` exited 0 in 12.563s after fixture extraction; `cd backend && go test ./tests/integration -run TestPOIEndToEnd -count=1` exited 0 in 15.949s with one PostGIS container.
