@@ -27,11 +27,21 @@ FROM candidate
 WHERE job.id = candidate.id
 RETURNING job.*;
 
+-- name: RenewJobLease :one
+UPDATE platform.jobs
+SET lease_expires_at=sqlc.arg(lease_expires_at),updated_at=sqlc.arg(now)
+WHERE id=sqlc.arg(id)
+  AND status='running'
+  AND lease_owner=sqlc.arg(owner)
+  AND lease_expires_at > sqlc.arg(now)
+RETURNING id;
+
 -- name: CompleteJob :one
 UPDATE platform.jobs
 SET status = 'succeeded', lease_owner = NULL, lease_expires_at = NULL,
     completed_at = sqlc.arg(now), updated_at = sqlc.arg(now), last_error_code = NULL
 WHERE id = sqlc.arg(id) AND status = 'running' AND lease_owner = sqlc.arg(owner)
+  AND lease_expires_at > sqlc.arg(now)
 RETURNING id;
 
 -- name: FailJob :one
@@ -42,6 +52,7 @@ SET status = CASE WHEN sqlc.arg(permanent)::boolean OR attempts >= max_attempts 
     completed_at = CASE WHEN sqlc.arg(permanent)::boolean OR attempts >= max_attempts THEN sqlc.arg(now)::timestamptz ELSE NULL::timestamptz END,
     updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id) AND status = 'running' AND lease_owner = sqlc.arg(owner)
+  AND lease_expires_at > sqlc.arg(now)
 RETURNING id;
 
 -- name: ReplayDeadJob :one

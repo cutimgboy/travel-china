@@ -49,26 +49,30 @@ const (
 )
 
 type Batch struct {
-	ID                uuid.UUID
-	SourceBatchID     *uuid.UUID
-	StorageKey        string
-	FileSHA256        string
-	Filename          string
-	ContentType       string
-	Size              int64
-	ParserVersion     string
-	NormalizerVersion string
-	MatcherVersion    string
-	Scope             string
-	SourceTimezone    string
-	Status            BatchStatus
-	Version           int64
-	TotalRecords      int
-	ValidRecords      int
-	ErrorCode         *string
-	UploadedBy        poi.Actor
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                   uuid.UUID
+	SourceBatchID        *uuid.UUID
+	StorageKey           string
+	FileSHA256           string
+	Filename             string
+	ContentType          string
+	Size                 int64
+	ParserVersion        string
+	NormalizerVersion    string
+	MatcherVersion       string
+	Scope                string
+	SourceTimezone       string
+	Status               BatchStatus
+	Version              int64
+	TotalRecords         int
+	ValidRecords         int
+	PendingReviewRecords int
+	IgnoredRecords       int
+	FailedRecords        int
+	ErrorCode            *string
+	UploadedBy           poi.Actor
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	CompletedAt          *time.Time
 }
 
 type ProcessRequested struct {

@@ -18,12 +18,13 @@ const (
 )
 
 type maintenanceLoop struct {
-	enqueuer jobs.Enqueuer
-	backlog  outbox.BacklogCounter
-	logger   *slog.Logger
-	interval time.Duration
-	now      func() time.Time
-	ticks    <-chan time.Time
+	enqueuer       jobs.Enqueuer
+	backlog        outbox.BacklogCounter
+	logger         *slog.Logger
+	interval       time.Duration
+	now            func() time.Time
+	ticks          <-chan time.Time
+	observeBacklog func(map[string]int64)
 }
 
 func newMaintenanceLoop(enqueuer jobs.Enqueuer, backlog outbox.BacklogCounter, logger *slog.Logger) *maintenanceLoop {
@@ -97,6 +98,9 @@ func (m *maintenanceLoop) RunOnce(ctx context.Context, now time.Time) error {
 	counts, err := m.backlog.CountUndispatched(ctx)
 	if err != nil {
 		return err
+	}
+	if m.observeBacklog != nil {
+		m.observeBacklog(counts)
 	}
 	kinds := make([]string, 0, len(counts))
 	for kind := range counts {

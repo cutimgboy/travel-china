@@ -80,8 +80,8 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 	}
 	batchID, createRecordID, linkRecordID := uuid.New(), uuid.New(), uuid.New()
 	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
-		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
-		VALUES ($1,'k','f','3131313131313131313131313131313131313131313131313131313131313131',1,$2,'crawler_spreadsheet','unverified','UTC','v1','v1','v1','ready_for_review',1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
+		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,total_records,valid_records,pending_review_records,failed_records,version,created_at,updated_at)
+		VALUES ($1,'k','f','3131313131313131313131313131313131313131313131313131313131313131',1,$2,'crawler_spreadsheet','unverified','UTC','v1','v1','v1','ready_for_review',3,2,2,1,1,$3,$3)`, batchID, importing.XLSXContentType, now); err != nil {
 		t.Fatal(err)
 	}
 	rawPayload, err := json.Marshal(map[string]any{"reviewed": map[string]any{"cityId": testShenzhenID}})
@@ -101,6 +101,12 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 			VALUES ($1,$2,$3,$4,$5,$6,'v1','测试地址','测试地址','attraction',$7,1,$8,$8)`, fixture.id, batchID, rowNumber+1, rawPayload, fixture.name, fixture.name, fixture.status, now); err != nil {
 			t.Fatal(err)
 		}
+	}
+	invalidRecordID := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_records
+		(id,batch_id,row_number,raw_payload,raw_name,normalized_name,normalization_version,raw_address,normalized_address,status,version,created_at,updated_at)
+		VALUES ($1,$2,3,$3,'坏行','坏行','v1','','','invalid',1,$4,$4)`, invalidRecordID, batchID, rawPayload, now); err != nil {
+		t.Fatal(err)
 	}
 	if err := NewImportStore(pool).ReplaceMatches(ctx, linkRecordID, "v1", []importing.Match{{POIID: linkTarget.ID, MatcherVersion: "v1", Score: .9, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1}}); err != nil {
 		t.Fatal(err)
@@ -123,6 +129,7 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 	if err != nil {
 		t.Fatalf("create resolution with MaxConns=1: %v", err)
 	}
+	assertImportBatchReviewProgress(t, resolveCtx, pool, batchID, "applying", 1, 0, 1)
 	createReplay, err := application.ResolveRecord(resolveCtx, actor, createCommand)
 	if err != nil || createReplay.LinkedPOIID == nil || created.LinkedPOIID == nil || *createReplay.LinkedPOIID != *created.LinkedPOIID {
 		t.Fatalf("create replay = %#v/%v, first %#v", createReplay, err, created)
@@ -135,6 +142,7 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 	if _, err := application.ResolveRecord(resolveCtx, actor, linkCommand); err != nil {
 		t.Fatalf("link replay: %v", err)
 	}
+	assertImportBatchReviewProgress(t, resolveCtx, pool, batchID, "completed", 0, 0, 1)
 
 	var createdPOIs, resolutionAudits, fieldChanges, acceptedMatches int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.pois WHERE id=$1`, *created.LinkedPOIID).Scan(&createdPOIs); err != nil {
@@ -151,6 +159,18 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 	}
 	if createdPOIs != 1 || resolutionAudits != 2 || fieldChanges != 2 || acceptedMatches != 1 {
 		t.Fatalf("durable side effects = POIs:%d audits:%d changes:%d accepted:%d", createdPOIs, resolutionAudits, fieldChanges, acceptedMatches)
+	}
+}
+
+func assertImportBatchReviewProgress(t *testing.T, ctx context.Context, pool *pgxpool.Pool, batchID uuid.UUID, wantStatus string, wantPending, wantIgnored, wantFailed int) {
+	t.Helper()
+	var status string
+	var pending, ignored, failed int
+	if err := pool.QueryRow(ctx, `SELECT status,pending_review_records,ignored_records,failed_records FROM content.poi_import_batches WHERE id=$1`, batchID).Scan(&status, &pending, &ignored, &failed); err != nil {
+		t.Fatal(err)
+	}
+	if status != wantStatus || pending != wantPending || ignored != wantIgnored || failed != wantFailed {
+		t.Fatalf("batch review progress = %s/%d/%d/%d, want %s/%d/%d/%d", status, pending, ignored, failed, wantStatus, wantPending, wantIgnored, wantFailed)
 	}
 }
 

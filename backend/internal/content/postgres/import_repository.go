@@ -184,7 +184,9 @@ func (r *importRepository) FailProcess(ctx context.Context, batchID uuid.UUID, a
 	if batch.Status == string(importing.BatchStatusFailed) && batch.JobID.Valid && uuidValue(batch.JobID) == attempt.JobID && textValue(batch.ErrorCode) == errorCode {
 		return tx.Commit(ctx)
 	}
-	if batch.Status != string(importing.BatchStatusProcessing) || !batch.JobID.Valid || uuidValue(batch.JobID) != attempt.JobID {
+	canFailUploaded := batch.Status == string(importing.BatchStatusUploaded) && !batch.JobID.Valid
+	canFailProcessing := batch.Status == string(importing.BatchStatusProcessing) && batch.JobID.Valid && uuidValue(batch.JobID) == attempt.JobID
+	if !canFailUploaded && !canFailProcessing {
 		return &importing.DomainError{Code: importing.CodeStateConflict}
 	}
 	if _, err := queries.FailImportBatchProcessing(ctx, dbgen.FailImportBatchProcessingParams{ErrorCode: pgText(errorCode), Now: pgTime(now), ID: pgUUID(batchID), JobID: pgUUID(attempt.JobID)}); errors.Is(err, pgx.ErrNoRows) {
@@ -582,6 +584,24 @@ func (r *importRepository) claimResolution(ctx context.Context, request importin
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
+	batchID, err := queries.GetImportRecordBatchID(ctx, pgUUID(command.RecordID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.ResolutionClaim{}, false, importNotFound()
+	}
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	batch, err := queries.LockImportBatchForResolution(ctx, batchID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if err != nil {
+		return importing.ResolutionClaim{}, false, err
+	}
+	batchStatus := importing.BatchStatus(batch.Status)
+	if batchStatus != importing.BatchStatusReadyForReview && batchStatus != importing.BatchStatusApplying && batchStatus != importing.BatchStatusCompleted {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
 	locked, err := queries.LockImportRecordForResolution(ctx, pgUUID(command.RecordID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return importing.ResolutionClaim{}, false, importNotFound()
@@ -642,6 +662,16 @@ func (r *importRepository) claimResolution(ctx context.Context, request importin
 	if err := importing.ValidateResolutionCommand(current, command); err != nil {
 		return importing.ResolutionClaim{}, false, err
 	}
+	if batchStatus == importing.BatchStatusCompleted {
+		return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if batchStatus == importing.BatchStatusReadyForReview {
+		if _, err := queries.StartImportBatchApplying(ctx, dbgen.StartImportBatchApplyingParams{Now: pgTime(request.ClaimedAt), ID: batchID}); errors.Is(err, pgx.ErrNoRows) {
+			return importing.ResolutionClaim{}, false, &importing.DomainError{Code: importing.CodeStateConflict}
+		} else if err != nil {
+			return importing.ResolutionClaim{}, false, err
+		}
+	}
 	var linked *uuid.UUID
 	if command.Decision == importing.DecisionLinkExisting {
 		linked = command.TargetPOIID
@@ -674,6 +704,23 @@ func (r *importRepository) finalizeResolution(ctx context.Context, request impor
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
+	batchID, err := queries.GetImportRecordBatchID(ctx, pgUUID(command.RecordID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Record{}, importNotFound()
+	}
+	if err != nil {
+		return importing.Record{}, err
+	}
+	batch, err := queries.LockImportBatchForResolution(ctx, batchID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	if err != nil {
+		return importing.Record{}, err
+	}
+	if importing.BatchStatus(batch.Status) != importing.BatchStatusApplying && importing.BatchStatus(batch.Status) != importing.BatchStatusCompleted {
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
 	locked, err := queries.LockImportRecordForResolution(ctx, pgUUID(command.RecordID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return importing.Record{}, importNotFound()
@@ -716,10 +763,6 @@ func (r *importRepository) finalizeResolution(ctx context.Context, request impor
 		return importing.Record{}, err
 	}
 	if command.Decision == importing.DecisionLinkExisting {
-		batch, err := queries.GetImportBatch(ctx, locked.BatchID)
-		if err != nil {
-			return importing.Record{}, err
-		}
 		if err := decideImportMatches(ctx, queries, current.ID, batch.MatcherVersion, command.TargetPOIID, commit.Record.DecidedBy, commit.Record.DecidedAt); err != nil {
 			return importing.Record{}, err
 		}
@@ -741,6 +784,11 @@ func (r *importRepository) finalizeResolution(ctx context.Context, request impor
 		BeforeState: audit.BeforeState, AfterState: audit.AfterState, RequestID: audit.RequestID,
 		ClientIp: pgClientIP(audit.ClientIP.String(), audit.ClientIP.IsValid()), OccurredAt: pgTime(audit.OccurredAt),
 	}); err != nil {
+		return importing.Record{}, err
+	}
+	if _, err := queries.RefreshImportBatchReviewProgress(ctx, dbgen.RefreshImportBatchReviewProgressParams{ID: batchID, Now: pgTime(audit.OccurredAt)}); errors.Is(err, pgx.ErrNoRows) {
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
+	} else if err != nil {
 		return importing.Record{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -937,16 +985,23 @@ func importRecord(value dbgen.ContentPoiImportRecord) (importing.Record, error) 
 }
 
 func importBatch(value dbgen.ContentPoiImportBatch) importing.Batch {
-	return importing.Batch{
+	batch := importing.Batch{
 		ID: uuidValue(value.ID), SourceBatchID: uuidPointer(value.SourceBatchID),
 		StorageKey: value.StorageKey, FileSHA256: value.FileSha256, Filename: value.OriginalFilename,
 		ContentType: value.MimeType, Size: value.FileSize, ParserVersion: value.ParserVersion,
 		NormalizerVersion: value.NormalizerVersion, MatcherVersion: value.MatcherVersion,
 		Scope: textValue(value.ScopeCity), SourceTimezone: value.SourceTimezone,
 		Status: importing.BatchStatus(value.Status), Version: value.Version,
-		TotalRecords: int(value.TotalRecords), ValidRecords: int(value.ValidRecords), ErrorCode: textPointer(value.ErrorCode),
+		TotalRecords: int(value.TotalRecords), ValidRecords: int(value.ValidRecords),
+		PendingReviewRecords: int(value.PendingReviewRecords), IgnoredRecords: int(value.IgnoredRecords), FailedRecords: int(value.FailedRecords),
+		ErrorCode:  textPointer(value.ErrorCode),
 		UploadedBy: poi.Actor{ID: uuidValue(value.UploadedByID)}, CreatedAt: value.CreatedAt.Time, UpdatedAt: value.UpdatedAt.Time,
 	}
+	if value.CompletedAt.Valid {
+		completedAt := value.CompletedAt.Time
+		batch.CompletedAt = &completedAt
+	}
+	return batch
 }
 
 func importNotFound() error { return &importing.DomainError{Code: importing.CodeNotFound} }

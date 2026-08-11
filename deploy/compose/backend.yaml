@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-travel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-travel}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - travel_china_postgis_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,8 +26,8 @@ services:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-travel-local}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-travel-local-secret}
     ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
       - travel_china_minio_data:/data
     healthcheck:

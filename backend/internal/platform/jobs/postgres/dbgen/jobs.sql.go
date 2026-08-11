@@ -66,6 +66,7 @@ UPDATE platform.jobs
 SET status = 'succeeded', lease_owner = NULL, lease_expires_at = NULL,
     completed_at = $1, updated_at = $1, last_error_code = NULL
 WHERE id = $2 AND status = 'running' AND lease_owner = $3
+  AND lease_expires_at > $1
 RETURNING id
 `
 
@@ -125,6 +126,7 @@ SET status = CASE WHEN $1::boolean OR attempts >= max_attempts THEN 'dead' ELSE 
     completed_at = CASE WHEN $1::boolean OR attempts >= max_attempts THEN $4::timestamptz ELSE NULL::timestamptz END,
     updated_at = $4::timestamptz
 WHERE id = $5 AND status = 'running' AND lease_owner = $6
+  AND lease_expires_at > $4
 RETURNING id
 `
 
@@ -163,6 +165,35 @@ WHERE status = 'running'
 func (q *Queries) MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, markExpiredMaxAttemptJobsDead, now)
 	return err
+}
+
+const renewJobLease = `-- name: RenewJobLease :one
+UPDATE platform.jobs
+SET lease_expires_at=$1,updated_at=$2
+WHERE id=$3
+  AND status='running'
+  AND lease_owner=$4
+  AND lease_expires_at > $2
+RETURNING id
+`
+
+type RenewJobLeaseParams struct {
+	LeaseExpiresAt pgtype.Timestamptz `json:"lease_expires_at"`
+	Now            pgtype.Timestamptz `json:"now"`
+	ID             pgtype.UUID        `json:"id"`
+	Owner          pgtype.Text        `json:"owner"`
+}
+
+func (q *Queries) RenewJobLease(ctx context.Context, arg RenewJobLeaseParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, renewJobLease,
+		arg.LeaseExpiresAt,
+		arg.Now,
+		arg.ID,
+		arg.Owner,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const replayDeadJob = `-- name: ReplayDeadJob :one

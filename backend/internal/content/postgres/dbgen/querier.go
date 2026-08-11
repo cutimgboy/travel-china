@@ -45,6 +45,7 @@ type Querier interface {
 	FindReferenceOrphans(ctx context.Context, sampleLimit int32) ([]FindReferenceOrphansRow, error)
 	GetImportBatch(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error)
 	GetImportRecord(ctx context.Context, id pgtype.UUID) (ContentPoiImportRecord, error)
+	GetImportRecordBatchID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	GetPOI(ctx context.Context, id pgtype.UUID) (GetPOIRow, error)
 	GetPOIEmbassy(ctx context.Context, poiID pgtype.UUID) (ContentPoiEmbassy, error)
 	GetPublicPOI(ctx context.Context, poiID pgtype.UUID) (GetPublicPOIRow, error)
@@ -82,6 +83,7 @@ type Querier interface {
 	LockFacility(ctx context.Context, id pgtype.UUID) (LockFacilityRow, error)
 	LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockImportBatchForProcessing(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error)
+	LockImportBatchForResolution(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error)
 	LockImportBatchSHA(ctx context.Context, fileSha256 string) error
 	LockImportMatchCandidates(ctx context.Context, ids []pgtype.UUID) ([]LockImportMatchCandidatesRow, error)
 	LockImportProcessAttempt(ctx context.Context, id pgtype.UUID) (LockImportProcessAttemptRow, error)
@@ -96,7 +98,9 @@ type Querier interface {
 	LockShoppingTypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	NextImportMatchRank(ctx context.Context, arg NextImportMatchRankParams) (int32, error)
 	NextPOIPublicationNumber(ctx context.Context, poiID pgtype.UUID) (int64, error)
+	RefreshImportBatchReviewProgress(ctx context.Context, arg RefreshImportBatchReviewProgressParams) (ContentPoiImportBatch, error)
 	ResolveImportScopeCity(ctx context.Context, scope string) (pgtype.UUID, error)
+	StartImportBatchApplying(ctx context.Context, arg StartImportBatchApplyingParams) (ContentPoiImportBatch, error)
 	UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, error)
 	UpsertProcessedImportRecord(ctx context.Context, arg UpsertProcessedImportRecordParams) error
 }

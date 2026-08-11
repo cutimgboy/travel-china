@@ -3,6 +3,8 @@ package importing
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -66,7 +68,10 @@ func NewProcessor(store ProcessingStore, objects ObjectStore, parser WorkbookPar
 func (p *Processor) ProcessBatch(ctx context.Context, batchID uuid.UUID, attempt ProcessAttempt) error {
 	now := p.clock().UTC()
 	claim, proceed, err := p.store.ClaimProcess(ctx, batchID, attempt, now)
-	if err != nil || !proceed {
+	if err != nil {
+		return p.fail(ctx, batchID, attempt, "IMPORT_CLAIM_FAILED", err, false)
+	}
+	if !proceed {
 		return err
 	}
 	batch := claim.Batch
@@ -84,6 +89,10 @@ func (p *Processor) ProcessBatch(ctx context.Context, batchID uuid.UUID, attempt
 	}
 	if int64(len(data)) != info.Size || int64(len(data)) > p.limits.MaxFileBytes {
 		return p.fail(ctx, batchID, attempt, "IMPORT_FILE_INVALID", errors.New("import object size changed"), true)
+	}
+	digest := sha256.Sum256(data)
+	if hex.EncodeToString(digest[:]) != batch.FileSHA256 {
+		return p.fail(ctx, batchID, attempt, "IMPORT_FILE_INVALID", errors.New("import object digest changed"), true)
 	}
 	location, err := time.LoadLocation(batch.SourceTimezone)
 	if err != nil {
@@ -117,7 +126,10 @@ func (p *Processor) ProcessBatch(ctx context.Context, batchID uuid.UUID, attempt
 		}
 		prepared.Records = append(prepared.Records, PreparedRecord{Source: source, Record: record})
 	}
-	return p.store.CommitProcess(ctx, batchID, attempt, prepared, p.clock().UTC())
+	if err := p.store.CommitProcess(ctx, batchID, attempt, prepared, p.clock().UTC()); err != nil {
+		return p.fail(ctx, batchID, attempt, "IMPORT_COMMIT_FAILED", err, false)
+	}
+	return nil
 }
 
 func (p *Processor) fail(ctx context.Context, batchID uuid.UUID, attempt ProcessAttempt, code string, cause error, permanent bool) error {

@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
@@ -23,7 +24,36 @@ const (
 	CodePermanentFailure = "PERMANENT_FAILURE"
 	CodeHandlerPanic     = "HANDLER_PANIC"
 	CodeUnknownHandler   = "UNKNOWN_HANDLER"
+	CodeHandlerCanceled  = "HANDLER_CANCELED"
+	CodeLeaseLost        = "LEASE_LOST"
 )
+
+type Outcome string
+
+const (
+	OutcomeSucceeded Outcome = "succeeded"
+	OutcomeRetry     Outcome = "retry"
+	OutcomeDead      Outcome = "dead"
+	OutcomeLeaseLost Outcome = "lease_lost"
+)
+
+type Observation struct {
+	JobID    uuid.UUID
+	Kind     string
+	Attempt  int
+	Outcome  Outcome
+	Code     string
+	Dead     bool
+	Duration time.Duration
+}
+
+type OutcomeObserver interface {
+	ObserveJobOutcome(context.Context, Observation)
+}
+
+type FailureObserver interface {
+	ObserveJobFailure(context.Context, Observation)
+}
 
 type Job struct {
 	ID             uuid.UUID

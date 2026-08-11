@@ -20,7 +20,7 @@ backend-test:
 	cd backend && go test -race -timeout=20m ./...
 
 backend-build:
-	cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate
+	cd backend && go build ./cmd/api ./cmd/worker ./cmd/migrate ./cmd/jobctl
 
 backend-check: check-no-foreign-keys api-check sqlc-check generated-check-tests db-test backend-format-check backend-vet backend-test backend-build
 

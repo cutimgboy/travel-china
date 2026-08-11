@@ -69,7 +69,7 @@ const completeImportBatchProcessing = `-- name: CompleteImportBatchProcessing :o
 UPDATE content.poi_import_batches
 SET status='ready_for_review',total_records=$1,valid_records=$2,
     pending_review_records=$3,failed_records=$4,
-    completed_at=$5,updated_at=$5,version=version+1
+    completed_at=NULL,updated_at=$5,version=version+1
 WHERE id=$6 AND status='processing' AND job_id=$7
 RETURNING id
 `
@@ -102,24 +102,26 @@ func (q *Queries) CompleteImportBatchProcessing(ctx context.Context, arg Complet
 const failImportBatchProcessing = `-- name: FailImportBatchProcessing :one
 UPDATE content.poi_import_batches
 SET status='failed',error_code=$1,error_summary=$1,
-    completed_at=$2,updated_at=$2,version=version+1
-WHERE id=$3 AND status='processing' AND job_id=$4
+    job_id=$2,completed_at=$3,updated_at=$3,version=version+1
+WHERE id=$4
+  AND status IN ('uploaded','processing')
+  AND (job_id IS NULL OR job_id=$2)
 RETURNING id
 `
 
 type FailImportBatchProcessingParams struct {
 	ErrorCode pgtype.Text        `json:"error_code"`
+	JobID     pgtype.UUID        `json:"job_id"`
 	Now       pgtype.Timestamptz `json:"now"`
 	ID        pgtype.UUID        `json:"id"`
-	JobID     pgtype.UUID        `json:"job_id"`
 }
 
 func (q *Queries) FailImportBatchProcessing(ctx context.Context, arg FailImportBatchProcessingParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, failImportBatchProcessing,
 		arg.ErrorCode,
+		arg.JobID,
 		arg.Now,
 		arg.ID,
-		arg.JobID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -327,6 +329,17 @@ func (q *Queries) GetImportRecord(ctx context.Context, id pgtype.UUID) (ContentP
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getImportRecordBatchID = `-- name: GetImportRecordBatchID :one
+SELECT batch_id FROM content.poi_import_records WHERE id = $1
+`
+
+func (q *Queries) GetImportRecordBatchID(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getImportRecordBatchID, id)
+	var batch_id pgtype.UUID
+	err := row.Scan(&batch_id)
+	return batch_id, err
 }
 
 const insertImportBatch = `-- name: InsertImportBatch :one
@@ -566,6 +579,49 @@ func (q *Queries) LockImportBatchForProcessing(ctx context.Context, id pgtype.UU
 	return i, err
 }
 
+const lockImportBatchForResolution = `-- name: LockImportBatchForResolution :one
+SELECT id, storage_key, original_filename, file_sha256, file_size, mime_type, source_kind, trust_level, scope_city, scope_primary_category, scope_secondary_category, source_timezone, parser_version, normalizer_version, matcher_version, uploaded_by_id, source_batch_id, job_id, status, total_records, valid_records, pending_review_records, ignored_records, failed_records, error_code, error_summary, version, created_at, started_at, completed_at, updated_at FROM content.poi_import_batches WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockImportBatchForResolution(ctx context.Context, id pgtype.UUID) (ContentPoiImportBatch, error) {
+	row := q.db.QueryRow(ctx, lockImportBatchForResolution, id)
+	var i ContentPoiImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.StorageKey,
+		&i.OriginalFilename,
+		&i.FileSha256,
+		&i.FileSize,
+		&i.MimeType,
+		&i.SourceKind,
+		&i.TrustLevel,
+		&i.ScopeCity,
+		&i.ScopePrimaryCategory,
+		&i.ScopeSecondaryCategory,
+		&i.SourceTimezone,
+		&i.ParserVersion,
+		&i.NormalizerVersion,
+		&i.MatcherVersion,
+		&i.UploadedByID,
+		&i.SourceBatchID,
+		&i.JobID,
+		&i.Status,
+		&i.TotalRecords,
+		&i.ValidRecords,
+		&i.PendingReviewRecords,
+		&i.IgnoredRecords,
+		&i.FailedRecords,
+		&i.ErrorCode,
+		&i.ErrorSummary,
+		&i.Version,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockImportBatchSHA = `-- name: LockImportBatchSHA :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1, 0))
 `
@@ -688,6 +744,71 @@ func (q *Queries) LockImportRecordForResolution(ctx context.Context, id pgtype.U
 	return i, err
 }
 
+const refreshImportBatchReviewProgress = `-- name: RefreshImportBatchReviewProgress :one
+WITH progress AS (
+    SELECT
+        count(*) FILTER (WHERE status IN ('unmatched','suggested_match'))::integer AS pending,
+        count(*) FILTER (WHERE status='ignored')::integer AS ignored,
+        count(*) FILTER (WHERE status='invalid')::integer AS failed
+    FROM content.poi_import_records
+    WHERE batch_id=$2
+)
+UPDATE content.poi_import_batches AS batch
+SET pending_review_records=progress.pending,
+    ignored_records=progress.ignored,
+    failed_records=progress.failed,
+    status=CASE WHEN progress.pending=0 THEN 'completed' ELSE 'applying' END,
+    completed_at=CASE WHEN progress.pending=0 THEN $1::timestamptz ELSE NULL::timestamptz END,
+    updated_at=$1,version=batch.version+1
+FROM progress
+WHERE batch.id=$2 AND batch.status='applying'
+RETURNING batch.id, batch.storage_key, batch.original_filename, batch.file_sha256, batch.file_size, batch.mime_type, batch.source_kind, batch.trust_level, batch.scope_city, batch.scope_primary_category, batch.scope_secondary_category, batch.source_timezone, batch.parser_version, batch.normalizer_version, batch.matcher_version, batch.uploaded_by_id, batch.source_batch_id, batch.job_id, batch.status, batch.total_records, batch.valid_records, batch.pending_review_records, batch.ignored_records, batch.failed_records, batch.error_code, batch.error_summary, batch.version, batch.created_at, batch.started_at, batch.completed_at, batch.updated_at
+`
+
+type RefreshImportBatchReviewProgressParams struct {
+	Now pgtype.Timestamptz `json:"now"`
+	ID  pgtype.UUID        `json:"id"`
+}
+
+func (q *Queries) RefreshImportBatchReviewProgress(ctx context.Context, arg RefreshImportBatchReviewProgressParams) (ContentPoiImportBatch, error) {
+	row := q.db.QueryRow(ctx, refreshImportBatchReviewProgress, arg.Now, arg.ID)
+	var i ContentPoiImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.StorageKey,
+		&i.OriginalFilename,
+		&i.FileSha256,
+		&i.FileSize,
+		&i.MimeType,
+		&i.SourceKind,
+		&i.TrustLevel,
+		&i.ScopeCity,
+		&i.ScopePrimaryCategory,
+		&i.ScopeSecondaryCategory,
+		&i.SourceTimezone,
+		&i.ParserVersion,
+		&i.NormalizerVersion,
+		&i.MatcherVersion,
+		&i.UploadedByID,
+		&i.SourceBatchID,
+		&i.JobID,
+		&i.Status,
+		&i.TotalRecords,
+		&i.ValidRecords,
+		&i.PendingReviewRecords,
+		&i.IgnoredRecords,
+		&i.FailedRecords,
+		&i.ErrorCode,
+		&i.ErrorSummary,
+		&i.Version,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const resolveImportScopeCity = `-- name: ResolveImportScopeCity :one
 SELECT id
 FROM content.cities
@@ -705,6 +826,57 @@ func (q *Queries) ResolveImportScopeCity(ctx context.Context, scope string) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const startImportBatchApplying = `-- name: StartImportBatchApplying :one
+UPDATE content.poi_import_batches
+SET status='applying',completed_at=NULL,updated_at=$1,version=version+1
+WHERE id=$2 AND status='ready_for_review'
+RETURNING id, storage_key, original_filename, file_sha256, file_size, mime_type, source_kind, trust_level, scope_city, scope_primary_category, scope_secondary_category, source_timezone, parser_version, normalizer_version, matcher_version, uploaded_by_id, source_batch_id, job_id, status, total_records, valid_records, pending_review_records, ignored_records, failed_records, error_code, error_summary, version, created_at, started_at, completed_at, updated_at
+`
+
+type StartImportBatchApplyingParams struct {
+	Now pgtype.Timestamptz `json:"now"`
+	ID  pgtype.UUID        `json:"id"`
+}
+
+func (q *Queries) StartImportBatchApplying(ctx context.Context, arg StartImportBatchApplyingParams) (ContentPoiImportBatch, error) {
+	row := q.db.QueryRow(ctx, startImportBatchApplying, arg.Now, arg.ID)
+	var i ContentPoiImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.StorageKey,
+		&i.OriginalFilename,
+		&i.FileSha256,
+		&i.FileSize,
+		&i.MimeType,
+		&i.SourceKind,
+		&i.TrustLevel,
+		&i.ScopeCity,
+		&i.ScopePrimaryCategory,
+		&i.ScopeSecondaryCategory,
+		&i.SourceTimezone,
+		&i.ParserVersion,
+		&i.NormalizerVersion,
+		&i.MatcherVersion,
+		&i.UploadedByID,
+		&i.SourceBatchID,
+		&i.JobID,
+		&i.Status,
+		&i.TotalRecords,
+		&i.ValidRecords,
+		&i.PendingReviewRecords,
+		&i.IgnoredRecords,
+		&i.FailedRecords,
+		&i.ErrorCode,
+		&i.ErrorSummary,
+		&i.Version,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const upsertProcessedImportRecord = `-- name: UpsertProcessedImportRecord :exec

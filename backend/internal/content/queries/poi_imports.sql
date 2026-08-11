@@ -33,6 +33,38 @@ INSERT INTO platform.outbox_events (id,event_kind,aggregate_kind,aggregate_id,pa
 -- name: GetImportRecord :one
 SELECT * FROM content.poi_import_records WHERE id = $1;
 
+-- name: GetImportRecordBatchID :one
+SELECT batch_id FROM content.poi_import_records WHERE id = $1;
+
+-- name: LockImportBatchForResolution :one
+SELECT * FROM content.poi_import_batches WHERE id = $1 FOR UPDATE;
+
+-- name: StartImportBatchApplying :one
+UPDATE content.poi_import_batches
+SET status='applying',completed_at=NULL,updated_at=sqlc.arg(now),version=version+1
+WHERE id=sqlc.arg(id) AND status='ready_for_review'
+RETURNING *;
+
+-- name: RefreshImportBatchReviewProgress :one
+WITH progress AS (
+    SELECT
+        count(*) FILTER (WHERE status IN ('unmatched','suggested_match'))::integer AS pending,
+        count(*) FILTER (WHERE status='ignored')::integer AS ignored,
+        count(*) FILTER (WHERE status='invalid')::integer AS failed
+    FROM content.poi_import_records
+    WHERE batch_id=sqlc.arg(id)
+)
+UPDATE content.poi_import_batches AS batch
+SET pending_review_records=progress.pending,
+    ignored_records=progress.ignored,
+    failed_records=progress.failed,
+    status=CASE WHEN progress.pending=0 THEN 'completed' ELSE 'applying' END,
+    completed_at=CASE WHEN progress.pending=0 THEN sqlc.arg(now)::timestamptz ELSE NULL::timestamptz END,
+    updated_at=sqlc.arg(now),version=batch.version+1
+FROM progress
+WHERE batch.id=sqlc.arg(id) AND batch.status='applying'
+RETURNING batch.*;
+
 -- name: LockImportRecordForResolution :one
 SELECT * FROM content.poi_import_records WHERE id = $1 FOR UPDATE;
 
@@ -127,13 +159,15 @@ ON CONFLICT (batch_id,row_number) DO UPDATE SET
 UPDATE content.poi_import_batches
 SET status='ready_for_review',total_records=sqlc.arg(total_records),valid_records=sqlc.arg(valid_records),
     pending_review_records=sqlc.arg(pending_review_records),failed_records=sqlc.arg(failed_records),
-    completed_at=sqlc.arg(now),updated_at=sqlc.arg(now),version=version+1
+    completed_at=NULL,updated_at=sqlc.arg(now),version=version+1
 WHERE id=sqlc.arg(id) AND status='processing' AND job_id=sqlc.arg(job_id)
 RETURNING id;
 
 -- name: FailImportBatchProcessing :one
 UPDATE content.poi_import_batches
 SET status='failed',error_code=sqlc.arg(error_code),error_summary=sqlc.arg(error_code),
-    completed_at=sqlc.arg(now),updated_at=sqlc.arg(now),version=version+1
-WHERE id=sqlc.arg(id) AND status='processing' AND job_id=sqlc.arg(job_id)
+    job_id=sqlc.arg(job_id),completed_at=sqlc.arg(now),updated_at=sqlc.arg(now),version=version+1
+WHERE id=sqlc.arg(id)
+  AND status IN ('uploaded','processing')
+  AND (job_id IS NULL OR job_id=sqlc.arg(job_id))
 RETURNING id;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -20,19 +21,50 @@ type RetryPolicy struct {
 }
 
 type Runner struct {
-	store        Store
-	handlers     map[string]Handler
-	workerID     string
-	lease        time.Duration
-	pollInterval time.Duration
-	clock        Clock
-	retry        RetryPolicy
+	store           Store
+	handlers        map[string]Handler
+	workerID        string
+	lease           time.Duration
+	pollInterval    time.Duration
+	clock           Clock
+	retry           RetryPolicy
+	failureObserver FailureObserver
+	outcomeObserver OutcomeObserver
+	heartbeatTicks  func(time.Duration) (<-chan time.Time, func())
+	activeMu        sync.Mutex
+	activeCancel    context.CancelFunc
 }
 
-func NewRunner(store Store, handlers map[string]Handler, workerID string, lease, pollInterval time.Duration) *Runner {
-	return &Runner{
+type RunnerOption func(*Runner)
+
+func WithFailureObserver(observer FailureObserver) RunnerOption {
+	return func(runner *Runner) { runner.failureObserver = observer }
+}
+
+func WithOutcomeObserver(observer OutcomeObserver) RunnerOption {
+	return func(runner *Runner) { runner.outcomeObserver = observer }
+}
+
+func NewRunner(store Store, handlers map[string]Handler, workerID string, lease, pollInterval time.Duration, options ...RunnerOption) *Runner {
+	runner := &Runner{
 		store: store, handlers: handlers, workerID: workerID, lease: lease, pollInterval: pollInterval,
 		clock: systemClock{}, retry: RetryPolicy{Base: time.Second, Max: 15 * time.Minute, Jitter: func(delay time.Duration) time.Duration { return delay }},
+	}
+	for _, apply := range options {
+		if apply != nil {
+			apply(runner)
+		}
+	}
+	return runner
+}
+
+// ForceStop cancels only the currently running handler. Normal cancellation of
+// Run merely stops new claims so an in-flight attempt can drain and finalize.
+func (r *Runner) ForceStop() {
+	r.activeMu.Lock()
+	defer r.activeMu.Unlock()
+	if r.activeCancel != nil {
+		r.activeCancel()
 	}
 }
 
@@ -69,12 +101,32 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	}
 	handler, exists := r.handlers[job.Kind]
 	if !exists {
-		_, err = r.store.Fail(ctx, job.ID, r.workerID, now, now, CodeUnknownHandler, true)
+		failureTime := r.clock.Now().UTC()
+		updated, failErr := r.failJob(ctx, job, failureTime, failureTime, CodeUnknownHandler, true)
+		if updated {
+			r.observeFailure(ctx, job, CodeUnknownHandler, true, failureTime.Sub(now))
+		}
+		err = failErr
 		return true, err
 	}
-	handlerErr := invokeHandler(ctx, handler, job)
+	startedAt := r.clock.Now().UTC()
+	handlerErr, leaseLost := r.invokeWithHeartbeat(ctx, handler, job)
+	finishedAt := r.clock.Now().UTC()
+	duration := nonNegativeDuration(finishedAt.Sub(startedAt))
+	if leaseLost {
+		r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
+		return true, nil
+	}
 	if handlerErr == nil {
-		_, err = r.store.Complete(ctx, job.ID, r.workerID, r.clock.Now().UTC())
+		completed, completeErr := r.completeJob(ctx, job, finishedAt)
+		if !completed && completeErr == nil {
+			r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
+			return true, nil
+		}
+		if completed {
+			r.observeOutcome(ctx, Observation{JobID: job.ID, Kind: job.Kind, Attempt: job.Attempts, Outcome: OutcomeSucceeded, Duration: duration})
+		}
+		err = completeErr
 		return true, err
 	}
 	code, permanent := CodeHandlerFailed, false
@@ -86,9 +138,112 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	if errors.As(handlerErr, &panicFailure) {
 		code = CodeHandlerPanic
 	}
-	failureTime := r.clock.Now().UTC()
-	_, err = r.store.Fail(ctx, job.ID, r.workerID, failureTime, failureTime.Add(r.backoff(job.Attempts)), code, permanent)
+	if errors.Is(handlerErr, context.Canceled) {
+		code = CodeHandlerCanceled
+	}
+	failureTime := finishedAt
+	dead := permanent || job.Attempts >= job.MaxAttempts
+	updated, failErr := r.failJob(ctx, job, failureTime, failureTime.Add(r.backoff(job.Attempts)), code, permanent)
+	if updated {
+		r.observeFailure(ctx, job, code, dead, duration)
+	} else if failErr == nil {
+		r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
+	}
+	err = failErr
 	return true, err
+}
+
+func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job Job) (error, bool) {
+	handlerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	r.activeMu.Lock()
+	r.activeCancel = cancel
+	r.activeMu.Unlock()
+	defer func() {
+		cancel()
+		r.activeMu.Lock()
+		r.activeCancel = nil
+		r.activeMu.Unlock()
+	}()
+	result := make(chan error, 1)
+	go func() { result <- invokeHandler(handlerCtx, handler, job) }()
+	interval := r.lease / 3
+	if interval <= 0 {
+		interval = time.Millisecond
+	}
+	ticks, stop := r.newHeartbeatTicker(interval)
+	defer stop()
+	for {
+		select {
+		case err := <-result:
+			return err, false
+		case <-ticks:
+			now := r.clock.Now().UTC()
+			renewCtx, renewCancel := r.operationContext(ctx)
+			renewed, err := r.store.Renew(renewCtx, job.ID, r.workerID, now, r.lease)
+			renewCancel()
+			if err != nil || !renewed {
+				cancel()
+				<-result
+				return nil, true
+			}
+		}
+	}
+}
+
+func (r *Runner) newHeartbeatTicker(interval time.Duration) (<-chan time.Time, func()) {
+	if r.heartbeatTicks != nil {
+		return r.heartbeatTicks(interval)
+	}
+	ticker := time.NewTicker(interval)
+	return ticker.C, ticker.Stop
+}
+
+func (r *Runner) operationContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	timeout := r.lease / 3
+	if timeout <= 0 || timeout > 10*time.Second {
+		timeout = 10 * time.Second
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
+}
+
+func (r *Runner) completeJob(ctx context.Context, job Job, now time.Time) (bool, error) {
+	operationCtx, cancel := r.operationContext(ctx)
+	defer cancel()
+	return r.store.Complete(operationCtx, job.ID, r.workerID, now)
+}
+
+func (r *Runner) failJob(ctx context.Context, job Job, now, availableAt time.Time, code string, permanent bool) (bool, error) {
+	operationCtx, cancel := r.operationContext(ctx)
+	defer cancel()
+	return r.store.Fail(operationCtx, job.ID, r.workerID, now, availableAt, code, permanent)
+}
+
+func (r *Runner) observeFailure(ctx context.Context, job Job, code string, dead bool, duration time.Duration) {
+	outcome := OutcomeRetry
+	if dead {
+		outcome = OutcomeDead
+	}
+	if code == CodeLeaseLost {
+		outcome = OutcomeLeaseLost
+	}
+	observation := Observation{JobID: job.ID, Kind: job.Kind, Attempt: job.Attempts, Outcome: outcome, Code: code, Dead: dead, Duration: nonNegativeDuration(duration)}
+	if r.failureObserver != nil {
+		r.failureObserver.ObserveJobFailure(context.WithoutCancel(ctx), observation)
+	}
+	r.observeOutcome(ctx, observation)
+}
+
+func (r *Runner) observeOutcome(ctx context.Context, observation Observation) {
+	if r.outcomeObserver != nil {
+		r.outcomeObserver.ObserveJobOutcome(context.WithoutCancel(ctx), observation)
+	}
+}
+
+func nonNegativeDuration(value time.Duration) time.Duration {
+	if value < 0 {
+		return 0
+	}
+	return value
 }
 
 func (r *Runner) backoff(attempt int) time.Duration {

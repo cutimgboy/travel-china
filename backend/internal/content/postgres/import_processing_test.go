@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
+	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -227,6 +228,54 @@ func TestImportProcessingStoreMarksOnlyCurrentJobFailed(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT status,error_code FROM content.poi_import_batches WHERE id=$1`, batchID).Scan(&status, &code); err != nil || status != "failed" || code != "IMPORT_FILE_INVALID" {
 		t.Fatalf("failed batch = %s/%s, %v", status, code, err)
 	}
+
+	t.Run("invalid scope is durably failed across retry and max attempts", func(t *testing.T) {
+		invalidBatchID, invalidJobID := uuid.New(), uuid.New()
+		if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
+			(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
+			VALUES ($1,'bad-scope','bad-scope.xlsx',$2,1,$3,'crawler_spreadsheet','unverified','missing-city/food','UTC','v1','v1','v1','uploaded',1,$4,$4)`, invalidBatchID, strings.Repeat("93", 32), importing.XLSXContentType, now); err != nil {
+			t.Fatal(err)
+		}
+		insertRunningImportJob(t, ctx, pool, invalidJobID, invalidBatchID, 1, "worker-a", now)
+		if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET max_attempts=2 WHERE id=$1`, invalidJobID); err != nil {
+			t.Fatal(err)
+		}
+		firstAttempt := importing.ProcessAttempt{JobID: invalidJobID, Attempt: 1, LeaseOwner: "worker-a"}
+		if _, _, err := store.ClaimProcess(ctx, invalidBatchID, firstAttempt, now.Add(time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("invalid scope claim = %v, want state conflict", err)
+		}
+		if err := store.FailProcess(ctx, invalidBatchID, importing.ProcessAttempt{JobID: invalidJobID, Attempt: 1, LeaseOwner: "stale"}, "IMPORT_CLAIM_FAILED", now.Add(2*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("stale invalid-scope failure = %v", err)
+		}
+		if err := store.FailProcess(ctx, invalidBatchID, firstAttempt, "IMPORT_CLAIM_FAILED", now.Add(2*time.Second)); err != nil {
+			t.Fatalf("record first invalid-scope failure: %v", err)
+		}
+		jobStore := jobspostgres.NewStore(pool)
+		if failed, err := jobStore.Fail(ctx, invalidJobID, "worker-a", now.Add(2*time.Second), now.Add(3*time.Second), "HANDLER_FAILED", false); err != nil || !failed {
+			t.Fatalf("schedule second attempt = %v, %v", failed, err)
+		}
+		secondJob, claimed, err := jobStore.Claim(ctx, "worker-b", now.Add(3*time.Second), time.Minute)
+		if err != nil || !claimed || secondJob.ID != invalidJobID || secondJob.Attempts != 2 {
+			t.Fatalf("claim second attempt = %#v, %v, %v", secondJob, claimed, err)
+		}
+		secondAttempt := importing.ProcessAttempt{JobID: invalidJobID, Attempt: 2, LeaseOwner: "worker-b"}
+		if _, _, err := store.ClaimProcess(ctx, invalidBatchID, secondAttempt, now.Add(3*time.Second)); !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("retry invalid scope claim = %v", err)
+		}
+		if err := store.FailProcess(ctx, invalidBatchID, secondAttempt, "IMPORT_CLAIM_FAILED", now.Add(4*time.Second)); err != nil {
+			t.Fatalf("record retry invalid-scope failure: %v", err)
+		}
+		if failed, err := jobStore.Fail(ctx, invalidJobID, "worker-b", now.Add(4*time.Second), now.Add(5*time.Second), "HANDLER_FAILED", false); err != nil || !failed {
+			t.Fatalf("exhaust job attempts = %v, %v", failed, err)
+		}
+		var batchStatus, batchCode, jobStatus string
+		if err := pool.QueryRow(ctx, `SELECT batch.status,batch.error_code,job.status FROM content.poi_import_batches batch JOIN platform.jobs job ON job.id=$2 WHERE batch.id=$1`, invalidBatchID, invalidJobID).Scan(&batchStatus, &batchCode, &jobStatus); err != nil {
+			t.Fatal(err)
+		}
+		if batchStatus != "failed" || batchCode != "IMPORT_CLAIM_FAILED" || jobStatus != "dead" {
+			t.Fatalf("terminal invalid-scope state = batch:%s/%s job:%s", batchStatus, batchCode, jobStatus)
+		}
+	})
 }
 
 func insertRunningImportJob(t *testing.T, ctx context.Context, pool *pgxpool.Pool, jobID, batchID uuid.UUID, attempt int, owner string, now time.Time) {

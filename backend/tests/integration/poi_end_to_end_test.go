@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -122,6 +123,30 @@ func TestPOIEndToEnd(t *testing.T) {
 	var poiID uuid.UUID
 	if err := info.Pool.QueryRow(ctx, `SELECT linked_poi_id FROM content.poi_import_records WHERE id=$1`, unmatched.Id).Scan(&poiID); err != nil {
 		t.Fatalf("read resolved linked POI: %v", err)
+	}
+	for _, record := range page.Items {
+		if record.Id == unmatched.Id {
+			continue
+		}
+		ignored := e2eRequest(
+			server,
+			http.MethodPost,
+			"/api/admin/v1/poi-import-records/"+record.Id.String()+"/resolve",
+			strings.NewReader(fmt.Sprintf(`{"version":%d,"decision":"ignore"}`, record.Version)),
+			map[string]string{"Content-Type": "application/json", "Idempotency-Key": fmt.Sprintf("synthetic-ignore-row-%d", record.RowNumber)},
+		)
+		if ignored.Code != http.StatusOK {
+			t.Fatalf("ignore row %d = %d %s", record.RowNumber, ignored.Code, ignored.Body.String())
+		}
+	}
+	completedBatch, err := importService.GetBatch(ctx, batch.Id)
+	if err != nil {
+		t.Fatalf("read completed import batch: %v", err)
+	}
+	if completedBatch.Status != importing.BatchStatusCompleted || completedBatch.CompletedAt == nil ||
+		completedBatch.TotalRecords != 14 || completedBatch.ValidRecords != 14 || completedBatch.PendingReviewRecords != 0 ||
+		completedBatch.IgnoredRecords != 13 || completedBatch.FailedRecords != 0 {
+		t.Fatalf("completed import lifecycle = %#v", completedBatch)
 	}
 	blockedPublish := e2eRequest(server, http.MethodPost, "/api/admin/v1/pois/"+poiID.String()+"/publish", strings.NewReader(`{"version":1}`), e2eJSONHeaders("synthetic-blocked-publish"))
 	if blockedPublish.Code != http.StatusUnprocessableEntity {
@@ -359,8 +384,8 @@ func e2eLocales() []string {
 func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool.Pool, observer *e2eReferenceObserver) {
 	t.Helper()
 	expected := fixtures.InjectReferenceOrphans(t, ctx, pool, uuid.MustParse(e2eCityID))
-	if len(expected) != 28 {
-		t.Fatalf("reference fixture families = %d, want 28", len(expected))
+	if len(expected) != 29 {
+		t.Fatalf("reference fixture families = %d, want 29", len(expected))
 	}
 	enqueued, err := jobspostgres.NewStore(pool).Enqueue(ctx, jobs.Spec{
 		Kind: "reference.reconcile", DedupeKey: "e2e-reference-orphans:" + uuid.NewString(), Payload: []byte(`{}`), MaxAttempts: 3,
@@ -372,22 +397,36 @@ func assertE2EReferenceFamilies(t *testing.T, ctx context.Context, pool *pgxpool
 		t.Fatal("injected reference reconciliation was unexpectedly deduplicated")
 	}
 	report := observer.Wait(t, ctx)
-	if report.Total != 28 || len(report.Families) != 28 {
-		t.Fatalf("reference report = total:%d families:%d, want 28/28: %#v", report.Total, len(report.Families), report)
+	if report.Total != 33 || len(report.Families) != 29 {
+		t.Fatalf("reference report = total:%d families:%d, want 33/29: %#v", report.Total, len(report.Families), report)
 	}
 	for _, finding := range report.Families {
 		want, exists := expected[finding.Family]
 		if !exists {
 			t.Fatalf("unexpected reference family: %#v", finding)
 		}
-		if finding.Count != 1 || len(finding.SampleIDs) != 1 || finding.SampleIDs[0] != want {
-			t.Fatalf("reference family %s = %#v, want one sample %s", finding.Family, finding, want)
+		if finding.Count != int64(len(want)) || len(finding.SampleIDs) != len(want) {
+			t.Fatalf("reference family %s = %#v, want samples %v", finding.Family, finding, want)
+		}
+		for _, id := range want {
+			if !containsE2EUUID(finding.SampleIDs, id) {
+				t.Fatalf("reference family %s samples = %v, missing %s", finding.Family, finding.SampleIDs, id)
+			}
 		}
 		delete(expected, finding.Family)
 	}
 	if len(expected) != 0 {
 		t.Fatalf("missing reference families: %#v", expected)
 	}
+}
+
+func containsE2EUUID(values []uuid.UUID, target uuid.UUID) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 type e2eReferenceObserver struct{ reports chan poi.OrphanReport }

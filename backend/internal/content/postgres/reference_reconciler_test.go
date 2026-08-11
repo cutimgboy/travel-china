@@ -31,16 +31,25 @@ func TestReferenceStoreFindsEverySupportedFamilyWithoutGuessingUnknownKinds(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Total != int64(len(expected)) || len(report.Families) != len(expected) {
-		t.Fatalf("orphan totals = total:%d families:%d, want %d/%d; report=%#v", report.Total, len(report.Families), len(expected), len(expected), report)
+	expectedTotal := 0
+	for _, samples := range expected {
+		expectedTotal += len(samples)
+	}
+	if report.Total != int64(expectedTotal) || len(report.Families) != len(expected) {
+		t.Fatalf("orphan totals = total:%d families:%d, want %d/%d; report=%#v", report.Total, len(report.Families), expectedTotal, len(expected), report)
 	}
 	for _, finding := range report.Families {
 		want, ok := expected[finding.Family]
 		if !ok {
 			t.Fatalf("unexpected family %#v", finding)
 		}
-		if finding.Count != 1 || len(finding.SampleIDs) != 1 || finding.SampleIDs[0] != want {
-			t.Fatalf("family %s = %#v, want one sample %s", finding.Family, finding, want)
+		if finding.Count != int64(len(want)) || len(finding.SampleIDs) != len(want) {
+			t.Fatalf("family %s = %#v, want samples %v", finding.Family, finding, want)
+		}
+		for _, id := range want {
+			if !containsUUID(finding.SampleIDs, id) {
+				t.Fatalf("family %s samples = %v, missing %s", finding.Family, finding.SampleIDs, id)
+			}
 		}
 		delete(expected, finding.Family)
 	}

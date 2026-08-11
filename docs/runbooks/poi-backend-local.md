@@ -51,11 +51,23 @@ cd backend && go run ./cmd/api
 cd backend && go run ./cmd/worker
 ```
 
-Check liveness on the internal listener:
+Check API liveness/readiness on its internal listener and Worker health, readiness, and metrics on its separate internal listener:
 
 ```bash
 curl --fail http://127.0.0.1:8081/healthz
 curl --fail http://127.0.0.1:8081/readyz
+curl --fail http://127.0.0.1:8082/healthz
+curl --fail http://127.0.0.1:8082/readyz
+curl --fail http://127.0.0.1:8082/metrics
+```
+
+Worker metrics expose bounded job kind/outcome/error-code labels, job duration, and the maintenance snapshot of undispatched Outbox events. Job IDs and raw handler errors are excluded from metric labels.
+
+To manually replay one durable Job after it reaches `dead`, use its exact UUID. The command refuses jobs in every other state:
+
+```bash
+cd backend
+go run ./cmd/jobctl replay 00000000-0000-0000-0000-000000000001
 ```
 
 The current production bootstrap deliberately mounts the Admin API with deny-all authorization until identity integration is configured. The automated end-to-end test injects its explicit test authorizer; local infrastructure does not weaken that default.

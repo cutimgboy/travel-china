@@ -17,6 +17,7 @@ type Querier interface {
 	FailJob(ctx context.Context, arg FailJobParams) (pgtype.UUID, error)
 	JobsSchemaProbe(ctx context.Context) (int64, error)
 	MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) error
+	RenewJobLease(ctx context.Context, arg RenewJobLeaseParams) (pgtype.UUID, error)
 	ReplayDeadJob(ctx context.Context, arg ReplayDeadJobParams) (pgtype.UUID, error)
 }
 

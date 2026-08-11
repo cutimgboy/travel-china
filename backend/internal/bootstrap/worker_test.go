@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -82,6 +81,59 @@ func TestWorkerBoundsShutdownWhenPeerIgnoresCancellation(t *testing.T) {
 	}
 }
 
+func TestWorkerExternalCancellationDrainsRunnerUntilShutdownDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := &forceStopWorkerLoopStub{started: started, release: release}
+	worker := &Worker{
+		dispatcher: &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:     runner, shutdownTimeout: time.Second, closeDB: func() {},
+	}
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-started
+	cancel()
+	select {
+	case err := <-done:
+		t.Fatalf("worker returned before active handler drained: %v", err)
+	case <-time.After(25 * time.Millisecond):
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("drained worker error = %v", err)
+	}
+	if runner.forceCalls != 0 {
+		t.Fatalf("drain forced before deadline: %d", runner.forceCalls)
+	}
+}
+
+func TestWorkerForcesRunnerAtShutdownDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	runner := &forceStopWorkerLoopStub{started: started, release: make(chan struct{})}
+	closed := 0
+	worker := &Worker{
+		dispatcher: &workerComponentStub{name: "dispatcher", started: make(chan string, 1)},
+		runner:     runner, shutdownTimeout: 25 * time.Millisecond, closeDB: func() { closed++ },
+	}
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	<-started
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrWorkerShutdownTimeout) {
+			t.Fatalf("forced shutdown error = %v, want timeout", err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("forced shutdown exceeded bound")
+	}
+	if runner.forceCalls != 1 || closed != 1 {
+		t.Fatalf("forced shutdown = force:%d close:%d", runner.forceCalls, closed)
+	}
+}
+
 func TestWorkerCloseHonorsContextAndClosesExactlyOnce(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
@@ -156,25 +208,35 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 	}
 }
 
-func TestRegisterWorkerMappersUsesPayloadParserVersionAndRejectsInvalidPayload(t *testing.T) {
+func TestRegisterWorkerMappersAcceptsLegacyAndAdditivePayloadsButRejectsInvalidIdentity(t *testing.T) {
 	registry := outbox.NewRegistry()
 	if err := registerWorkerMappers(registry); err != nil {
 		t.Fatal(err)
 	}
 	batchID := uuid.New()
 	mapper := registry.Mappers()["poi_import.process.requested"]
-	payload, _ := json.Marshal(map[string]string{"batchId": batchID.String(), "parserVersion": "v7"})
-	spec, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: payload})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if spec.Kind != "poi_import.process" || spec.DedupeKey != batchID.String()+":v7" || string(spec.Payload) != string(payload) {
-		t.Fatalf("mapped spec = %#v", spec)
+	for _, test := range []struct {
+		name    string
+		payload []byte
+		version string
+	}{
+		{name: "legacy v1", payload: []byte(`{"batchId":"` + batchID.String() + `"}`), version: importing.SchemaVersionV1},
+		{name: "explicit version with additive field", payload: []byte(`{"batchId":"` + batchID.String() + `","parserVersion":"v7","trace":"additive"}`), version: "v7"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			spec, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: test.payload})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if spec.Kind != "poi_import.process" || spec.DedupeKey != batchID.String()+":"+test.version || string(spec.Payload) != string(test.payload) {
+				t.Fatalf("mapped spec = %#v", spec)
+			}
+		})
 	}
 	for _, invalid := range [][]byte{
-		[]byte(`{"batchId":"` + batchID.String() + `"}`),
 		[]byte(`{"batchId":"` + uuid.NewString() + `","parserVersion":"v7"}`),
-		[]byte(`{"batchId":"` + batchID.String() + `","parserVersion":"v7","private":"forbidden"}`),
+		[]byte(`{"batchId":"` + batchID.String() + `"}{"parserVersion":"v7"}`),
+		[]byte(`{"batchId":`),
 	} {
 		if _, err := mapper.Map(outbox.Event{AggregateID: batchID, Payload: invalid}); err == nil {
 			t.Fatalf("Map(%s) error = nil", invalid)
@@ -212,6 +274,24 @@ type workerComponentStub struct {
 type workerLoopFunc func(context.Context) error
 
 func (run workerLoopFunc) Run(ctx context.Context) error { return run(ctx) }
+
+type forceStopWorkerLoopStub struct {
+	started    chan<- struct{}
+	release    chan struct{}
+	forceOnce  sync.Once
+	forceCalls int
+}
+
+func (r *forceStopWorkerLoopStub) Run(ctx context.Context) error {
+	close(r.started)
+	<-r.release
+	return ctx.Err()
+}
+
+func (r *forceStopWorkerLoopStub) ForceStop() {
+	r.forceCalls++
+	r.forceOnce.Do(func() { close(r.release) })
+}
 
 func (c *workerComponentStub) Run(ctx context.Context) error {
 	c.started <- c.name

@@ -16,7 +16,11 @@ func TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog(t *testing.
 	now := time.Date(2026, 8, 11, 14, 37, 0, 0, time.FixedZone("test", 8*60*60))
 	store := newMaintenanceStoreStub(map[string]int64{"zeta.event": 2, "alpha.event": 1})
 	var output bytes.Buffer
-	loop := &maintenanceLoop{enqueuer: store, backlog: store, logger: slog.New(slog.NewJSONHandler(&output, nil))}
+	var observed map[string]int64
+	loop := &maintenanceLoop{
+		enqueuer: store, backlog: store, logger: slog.New(slog.NewJSONHandler(&output, nil)),
+		observeBacklog: func(counts map[string]int64) { observed = counts },
+	}
 
 	if err := loop.RunOnce(context.Background(), now); err != nil {
 		t.Fatal(err)
@@ -39,6 +43,9 @@ func TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog(t *testing.
 	}
 	if store.countCalls != 2 {
 		t.Fatalf("backlog count calls = %d, want one per maintenance round", store.countCalls)
+	}
+	if observed["alpha.event"] != 1 || observed["zeta.event"] != 2 {
+		t.Fatalf("observed backlog = %#v", observed)
 	}
 	if maintenanceInterval < time.Minute {
 		t.Fatalf("maintenance interval = %s, must not poll with the 500ms worker cadence", maintenanceInterval)

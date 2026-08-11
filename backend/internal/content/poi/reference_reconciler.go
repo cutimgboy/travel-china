@@ -30,6 +30,7 @@ const (
 	FamilyPublicationCity              OrphanFamily = "publication_city"
 	FamilyImportBatchSource            OrphanFamily = "import_batch_source"
 	FamilyImportJob                    OrphanFamily = "import_job"
+	FamilyProcessJobBatch              OrphanFamily = "process_job_batch"
 	FamilyImportRecordBatch            OrphanFamily = "import_record_batch"
 	FamilyImportRecordPOI              OrphanFamily = "import_record_poi"
 	FamilyImportMatchRecord            OrphanFamily = "import_match_record"

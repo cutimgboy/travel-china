@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -19,8 +20,10 @@ import (
 	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
 	outboxpostgres "github.com/cutimgboy/travel-china/backend/internal/platform/outbox/postgres"
+	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
 )
 
 const (
@@ -34,6 +37,35 @@ type workerLoop interface {
 	Run(context.Context) error
 }
 
+type workerHTTPServer struct {
+	server          *http.Server
+	shutdownTimeout time.Duration
+}
+
+func (server *workerHTTPServer) Run(ctx context.Context) error {
+	if server == nil || server.server == nil {
+		return errors.New("worker internal HTTP server is required")
+	}
+	result := make(chan error, 1)
+	go func() { result <- server.server.ListenAndServe() }()
+	select {
+	case err := <-result:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), server.shutdownTimeout)
+		defer cancel()
+		shutdownErr := server.server.Shutdown(shutdownCtx)
+		serveErr := <-result
+		if errors.Is(serveErr, http.ErrServerClosed) {
+			serveErr = nil
+		}
+		return errors.Join(ctx.Err(), shutdownErr, serveErr)
+	}
+}
+
 var ErrWorkerShutdownTimeout = errors.New("worker shutdown timed out")
 
 type Worker struct {
@@ -41,6 +73,8 @@ type Worker struct {
 	dispatcher      workerLoop
 	runner          workerLoop
 	maintenance     workerLoop
+	internal        workerLoop
+	InternalHandler http.Handler
 	shutdownTimeout time.Duration
 	closeDB         func()
 	closeOnce       sync.Once
@@ -75,6 +109,11 @@ func BuildWorker(ctx context.Context, cfg Config, logger *slog.Logger) (*Worker,
 	if err != nil {
 		pool.Close()
 		return nil, err
+	}
+	chain := middleware.Chain(logger, otel.GetTracerProvider(), otel.GetMeterProvider().Meter("travel-china/worker-http"), cfg.TrustedProxyCIDRs, cfg.RequestTimeout)
+	worker.internal = &workerHTTPServer{
+		server:          &http.Server{Addr: cfg.WorkerInternalAddr, Handler: chain(worker.InternalHandler)},
+		shutdownTimeout: cfg.ShutdownTimeout,
 	}
 	return worker, nil
 }
@@ -118,11 +157,20 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	lease := jobTimeout
 	jobStore := jobspostgres.NewStore(pool)
 	outboxStore := outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger))
+	metrics := newWorkerMetrics(pool.Ping)
+	jobLogger := newSlogJobObserver(logger)
+	maintenance := newMaintenanceLoop(jobStore, outboxStore, logger)
+	maintenance.observeBacklog = metrics.SetOutboxBacklog
 	return &Worker{
-		DB:              pool,
-		dispatcher:      outbox.NewDispatcher(outboxStore, mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
-		runner:          jobs.NewRunner(jobStore, handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval),
-		maintenance:     newMaintenanceLoop(jobStore, outboxStore, logger),
+		DB:         pool,
+		dispatcher: outbox.NewDispatcher(outboxStore, mappers, "outbox-"+uuid.NewString(), lease, workerPollInterval),
+		runner: jobs.NewRunner(
+			jobStore, handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval,
+			jobs.WithFailureObserver(jobLogger),
+			jobs.WithOutcomeObserver(jobOutcomeObservers{metrics, jobLogger}),
+		),
+		maintenance:     maintenance,
+		InternalHandler: newWorkerInternalRouter(pool.Ping, metrics.registry),
 		shutdownTimeout: shutdownTimeout,
 		closeDB:         pool.Close,
 	}, nil
@@ -154,7 +202,6 @@ func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
 		ParserVersion string `json:"parserVersion"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(event.Payload))
-	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&payload); err != nil {
 		return jobs.Spec{}, fmt.Errorf("decode import process request: %w", err)
 	}
@@ -166,7 +213,7 @@ func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
 		return jobs.Spec{}, errors.New("import process request batchId must match aggregate")
 	}
 	if payload.ParserVersion == "" {
-		return jobs.Spec{}, errors.New("import process request parserVersion is required")
+		payload.ParserVersion = importing.SchemaVersionV1
 	}
 	return jobs.Spec{
 		Kind: "poi_import.process", DedupeKey: batchID.String() + ":" + payload.ParserVersion,
@@ -178,40 +225,55 @@ func (w *Worker) Run(ctx context.Context) error {
 	if w.dispatcher == nil || w.runner == nil {
 		return errors.New("worker dispatcher and runner are required")
 	}
-	loops := []workerLoop{w.dispatcher, w.runner}
-	if w.maintenance != nil {
-		loops = append(loops, w.maintenance)
+	type namedLoop struct {
+		name string
+		loop workerLoop
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	loops := []namedLoop{{name: "dispatcher", loop: w.dispatcher}, {name: "runner", loop: w.runner}}
+	if w.maintenance != nil {
+		loops = append(loops, namedLoop{name: "maintenance", loop: w.maintenance})
+	}
+	if w.internal != nil {
+		loops = append(loops, namedLoop{name: "internal", loop: w.internal})
+	}
+	base := context.WithoutCancel(ctx)
+	peerCtx, cancelPeers := context.WithCancel(base)
+	runnerCtx, stopRunnerClaims := context.WithCancel(base)
+	defer cancelPeers()
+	defer stopRunnerClaims()
 	results := make(chan error, len(loops))
-	for _, loop := range loops {
-		loop := loop
-		go func() { results <- loop.Run(runCtx) }()
+	for _, item := range loops {
+		item := item
+		loopCtx := peerCtx
+		if item.name == "runner" {
+			loopCtx = runnerCtx
+		}
+		go func() { results <- item.loop.Run(loopCtx) }()
 	}
 
-	loopErrors := make([]error, 0, len(loops))
+	loopErrors := make([]error, 0, len(loops)+1)
+	externalStop := false
 	select {
 	case err := <-results:
 		loopErrors = append(loopErrors, err)
 	case <-ctx.Done():
+		externalStop = true
 	}
-	cancel()
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
-	defer shutdownCancel()
-	for len(loopErrors) < len(loops) {
-		select {
-		case err := <-results:
-			loopErrors = append(loopErrors, err)
-		case <-shutdownCtx.Done():
-			loopErrors = append(loopErrors, errors.Join(ErrWorkerShutdownTimeout, shutdownCtx.Err()))
-			goto closeWorker
-		}
+	cancelPeers()
+	stopRunnerClaims()
+	if !externalStop {
+		forceWorkerRunner(w.runner)
 	}
-
-closeWorker:
-	closeErr := w.Close(shutdownCtx)
-	if ctx.Err() != nil && allCancellation(loopErrors) {
+	timedOut := !collectWorkerLoops(results, len(loops)-len(loopErrors), w.shutdownTimeout, &loopErrors)
+	if timedOut {
+		loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
+		forceWorkerRunner(w.runner)
+		_ = collectWorkerLoops(results, len(loops)-len(loopErrors)+1, w.shutdownTimeout, &loopErrors)
+	}
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), w.shutdownTimeout)
+	closeErr := w.Close(closeCtx)
+	closeCancel()
+	if externalStop && !timedOut && allCancellation(loopErrors) {
 		return closeErr
 	}
 	joined := make([]error, 0, len(loopErrors)+1)
@@ -220,6 +282,30 @@ closeWorker:
 	}
 	joined = append(joined, closeErr)
 	return errors.Join(joined...)
+}
+
+func collectWorkerLoops(results <-chan error, remaining int, timeout time.Duration, collected *[]error) bool {
+	if remaining <= 0 {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	for remaining > 0 {
+		select {
+		case err := <-results:
+			*collected = append(*collected, err)
+			remaining--
+		case <-ctx.Done():
+			return false
+		}
+	}
+	return true
+}
+
+func forceWorkerRunner(loop workerLoop) {
+	if forceable, ok := loop.(interface{ ForceStop() }); ok {
+		forceable.ForceStop()
+	}
 }
 
 func (w *Worker) Close(ctx context.Context) error {

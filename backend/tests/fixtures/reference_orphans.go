@@ -15,13 +15,13 @@ import (
 // InjectReferenceOrphans creates exactly one invalid source row for every
 // reference family understood by the V1 reconciler. It deliberately also
 // inserts unknown future kinds to prove the reconciler does not guess targets.
-func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Pool, validCityID uuid.UUID) map[poi.OrphanFamily]uuid.UUID {
+func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Pool, validCityID uuid.UUID) map[poi.OrphanFamily][]uuid.UUID {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	ids := make(map[poi.OrphanFamily]uuid.UUID)
+	ids := make(map[poi.OrphanFamily][]uuid.UUID)
 	newID := func(family poi.OrphanFamily) uuid.UUID {
 		id := uuid.New()
-		ids[family] = id
+		ids[family] = append(ids[family], id)
 		return id
 	}
 	validPOI := uuid.New()
@@ -30,7 +30,7 @@ func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Poo
 	if err := pool.QueryRow(ctx, `SELECT id FROM platform.media_assets ORDER BY id LIMIT 1`).Scan(&validMedia); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT id FROM content.poi_facilities ORDER BY id LIMIT 1`).Scan(&validFacility); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id FROM content.poi_facilities WHERE status='active' ORDER BY id LIMIT 1`).Scan(&validFacility); err != nil {
 		t.Fatal(err)
 	}
 	insertPOI := func(family poi.OrphanFamily, category, column string) {
@@ -45,6 +45,9 @@ func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Poo
 	typePOIID := newID(poi.FamilyDictionaryType)
 	mustExec(t, ctx, pool, `INSERT INTO content.pois (id,city_id,poi_category,status,version,sub_type_id,created_at,updated_at) VALUES ($1,$2,'attraction','draft',1,$3,$4,$4)`, typePOIID, validCityID, crossTypeID, now)
 	insertPOI(poi.FamilyDictionaryCuisine, "restaurant", "cuisine_id")
+	inactiveCuisine, inactiveCuisineSource := uuid.New(), newID(poi.FamilyDictionaryCuisine)
+	mustExec(t, ctx, pool, `INSERT INTO content.poi_cuisines (id,code,status,created_at,updated_at) VALUES ($1,$2,'inactive',$3,$3)`, inactiveCuisine, "inactive_"+strings.ReplaceAll(inactiveCuisine.String(), "-", ""), now)
+	mustExec(t, ctx, pool, `INSERT INTO content.pois (id,city_id,poi_category,status,version,cuisine_id,created_at,updated_at) VALUES ($1,$2,'restaurant','draft',1,$3,$4,$4)`, inactiveCuisineSource, validCityID, inactiveCuisine, now)
 	insertPOI(poi.FamilyDictionaryShoppingType, "shopping", "shopping_type_id")
 	insertPOI(poi.FamilyDictionaryExperienceCategory, "experience", "experience_category_id")
 	dictionaryTranslationID := newID(poi.FamilyDictionaryTranslation)
@@ -76,10 +79,15 @@ func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Poo
 	publicationCityID := newID(poi.FamilyPublicationCity)
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_publication_versions (id,poi_id,publication_number,source_poi_version,schema_version,publication_status,city_id,poi_category,sort_order,snapshot,request_id,published_at) VALUES ($1,$2,2,1,1,'offline',$3,'attraction',0,'{}','orphan-city',$4)`, publicationCityID, validPOI, uuid.New(), now)
 	batchID := newID(poi.FamilyImportBatchSource)
-	ids[poi.FamilyImportJob] = batchID
+	ids[poi.FamilyImportJob] = append(ids[poi.FamilyImportJob], batchID)
 	wrongJobID := uuid.New()
 	mustExec(t, ctx, pool, `INSERT INTO platform.jobs (id,kind,dedupe_key,payload,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,'future.job',$2,'{}','pending',1,$3,$3,$3)`, wrongJobID, wrongJobID.String(), now)
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_batches (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,source_batch_id,job_id,status,version,created_at,updated_at) VALUES ($1,'k','f','9393939393939393939393939393939393939393939393939393939393939393',1,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','crawler_spreadsheet','unverified','UTC','v1','v1','v1',$2,$3,'uploaded',1,$4,$4)`, batchID, uuid.New(), wrongJobID, now)
+	crossBatchID, crossJobID := newID(poi.FamilyImportJob), newID(poi.FamilyProcessJobBatch)
+	mustExec(t, ctx, pool, `INSERT INTO platform.jobs (id,kind,dedupe_key,payload,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,'poi_import.process',$2,'{}','pending',1,$3,$3,$3)`, crossJobID, uuid.NewString()+":v1", now)
+	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_batches (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,job_id,status,version,created_at,updated_at) VALUES ($1,'cross','cross.xlsx','9696969696969696969696969696969696969696969696969696969696969696',1,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','crawler_spreadsheet','unverified','UTC','v1','v1','v1',$2,'uploaded',1,$3,$3)`, crossBatchID, crossJobID, now)
+	orphanProcessJobID := newID(poi.FamilyProcessJobBatch)
+	mustExec(t, ctx, pool, `INSERT INTO platform.jobs (id,kind,dedupe_key,payload,status,max_attempts,available_at,created_at,updated_at) VALUES ($1,'poi_import.process',$2,'{}','pending',1,$3,$3,$3)`, orphanProcessJobID, uuid.NewString()+":v1", now)
 	validBatch := uuid.New()
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_batches (id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at) VALUES ($1,'k2','f2','9494949494949494949494949494949494949494949494949494949494949494',1,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','crawler_spreadsheet','unverified','UTC','v1','v1','v1','ready_for_review',1,$2,$2)`, validBatch, now)
 	brokenRecordBatchID := newID(poi.FamilyImportRecordBatch)
@@ -92,6 +100,9 @@ func InjectReferenceOrphans(t testing.TB, ctx context.Context, pool *pgxpool.Poo
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_matches (id,record_id,poi_id,matcher_version,score,reason_codes,candidate_rank,created_at) VALUES ($1,$2,$3,'v1',0.5,ARRAY['NAME_EXACT'],1,$4)`, matchRecordID, uuid.New(), validPOI, now)
 	matchPOIID := newID(poi.FamilyImportMatchPOI)
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_matches (id,record_id,poi_id,matcher_version,score,reason_codes,candidate_rank,created_at) VALUES ($1,$2,$3,'v1',0.5,ARRAY['NAME_EXACT'],2,$4)`, matchPOIID, validRecord, uuid.New(), now)
+	deletedPOI, deletedMatchID := uuid.New(), newID(poi.FamilyImportMatchPOI)
+	mustExec(t, ctx, pool, `INSERT INTO content.pois (id,city_id,poi_category,status,version,deleted_by_id,deleted_at,created_at,updated_at) VALUES ($1,$2,'restaurant','offline',1,$3,$4,$4,$4)`, deletedPOI, validCityID, uuid.New(), now)
+	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_matches (id,record_id,poi_id,matcher_version,score,reason_codes,candidate_rank,created_at) VALUES ($1,$2,$3,'deleted-target',0.5,ARRAY['NAME_EXACT'],1,$4)`, deletedMatchID, validRecord, deletedPOI, now)
 	changeRecordID := newID(poi.FamilyImportChangeRecord)
 	mustExec(t, ctx, pool, `INSERT INTO content.poi_import_field_changes (id,record_id,poi_id,field_code,current_value,suggested_value,suggestion_version,source_poi_version,created_at) VALUES ($1,$2,$3,'name','{}','{}',1,1,$4)`, changeRecordID, uuid.New(), validPOI, now)
 	changePOIID := newID(poi.FamilyImportChangePOI)

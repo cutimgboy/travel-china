@@ -28,6 +28,7 @@ func TestStorePostgresBehavior(t *testing.T) {
 		{name: "two workers competing for one job produce one lease owner", run: testTwoWorkersCompetingForOneJobProduceOneLeaseOwner},
 		{name: "locked first job is skipped without waiting", run: testLockedFirstJobIsSkippedWithoutWaiting},
 		{name: "expired lease is reclaimed and old owner cannot complete", run: testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete},
+		{name: "runner heartbeat prevents reclaim while long handler is active", run: testRunnerHeartbeatPreventsReclaimWhileHandlerIsActive},
 		{name: "dead job can be manually replayed", run: testDeadJobCanBeManuallyReplayed},
 		{name: "two enqueuers deduplicate the same maintenance window", run: testTwoEnqueuersDeduplicateMaintenanceWindow},
 	} {
@@ -38,6 +39,53 @@ func TestStorePostgresBehavior(t *testing.T) {
 			test.run(t, ctx, pool)
 		})
 	}
+}
+
+func testRunnerHeartbeatPreventsReclaimWhileHandlerIsActive(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	id := uuid.New()
+	insertJob(t, ctx, pool, id, "slow", id.String(), now, 3)
+	store := NewStore(pool)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := jobs.NewRunner(store, map[string]jobs.Handler{"slow": blockingStoreHandler{started: started, release: release}}, "worker-a", 300*time.Millisecond, time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(ctx)
+		done <- err
+	}()
+	<-started
+	time.Sleep(450 * time.Millisecond)
+	if reclaimed, ok, err := store.Claim(ctx, "worker-b", time.Now().UTC(), 300*time.Millisecond); err != nil || ok {
+		close(release)
+		<-done
+		t.Fatalf("claim after original lease = %#v, %v, %v; heartbeat should retain owner", reclaimed, ok, err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var status, owner string
+	var attempts int
+	if err := pool.QueryRow(ctx, `SELECT status,coalesce(lease_owner,''),attempts FROM platform.jobs WHERE id=$1`, id).Scan(&status, &owner, &attempts); err != nil {
+		t.Fatal(err)
+	}
+	if status != "succeeded" || owner != "" || attempts != 1 {
+		t.Fatalf("heartbeating job = status:%s owner:%s attempts:%d", status, owner, attempts)
+	}
+}
+
+type blockingStoreHandler struct {
+	started chan<- struct{}
+	release <-chan struct{}
+}
+
+func (blockingStoreHandler) Kind() string { return "slow" }
+
+func (h blockingStoreHandler) Handle(context.Context, jobs.Job) error {
+	close(h.started)
+	<-h.release
+	return nil
 }
 
 func testTwoEnqueuersDeduplicateMaintenanceWindow(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
@@ -199,6 +247,12 @@ func testExpiredLeaseIsReclaimedAndOldOwnerCannotComplete(t *testing.T, ctx cont
 	}
 	if _, ok, err := store.Claim(ctx, "worker-b", now.Add(59*time.Second), time.Minute); err != nil || ok {
 		t.Fatalf("early reclaim = %v, %v; want false, nil", ok, err)
+	}
+	if completed, err := store.Complete(ctx, id, "worker-a", now.Add(time.Minute)); err != nil || completed {
+		t.Fatalf("expired owner complete before reclaim = %v, %v; want false, nil", completed, err)
+	}
+	if failed, err := store.Fail(ctx, id, "worker-a", now.Add(time.Minute), now.Add(2*time.Minute), "HANDLER_FAILED", false); err != nil || failed {
+		t.Fatalf("expired owner fail before reclaim = %v, %v; want false, nil", failed, err)
 	}
 	second, ok, err := store.Claim(ctx, "worker-b", now.Add(time.Minute), time.Minute)
 	if err != nil || !ok || second.Attempts != 2 || second.LeaseOwner != "worker-b" {

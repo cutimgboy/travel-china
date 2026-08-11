@@ -3,7 +3,9 @@ package importing
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"testing"
@@ -19,7 +21,7 @@ func TestProcessorReadsPrivateObjectParsesAndCommitsIdempotently(t *testing.T) {
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
 	batchID, jobID := uuid.New(), uuid.New()
 	store := &memoryProcessingStore{batch: Batch{
-		ID: batchID, StorageKey: "poi-imports/synthetic.xlsx", ContentType: XLSXContentType, Size: int64(len(workbook)),
+		ID: batchID, StorageKey: "poi-imports/synthetic.xlsx", FileSHA256: fmt.Sprintf("%x", sha256.Sum256(workbook)), ContentType: XLSXContentType, Size: int64(len(workbook)),
 		ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1, MatcherVersion: "v1",
 		SourceTimezone: "Asia/Shanghai", Status: BatchStatusUploaded,
 	}}
@@ -74,6 +76,61 @@ func TestProcessorRejectsNonPrivateOrInvalidWorkbookAndMarksBatchFailed(t *testi
 	}
 }
 
+func TestProcessorRecordsClaimAndCommitStageFailures(t *testing.T) {
+	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
+	for _, test := range []struct {
+		name      string
+		claimErr  error
+		commitErr error
+		wantCode  string
+	}{
+		{name: "claim", claimErr: errors.New("scope city is unavailable"), wantCode: "IMPORT_CLAIM_FAILED"},
+		{name: "commit", commitErr: errors.New("commit serialization failed"), wantCode: "IMPORT_COMMIT_FAILED"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			batchID := uuid.New()
+			store := &memoryProcessingStore{batch: Batch{
+				ID: batchID, StorageKey: "private.xlsx", FileSHA256: fmt.Sprintf("%x", sha256.Sum256(workbook)),
+				ContentType: XLSXContentType, Size: int64(len(workbook)), ParserVersion: SchemaVersionV1,
+				NormalizerVersion: NormalizerVersionV1, MatcherVersion: "v1", SourceTimezone: "UTC", Status: BatchStatusUploaded,
+			}, claimErr: test.claimErr, commitErr: test.commitErr}
+			objects := &processorObjectStore{body: workbook, info: ObjectInfo{Key: "private.xlsx", Size: int64(len(workbook)), ContentType: XLSXContentType, Private: true}}
+			processor := NewProcessor(store, objects, NewWorkbookParser(), &recordingImportTarget{}, ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+
+			err := processor.ProcessBatch(context.Background(), batchID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-a"})
+			if err == nil {
+				t.Fatal("ProcessBatch error = nil")
+			}
+			if store.failures != 1 || store.failCode != test.wantCode || store.batch.Status != BatchStatusFailed {
+				t.Fatalf("recorded failure = calls:%d code:%q status:%s, want 1/%s/failed", store.failures, store.failCode, store.batch.Status, test.wantCode)
+			}
+		})
+	}
+}
+
+func TestProcessorRejectsSameSizedObjectWhoseDigestChangedBeforeParsing(t *testing.T) {
+	original := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
+	replacement := append([]byte(nil), original...)
+	replacement[len(replacement)-1] ^= 0xff
+	batchID := uuid.New()
+	store := &memoryProcessingStore{batch: Batch{
+		ID: batchID, StorageKey: "private.xlsx", FileSHA256: fmt.Sprintf("%x", sha256.Sum256(original)),
+		ContentType: XLSXContentType, Size: int64(len(original)), ParserVersion: SchemaVersionV1,
+		NormalizerVersion: NormalizerVersionV1, MatcherVersion: "v1", SourceTimezone: "UTC", Status: BatchStatusUploaded,
+	}}
+	objects := &processorObjectStore{body: replacement, info: ObjectInfo{Key: "private.xlsx", Size: int64(len(replacement)), ContentType: XLSXContentType, Private: true}}
+	parser := &recordingWorkbookParser{}
+	processor := NewProcessor(store, objects, parser, &recordingImportTarget{}, ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+
+	err := processor.ProcessBatch(context.Background(), batchID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-a"})
+	if err == nil || !jobs.IsPermanent(err) {
+		t.Fatalf("ProcessBatch error = %v, want permanent", err)
+	}
+	if parser.calls != 0 || store.failures != 1 || store.failCode != "IMPORT_FILE_INVALID" {
+		t.Fatalf("corrupt object handling = parser:%d failures:%d code:%q", parser.calls, store.failures, store.failCode)
+	}
+}
+
 func TestNormalizePhoneRejectsValuesOutsidePOICanonicalDomain(t *testing.T) {
 	for _, value := range []string{
 		"+1234567",
@@ -100,7 +157,7 @@ func TestProcessorCompletesBatchWhenRawPhoneCannotEnterCanonicalDomain(t *testin
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{FirstPhone: "+01234567"})
 	batchID := uuid.New()
 	store := &memoryProcessingStore{batch: Batch{
-		ID: batchID, StorageKey: "poi-imports/invalid-phone.xlsx", ContentType: XLSXContentType, Size: int64(len(workbook)),
+		ID: batchID, StorageKey: "poi-imports/invalid-phone.xlsx", FileSHA256: fmt.Sprintf("%x", sha256.Sum256(workbook)), ContentType: XLSXContentType, Size: int64(len(workbook)),
 		ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1, MatcherVersion: "v1", SourceTimezone: "Asia/Shanghai", Status: BatchStatusUploaded,
 	}}
 	objects := &processorObjectStore{body: workbook, info: ObjectInfo{Key: store.batch.StorageKey, Size: int64(len(workbook)), ContentType: XLSXContentType, Private: true}}
@@ -119,13 +176,19 @@ func TestProcessorCompletesBatchWhenRawPhoneCannotEnterCanonicalDomain(t *testin
 }
 
 type memoryProcessingStore struct {
-	batch    Batch
-	parsed   ParsedWorkbook
-	commits  int
-	failures int
+	batch     Batch
+	parsed    ParsedWorkbook
+	commits   int
+	failures  int
+	claimErr  error
+	commitErr error
+	failCode  string
 }
 
 func (s *memoryProcessingStore) ClaimProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, now time.Time) (ProcessClaim, bool, error) {
+	if s.claimErr != nil {
+		return ProcessClaim{}, false, s.claimErr
+	}
 	if s.batch.ID != batchID {
 		return ProcessClaim{}, false, &DomainError{Code: CodeNotFound}
 	}
@@ -137,6 +200,9 @@ func (s *memoryProcessingStore) ClaimProcess(_ context.Context, batchID uuid.UUI
 }
 
 func (s *memoryProcessingStore) CommitProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, prepared PreparedImport, now time.Time) error {
+	if s.commitErr != nil {
+		return s.commitErr
+	}
 	if s.batch.ID != batchID || s.batch.Status != BatchStatusProcessing {
 		return &DomainError{Code: CodeStateConflict}
 	}
@@ -146,13 +212,21 @@ func (s *memoryProcessingStore) CommitProcess(_ context.Context, batchID uuid.UU
 	return nil
 }
 
-func (s *memoryProcessingStore) FailProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, _ string, now time.Time) error {
+func (s *memoryProcessingStore) FailProcess(_ context.Context, batchID uuid.UUID, _ ProcessAttempt, code string, now time.Time) error {
 	if s.batch.ID != batchID {
 		return &DomainError{Code: CodeNotFound}
 	}
 	s.failures++
+	s.failCode = code
 	s.batch.Status, s.batch.UpdatedAt = BatchStatusFailed, now
 	return nil
+}
+
+type recordingWorkbookParser struct{ calls int }
+
+func (p *recordingWorkbookParser) Parse(context.Context, io.ReaderAt, int64, ParserOptions) (ParsedWorkbook, error) {
+	p.calls++
+	return ParsedWorkbook{ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1}, nil
 }
 
 type processorObjectStore struct {

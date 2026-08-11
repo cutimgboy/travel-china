@@ -51,6 +51,16 @@ func (s *Store) Complete(ctx context.Context, id uuid.UUID, owner string, now ti
 	return err == nil, err
 }
 
+func (s *Store) Renew(ctx context.Context, id uuid.UUID, owner string, now time.Time, lease time.Duration) (bool, error) {
+	_, err := dbgen.New(s.pool).RenewJobLease(ctx, dbgen.RenewJobLeaseParams{
+		LeaseExpiresAt: pgTime(now.Add(lease)), Now: pgTime(now), ID: pgUUID(id), Owner: pgText(owner),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) Fail(ctx context.Context, id uuid.UUID, owner string, now, availableAt time.Time, errorCode string, permanent bool) (bool, error) {
 	_, err := dbgen.New(s.pool).FailJob(ctx, dbgen.FailJobParams{
 		Permanent: permanent, AvailableAt: pgTime(availableAt), ErrorCode: pgText(errorCode), Now: pgTime(now), ID: pgUUID(id), Owner: pgText(owner),
