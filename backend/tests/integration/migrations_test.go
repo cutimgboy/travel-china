@@ -35,13 +35,14 @@ func TestMigrations(t *testing.T) {
 
 	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 9)
+	assertMigrationVersion(t, ctx, db, 10)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
 	assertPOIPhoneSchema(t, ctx, db)
 	assertPOISortOrderSchema(t, ctx, db)
 	assertPOIPublicationIdempotencySchema(t, ctx, db)
+	assertJobReplayFunction(t, ctx, db)
 	assertReviewSchemaRegressions(t, ctx, db)
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
@@ -59,10 +60,32 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 9)
+	assertMigrationVersion(t, ctx, db, 10)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertPOIPublicationIdempotencySchema(t, ctx, db)
+	assertJobReplayFunction(t, ctx, db)
+}
+
+func assertJobReplayFunction(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var securityDefiner bool
+	var configuration string
+	var acl string
+	if err := db.QueryRowContext(ctx, `
+		SELECT procedure.prosecdef,COALESCE(array_to_string(procedure.proconfig,'|'),''),COALESCE(procedure.proacl::text,'')
+		FROM pg_proc AS procedure
+		JOIN pg_namespace AS namespace ON namespace.oid=procedure.pronamespace
+		WHERE namespace.nspname='platform' AND procedure.proname='replay_dead_job'`).Scan(&securityDefiner, &configuration, &acl); err != nil {
+		t.Fatalf("inspect replay function: %v", err)
+	}
+	publicExecute := strings.Contains(acl, "{=X/") || strings.Contains(acl, ",=X/")
+	if !securityDefiner || configuration != "search_path=pg_catalog, pg_temp" || publicExecute {
+		t.Fatalf("replay function security = definer:%v config:%v acl:%q", securityDefiner, configuration, acl)
+	}
+	if _, err := db.ExecContext(ctx, `SELECT platform.replay_dead_job('00000000-0000-0000-0000-000000000000',gen_random_uuid(),'operator','reason',now())`); err == nil {
+		t.Fatal("replay function accepted zero job UUID")
+	}
 }
 
 func assertPOIPublicationIdempotencySchema(t testing.TB, ctx context.Context, db *sql.DB) {

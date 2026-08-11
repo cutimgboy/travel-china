@@ -32,7 +32,12 @@ type Runner struct {
 	outcomeObserver OutcomeObserver
 	heartbeatTicks  func(time.Duration) (<-chan time.Time, func())
 	activeMu        sync.Mutex
-	activeCancel    context.CancelFunc
+	active          *activeAttempt
+}
+
+type activeAttempt struct {
+	cancel context.CancelFunc
+	force  chan context.Context
 }
 
 type RunnerOption func(*Runner)
@@ -58,13 +63,21 @@ func NewRunner(store Store, handlers map[string]Handler, workerID string, lease,
 	return runner
 }
 
-// ForceStop cancels only the currently running handler. Normal cancellation of
-// Run merely stops new claims so an in-flight attempt can drain and finalize.
-func (r *Runner) ForceStop() {
+// ForceStop cancels only the currently running handler and gives that attempt
+// the caller's remaining cleanup budget. Normal cancellation of Run merely
+// stops new claims so an in-flight attempt can drain and finalize.
+func (r *Runner) ForceStop(ctx context.Context) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	r.activeMu.Lock()
 	defer r.activeMu.Unlock()
-	if r.activeCancel != nil {
-		r.activeCancel()
+	if r.active != nil {
+		select {
+		case r.active.force <- ctx:
+		default:
+		}
+		r.active.cancel()
 	}
 }
 
@@ -99,9 +112,6 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, job := range expired {
-		r.observeFailure(ctx, job, CodeLeaseExpiredMaxAttempts, true, 0)
-	}
 	job, claimed, err := r.store.Claim(ctx, r.workerID, now, r.lease)
 	if err != nil || !claimed {
 		return claimed || len(expired) != 0, err
@@ -117,7 +127,7 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 		return true, err
 	}
 	startedAt := r.clock.Now().UTC()
-	handlerErr, leaseLost := r.invokeWithHeartbeat(ctx, handler, job)
+	handlerErr, leaseLost, operationBase := r.invokeWithHeartbeat(ctx, handler, job)
 	finishedAt := r.clock.Now().UTC()
 	duration := nonNegativeDuration(finishedAt.Sub(startedAt))
 	if leaseLost {
@@ -125,7 +135,7 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	if handlerErr == nil {
-		completed, completeErr := r.completeJob(ctx, job, finishedAt)
+		completed, completeErr := r.completeJob(operationBase, job, finishedAt)
 		if !completed && completeErr == nil {
 			r.observeFailure(ctx, job, CodeLeaseLost, false, duration)
 			return true, nil
@@ -150,7 +160,7 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	}
 	failureTime := finishedAt
 	dead := permanent || job.Attempts >= job.MaxAttempts
-	updated, failErr := r.failJob(ctx, job, failureTime, failureTime.Add(r.backoff(job.Attempts)), code, permanent)
+	updated, failErr := r.failJob(operationBase, job, failureTime, failureTime.Add(r.backoff(job.Attempts)), code, permanent)
 	if updated {
 		r.observeFailure(ctx, job, code, dead, duration)
 	} else if failErr == nil {
@@ -160,15 +170,18 @@ func (r *Runner) RunOnce(ctx context.Context) (bool, error) {
 	return true, err
 }
 
-func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job Job) (error, bool) {
+func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job Job) (error, bool, context.Context) {
 	handlerCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	active := &activeAttempt{cancel: cancel, force: make(chan context.Context, 1)}
 	r.activeMu.Lock()
-	r.activeCancel = cancel
+	r.active = active
 	r.activeMu.Unlock()
 	defer func() {
 		cancel()
 		r.activeMu.Lock()
-		r.activeCancel = nil
+		if r.active == active {
+			r.active = nil
+		}
 		r.activeMu.Unlock()
 	}()
 	result := make(chan error, 1)
@@ -182,9 +195,22 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 	for {
 		select {
 		case err := <-result:
-			return err, false
+			select {
+			case forceCtx := <-active.force:
+				return err, false, forceCtx
+			default:
+				return err, false, ctx
+			}
+		case forceCtx := <-active.force:
+			cancel()
+			return r.waitForForcedHandler(forceCtx, result), false, forceCtx
 		case <-handlerCtx.Done():
-			return handlerCtx.Err(), false
+			select {
+			case forceCtx := <-active.force:
+				return r.waitForForcedHandler(forceCtx, result), false, forceCtx
+			default:
+				return handlerCtx.Err(), false, ctx
+			}
 		case <-ticks:
 			now := r.clock.Now().UTC()
 			renewCtx, renewCancel := r.operationContext(ctx)
@@ -192,9 +218,41 @@ func (r *Runner) invokeWithHeartbeat(ctx context.Context, handler Handler, job J
 			renewCancel()
 			if err != nil || !renewed {
 				cancel()
-				return nil, true
+				return nil, true, ctx
 			}
 		}
+	}
+}
+
+func (r *Runner) waitForForcedHandler(forceCtx context.Context, result <-chan error) error {
+	if err := forceCtx.Err(); err != nil {
+		return context.Canceled
+	}
+	wait := r.lease / 3
+	if wait <= 0 || wait > 10*time.Second {
+		wait = 10 * time.Second
+	}
+	if deadline, ok := forceCtx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return context.Canceled
+		}
+		if half := remaining / 2; half < wait {
+			wait = half
+		}
+	}
+	if wait <= 0 {
+		return context.Canceled
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case err := <-result:
+		return err
+	case <-forceCtx.Done():
+		return context.Canceled
+	case <-timer.C:
+		return context.Canceled
 	}
 }
 
@@ -210,6 +268,17 @@ func (r *Runner) operationContext(ctx context.Context) (context.Context, context
 	timeout := r.lease / 3
 	if timeout <= 0 || timeout > 10*time.Second {
 		timeout = 10 * time.Second
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining < timeout {
+			timeout = remaining
+		}
+	}
+	if timeout <= 0 {
+		operationCtx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return operationCtx, func() {}
 	}
 	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
 }

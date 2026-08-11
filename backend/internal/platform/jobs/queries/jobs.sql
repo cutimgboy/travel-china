@@ -1,11 +1,35 @@
 -- name: MarkExpiredMaxAttemptJobsDead :many
-UPDATE platform.jobs
-SET status = 'dead', lease_owner = NULL, lease_expires_at = NULL,
-    last_error_code = 'LEASE_EXPIRED_MAX_ATTEMPTS', completed_at = sqlc.arg(now), updated_at = sqlc.arg(now)
-WHERE status = 'running'
-  AND lease_expires_at <= sqlc.arg(now)
-  AND attempts >= max_attempts
-RETURNING *;
+WITH dead_jobs AS (
+    UPDATE platform.jobs
+    SET status = 'dead', lease_owner = NULL, lease_expires_at = NULL,
+        last_error_code = 'LEASE_EXPIRED_MAX_ATTEMPTS', completed_at = sqlc.arg(now), updated_at = sqlc.arg(now)
+    WHERE status = 'running'
+      AND lease_expires_at <= sqlc.arg(now)
+      AND attempts >= max_attempts
+    RETURNING *
+), observation_events AS (
+    INSERT INTO platform.outbox_events (
+        id,event_kind,aggregate_kind,aggregate_id,payload,occurred_at,created_at
+    )
+    SELECT
+        md5('platform.job.dead:' || dead.id::text)::uuid,
+        'platform.job.dead',
+        'job',
+        dead.id,
+        jsonb_build_object(
+            'jobId', dead.id,
+            'kind', dead.kind,
+            'dedupeKey', dead.dedupe_key,
+            'attempt', dead.attempts,
+            'code', 'LEASE_EXPIRED_MAX_ATTEMPTS'
+        ),
+        sqlc.arg(now),
+        sqlc.arg(now)
+    FROM dead_jobs AS dead
+    WHERE dead.kind <> 'platform.job.dead.observe'
+    ON CONFLICT (id) DO NOTHING
+)
+SELECT * FROM dead_jobs;
 
 -- name: ClaimJob :one
 WITH candidate AS (
@@ -56,25 +80,10 @@ WHERE id = sqlc.arg(id) AND status = 'running' AND lease_owner = sqlc.arg(owner)
   AND lease_expires_at > sqlc.arg(now)
 RETURNING id;
 
--- name: ReplayDeadJob :one
-UPDATE platform.jobs
-SET status = 'pending', attempts = 0, available_at = sqlc.arg(now),
-    lease_owner = NULL, lease_expires_at = NULL, last_error_code = NULL,
-    completed_at = NULL, updated_at = sqlc.arg(now)
-WHERE id = sqlc.arg(id) AND status = 'dead'
-RETURNING *;
-
--- name: LockJobForReplay :one
-SELECT * FROM platform.jobs WHERE id=sqlc.arg(id) FOR UPDATE;
-
--- name: InsertJobReplayAudit :exec
-INSERT INTO platform.audit_log (
-    id,actor_id,actor_name,action,object_kind,object_id,
-    before_state,after_state,request_id,occurred_at
-) VALUES (
-    sqlc.arg(id),sqlc.arg(actor_id),sqlc.arg(actor_name),'platform.job.replayed','job',sqlc.arg(job_id),
-    sqlc.arg(before_state),sqlc.arg(after_state),sqlc.arg(request_id),sqlc.arg(occurred_at)
-);
+-- name: ReplayDeadJobWithAudit :one
+SELECT platform.replay_dead_job(
+    sqlc.arg(job_id),sqlc.arg(operator_id),sqlc.arg(operator_name),sqlc.arg(reason),sqlc.arg(occurred_at)
+) AS replayed;
 
 -- name: EnqueueJob :one
 INSERT INTO platform.jobs (

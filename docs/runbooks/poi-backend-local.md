@@ -56,19 +56,24 @@ Check API liveness/readiness on its internal listener and Worker health, readine
 ```bash
 curl --fail http://127.0.0.1:8081/healthz
 curl --fail http://127.0.0.1:8081/readyz
+curl --fail http://127.0.0.1:8081/metrics
 curl --fail http://127.0.0.1:8082/healthz
 curl --fail http://127.0.0.1:8082/readyz
 curl --fail http://127.0.0.1:8082/metrics
 ```
 
+The API exports `travel_china_api_poi_import_resolution_conflicts_total`. Its bounded `code` label is `POI_IMPORT_VERSION_CONFLICT` for a stale import-record resolution and `unknown` for any unsupported observer input. The domain observer feeds both the OpenTelemetry meter pipeline and the current Prometheus scrape registry; record, batch, request, and operator identities are never labels.
+
 Worker metrics expose bounded job kind/outcome/error-code labels, job duration, and five-minute durable maintenance snapshots. `travel_china_worker_outbox_undispatched` maps Outbox event kinds. Import operations map as follows:
+
+When a crashed Job exhausts its attempts while leased, the sweep writes the `dead` transition and a deterministic `platform.job.dead` Outbox event in one PostgreSQL statement. The event hands off to one logical `platform.job.dead.observe` Job keyed by the stable event ID. Delivery is durable at-least-once, not physical exactly-once: observers and log aggregation should deduplicate with the original `jobId` (and event/observer-job dedupe identity when needed). The observer log and outcome metrics describe the original failed Job; observation Jobs are excluded from recursive dead-event creation. `platform.job.dead` is a bounded Outbox backlog label.
 
 | Metric | Durable source and bounded labels |
 | --- | --- |
 | `travel_china_worker_import_batches` | Batch totals by the six batch statuses, plus `unknown` |
 | `travel_china_worker_import_records` | Record totals by the six review statuses, plus `unknown` |
 | `travel_china_worker_import_quality_issues` | Seven parser quality codes, plus `unknown` |
-| `travel_china_worker_import_flow` | `candidates`, `accepted`, `created_drafts`, `ignored`, and `field_suggestions` |
+| `travel_china_worker_import_flow` | `candidates`, `accepted`, finalized `created_drafts` (`status=create_draft`, decision present, linked POI present), finalized `ignored` records (`status=ignored`, decision present), and `field_suggestions` |
 | `travel_china_worker_import_oldest_pending_seconds` | Age of the oldest non-terminal batch |
 | `travel_china_worker_import_failures` | `claim`, `object_open`, `object_read`, `file_validation`, `timezone_validation`, `version_validation`, `match_target`, `match_generation`, `commit`, or `unknown` |
 
@@ -90,11 +95,10 @@ Replay and its `platform.job.replayed` audit row commit in the same transaction;
 ```sql
 GRANT CONNECT ON DATABASE travel_china TO travel_jobctl;
 GRANT USAGE ON SCHEMA platform TO travel_jobctl;
-GRANT SELECT, UPDATE ON platform.jobs TO travel_jobctl;
-GRANT INSERT ON platform.audit_log TO travel_jobctl;
+GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz) TO travel_jobctl;
 ```
 
-Do not grant `travel_jobctl` access to content tables, migrations, schema creation, role administration, or destructive Job operations.
+The function is `SECURITY DEFINER`, uses a fixed `pg_catalog, pg_temp` search path, validates its bounded non-zero inputs, and permits only an atomic `dead` → `pending` transition plus its immutable audit fact. `PUBLIC` has no execute privilege. Do not grant `travel_jobctl` `SELECT`, `INSERT`, `UPDATE`, or `DELETE` on `platform.jobs` or `platform.audit_log`, nor access to content tables, migrations, schema creation, role administration, or destructive Job operations. The operator UUID, display name, and reason are explicit audit inputs; V1 has no operator identity master and therefore does not invent directory validation inside this database function.
 
 The current production bootstrap deliberately mounts the Admin API with deny-all authorization until identity integration is configured. The automated end-to-end test injects its explicit test authorizer; local infrastructure does not weaken that default.
 

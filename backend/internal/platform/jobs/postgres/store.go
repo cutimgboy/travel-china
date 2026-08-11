@@ -2,9 +2,7 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -27,7 +25,7 @@ func (s *Store) SweepExpired(ctx context.Context, now time.Time) ([]jobs.Job, er
 	}
 	result := make([]jobs.Job, len(rows))
 	for index, row := range rows {
-		result[index] = mapJob(row)
+		result[index] = mapExpiredJob(row)
 	}
 	return result, nil
 }
@@ -89,40 +87,10 @@ func (s *Store) Replay(ctx context.Context, request jobs.ReplayRequest) (bool, e
 	if request.JobID == uuid.Nil || request.OperatorID == uuid.Nil || request.OperatorName == "" || len(request.OperatorName) > 200 || request.Reason == "" || len(request.Reason) > 1000 || request.OccurredAt.IsZero() {
 		return false, errors.New("job replay requires job, operator id/name, reason, and occurrence time")
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	queries := dbgen.New(tx)
-	current, err := queries.LockJobForReplay(ctx, pgUUID(request.JobID))
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && current.Status != string(jobs.StatusDead)) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	beforeState, err := json.Marshal(map[string]any{"status": current.Status, "attempts": current.Attempts, "lastErrorCode": current.LastErrorCode.String})
-	if err != nil {
-		return false, err
-	}
-	afterState, err := json.Marshal(map[string]any{"status": jobs.StatusPending, "attempts": 0, "reason": request.Reason})
-	if err != nil {
-		return false, err
-	}
-	if _, err := queries.ReplayDeadJob(ctx, dbgen.ReplayDeadJobParams{Now: pgTime(request.OccurredAt), ID: pgUUID(request.JobID)}); err != nil {
-		return false, err
-	}
-	if err := queries.InsertJobReplayAudit(ctx, dbgen.InsertJobReplayAuditParams{
-		ID: pgUUID(uuid.New()), ActorID: pgUUID(request.OperatorID), ActorName: pgText(request.OperatorName), JobID: pgUUID(request.JobID),
-		BeforeState: beforeState, AfterState: afterState, RequestID: fmt.Sprintf("jobctl-replay:%s:%s", request.JobID, uuid.New()), OccurredAt: pgTime(request.OccurredAt),
-	}); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, err
-	}
-	return true, nil
+	return dbgen.New(s.pool).ReplayDeadJobWithAudit(ctx, dbgen.ReplayDeadJobWithAuditParams{
+		JobID: pgUUID(request.JobID), OperatorID: pgUUID(request.OperatorID), OperatorName: request.OperatorName,
+		Reason: request.Reason, OccurredAt: pgTime(request.OccurredAt),
+	})
 }
 
 func (s *Store) Enqueue(ctx context.Context, spec jobs.Spec, now time.Time) (bool, error) {
@@ -140,18 +108,32 @@ func (s *Store) Enqueue(ctx context.Context, spec jobs.Spec, now time.Time) (boo
 }
 
 func mapJob(row dbgen.PlatformJob) jobs.Job {
+	return mapJobColumns(
+		row.ID, row.Kind, row.DedupeKey, row.Payload, row.Status, row.Attempts, row.MaxAttempts,
+		row.AvailableAt, row.LeaseOwner, row.LeaseExpiresAt, row.LastErrorCode, row.CreatedAt, row.UpdatedAt, row.CompletedAt,
+	)
+}
+
+func mapExpiredJob(row dbgen.MarkExpiredMaxAttemptJobsDeadRow) jobs.Job {
+	return mapJobColumns(
+		row.ID, row.Kind, row.DedupeKey, row.Payload, row.Status, row.Attempts, row.MaxAttempts,
+		row.AvailableAt, row.LeaseOwner, row.LeaseExpiresAt, row.LastErrorCode, row.CreatedAt, row.UpdatedAt, row.CompletedAt,
+	)
+}
+
+func mapJobColumns(id pgtype.UUID, kind, dedupeKey string, payload []byte, status string, attempts, maxAttempts int32, availableAt pgtype.Timestamptz, leaseOwner pgtype.Text, leaseExpiresAt pgtype.Timestamptz, lastErrorCode pgtype.Text, createdAt, updatedAt, completedAt pgtype.Timestamptz) jobs.Job {
 	job := jobs.Job{
-		ID: uuid.UUID(row.ID.Bytes), Kind: row.Kind, DedupeKey: row.DedupeKey, Payload: row.Payload,
-		Status: jobs.Status(row.Status), Attempts: int(row.Attempts), MaxAttempts: int(row.MaxAttempts),
-		AvailableAt: row.AvailableAt.Time, LeaseOwner: row.LeaseOwner.String, LastErrorCode: row.LastErrorCode.String,
-		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+		ID: uuid.UUID(id.Bytes), Kind: kind, DedupeKey: dedupeKey, Payload: payload,
+		Status: jobs.Status(status), Attempts: int(attempts), MaxAttempts: int(maxAttempts),
+		AvailableAt: availableAt.Time, LeaseOwner: leaseOwner.String, LastErrorCode: lastErrorCode.String,
+		CreatedAt: createdAt.Time, UpdatedAt: updatedAt.Time,
 	}
-	if row.LeaseExpiresAt.Valid {
-		value := row.LeaseExpiresAt.Time
+	if leaseExpiresAt.Valid {
+		value := leaseExpiresAt.Time
 		job.LeaseExpiresAt = &value
 	}
-	if row.CompletedAt.Valid {
-		value := row.CompletedAt.Time
+	if completedAt.Valid {
+		value := completedAt.Time
 		job.CompletedAt = &value
 	}
 	return job

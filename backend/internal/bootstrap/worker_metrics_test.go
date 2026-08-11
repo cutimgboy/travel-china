@@ -30,7 +30,7 @@ func TestWorkerInternalRouterExposesHealthReadinessAndBoundedMetrics(t *testing.
 		JobID: uuid.New(), Kind: "unregistered-" + jobID.String(), Attempt: 1,
 		Outcome: jobs.OutcomeDead, Code: jobs.CodeUnknownHandler, Duration: time.Millisecond,
 	})
-	metrics.SetOutboxBacklog(map[string]int64{"content.poi.published": 4, "future." + jobID.String(): 2})
+	metrics.SetOutboxBacklog(map[string]int64{"content.poi.published": 4, jobs.DeadEventKind: 3, "future." + jobID.String(): 2})
 
 	for _, path := range []string{"/healthz", "/readyz"} {
 		response := httptest.NewRecorder()
@@ -52,6 +52,7 @@ func TestWorkerInternalRouterExposesHealthReadinessAndBoundedMetrics(t *testing.
 		`travel_china_worker_job_outcomes_total{code="HANDLER_FAILED",job_kind="poi_import.process",outcome="retry"} 1`,
 		`travel_china_worker_job_outcomes_total{code="UNKNOWN_HANDLER",job_kind="unknown",outcome="dead"} 1`,
 		`travel_china_worker_outbox_undispatched{event_kind="content.poi.published"} 4`,
+		`travel_china_worker_outbox_undispatched{event_kind="platform.job.dead"} 3`,
 		`travel_china_worker_outbox_undispatched{event_kind="unknown"} 2`,
 	} {
 		if !strings.Contains(body, want) {

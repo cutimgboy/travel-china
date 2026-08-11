@@ -50,7 +50,7 @@ func TestPOIEndToEnd(t *testing.T) {
 	actor := poi.Actor{ID: uuid.New(), Name: "synthetic e2e operator"}
 	metadata := func(context.Context) poi.RequestMetadata { return poi.RequestMetadata{RequestID: "synthetic-e2e"} }
 	poiService := contentpostgres.NewPOIService(info.Pool, uuid.New, time.Now, metadata)
-	importService := importing.NewService(contentpostgres.NewImportStore(info.Pool), objects, importing.NewWorkbookParser(), poiService, uuid.New, time.Now, metadata)
+	importService := importing.NewService(contentpostgres.NewImportStore(info.Pool), objects, importing.NewWorkbookParser(), poiService, uuid.New, time.Now, importing.WithRequestMetadataProvider(metadata))
 	server := newPOIE2EServer(t, info.Pool, poiService, importService, actor)
 	matchingPhone := "+8675512345678"
 	existingCandidate, err := poiService.CreateDraft(ctx, actor, poi.CreateDraft{

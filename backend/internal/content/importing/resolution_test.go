@@ -126,9 +126,9 @@ func TestResolveIgnoreWritesAuditWithoutPOICall(t *testing.T) {
 	record := reviewedRecord()
 	store.records[record.ID] = record
 	target := &recordingImportTarget{}
-	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow }, func(context.Context) poi.RequestMetadata {
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow }, WithRequestMetadataProvider(func(context.Context) poi.RequestMetadata {
 		return poi.RequestMetadata{RequestID: "request-ignore-reviewed", ClientIP: netip.MustParseAddr("203.0.113.42")}
-	})
+	}))
 
 	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-reviewed"})
 	if err != nil {

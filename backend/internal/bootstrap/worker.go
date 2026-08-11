@@ -143,8 +143,11 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 		nil,
 	)
 	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 10)
+	metrics := newWorkerMetrics(pool.Ping)
+	jobLogger := newSlogJobObserver(logger)
+	outcomeObservers := jobOutcomeObservers{metrics, jobLogger}
 	handlers := jobs.NewRegistry()
-	if err := registerWorkerHandlers(handlers, processor, reconciler, options.referenceObserver); err != nil {
+	if err := registerWorkerHandlers(handlers, processor, reconciler, options.referenceObserver, jobLogger, outcomeObservers); err != nil {
 		return nil, err
 	}
 	mappers := outbox.NewRegistry()
@@ -154,8 +157,6 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	lease := jobTimeout
 	jobStore := jobspostgres.NewStore(pool)
 	outboxStore := outboxpostgres.NewStore(pool, newSlogOutboxFailureObserver(logger))
-	metrics := newWorkerMetrics(pool.Ping)
-	jobLogger := newSlogJobObserver(logger)
 	maintenance := newMaintenanceLoop(jobStore, outboxStore, contentpostgres.NewImportOperationalStore(pool), logger)
 	maintenance.observeBacklog = metrics.SetOutboxBacklog
 	maintenance.observeImports = metrics.SetImportSnapshot
@@ -165,7 +166,7 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 		runner: jobs.NewRunner(
 			jobStore, handlers.Handlers(), "jobs-"+uuid.NewString(), lease, workerPollInterval,
 			jobs.WithFailureObserver(jobLogger),
-			jobs.WithOutcomeObserver(jobOutcomeObservers{metrics, jobLogger}),
+			jobs.WithOutcomeObserver(outcomeObservers),
 		),
 		maintenance:     maintenance,
 		InternalHandler: newWorkerInternalRouter(pool.Ping, metrics.registry),
@@ -174,13 +175,14 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	}, nil
 }
 
-func registerWorkerHandlers(registry *jobs.Registry, processor importing.BatchProcessor, reconciler *poi.ReferenceReconciler, observer poi.ReferenceOrphanObserver) error {
+func registerWorkerHandlers(registry *jobs.Registry, processor importing.BatchProcessor, reconciler *poi.ReferenceReconciler, observer poi.ReferenceOrphanObserver, failure jobs.FailureObserver, outcome jobs.OutcomeObserver) error {
 	if registry == nil {
 		return errors.New("job registry is required")
 	}
 	return errors.Join(
 		registry.Register(importing.NewJobHandler(processor)),
 		registry.Register(poi.NewReferenceJobHandler(reconciler, observer)),
+		registry.Register(jobs.NewDeadObservationHandler(failure, outcome)),
 	)
 }
 
@@ -188,10 +190,10 @@ func registerWorkerMappers(registry *outbox.Registry) error {
 	if registry == nil {
 		return errors.New("outbox registry is required")
 	}
-	return registry.Register(outbox.MapperFunc{
-		EventKind: "poi_import.process.requested",
-		MapFunc:   mapImportProcessRequested,
-	})
+	return errors.Join(
+		registry.Register(outbox.MapperFunc{EventKind: "poi_import.process.requested", MapFunc: mapImportProcessRequested}),
+		registry.Register(outbox.MapperFunc{EventKind: jobs.DeadEventKind, MapFunc: mapDeadJobObservation}),
+	)
 }
 
 func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
@@ -204,6 +206,20 @@ func mapImportProcessRequested(event outbox.Event) (jobs.Spec, error) {
 	}
 	return jobs.Spec{
 		Kind: "poi_import.process", DedupeKey: payload.BatchID.String() + ":" + payload.ParserVersion,
+		Payload: append([]byte(nil), event.Payload...), MaxAttempts: 5,
+	}, nil
+}
+
+func mapDeadJobObservation(event outbox.Event) (jobs.Spec, error) {
+	payload, err := jobs.DecodeDeadObservationPayload(event.Payload)
+	if err != nil {
+		return jobs.Spec{}, fmt.Errorf("decode dead job observation: %w", err)
+	}
+	if event.ID == uuid.Nil || event.AggregateKind != "job" || event.AggregateID != payload.JobID {
+		return jobs.Spec{}, errors.New("dead job observation identity mismatch")
+	}
+	return jobs.Spec{
+		Kind: jobs.DeadObservationJobKind, DedupeKey: event.ID.String(),
 		Payload: append([]byte(nil), event.Payload...), MaxAttempts: 5,
 	}, nil
 }
@@ -248,15 +264,38 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	cancelPeers()
 	stopRunnerClaims()
-	if !externalStop {
-		forceWorkerRunner(w.runner)
-	}
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), w.shutdownTimeout)
 	defer cancelShutdown()
-	timedOut := !collectWorkerLoops(shutdownCtx, results, len(loops)-len(loopErrors), &loopErrors)
-	if timedOut {
-		loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
-		forceWorkerRunner(w.runner)
+	remaining := len(loops) - len(loopErrors)
+	timedOut := false
+	if !externalStop {
+		forceWorkerRunner(shutdownCtx, w.runner)
+	} else if remaining > 0 {
+		gracefulCtx, cancelGraceful := context.WithTimeout(shutdownCtx, w.shutdownTimeout/2)
+		before := len(loopErrors)
+		drained := collectWorkerLoops(gracefulCtx, results, remaining, &loopErrors)
+		remaining -= len(loopErrors) - before
+		cancelGraceful()
+		if !drained {
+			timedOut = true
+			loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
+			forceWorkerRunner(shutdownCtx, w.runner)
+		}
+	}
+	if remaining > 0 {
+		before := len(loopErrors)
+		drained := collectWorkerLoops(shutdownCtx, results, remaining, &loopErrors)
+		remaining -= len(loopErrors) - before
+		if !drained && !timedOut {
+			timedOut = true
+			loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
+		}
+	}
+	if remaining > 0 {
+		if !timedOut {
+			timedOut = true
+			loopErrors = append(loopErrors, ErrWorkerShutdownTimeout)
+		}
 		drainReadyWorkerLoops(results, &loopErrors)
 	}
 	closeErr := w.Close(shutdownCtx)
@@ -302,9 +341,9 @@ func drainReadyWorkerLoops(results <-chan error, collected *[]error) {
 	}
 }
 
-func forceWorkerRunner(loop workerLoop) {
-	if forceable, ok := loop.(interface{ ForceStop() }); ok {
-		forceable.ForceStop()
+func forceWorkerRunner(ctx context.Context, loop workerLoop) {
+	if forceable, ok := loop.(interface{ ForceStop(context.Context) }); ok {
+		forceable.ForceStop(ctx)
 	}
 }
 

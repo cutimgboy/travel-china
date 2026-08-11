@@ -28,16 +28,20 @@ func TestImportOperationalStoreSnapshotsDurableBoundedSignals(t *testing.T) {
 		}
 	}
 	actor := uuid.New()
+	linkedDraft := uuid.New()
 	records := []struct {
 		id, status, decision string
 		quality              []string
+		linked               *uuid.UUID
 	}{
 		{id: uuid.NewString(), status: "suggested_match", quality: []string{"missing_coordinates", "future_quality"}},
-		{id: uuid.NewString(), status: "create_draft", decision: "create_draft", quality: []string{}},
+		{id: uuid.NewString(), status: "create_draft", decision: "create_draft", quality: []string{}, linked: &linkedDraft},
 		{id: uuid.NewString(), status: "ignored", decision: "ignore", quality: []string{}},
+		{id: uuid.NewString(), status: "suggested_match", decision: "create_draft", quality: []string{}},
+		{id: uuid.NewString(), status: "suggested_match", decision: "ignore", quality: []string{}},
 	}
 	for index, record := range records {
-		if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_records (id,batch_id,row_number,raw_payload,normalization_version,quality_codes,status,final_decision,decided_by_id,decided_at,version,created_at,updated_at) VALUES ($1,$2,$3,'{}','v1',$4,$5,NULLIF($6,''),CASE WHEN $6='' THEN NULL ELSE $7::uuid END,CASE WHEN $6='' THEN NULL ELSE $8::timestamptz END,1,$8,$8)`, record.id, failedBatch, index+1, record.quality, record.status, record.decision, actor, now); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_records (id,batch_id,row_number,raw_payload,normalization_version,quality_codes,status,final_decision,linked_poi_id,decided_by_id,decided_at,version,created_at,updated_at) VALUES ($1,$2,$3,'{}','v1',$4,$5,NULLIF($6,''),$7,CASE WHEN $6='' THEN NULL ELSE $8::uuid END,CASE WHEN $6='' THEN NULL ELSE $9::timestamptz END,1,$9,$9)`, record.id, failedBatch, index+1, record.quality, record.status, record.decision, record.linked, actor, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +59,7 @@ func TestImportOperationalStoreSnapshotsDurableBoundedSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.BatchStatuses["uploaded"] != 1 || snapshot.BatchStatuses["failed"] != 1 || snapshot.RecordStatuses["suggested_match"] != 1 || snapshot.RecordStatuses["create_draft"] != 1 || snapshot.RecordStatuses["ignored"] != 1 {
+	if snapshot.BatchStatuses["uploaded"] != 1 || snapshot.BatchStatuses["failed"] != 1 || snapshot.RecordStatuses["suggested_match"] != 3 || snapshot.RecordStatuses["create_draft"] != 1 || snapshot.RecordStatuses["ignored"] != 1 {
 		t.Fatalf("status snapshot = %#v / %#v", snapshot.BatchStatuses, snapshot.RecordStatuses)
 	}
 	if snapshot.QualityIssues["missing_coordinates"] != 1 || snapshot.QualityIssues["unknown"] != 1 {

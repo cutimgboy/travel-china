@@ -236,7 +236,7 @@ func TestRunnerFailureObserverReceivesSanitizedStableFields(t *testing.T) {
 	}
 }
 
-func TestRunnerObservesExpiredMaxAttemptSweepExactlyOnce(t *testing.T) {
+func TestRunnerLeavesExpiredMaxAttemptObservationToDurableOutbox(t *testing.T) {
 	now := time.Date(2026, 8, 11, 8, 0, 0, 0, time.UTC)
 	expired := now.Add(-time.Second)
 	jobID := uuid.New()
@@ -254,12 +254,8 @@ func TestRunnerObservesExpiredMaxAttemptSweepExactlyOnce(t *testing.T) {
 	if worked, err := runner.RunOnce(context.Background()); err != nil || worked {
 		t.Fatalf("second sweep = %v, %v; want no repeated work", worked, err)
 	}
-	if len(observer.failures) != 1 {
-		t.Fatalf("sweep observations = %#v, want exactly one", observer.failures)
-	}
-	got := observer.failures[0]
-	if got.JobID != jobID || got.Kind != "poi_import.process" || got.Attempt != 3 || got.Code != CodeLeaseExpiredMaxAttempts || !got.Dead || got.Outcome != OutcomeDead {
-		t.Fatalf("sweep observation = %#v", got)
+	if len(observer.failures) != 0 {
+		t.Fatalf("runner emitted non-durable sweep observations = %#v", observer.failures)
 	}
 }
 
@@ -277,12 +273,61 @@ func TestRunnerForceStopCancelsHandlerAndPersistsFailure(t *testing.T) {
 		done <- err
 	}()
 	<-started
-	runner.ForceStop()
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), time.Second)
+	defer cancelForce()
+	runner.ForceStop(forceCtx)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if job := store.snapshot(); job.Status != StatusFailed || job.LastErrorCode != CodeHandlerCanceled {
 		t.Fatalf("force-stopped job = %#v", job)
+	}
+}
+
+func TestRunnerForceStopIsConcurrentAndBoundsCancellationIgnoringHandler(t *testing.T) {
+	store := newMemoryStore(Job{ID: uuid.New(), Kind: "stuck", Payload: json.RawMessage(`{}`), Status: StatusPending, MaxAttempts: 1})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := NewRunner(store, map[string]Handler{"stuck": stubHandler{kind: "stuck", handle: func(context.Context, Job) error {
+		close(started)
+		<-release
+		return nil
+	}}}, "worker-a", time.Second, time.Millisecond)
+	done := make(chan error, 1)
+	go func() {
+		_, err := runner.RunOnce(context.Background())
+		done <- err
+	}()
+	<-started
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancelForce()
+	startedAt := time.Now()
+	var callers sync.WaitGroup
+	for range 8 {
+		callers.Add(1)
+		go func() {
+			defer callers.Done()
+			runner.ForceStop(forceCtx)
+		}()
+	}
+	callers.Wait()
+	select {
+	case err := <-done:
+		if err != nil {
+			close(release)
+			t.Fatal(err)
+		}
+	case <-time.After(100 * time.Millisecond):
+		close(release)
+		<-done
+		t.Fatal("force cleanup exceeded its supplied deadline")
+	}
+	close(release)
+	if elapsed := time.Since(startedAt); elapsed > 100*time.Millisecond {
+		t.Fatalf("force cleanup took %s", elapsed)
+	}
+	if job := store.snapshot(); job.Status != StatusDead || job.LastErrorCode != CodeHandlerCanceled || store.failures != 1 {
+		t.Fatalf("bounded force result = %#v failures:%d", job, store.failures)
 	}
 }
 

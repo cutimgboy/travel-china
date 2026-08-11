@@ -126,9 +126,9 @@ WITH signals(signal_group, signal_code, total_count, oldest_at) AS (
     UNION ALL
     SELECT 'flow', 'accepted', count(*)::bigint, NULL::timestamptz FROM content.poi_import_matches WHERE decision='accepted'
     UNION ALL
-    SELECT 'flow', 'created_drafts', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='create_draft'
+    SELECT 'flow', 'created_drafts', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE status='create_draft' AND final_decision='create_draft' AND linked_poi_id IS NOT NULL
     UNION ALL
-    SELECT 'flow', 'ignored', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE final_decision='ignore'
+    SELECT 'flow', 'ignored', count(*)::bigint, NULL::timestamptz FROM content.poi_import_records WHERE status='ignored' AND final_decision='ignore'
     UNION ALL
     SELECT 'flow', 'field_suggestions', count(*)::bigint, NULL::timestamptz FROM content.poi_import_field_changes
     UNION ALL

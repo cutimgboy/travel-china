@@ -29,9 +29,24 @@ type Service struct {
 	idGenerator     IDGenerator
 	clock           Clock
 	requestMetadata poi.RequestMetadataProvider
+	conflicts       ResolutionConflictObserver
 }
 
-func NewService(store Store, objects ObjectStore, parser WorkbookParser, target poi.ImportTarget, ids IDGenerator, clock Clock, metadataProviders ...poi.RequestMetadataProvider) *Service {
+type ServiceOption func(*Service)
+
+func WithRequestMetadataProvider(provider poi.RequestMetadataProvider) ServiceOption {
+	return func(service *Service) {
+		if provider != nil {
+			service.requestMetadata = provider
+		}
+	}
+}
+
+func WithResolutionConflictObserver(observer ResolutionConflictObserver) ServiceOption {
+	return func(service *Service) { service.conflicts = observer }
+}
+
+func NewService(store Store, objects ObjectStore, parser WorkbookParser, target poi.ImportTarget, ids IDGenerator, clock Clock, optionFns ...ServiceOption) *Service {
 	if ids == nil {
 		ids = uuid.New
 	}
@@ -41,10 +56,13 @@ func NewService(store Store, objects ObjectStore, parser WorkbookParser, target 
 	requestMetadata := poi.RequestMetadataProvider(func(context.Context) poi.RequestMetadata {
 		return poi.RequestMetadata{RequestID: "unknown"}
 	})
-	if len(metadataProviders) != 0 && metadataProviders[0] != nil {
-		requestMetadata = metadataProviders[0]
+	service := &Service{store: store, objects: objects, parser: parser, poi: target, idGenerator: ids, clock: clock, requestMetadata: requestMetadata}
+	for _, apply := range optionFns {
+		if apply != nil {
+			apply(service)
+		}
 	}
-	return &Service{store: store, objects: objects, parser: parser, poi: target, idGenerator: ids, clock: clock, requestMetadata: requestMetadata}
+	return service
 }
 func (s *Service) CreateBatch(ctx context.Context, actor poi.Actor, cmd CreateBatch) (Batch, error) {
 	if cmd.Body == nil || cmd.Size <= 0 || cmd.MaxFileBytes <= 0 || cmd.Size > cmd.MaxFileBytes || cmd.ContentType != XLSXContentType {

@@ -15,12 +15,10 @@ type Querier interface {
 	CompleteJob(ctx context.Context, arg CompleteJobParams) (pgtype.UUID, error)
 	EnqueueJob(ctx context.Context, arg EnqueueJobParams) (pgtype.UUID, error)
 	FailJob(ctx context.Context, arg FailJobParams) (pgtype.UUID, error)
-	InsertJobReplayAudit(ctx context.Context, arg InsertJobReplayAuditParams) error
 	JobsSchemaProbe(ctx context.Context) (int64, error)
-	LockJobForReplay(ctx context.Context, id pgtype.UUID) (PlatformJob, error)
-	MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) ([]PlatformJob, error)
+	MarkExpiredMaxAttemptJobsDead(ctx context.Context, now pgtype.Timestamptz) ([]MarkExpiredMaxAttemptJobsDeadRow, error)
 	RenewJobLease(ctx context.Context, arg RenewJobLeaseParams) (pgtype.UUID, error)
-	ReplayDeadJob(ctx context.Context, arg ReplayDeadJobParams) (PlatformJob, error)
+	ReplayDeadJobWithAudit(ctx context.Context, arg ReplayDeadJobWithAuditParams) (bool, error)
 }
 
 var _ Querier = (*Queries)(nil)

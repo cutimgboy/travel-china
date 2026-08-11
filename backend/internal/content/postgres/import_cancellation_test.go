@@ -40,7 +40,9 @@ func TestForceCanceledFinalImportAttemptFailsJobAndBatch(t *testing.T) {
 		done <- err
 	}()
 	<-objects.started
-	runner.ForceStop()
+	forceCtx, cancelForce := context.WithTimeout(context.Background(), time.Second)
+	defer cancelForce()
+	runner.ForceStop(forceCtx)
 	select {
 	case err := <-done:
 		if err != nil {

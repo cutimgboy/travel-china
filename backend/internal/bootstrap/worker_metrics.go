@@ -193,7 +193,7 @@ func (m *workerMetrics) SetOutboxBacklog(counts map[string]int64) {
 
 func boundedJobMetricKind(kind string) string {
 	switch kind {
-	case "poi_import.process", "reference.reconcile":
+	case "poi_import.process", "reference.reconcile", jobs.DeadObservationJobKind:
 		return kind
 	default:
 		return "unknown"
@@ -202,7 +202,7 @@ func boundedJobMetricKind(kind string) string {
 
 func boundedOutboxMetricKind(kind string) string {
 	switch kind {
-	case "poi_import.process.requested", "content.poi.published", "content.poi.offlined":
+	case "poi_import.process.requested", "content.poi.published", "content.poi.offlined", jobs.DeadEventKind:
 		return kind
 	default:
 		return "unknown"

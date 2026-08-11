@@ -120,7 +120,7 @@ func TestImportResolutionWithActualPOIServiceCompletesAndReplaysWithOnePoolConne
 	}
 	t.Cleanup(oneConnectionPool.Close)
 	actualPOITarget := NewPOIService(oneConnectionPool, uuid.New, func() time.Time { return now }, metadata)
-	application := importing.NewService(NewImportStore(oneConnectionPool), nil, nil, actualPOITarget, uuid.New, func() time.Time { return now }, metadata)
+	application := importing.NewService(NewImportStore(oneConnectionPool), nil, nil, actualPOITarget, uuid.New, func() time.Time { return now }, importing.WithRequestMetadataProvider(metadata))
 
 	resolveCtx, resolveCancel := context.WithTimeout(ctx, 2*time.Second)
 	defer resolveCancel()

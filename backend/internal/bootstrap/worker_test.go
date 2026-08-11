@@ -242,7 +242,7 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 	referenceStore := &workerReferenceStoreStub{}
 	reconciler := poi.NewReferenceReconciler(referenceStore, 5)
 	registry := jobs.NewRegistry()
-	if err := registerWorkerHandlers(registry, processor, reconciler, nil); err != nil {
+	if err := registerWorkerHandlers(registry, processor, reconciler, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	batchID := uuid.New()
@@ -291,6 +291,22 @@ func TestRegisterWorkerMappersAcceptsLegacyAndAdditivePayloadsButRejectsInvalidI
 			t.Fatalf("Map(%s) error = nil", invalid)
 		}
 	}
+	deadJobID, deadEventID := uuid.New(), uuid.New()
+	deadPayload := []byte(`{"jobId":"` + deadJobID.String() + `","kind":"poi_import.process","dedupeKey":"batch:v1","attempt":5,"code":"LEASE_EXPIRED_MAX_ATTEMPTS"}`)
+	deadSpec, err := registry.Mappers()[jobs.DeadEventKind].Map(outbox.Event{
+		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: deadJobID, Payload: deadPayload,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deadSpec.Kind != jobs.DeadObservationJobKind || deadSpec.DedupeKey != deadEventID.String() || string(deadSpec.Payload) != string(deadPayload) || deadSpec.MaxAttempts != 5 {
+		t.Fatalf("dead observation spec = %#v", deadSpec)
+	}
+	if _, err := registry.Mappers()[jobs.DeadEventKind].Map(outbox.Event{
+		ID: deadEventID, Kind: jobs.DeadEventKind, AggregateKind: "job", AggregateID: uuid.New(), Payload: deadPayload,
+	}); err == nil {
+		t.Fatal("dead observation mapper accepted mismatched aggregate identity")
+	}
 }
 
 func TestSlogOutboxFailureObserverEmitsStructuredWarning(t *testing.T) {
@@ -337,7 +353,7 @@ func (r *forceStopWorkerLoopStub) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (r *forceStopWorkerLoopStub) ForceStop() {
+func (r *forceStopWorkerLoopStub) ForceStop(context.Context) {
 	r.forceCalls++
 	r.forceOnce.Do(func() { close(r.release) })
 }

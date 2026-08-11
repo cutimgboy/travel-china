@@ -147,5 +147,5 @@
     "approvedAt": "2026-08-11T08:28:29Z"
   },
   "execution": {"baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793", "branch": "codex/poi-worker-e2e"},
-  "timestamps": {"createdAt": "2026-08-11T08:28:29Z", "updatedAt": "2026-08-11T15:40:02Z", "startedAt": "2026-08-11T08:29:53Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T08:28:29Z", "updatedAt": "2026-08-11T16:39:51Z", "startedAt": "2026-08-11T08:29:53Z", "closedAt": null}
 }

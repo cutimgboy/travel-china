@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -32,10 +33,11 @@ func TestStorePostgresBehavior(t *testing.T) {
 		{name: "expired max-attempt sweep returns the transitioned job once", run: testExpiredMaxAttemptSweepReturnsStableJobOnce},
 		{name: "dead job can be manually replayed", run: testDeadJobCanBeManuallyReplayed},
 		{name: "audit failure rolls replay back", run: testReplayAuditFailureRollsJobBack},
+		{name: "jobctl role executes replay function without table mutation privileges", run: testJobctlLeastPrivilegeReplay},
 		{name: "two enqueuers deduplicate the same maintenance window", run: testTwoEnqueuersDeduplicateMaintenanceWindow},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, err := pool.Exec(ctx, `TRUNCATE platform.jobs`); err != nil {
+			if _, err := pool.Exec(ctx, `TRUNCATE platform.jobs, platform.outbox_events`); err != nil {
 				t.Fatalf("reset jobs: %v", err)
 			}
 			test.run(t, ctx, pool)
@@ -58,8 +60,28 @@ func testExpiredMaxAttemptSweepReturnsStableJobOnce(t *testing.T, ctx context.Co
 	if len(dead) != 1 || dead[0].ID != jobID || dead[0].Kind != "poi_import.process" || dead[0].DedupeKey != "stable-dedupe" || dead[0].Attempts != 1 || dead[0].Status != jobs.StatusDead || dead[0].LastErrorCode != jobs.CodeLeaseExpiredMaxAttempts || dead[0].CompletedAt == nil {
 		t.Fatalf("swept dead job = %#v", dead)
 	}
+	var eventID uuid.UUID
+	var eventPayload []byte
+	if err := pool.QueryRow(ctx, `SELECT id,payload FROM platform.outbox_events WHERE event_kind='platform.job.dead' AND aggregate_id=$1`, jobID).Scan(&eventID, &eventPayload); err != nil {
+		t.Fatalf("durable dead-job observation event: %v", err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(eventPayload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload) != 5 || payload["jobId"] != jobID.String() || payload["kind"] != "poi_import.process" || payload["dedupeKey"] != "stable-dedupe" || payload["attempt"] != float64(1) || payload["code"] != jobs.CodeLeaseExpiredMaxAttempts {
+		t.Fatalf("dead-job event payload = %#v", payload)
+	}
 	if repeated, err := store.SweepExpired(ctx, now.Add(time.Second)); err != nil || len(repeated) != 0 {
 		t.Fatalf("repeated sweep = %#v, %v", repeated, err)
+	}
+	var repeatedEventID uuid.UUID
+	var eventCount int
+	if err := pool.QueryRow(ctx, `SELECT id,(SELECT count(*) FROM platform.outbox_events WHERE event_kind='platform.job.dead' AND aggregate_id=$1) FROM platform.outbox_events WHERE event_kind='platform.job.dead' AND aggregate_id=$1 LIMIT 1`, jobID).Scan(&repeatedEventID, &eventCount); err != nil {
+		t.Fatal(err)
+	}
+	if eventCount != 1 || repeatedEventID != eventID {
+		t.Fatalf("repeated sweep events = %d/%s, want one stable %s", eventCount, repeatedEventID, eventID)
 	}
 }
 
@@ -344,6 +366,69 @@ func testReplayAuditFailureRollsJobBack(t *testing.T, ctx context.Context, pool 
 	var status string
 	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, id).Scan(&status); err != nil || status != "dead" {
 		t.Fatalf("job after audit rollback = %q, %v", status, err)
+	}
+}
+
+func testJobctlLeastPrivilegeReplay(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	const roleName = "travel_jobctl_test"
+	const password = "least-privilege-test"
+	if _, err := pool.Exec(ctx, `CREATE ROLE travel_jobctl_test LOGIN PASSWORD 'least-privilege-test'`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = pool.Exec(context.Background(), `DROP ROLE IF EXISTS travel_jobctl_test`)
+	}()
+	for _, grant := range []string{
+		`GRANT CONNECT ON DATABASE travel_china TO travel_jobctl_test`,
+		`GRANT USAGE ON SCHEMA platform TO travel_jobctl_test`,
+		`GRANT EXECUTE ON FUNCTION platform.replay_dead_job(uuid,uuid,text,text,timestamptz) TO travel_jobctl_test`,
+	} {
+		if _, err := pool.Exec(ctx, grant); err != nil {
+			t.Fatalf("least-privilege grant %q: %v", grant, err)
+		}
+	}
+
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	jobID, operatorID := uuid.New(), uuid.New()
+	insertJob(t, ctx, pool, jobID, "work", uuid.NewString(), now, 1)
+	if _, err := pool.Exec(ctx, `UPDATE platform.jobs SET status='dead',attempts=1,last_error_code='HANDLER_FAILED',completed_at=$2,updated_at=$2 WHERE id=$1`, jobID, now); err != nil {
+		t.Fatal(err)
+	}
+	config := pool.Config().Copy()
+	config.ConnConfig.User = roleName
+	config.ConnConfig.Password = password
+	leastPool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leastPool.Close()
+	if err := leastPool.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	request := jobs.ReplayRequest{
+		JobID: jobID, OperatorID: operatorID, OperatorName: "Li Wei", Reason: "verified transient outage", OccurredAt: now.Add(time.Minute),
+	}
+	if replayed, err := NewStore(leastPool).Replay(ctx, request); err != nil || !replayed {
+		t.Fatalf("least-privilege replay = %v/%v", replayed, err)
+	}
+	if _, err := leastPool.Exec(ctx, `UPDATE platform.jobs SET status='dead' WHERE id=$1`, jobID); err == nil {
+		t.Fatal("jobctl role directly updated platform.jobs")
+	}
+	if _, err := leastPool.Exec(ctx, `INSERT INTO platform.audit_log (id,action,object_kind,object_id,before_state,request_id,occurred_at) VALUES ($1,'forged','job',$2,'{}','forged',now())`, uuid.New(), jobID); err == nil {
+		t.Fatal("jobctl role directly inserted platform.audit_log")
+	}
+
+	var status string
+	var auditActor uuid.UUID
+	var actorName, reason string
+	if err := pool.QueryRow(ctx, `SELECT status FROM platform.jobs WHERE id=$1`, jobID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,after_state->>'reason' FROM platform.audit_log WHERE action='platform.job.replayed' AND object_id=$1`, jobID).Scan(&auditActor, &actorName, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "pending" || auditActor != operatorID || actorName != request.OperatorName || reason != request.Reason {
+		t.Fatalf("least-privilege replay state/audit = %s %s/%q/%q", status, auditActor, actorName, reason)
 	}
 }
 
