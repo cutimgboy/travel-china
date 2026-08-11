@@ -1,0 +1,121 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/07-parse-poi-import-workbook",
+  "effortId": "poi-backend",
+  "taskId": "07-parse-poi-import-workbook",
+  "title": "解析和规范化 POI 采集工作簿",
+  "outcome": "completed",
+  "summary": "已交付安全、版本化且无数据库依赖的 V1 XLSX Parser：以合成夹具和本地 opt-in 脱敏验收稳定输出采集候选、原始证据、质量代码和评论引用计数，不创建 POI、匹配或 Review。",
+  "contextCapsule": {
+    "originalIntent": "把私有采集工作簿安全转换为可供后续人工复核的无身份候选记录，同时保留原值、隔离评论内容并稳定识别质量问题。",
+    "deliveredBehavior": [
+      "Parser 接收 ReaderAt、文件大小、schema version 和时区，校验 V1 workbook 后输出确定性 records、候选值、质量代码与评论引用计数。",
+      "ZIP 中心目录、解压大小、entry 数量、宏、外部关系、V1 sheet 元数据、关系目标和行数均在 Excelize 打开或读取单元格前校验。",
+      "NFKC、受审最近浏览尾缀、空白/标点、电话、CNY 人均价、UTC 采集时间、占位坐标/媒体与跨午夜时段均以保留原值的纯函数候选表达。",
+      "评论只计数和对齐 source record；模型没有用户名、评论正文或 Review 输出字段。",
+      "私有样例 opt-in 验收仅校验批准的聚合统计，并通过 package-absolute OOXML target 与精确 UI加密/未提供媒体占位符兼容。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "V1 关系元数据在 Excelize 前用标准库流式 XML 校验。",
+        "reason": "让外部关系、意外 sheet 和超行数在单元格解码/内存分配前被稳定拒绝。",
+        "alternativesConsidered": ["依赖 Excelize 打开后的 sheet list", "仅拦截 xl/externalLinks 路径"]
+      },
+      {
+        "decision": "仅接受相对 xl 路径或 package-absolute /xl/... worksheet 目标。",
+        "reason": "兼容标准 OOXML 包内绝对关系，同时拒绝越界、反斜杠和包外目标。",
+        "alternativesConsidered": ["拒绝全部绝对路径", "允许任意绝对路径"]
+      },
+      {
+        "decision": "UI加密/未提供作为单个精确媒体占位符。",
+        "reason": "样例已确认该字面值；精确匹配避免把未知文本错误当作缺媒体。",
+        "alternativesConsidered": ["模糊匹配含分隔符文本", "把它作为可发布 URL"]
+      }
+    ],
+    "invariants": [
+      "Parser 不依赖数据库、对象存储或正式 POI identity。",
+      "评论用户名、正文和 Review 不会进入解析结果、日志、fixture 或公开模型。",
+      "外部 TargetMode 关系、宏、包外/遍历/backslash 关系目标和危险 archive 一律拒绝。",
+      "原始名称与字段证据保留；规范化键和候选展示值不能替代运营确认的正式 POI 字段。",
+      "占位坐标和媒体永不转成 0,0 或空 URL 候选。"
+    ],
+    "futureChangeGuidance": [
+      "扩展供应商 workbook 前新增 schema version、fixture 和 archive metadata policy；不要放宽 V1 固定 sheet/列规则。",
+      "Task 8 应将 ParsedWorkbook 持久化为 import batch/record，并通过 poi.ImportTarget 复核应用；不得直接用 source_record_id 或名称创建正式身份。",
+      "若正式 opening periods 需要按日拆分，应在复核/应用层按 WeekdayScope 展开，并保留 parser 原始证据。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "V1 Parser 使用显式 options 和 ReaderAt/size 输出稳定候选、raw evidence、质量代码及无身份 records。", "evidenceRefs": ["EVID-001", "EVID-002", "EVID-006"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "archive 元数据预校验覆盖伪造 ZIP、大小/解压/行限制、宏、任意外部关系、sheet/target 安全边界和稳定错误。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-006"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "版本化纯函数保留原值并覆盖名称、价格、电话、UTC、营业时间、坐标和媒体精确占位符质量规则。", "evidenceRefs": ["EVID-001", "EVID-005", "EVID-006"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "无隐私 fixture 只含合成文本；解析与本地 opt-in 验收只处理评论引用计数，未生成 Review。", "evidenceRefs": ["EVID-001", "EVID-006", "EVID-007"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "合成与本地脱敏样例均验证 14 条地点、229 条评论引用、13 家有评论、11 个尾缀、14 条缺坐标/媒体、异常电话和 9 条跨午夜。", "evidenceRefs": ["EVID-001", "EVID-006", "EVID-007"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "所有合成记录固定映射 restaurant/food/seafood，保留 raw evidence 且 comments 仅计数。", "evidenceRefs": ["EVID-001", "EVID-006"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "测试覆盖未知 schema、缺 sheet/header、伪造 archive、解压/行限制、宏、外部关系和关系路径元数据拒绝。", "evidenceRefs": ["EVID-002", "EVID-003", "EVID-006"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "无效价格、日期、营业时间、电话和仅楼名地址产生稳定质量代码；精确占位文本不产生媒体候选。", "evidenceRefs": ["EVID-001", "EVID-005", "EVID-006"]},
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "设置 opt-in 环境变量时私有样例通过脱敏统计；未设置时 verifier 明确跳过并退出 0。", "evidenceRefs": ["EVID-006", "EVID-007"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "Makefile", "changeType": "modified", "purpose": "提供可重复的本地样例验证入口。", "symbols": ["verify-poi-sample"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/go.mod", "changeType": "modified", "purpose": "固定 Excelize 与 Unicode 规范化依赖。", "symbols": ["github.com/xuri/excelize/v2", "golang.org/x/text"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/go.sum", "changeType": "modified", "purpose": "锁定 Parser 依赖校验和。", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/content/importing/model.go", "changeType": "added", "purpose": "定义 Parser interface、无身份结果、候选与质量模型。", "symbols": ["WorkbookParser", "ParsedWorkbook", "ParsedRecord", "Candidate"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "backend/internal/content/importing/errors.go", "changeType": "added", "purpose": "定义稳定且不含单元格内容的 parser 错误码。", "symbols": ["ParseError", "ErrorCode", "HasErrorCode"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/content/importing/archive.go", "changeType": "added", "purpose": "在 Excelize 前实施 ZIP、OOXML 关系、sheet、target 和行数安全校验。", "symbols": ["validateArchive", "validateWorkbookMetadata", "workbookTargetPath"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/content/importing/parser.go", "changeType": "added", "purpose": "读取固定 V1 表头和行并组装无身份采集记录与评论计数。", "symbols": ["NewWorkbookParser", "Parse"], "requirementIds": ["REQ-001", "REQ-004"]},
+      {"path": "backend/internal/content/importing/normalizer.go", "changeType": "added", "purpose": "实现版本化字段规范化、精确占位符、候选值和质量代码。", "symbols": ["normalizeRecord", "isPlaceholder", "normalizePrice"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/opening_hours.go", "changeType": "added", "purpose": "解析有序候选营业时段及跨午夜标记。", "symbols": ["parseOpeningPeriods", "OpeningPeriod"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/archive_test.go", "changeType": "added", "purpose": "回归宏、外部链接和意外 sheet 拒绝。", "symbols": ["TestParserRejectsUnsafeAndUnexpectedWorkbookStructure"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/content/importing/archive_metadata_test.go", "changeType": "added", "purpose": "回归预打开元数据、外部关系、行限制和 package-absolute target 安全边界。", "symbols": ["TestValidateArchiveRejectsExternalRelationshipsBeforeExcelize", "TestParserAcceptsPackageAbsoluteWorksheetTargets"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/content/importing/parser_test.go", "changeType": "added", "purpose": "锁定 V1 合成批次聚合、映射和结构失败行为。", "symbols": ["TestParserParsesSyntheticV1Workbook", "TestParserRejectsInvalidWorkbooks"], "requirementIds": ["REQ-001", "REQ-002", "REQ-004"]},
+      {"path": "backend/internal/content/importing/normalizer_test.go", "changeType": "added", "purpose": "覆盖异常候选和 raw evidence 保留。", "symbols": ["TestParserMarksInvalidCandidateValuesWithoutDroppingRawEvidence"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/opening_hours_test.go", "changeType": "added", "purpose": "覆盖有效及非法跨午夜时间。", "symbols": ["TestParseOpeningPeriods"], "requirementIds": ["REQ-003"]},
+      {"path": "backend/internal/content/importing/sample_test.go", "changeType": "added", "purpose": "提供只断言批准聚合的 opt-in 私有样例测试。", "symbols": ["TestPrivateSampleWorkbook"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/tests/fixtures/poi_workbook.go", "changeType": "added", "purpose": "构建无真实文本的 V1 XLSX 与 archive 边界 fixture。", "symbols": ["POIWorkbook", "WorkbookOptions"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]},
+      {"path": "scripts/verify-poi-sample.sh", "changeType": "added", "purpose": "在变量缺省时跳过、显式提供文件时运行脱敏私有验收。", "symbols": ["POI_IMPORT_SAMPLE_PATH"], "requirementIds": ["REQ-004"]}
+    ],
+    "commits": [
+      {"sha": "8298d031c9c8ada630dba205e203ff487b3cb272", "subject": "test(content): define POI workbook parser behavior", "role": "implementation"},
+      {"sha": "72990016f5e249ce06aefc9bc8e4cae7a54f7729", "subject": "feat(content): parse POI import workbooks", "role": "implementation"},
+      {"sha": "66aef4454be61e2af04e77f4e49a0f2aa552162c", "subject": "fix(content): harden POI workbook metadata validation", "role": "implementation"},
+      {"sha": "5abf9ab0399d29ff3907e8a30c082e55bf896009", "subject": "fix(content): accept package-absolute workbook targets", "role": "implementation"},
+      {"sha": "a845b179945e5d246512d8bd1d46c6f37f8c5228", "subject": "fix(content): recognize encrypted media placeholder", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "Importing race suite", "command": "cd backend && go test -race ./internal/content/importing ./tests/fixtures", "status": "passed", "exitCode": 0, "actual": "Independent controller final verification passed the uncached parser, archive, normalizer and synthetic fixture race suite.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-006"]},
+      {"id": "CHECK-002", "name": "Synthetic mapping and privacy suite", "command": "cd backend && go test ./internal/content/importing ./tests/fixtures", "status": "passed", "exitCode": 0, "actual": "Controller final verification passed synthetic mapping, raw-evidence and comment-count-only coverage.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-006"]},
+      {"id": "CHECK-003", "name": "Archive and parser failures", "command": "cd backend && go test ./internal/content/importing -run 'Test.*(Archive|Parser|Reject)'", "status": "passed", "exitCode": 0, "actual": "Stable malformed archive, metadata, schema, header and limit rejection coverage passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-002", "EVID-003", "EVID-006"]},
+      {"id": "CHECK-004", "name": "Normalizer quality suite", "command": "cd backend && go test ./internal/content/importing -run 'Test.*(Normalize|Opening|Quality)'", "status": "passed", "exitCode": 0, "actual": "Candidate quality and opening-hours coverage passed; exact encrypted media placeholder remains nil.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-004", "EVID-006"]},
+      {"id": "CHECK-005", "name": "Opt-in private sample", "command": "POI_IMPORT_SAMPLE_PATH=<private-file> ./scripts/verify-poi-sample.sh", "status": "passed", "exitCode": 0, "actual": "Controller verified only approved aggregate statistics; unset-variable skip also exits 0; no source row, path, name, username or comment text was recorded.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-006", "EVID-007"]}
+    ]
+  },
+  "risks": [],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "由 Task 8 持久化、匹配和人工复核 ParsedWorkbook；创建或更新 POI 必须通过 poi.ImportTarget，不能绕过身份和发布规则。", "disposition": "required", "sourceRef": ".scratch/poi-backend/issues/08-review-and-apply-poi-imports.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:72990016f5e249ce06aefc9bc8e4cae7a54f7729", "summary": "主要 Parser、normalizer、fixture、verifier 和依赖实现。", "redacted": false},
+    {"id": "EVID-002", "type": "git-commit", "ref": "git:66aef4454be61e2af04e77f4e49a0f2aa552162c", "summary": "复审修复：所有关系 metadata、预打开 sheet/row 验证和安全边界。", "redacted": false},
+    {"id": "EVID-003", "type": "git-commit", "ref": "git:5abf9ab0399d29ff3907e8a30c082e55bf896009", "summary": "复审修复：仅允许 package-absolute /xl/... target 并保留越界拒绝。", "redacted": false},
+    {"id": "EVID-004", "type": "git-commit", "ref": "git:a845b179945e5d246512d8bd1d46c6f37f8c5228", "summary": "复审修复：精确识别 UI加密/未提供媒体占位符。", "redacted": false},
+    {"id": "EVID-005", "type": "git-commit", "ref": "git:8298d031c9c8ada630dba205e203ff487b3cb272", "summary": "先行的 privacy-safe fixture 和 Parser RED 契约。", "redacted": false},
+    {"id": "EVID-006", "type": "inspection", "ref": "inspection:task-07-controller-final-verification", "summary": "控制器独立验证 race、vet、skip、diff、trace、trailers 和三轮 scoped repair 均通过。", "redacted": false},
+    {"id": "EVID-007", "type": "inspection", "ref": "inspection:task-07-private-aggregate-verifier", "summary": "私有样例仅以批准聚合统计验证通过；无路径、行、名称、用户名或评论文本存入证据。", "redacted": true}
+  ],
+  "provenance": {
+    "baseCommit": "838baf26001c0a22711ac69e5de33ef189b2f055",
+    "implementationHead": "a845b179945e5d246512d8bd1d46c6f37f8c5228",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-11T01:36:36Z"
+  }
+}

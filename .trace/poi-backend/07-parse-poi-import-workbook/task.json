@@ -8,7 +8,7 @@
   "title": "解析和规范化 POI 采集工作簿",
   "summary": "以无隐私文本的合成夹具和本地 opt-in 样例验收，交付安全、版本化的 XLSX Parser 与纯函数规范化。",
   "taskType": "feature",
-  "status": "implemented",
+  "status": "closed",
   "priority": "high",
   "labels": ["backend", "content", "importing", "poi", "xlsx"],
   "source": {
@@ -101,7 +101,7 @@
       "id": "AC-005",
       "statement": "设置 POI_IMPORT_SAMPLE_PATH 时本地私有样例通过脱敏计数验收；未设置时脚本明确跳过并成功退出。",
       "required": true,
-      "verification": {"method": "automated", "command": "POI_IMPORT_SAMPLE_PATH=/Users/zhengwei/Downloads/深圳市_美食_海鲜河鲜_采集结果.xlsx ./scripts/verify-poi-sample.sh", "expected": "Private sample count-only verifier passes without raw row output."}
+      "verification": {"method": "automated", "command": "POI_IMPORT_SAMPLE_PATH=<private-file> ./scripts/verify-poi-sample.sh", "expected": "Private sample count-only verifier passes without raw row output."}
     }
   ],
   "plan": {
@@ -123,5 +123,5 @@
   "dependencies": {"tasks": ["poi-backend/01-bootstrap-go-api-and-worker"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 07 is ready-for-agent, map dependency 01 is resolved, and the contract stays within the approved Task 7 parser-only plan.", "approvedAt": "2026-08-11T00:50:56Z"},
   "execution": {"baseCommit": "838baf26001c0a22711ac69e5de33ef189b2f055", "branch": "codex/poi-backend-vertical-slice"},
-  "timestamps": {"createdAt": "2026-08-11T00:50:56Z", "updatedAt": "2026-08-11T01:36:36Z", "startedAt": "2026-08-11T00:50:56Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T00:50:56Z", "updatedAt": "2026-08-11T01:45:00Z", "startedAt": "2026-08-11T00:50:56Z", "closedAt": "2026-08-11T01:45:00Z"}
 }
