@@ -33,6 +33,9 @@ INSERT INTO platform.outbox_events (id,event_kind,aggregate_kind,aggregate_id,pa
 -- name: GetImportRecord :one
 SELECT * FROM content.poi_import_records WHERE id = $1;
 
+-- name: LockImportRecordForResolution :one
+SELECT * FROM content.poi_import_records WHERE id = $1 FOR UPDATE;
+
 -- name: GetImportBatch :one
 SELECT * FROM content.poi_import_batches WHERE id = $1;
 

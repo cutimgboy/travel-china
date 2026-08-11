@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -204,13 +205,43 @@ func (r *importRepository) ReplaceMatches(ctx context.Context, recordID uuid.UUI
 	return tx.Commit(ctx)
 }
 
-func (r *importRepository) CommitResolution(ctx context.Context, commit importing.ResolutionCommit) (importing.Record, error) {
+func (r *importRepository) Resolve(ctx context.Context, command importing.ResolveRecord, work importing.ResolutionWork) (importing.Record, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return importing.Record{}, err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	queries := dbgen.New(tx)
+	locked, err := queries.LockImportRecordForResolution(ctx, pgUUID(command.RecordID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return importing.Record{}, importNotFound()
+	}
+	if err != nil {
+		return importing.Record{}, err
+	}
+	current, err := importRecordWithMatches(ctx, queries, locked)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	if current.FinalDecision != "" {
+		if !importing.IsResolutionReplay(current, command) {
+			return importing.Record{}, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return importing.Record{}, err
+		}
+		return current, nil
+	}
+	if current.Version != command.ExpectedVersion {
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
+	}
+	commit, err := work(ctx, current)
+	if err != nil {
+		return importing.Record{}, err
+	}
+	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion || commit.Record.FinalDecision != command.Decision {
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeStateConflict}
+	}
 	row, err := queries.ResolveImportRecordCAS(ctx, dbgen.ResolveImportRecordCASParams{
 		ID: pgUUID(commit.Record.ID), Status: string(commit.Record.Status),
 		FinalDecision: pgText(string(commit.Record.FinalDecision)), LinkedPoiID: pgUUIDPointer(commit.Record.LinkedPOIID),
@@ -218,30 +249,19 @@ func (r *importRepository) CommitResolution(ctx context.Context, commit importin
 		Version: commit.ExpectedVersion,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		existing, readErr := queries.GetImportRecord(ctx, pgUUID(commit.Record.ID))
-		if errors.Is(readErr, pgx.ErrNoRows) {
-			return importing.Record{}, importNotFound()
-		}
-		if readErr != nil {
-			return importing.Record{}, readErr
-		}
-		current, readErr := importRecordWithMatches(ctx, queries, existing)
-		if readErr != nil {
-			return importing.Record{}, readErr
-		}
-		if current.FinalDecision == "" {
-			return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
-		}
-		if current.FinalDecision == commit.Record.FinalDecision && sameUUID(current.LinkedPOIID, commit.Record.LinkedPOIID) {
-			if err := tx.Commit(ctx); err != nil {
-				return importing.Record{}, err
-			}
-			return current, nil
-		}
-		return importing.Record{}, &importing.DomainError{Code: importing.CodeAlreadyResolved}
+		return importing.Record{}, &importing.DomainError{Code: importing.CodeVersionConflict}
 	}
 	if err != nil {
 		return importing.Record{}, err
+	}
+	if command.Decision == importing.DecisionLinkExisting {
+		batch, err := queries.GetImportBatch(ctx, locked.BatchID)
+		if err != nil {
+			return importing.Record{}, err
+		}
+		if err := decideImportMatches(ctx, queries, current.ID, batch.MatcherVersion, command.TargetPOIID, commit.Record.DecidedBy, commit.Record.DecidedAt); err != nil {
+			return importing.Record{}, err
+		}
 	}
 	for _, change := range commit.FieldChanges {
 		if err := queries.InsertImportFieldChange(ctx, dbgen.InsertImportFieldChangeParams{
@@ -258,7 +278,7 @@ func (r *importRepository) CommitResolution(ctx context.Context, commit importin
 		ID: pgUUID(audit.ID), ActorID: pgUUIDPointer(audit.ActorID), ActorName: pgOptionalText(audit.ActorName),
 		Action: audit.Action, ObjectKind: audit.ObjectKind, ObjectID: pgUUID(audit.ObjectID),
 		BeforeState: audit.BeforeState, AfterState: audit.AfterState, RequestID: audit.RequestID,
-		OccurredAt: pgTime(audit.OccurredAt),
+		ClientIp: pgClientIP(audit.ClientIP.String(), audit.ClientIP.IsValid()), OccurredAt: pgTime(audit.OccurredAt),
 	}); err != nil {
 		return importing.Record{}, err
 	}
@@ -266,6 +286,39 @@ func (r *importRepository) CommitResolution(ctx context.Context, commit importin
 		return importing.Record{}, err
 	}
 	return r.GetRecord(ctx, uuidValue(row.ID))
+}
+
+func decideImportMatches(ctx context.Context, queries *dbgen.Queries, recordID uuid.UUID, matcherVersion string, target, actor *uuid.UUID, decidedAt *time.Time) error {
+	if target == nil || actor == nil || decidedAt == nil || matcherVersion == "" {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	lookup := dbgen.FindImportMatchByPOIAndVersionParams{RecordID: pgUUID(recordID), PoiID: pgUUID(*target), MatcherVersion: matcherVersion}
+	if _, err := queries.FindImportMatchByPOIAndVersion(ctx, lookup); errors.Is(err, pgx.ErrNoRows) {
+		rank, err := queries.NextImportMatchRank(ctx, dbgen.NextImportMatchRankParams{RecordID: pgUUID(recordID), MatcherVersion: matcherVersion})
+		if err != nil {
+			return err
+		}
+		score, err := pgMatchScore(0)
+		if err != nil {
+			return err
+		}
+		if err := queries.InsertImportMatch(ctx, dbgen.InsertImportMatchParams{
+			ID: importMatchPGID(recordID, matcherVersion, *target), RecordID: pgUUID(recordID), PoiID: pgUUID(*target),
+			MatcherVersion: matcherVersion, Score: score, ReasonCodes: []string{string(importing.ReasonManualSelection)}, CandidateRank: rank,
+		}); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	return queries.DecideImportMatchesForResolution(ctx, dbgen.DecideImportMatchesForResolutionParams{
+		RecordID: pgUUID(recordID), MatcherVersion: matcherVersion, PoiID: pgUUID(*target),
+		DecidedByID: pgUUID(*actor), DecidedAt: pgTime(*decidedAt),
+	})
+}
+
+func importMatchPGID(recordID uuid.UUID, matcherVersion string, poiID uuid.UUID) pgtype.UUID {
+	return pgUUID(importMatchID(recordID, matcherVersion, poiID))
 }
 
 type importMatchQueries interface {
@@ -330,13 +383,6 @@ func pgMatchScore(score float64) (pgtype.Numeric, error) {
 		return pgtype.Numeric{}, err
 	}
 	return result, nil
-}
-
-func sameUUID(left, right *uuid.UUID) bool {
-	if left == nil || right == nil {
-		return left == nil && right == nil
-	}
-	return *left == *right
 }
 
 type controlledImportPayload struct {

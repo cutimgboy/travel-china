@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -342,14 +343,23 @@ func TestImportRepositoryResolutionIsAtomicIdempotentAndCASProtected(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	alternativePOI := uuid.New()
+	if err := store.ReplaceMatches(ctx, recordID, "v1", []importing.Match{
+		{POIID: poiID, MatcherVersion: "v1", Score: .9, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1},
+		{POIID: alternativePOI, MatcherVersion: "v1", Score: .8, ReasonCodes: []importing.MatchReason{importing.ReasonAddressExact}, Rank: 2},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	linked := poiID
 	actor := poi.Actor{ID: actorID, Name: "operator"}
 	resolved, err := importing.DecideRecord(importing.Record{ID: recordID, BatchID: batchID, Status: importing.RecordStatusSuggestedMatch, Version: 1}, actor, importing.DecisionLinkExisting, &linked, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	commit := importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{{ID: uuid.New(), RecordID: recordID, POIID: poiID, FieldCode: importing.FieldPhone, CurrentValue: json.RawMessage(`"old"`), SuggestedValue: json.RawMessage(`"new"`), SuggestionVersion: 1, SourcePOIVersion: 1, Decision: importing.FieldChangePending}}, Audit: platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeVersion: 1, AfterVersion: 2, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: "request-import-resolution", OccurredAt: now}}
-	got, err := store.CommitResolution(ctx, commit)
+	clientIP := netip.MustParseAddr("203.0.113.41")
+	commit := importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{{ID: uuid.New(), RecordID: recordID, POIID: poiID, FieldCode: importing.FieldPhone, CurrentValue: json.RawMessage(`"old"`), SuggestedValue: json.RawMessage(`"new"`), SuggestionVersion: 1, SourcePOIVersion: 1, Decision: importing.FieldChangePending}}, Audit: platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeVersion: 1, AfterVersion: 2, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: "request-import-resolution", ClientIP: clientIP, OccurredAt: now}}
+	command := importing.ResolveRecord{RecordID: recordID, ExpectedVersion: 1, Decision: importing.DecisionLinkExisting, TargetPOIID: &poiID, IdempotencyKey: "resolution"}
+	got, err := resolveCommit(ctx, store, command, commit)
 	if err != nil || got.FinalDecision != importing.DecisionLinkExisting {
 		t.Fatalf("atomic resolution = %#v/%v", got, err)
 	}
@@ -368,7 +378,32 @@ func TestImportRepositoryResolutionIsAtomicIdempotentAndCASProtected(t *testing.
 	if err := pool.QueryRow(ctx, "select count(*) from platform.audit_log where object_id=$1", recordID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("audit=%d/%v", count, err)
 	}
-	replayed, err := store.CommitResolution(ctx, commit)
+	var auditRequestID, auditClientIP string
+	if err := pool.QueryRow(ctx, "select request_id,host(client_ip) from platform.audit_log where object_id=$1", recordID).Scan(&auditRequestID, &auditClientIP); err != nil || auditRequestID != "request-import-resolution" || auditClientIP != clientIP.String() {
+		t.Fatalf("audit metadata = %q/%q/%v", auditRequestID, auditClientIP, err)
+	}
+	rows, err := pool.Query(ctx, "select poi_id,decision,decided_by_id,decided_at from content.poi_import_matches where record_id=$1 and matcher_version='v1' order by candidate_rank", recordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	decisions := map[uuid.UUID]string{}
+	for rows.Next() {
+		var candidate, decidedBy uuid.UUID
+		var decision string
+		var decidedAt time.Time
+		if err := rows.Scan(&candidate, &decision, &decidedBy, &decidedAt); err != nil {
+			t.Fatal(err)
+		}
+		if decidedBy != actorID || decidedAt.IsZero() {
+			t.Fatalf("candidate governance = %s/%s", decidedBy, decidedAt)
+		}
+		decisions[candidate] = decision
+	}
+	if decisions[poiID] != "accepted" || decisions[alternativePOI] != "rejected" {
+		t.Fatalf("candidate decisions = %#v", decisions)
+	}
+	replayed, err := resolveCommit(ctx, store, command, commit)
 	if err != nil || replayed.ID != recordID {
 		t.Fatalf("replay=%#v/%v", replayed, err)
 	}
@@ -378,8 +413,47 @@ func TestImportRepositoryResolutionIsAtomicIdempotentAndCASProtected(t *testing.
 	different := commit
 	different.Record.FinalDecision = importing.DecisionIgnore
 	different.Record.LinkedPOIID = nil
-	if _, err := store.CommitResolution(ctx, different); !importing.HasCode(err, importing.CodeAlreadyResolved) {
+	if _, err := resolveCommit(ctx, store, importing.ResolveRecord{RecordID: recordID, ExpectedVersion: 1, Decision: importing.DecisionIgnore, IdempotencyKey: "different"}, different); !importing.HasCode(err, importing.CodeAlreadyResolved) {
 		t.Fatalf("different resolved outcome error = %v, want %s", err, importing.CodeAlreadyResolved)
+	}
+}
+
+func TestImportRepositoryLinkManualTargetCreatesControlledAcceptedCandidate(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewImportStore(pool)
+	_, recordID := seedImportRecord(t, ctx, pool, "abababababababababababababababababababababababababababababababab")
+	existingTarget, manualTarget, actorID := uuid.New(), uuid.New(), uuid.New()
+	if err := store.ReplaceMatches(ctx, recordID, "v1", []importing.Match{{POIID: existingTarget, MatcherVersion: "v1", Score: .8, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	resolved, err := importing.DecideRecord(importing.Record{ID: recordID, Status: importing.RecordStatusSuggestedMatch, Version: 1}, poi.Actor{ID: actorID, Name: "operator"}, importing.DecisionLinkExisting, &manualTarget, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, Audit: platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeVersion: 1, AfterVersion: 2, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: "manual-selection", OccurredAt: now}}
+	command := importing.ResolveRecord{RecordID: recordID, ExpectedVersion: 1, Decision: importing.DecisionLinkExisting, TargetPOIID: &manualTarget, IdempotencyKey: "manual-selection-key"}
+	if _, err := resolveCommit(ctx, store, command, commit); err != nil {
+		t.Fatal(err)
+	}
+	var matcherVersion, decision string
+	var score float64
+	var reasons []string
+	var decidedBy uuid.UUID
+	if err := pool.QueryRow(ctx, "select matcher_version,score,reason_codes,decision,decided_by_id from content.poi_import_matches where record_id=$1 and poi_id=$2", recordID, manualTarget).Scan(&matcherVersion, &score, &reasons, &decision, &decidedBy); err != nil {
+		t.Fatal(err)
+	}
+	if matcherVersion != "v1" || score != 0 || len(reasons) != 1 || reasons[0] != "MANUAL_SELECTION" || decision != "accepted" || decidedBy != actorID {
+		t.Fatalf("manual candidate = %q/%v/%v/%q/%s", matcherVersion, score, reasons, decision, decidedBy)
+	}
+	var existingDecision string
+	if err := pool.QueryRow(ctx, "select decision from content.poi_import_matches where record_id=$1 and poi_id=$2", recordID, existingTarget).Scan(&existingDecision); err != nil || existingDecision != "rejected" {
+		t.Fatalf("existing candidate decision = %q/%v", existingDecision, err)
+	}
+	if replay, err := resolveCommit(ctx, store, command, commit); err != nil || replay.ID != recordID {
+		t.Fatalf("manual replay = %#v/%v", replay, err)
 	}
 }
 
@@ -411,8 +485,9 @@ func TestImportRepositoryResolutionRollsBackOnChildOrAuditFailure(t *testing.T) 
 			if audit.ID == uuid.Nil && test.name != "invalid audit" {
 				audit = platformaudit.Entry{ID: uuid.New(), ActorID: &actorID, ActorName: "operator", Action: "poi_import.record.resolved", ObjectKind: "poi_import_record", ObjectID: recordID, BeforeState: json.RawMessage(`{"status":"suggested_match"}`), AfterState: json.RawMessage(`{"status":"link_existing"}`), RequestID: uuid.NewString(), OccurredAt: time.Now().UTC()}
 			}
-			if _, err := store.CommitResolution(ctx, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{change}, Audit: audit}); err == nil {
-				t.Fatal("CommitResolution succeeded, want child failure")
+			command := importing.ResolveRecord{RecordID: recordID, ExpectedVersion: 1, Decision: importing.DecisionLinkExisting, TargetPOIID: &poiID, IdempotencyKey: "rollback"}
+			if _, err := resolveCommit(ctx, store, command, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 1, FieldChanges: []importing.FieldChange{change}, Audit: audit}); err == nil {
+				t.Fatal("Resolve succeeded, want child failure")
 			}
 			var version int64
 			var finalDecision *string
@@ -443,9 +518,16 @@ func TestImportRepositoryResolutionReturnsVersionConflictForStaleUnresolvedRecor
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.CommitResolution(ctx, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 9}); !importing.HasCode(err, importing.CodeVersionConflict) {
+	command := importing.ResolveRecord{RecordID: recordID, ExpectedVersion: 9, Decision: importing.DecisionIgnore, IdempotencyKey: "stale"}
+	if _, err := resolveCommit(ctx, store, command, importing.ResolutionCommit{Record: resolved, ExpectedVersion: 9}); !importing.HasCode(err, importing.CodeVersionConflict) {
 		t.Fatalf("stale unresolved error = %v, want %s", err, importing.CodeVersionConflict)
 	}
+}
+
+func resolveCommit(ctx context.Context, store importing.Store, command importing.ResolveRecord, commit importing.ResolutionCommit) (importing.Record, error) {
+	return store.Resolve(ctx, command, func(context.Context, importing.Record) (importing.ResolutionCommit, error) {
+		return commit, nil
+	})
 }
 
 func seedImportRecord(t *testing.T, ctx context.Context, pool *pgxpool.Pool, digest string) (uuid.UUID, uuid.UUID) {

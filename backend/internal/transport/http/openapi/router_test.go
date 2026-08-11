@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -57,6 +59,59 @@ func TestAdminRouterAllowsDeclaredRequestBodyToReachStrictHandler(t *testing.T) 
 
 	if !strict.createCalled {
 		t.Fatalf("declared create body never reached generated strict handler: status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAdminImportRouterCapsBodyBeforeOpenAPIValidation(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	body := &countingInfiniteReader{maximum: 34 << 20}
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/poi-imports", body)
+	request.ContentLength = -1
+	request.TransferEncoding = []string{"chunked"}
+	request.Header.Set("Content-Type", "multipart/form-data; boundary=never-ending")
+	request.Header.Set("Idempotency-Key", "bounded-upload")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
+	if body.read > 33<<20+1 {
+		t.Fatalf("validator read %d bytes, want at most request cap + 1", body.read)
+	}
+	if strict.importCalled {
+		t.Fatal("oversized import reached strict handler")
+	}
+}
+
+func TestAdminImportRouterAllowsNormalMultipartUpload(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }))
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile("file", "sample.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = file.Write([]byte("workbook"))
+	_ = writer.WriteField("parserVersion", "v1")
+	_ = writer.WriteField("scope", "Shenzhen")
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/poi-imports", &body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	request.Header.Set("Idempotency-Key", "normal-upload")
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusAccepted || !strict.importCalled {
+		t.Fatalf("normal import status/called = %d/%v: %s", recorder.Code, strict.importCalled, recorder.Body.String())
 	}
 }
 
@@ -192,6 +247,12 @@ type recordingAdminStrictHandler struct {
 	adminapi.StrictServerInterface
 	createCalled bool
 	listCalled   bool
+	importCalled bool
+}
+
+func (h *recordingAdminStrictHandler) CreatePoiImport(context.Context, adminapi.CreatePoiImportRequestObject) (adminapi.CreatePoiImportResponseObject, error) {
+	h.importCalled = true
+	return adminapi.CreatePoiImport202JSONResponse{}, nil
 }
 
 func (h *recordingAdminStrictHandler) CreatePoi(context.Context, adminapi.CreatePoiRequestObject) (adminapi.CreatePoiResponseObject, error) {
@@ -247,6 +308,28 @@ func assertProblem(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus
 type failingPublicHandler struct{}
 
 type failingAdminStrictHandler struct{ adminapi.StrictServerInterface }
+
+type countingInfiniteReader struct {
+	read, maximum int64
+}
+
+func (reader *countingInfiniteReader) Read(buffer []byte) (int, error) {
+	if reader.read >= reader.maximum {
+		return 0, errors.New("test reader limit reached")
+	}
+	if remaining := reader.maximum - reader.read; int64(len(buffer)) > remaining {
+		buffer = buffer[:remaining]
+	}
+	for index := range buffer {
+		buffer[index] = 'x'
+	}
+	reader.read += int64(len(buffer))
+	return len(buffer), nil
+}
+
+func (*countingInfiniteReader) Close() error { return nil }
+
+var _ io.ReadCloser = (*countingInfiniteReader)(nil)
 
 func (failingAdminStrictHandler) ListAdminPois(context.Context, adminapi.ListAdminPoisRequestObject) (adminapi.ListAdminPoisResponseObject, error) {
 	return nil, errors.New("storage password leaked")

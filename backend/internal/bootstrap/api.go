@@ -88,11 +88,7 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, imports ...admint
 	if err != nil {
 		return nil, err
 	}
-	service := postgres.NewPOIService(pool, nil, nil, func(request context.Context) poi.RequestMetadata {
-		requestID, _ := middleware.RequestIDFromContext(request)
-		clientIP, _ := middleware.ClientIPFromContext(request)
-		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
-	})
+	service := postgres.NewPOIService(pool, nil, nil, requestMetadata)
 	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{}, imports...)
 	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
 }
@@ -104,12 +100,14 @@ func buildImportApplication(ctx context.Context, pool *pgxpool.Pool, cfg Config,
 	if err != nil {
 		return nil, err
 	}
-	poiTarget := postgres.NewPOIService(pool, nil, nil, func(request context.Context) poi.RequestMetadata {
-		requestID, _ := middleware.RequestIDFromContext(request)
-		clientIP, _ := middleware.ClientIPFromContext(request)
-		return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
-	})
-	return importing.NewService(postgres.NewImportStore(pool), objectstore.NewS3Store(client, cfg.S3Bucket), importing.NewWorkbookParser(), poiTarget, nil, nil), nil
+	poiTarget := postgres.NewPOIService(pool, nil, nil, requestMetadata)
+	return importing.NewService(postgres.NewImportStore(pool), objectstore.NewS3Store(client, cfg.S3Bucket), importing.NewWorkbookParser(), poiTarget, nil, nil, requestMetadata), nil
+}
+
+func requestMetadata(ctx context.Context) poi.RequestMetadata {
+	requestID, _ := middleware.RequestIDFromContext(ctx)
+	clientIP, _ := middleware.ClientIPFromContext(ctx)
+	return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
 }
 
 func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {

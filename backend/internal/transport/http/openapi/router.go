@@ -19,6 +19,8 @@ import (
 
 var ErrUnauthorized = errors.New("admin authorization required")
 
+const maxAdminImportRequestBytes int64 = 33 << 20
+
 type requestContextKey struct{}
 
 // AdminAuthorizer is a replaceable identity seam. It intentionally does not
@@ -75,7 +77,20 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, aut
 		return nil, err
 	}
 	isolatedRouter := isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter))
-	return requireAdmin(authorizer, isolatedRouter), nil
+	return requireAdmin(authorizer, capAdminImportRequestBody(isolatedRouter)), nil
+}
+
+func capAdminImportRequestBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodPost && request.URL.Path == "/api/admin/v1/poi-imports" {
+			if request.ContentLength > maxAdminImportRequestBytes {
+				middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
+				return
+			}
+			request.Body = http.MaxBytesReader(writer, request.Body, maxAdminImportRequestBytes)
+		}
+		next.ServeHTTP(writer, request)
+	})
 }
 
 func isolateChiRouteContext(next http.Handler) http.Handler {

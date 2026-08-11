@@ -400,3 +400,52 @@ func (q *Queries) LockImportBatchSHA(ctx context.Context, fileSha256 string) err
 	_, err := q.db.Exec(ctx, lockImportBatchSHA, fileSha256)
 	return err
 }
+
+const lockImportRecordForResolution = `-- name: LockImportRecordForResolution :one
+SELECT id, batch_id, row_number, source_record_id, raw_payload, raw_name, normalized_name, normalization_version, raw_address, normalized_address, raw_phone, normalized_phone, raw_city, raw_primary_category, raw_secondary_category, raw_tags, raw_opening_hours, raw_price, raw_rating, raw_ranking, raw_review_count, raw_summary, collected_at, parsed_poi_category, parsed_explore_category, parsed_explore_subcategory, parsed_price_cny, parsed_opening_periods, quality_codes, status, final_decision, linked_poi_id, decided_by_id, decided_at, version, created_at, updated_at FROM content.poi_import_records WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockImportRecordForResolution(ctx context.Context, id pgtype.UUID) (ContentPoiImportRecord, error) {
+	row := q.db.QueryRow(ctx, lockImportRecordForResolution, id)
+	var i ContentPoiImportRecord
+	err := row.Scan(
+		&i.ID,
+		&i.BatchID,
+		&i.RowNumber,
+		&i.SourceRecordID,
+		&i.RawPayload,
+		&i.RawName,
+		&i.NormalizedName,
+		&i.NormalizationVersion,
+		&i.RawAddress,
+		&i.NormalizedAddress,
+		&i.RawPhone,
+		&i.NormalizedPhone,
+		&i.RawCity,
+		&i.RawPrimaryCategory,
+		&i.RawSecondaryCategory,
+		&i.RawTags,
+		&i.RawOpeningHours,
+		&i.RawPrice,
+		&i.RawRating,
+		&i.RawRanking,
+		&i.RawReviewCount,
+		&i.RawSummary,
+		&i.CollectedAt,
+		&i.ParsedPoiCategory,
+		&i.ParsedExploreCategory,
+		&i.ParsedExploreSubcategory,
+		&i.ParsedPriceCny,
+		&i.ParsedOpeningPeriods,
+		&i.QualityCodes,
+		&i.Status,
+		&i.FinalDecision,
+		&i.LinkedPoiID,
+		&i.DecidedByID,
+		&i.DecidedAt,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

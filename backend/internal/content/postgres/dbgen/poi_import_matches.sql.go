@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const decideImportMatchesForResolution = `-- name: DecideImportMatchesForResolution :exec
+UPDATE content.poi_import_matches
+SET decision = CASE WHEN poi_id = $3 THEN 'accepted' ELSE 'rejected' END,
+    decided_by_id = $4,
+    decided_at = $5
+WHERE record_id = $1 AND matcher_version = $2
+`
+
+type DecideImportMatchesForResolutionParams struct {
+	RecordID       pgtype.UUID        `json:"record_id"`
+	MatcherVersion string             `json:"matcher_version"`
+	PoiID          pgtype.UUID        `json:"poi_id"`
+	DecidedByID    pgtype.UUID        `json:"decided_by_id"`
+	DecidedAt      pgtype.Timestamptz `json:"decided_at"`
+}
+
+func (q *Queries) DecideImportMatchesForResolution(ctx context.Context, arg DecideImportMatchesForResolutionParams) error {
+	_, err := q.db.Exec(ctx, decideImportMatchesForResolution,
+		arg.RecordID,
+		arg.MatcherVersion,
+		arg.PoiID,
+		arg.DecidedByID,
+		arg.DecidedAt,
+	)
+	return err
+}
+
 const deleteImportMatchesForVersion = `-- name: DeleteImportMatchesForVersion :exec
 DELETE FROM content.poi_import_matches WHERE record_id = $1 AND matcher_version = $2
 `
@@ -39,6 +66,25 @@ type FindAcceptedImportMatchForVersionParams struct {
 
 func (q *Queries) FindAcceptedImportMatchForVersion(ctx context.Context, arg FindAcceptedImportMatchForVersionParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, findAcceptedImportMatchForVersion, arg.RecordID, arg.MatcherVersion)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const findImportMatchByPOIAndVersion = `-- name: FindImportMatchByPOIAndVersion :one
+SELECT id
+FROM content.poi_import_matches
+WHERE record_id = $1 AND poi_id = $2 AND matcher_version = $3
+`
+
+type FindImportMatchByPOIAndVersionParams struct {
+	RecordID       pgtype.UUID `json:"record_id"`
+	PoiID          pgtype.UUID `json:"poi_id"`
+	MatcherVersion string      `json:"matcher_version"`
+}
+
+func (q *Queries) FindImportMatchByPOIAndVersion(ctx context.Context, arg FindImportMatchByPOIAndVersionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, findImportMatchByPOIAndVersion, arg.RecordID, arg.PoiID, arg.MatcherVersion)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -121,4 +167,22 @@ func (q *Queries) LockImportRecordForMatchReplacement(ctx context.Context, id pg
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const nextImportMatchRank = `-- name: NextImportMatchRank :one
+SELECT (COALESCE(MAX(candidate_rank), 0) + 1)::integer
+FROM content.poi_import_matches
+WHERE record_id = $1 AND matcher_version = $2
+`
+
+type NextImportMatchRankParams struct {
+	RecordID       pgtype.UUID `json:"record_id"`
+	MatcherVersion string      `json:"matcher_version"`
+}
+
+func (q *Queries) NextImportMatchRank(ctx context.Context, arg NextImportMatchRankParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextImportMatchRank, arg.RecordID, arg.MatcherVersion)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }

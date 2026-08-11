@@ -12,10 +12,11 @@ import (
 type MatchReason string
 
 const (
-	ReasonNameExact      MatchReason = "NAME_EXACT"
-	ReasonPhoneExact     MatchReason = "PHONE_EXACT"
-	ReasonAddressExact   MatchReason = "ADDRESS_EXACT"
-	ReasonCoordinateNear MatchReason = "COORDINATE_NEAR"
+	ReasonNameExact       MatchReason = "NAME_EXACT"
+	ReasonPhoneExact      MatchReason = "PHONE_EXACT"
+	ReasonAddressExact    MatchReason = "ADDRESS_EXACT"
+	ReasonCoordinateNear  MatchReason = "COORDINATE_NEAR"
+	ReasonManualSelection MatchReason = "MANUAL_SELECTION"
 )
 
 type Match struct {

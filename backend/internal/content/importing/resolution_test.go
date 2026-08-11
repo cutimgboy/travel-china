@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
@@ -124,7 +126,9 @@ func TestResolveIgnoreWritesAuditWithoutPOICall(t *testing.T) {
 	record := reviewedRecord()
 	store.records[record.ID] = record
 	target := &recordingImportTarget{}
-	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow }, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "request-ignore-reviewed", ClientIP: netip.MustParseAddr("203.0.113.42")}
+	})
 
 	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-reviewed"})
 	if err != nil {
@@ -135,6 +139,9 @@ func TestResolveIgnoreWritesAuditWithoutPOICall(t *testing.T) {
 	}
 	if len(store.audits) != 1 || store.audits[0].Action != "poi_import.record.ignored" || store.audits[0].ObjectID != record.ID {
 		t.Fatalf("ignore audits = %#v", store.audits)
+	}
+	if store.audits[0].RequestID != "request-ignore-reviewed" || store.audits[0].RequestID == "ignore-reviewed" || store.audits[0].ClientIP.String() != "203.0.113.42" {
+		t.Fatalf("ignore audit request metadata = %#v", store.audits[0])
 	}
 	if !json.Valid(store.audits[0].BeforeState) || !json.Valid(store.audits[0].AfterState) || bytes.Contains(store.audits[0].BeforeState, []byte(record.PrivateEvidence.ExternalRating)) || bytes.Contains(store.audits[0].AfterState, []byte(record.PrivateEvidence.ExternalRanking)) {
 		t.Fatalf("audit state is missing or contains private evidence: %#v", store.audits[0])
@@ -156,6 +163,83 @@ func TestResolveRecordRejectsDifferentReplayOfFinalOutcome(t *testing.T) {
 	_, err = service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionLinkExisting, TargetPOIID: &secondTarget, IdempotencyKey: "different-replay"})
 	if !HasCode(err, CodeAlreadyResolved) {
 		t.Fatalf("different replay error = %v, want %s", err, CodeAlreadyResolved)
+	}
+}
+
+func TestResolveInvalidRecordRejectsCreateAndLinkBeforePOICallButAllowsIgnore(t *testing.T) {
+	for _, decision := range []Decision{DecisionCreateDraft, DecisionLinkExisting} {
+		t.Run(string(decision), func(t *testing.T) {
+			store := newMemoryImportStore(testBatchID)
+			record := reviewedRecord()
+			record.Status = RecordStatusInvalid
+			store.records[record.ID] = record
+			targetID := uuid.New()
+			target := &recordingImportTarget{comparable: poi.ComparableFields{ID: targetID, Version: 1}}
+			service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+			command := ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: decision, IdempotencyKey: "invalid-record"}
+			if decision == DecisionLinkExisting {
+				command.TargetPOIID = &targetID
+			}
+
+			if _, err := service.ResolveRecord(context.Background(), testActor, command); !HasCode(err, CodeStateConflict) {
+				t.Fatalf("ResolveRecord error = %v, want %s", err, CodeStateConflict)
+			}
+			if target.totalCalls() != 0 || store.resolutionCommits != 0 {
+				t.Fatalf("invalid record POI calls/commits = %d/%d", target.totalCalls(), store.resolutionCommits)
+			}
+		})
+	}
+
+	store := newMemoryImportStore(testBatchID)
+	record := reviewedRecord()
+	record.Status = RecordStatusInvalid
+	store.records[record.ID] = record
+	target := &recordingImportTarget{}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-invalid"})
+	if err != nil || resolved.Status != RecordStatusIgnored || target.totalCalls() != 0 {
+		t.Fatalf("ignore invalid result/error/calls = %#v/%v/%d", resolved, err, target.totalCalls())
+	}
+}
+
+func TestResolveSerializesCompetingCreateAndIgnoreAcrossPOICall(t *testing.T) {
+	store := newMemoryImportStore(testBatchID)
+	record := reviewedRecord()
+	store.records[record.ID] = record
+	target := newBlockingCreateTarget()
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), target, store.nextID, func() time.Time { return testNow })
+	type result struct {
+		record Record
+		err    error
+	}
+	createDone := make(chan result, 1)
+	go func() {
+		resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionCreateDraft, IdempotencyKey: "create-wins"})
+		createDone <- result{record: resolved, err: err}
+	}()
+	<-target.entered
+
+	ignoreDone := make(chan result, 1)
+	go func() {
+		resolved, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionIgnore, IdempotencyKey: "ignore-loses"})
+		ignoreDone <- result{record: resolved, err: err}
+	}()
+	select {
+	case ignored := <-ignoreDone:
+		t.Fatalf("competing ignore escaped resolution lock before POI call completed: %#v/%v", ignored.record, ignored.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(target.release)
+	created := <-createDone
+	ignored := <-ignoreDone
+	if created.err != nil || created.record.FinalDecision != DecisionCreateDraft {
+		t.Fatalf("create result = %#v/%v", created.record, created.err)
+	}
+	if !HasCode(ignored.err, CodeAlreadyResolved) || target.sideEffects != 1 || store.resolutionCommits != 1 {
+		t.Fatalf("ignore error/side effects/commits = %v/%d/%d", ignored.err, target.sideEffects, store.resolutionCommits)
+	}
+	if _, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: record.Version, Decision: DecisionCreateDraft, IdempotencyKey: "create-replay"}); err != nil || target.calls != 1 {
+		t.Fatalf("create replay error/calls = %v/%d", err, target.calls)
 	}
 }
 
@@ -184,6 +268,31 @@ type recordingImportTarget struct {
 	findCalls             int
 	comparableCalls       int
 	lastDraft             poi.ImportDraft
+}
+
+type blockingCreateTarget struct {
+	entered, release   chan struct{}
+	calls, sideEffects int
+}
+
+func newBlockingCreateTarget() *blockingCreateTarget {
+	return &blockingCreateTarget{entered: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (*blockingCreateTarget) FindCandidates(context.Context, poi.CandidateQuery) ([]poi.CandidateSummary, error) {
+	return nil, errors.New("unexpected FindCandidates")
+}
+
+func (target *blockingCreateTarget) CreateDraftFromImport(context.Context, poi.Actor, poi.ImportDraft) (poi.POI, error) {
+	target.calls++
+	close(target.entered)
+	<-target.release
+	target.sideEffects++
+	return poi.POI{ID: uuid.MustParse("83000000-0000-5000-8000-000000000030")}, nil
+}
+
+func (*blockingCreateTarget) CurrentComparableFields(context.Context, uuid.UUID) (poi.ComparableFields, error) {
+	return poi.ComparableFields{}, errors.New("unexpected CurrentComparableFields")
 }
 
 func (t *recordingImportTarget) FindCandidates(context.Context, poi.CandidateQuery) ([]poi.CandidateSummary, error) {
@@ -228,6 +337,7 @@ func (unusedImportTarget) CurrentComparableFields(context.Context, uuid.UUID) (p
 }
 
 type memoryImportStore struct {
+	mu                sync.Mutex
 	ids               []uuid.UUID
 	batches           map[string]Batch
 	records           map[uuid.UUID]Record
@@ -294,14 +404,32 @@ func (s *memoryImportStore) GetRecord(_ context.Context, id uuid.UUID) (Record, 
 func (s *memoryImportStore) ReplaceMatches(context.Context, uuid.UUID, string, []Match) error {
 	return nil
 }
-func (s *memoryImportStore) CommitResolution(_ context.Context, commit ResolutionCommit) (Record, error) {
+func (s *memoryImportStore) Resolve(ctx context.Context, command ResolveRecord, work ResolutionWork) (Record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, ok := s.records[command.RecordID]
+	if !ok {
+		return Record{}, &DomainError{Code: CodeNotFound}
+	}
+	if current.FinalDecision != "" {
+		if IsResolutionReplay(current, command) {
+			return current, nil
+		}
+		return Record{}, &DomainError{Code: CodeAlreadyResolved}
+	}
+	if current.Version != command.ExpectedVersion {
+		return Record{}, &DomainError{Code: CodeVersionConflict}
+	}
+	commit, err := work(ctx, current)
+	if err != nil {
+		return Record{}, err
+	}
 	if len(s.commitErrors) > 0 {
 		err := s.commitErrors[0]
 		s.commitErrors = s.commitErrors[1:]
 		return Record{}, err
 	}
-	current := s.records[commit.Record.ID]
-	if current.Version != commit.ExpectedVersion {
+	if commit.Record.ID != current.ID || commit.ExpectedVersion != command.ExpectedVersion {
 		return Record{}, &DomainError{Code: CodeVersionConflict}
 	}
 	s.records[commit.Record.ID] = commit.Record

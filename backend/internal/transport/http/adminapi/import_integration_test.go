@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/textproto"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
 )
@@ -155,6 +157,48 @@ func TestReadImportMultipartRejectsFileAboveBoundAndUnexpectedParts(t *testing.T
 	}
 }
 
+func TestResolveImportMapsKnownPOIErrorsToDeclaredResponses(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		code string
+		want int
+	}{
+		{name: "missing", code: poi.CodeReferenceNotFound, want: http.StatusNotFound},
+		{name: "deleted", code: poi.CodeReferenceDeleted, want: http.StatusNotFound},
+		{name: "idempotency", code: poi.CodeIdempotencyConflict, want: http.StatusConflict},
+		{name: "validation", code: poi.CodeFieldInvalid, want: http.StatusUnprocessableEntity},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			imports := &recordingImportApplication{resolveErr: &poi.DomainError{Code: test.code, Field: "targetPoiId", Detail: "private detail must not leak"}}
+			server := newImportHTTPServer(t, imports, &recordingImportAuthorizer{actor: poi.Actor{ID: uuid.New(), Name: "operator"}})
+			response := serveImportRequest(server, http.MethodPost, "/api/admin/v1/poi-import-records/"+uuid.NewString()+"/resolve", strings.NewReader(`{"version":1,"decision":"link_existing","targetPoiId":"`+uuid.NewString()+`"}`), map[string]string{"Content-Type": "application/json", "Idempotency-Key": "resolve-key"})
+			if response.Code != test.want || strings.Contains(response.Body.String(), "private detail") {
+				t.Fatalf("response = %d/%s, want %d without detail", response.Code, response.Body.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestAdminImportResolvePropagatesRequestMetadataSeparatelyFromIdempotency(t *testing.T) {
+	imports := &recordingImportApplication{}
+	server := middleware.RequestID(middleware.TrustedClientIP(nil, newImportHTTPServer(t, imports, &recordingImportAuthorizer{actor: poi.Actor{ID: uuid.New(), Name: "operator"}})))
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/poi-import-records/"+uuid.NewString()+"/resolve", strings.NewReader(`{"version":1,"decision":"ignore"}`))
+	request.RemoteAddr = "203.0.113.50:4321"
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Request-ID", "request-import-resolution")
+	request.Header.Set("Idempotency-Key", "idempotency-import-resolution")
+	response := httptest.NewRecorder()
+
+	server.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("resolve status = %d: %s", response.Code, response.Body.String())
+	}
+	if imports.requestID != "request-import-resolution" || imports.clientIP != netip.MustParseAddr("203.0.113.50") || imports.resolveCommand.IdempotencyKey != "idempotency-import-resolution" {
+		t.Fatalf("request metadata/idempotency = %q/%v/%q", imports.requestID, imports.clientIP, imports.resolveCommand.IdempotencyKey)
+	}
+}
+
 func newImportHTTPServer(t *testing.T, imports ImportApplication, authorizer AdminAuthorizer) http.Handler {
 	t.Helper()
 	document, err := generated.GetSwagger()
@@ -223,6 +267,9 @@ type recordingImportApplication struct {
 	createCalls    int
 	listCalls      int
 	resolveCalls   int
+	resolveErr     error
+	requestID      string
+	clientIP       netip.Addr
 }
 
 func (a *recordingImportApplication) CreateBatch(_ context.Context, _ poi.Actor, command importing.CreateBatch) (importing.Batch, error) {
@@ -244,10 +291,12 @@ func (a *recordingImportApplication) ListRecords(_ context.Context, query import
 	a.page.Limit = query.Limit
 	return a.page, nil
 }
-func (a *recordingImportApplication) ResolveRecord(_ context.Context, _ poi.Actor, command importing.ResolveRecord) (importing.Record, error) {
+func (a *recordingImportApplication) ResolveRecord(ctx context.Context, _ poi.Actor, command importing.ResolveRecord) (importing.Record, error) {
 	a.resolveCalls++
 	a.resolveCommand = command
-	return a.resolved, nil
+	a.requestID, _ = middleware.RequestIDFromContext(ctx)
+	a.clientIP, _ = middleware.ClientIPFromContext(ctx)
+	return a.resolved, a.resolveErr
 }
 
 type recordingImportAuthorizer struct {

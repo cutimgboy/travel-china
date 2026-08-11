@@ -20,6 +20,7 @@ type Querier interface {
 	CountPOITypeReferences(ctx context.Context, id pgtype.UUID) (int64, error)
 	CountShoppingTypeReferences(ctx context.Context, id pgtype.UUID) (int64, error)
 	CreatePOI(ctx context.Context, arg CreatePOIParams) error
+	DecideImportMatchesForResolution(ctx context.Context, arg DecideImportMatchesForResolutionParams) error
 	DeleteImportMatchesForVersion(ctx context.Context, arg DeleteImportMatchesForVersionParams) error
 	DeletePOIEmbassy(ctx context.Context, poiID pgtype.UUID) error
 	DeletePOIFacilities(ctx context.Context, poiID pgtype.UUID) error
@@ -31,6 +32,7 @@ type Querier interface {
 	FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UUID) (string, error)
 	FindEarliestImportBatchBySHA(ctx context.Context, fileSha256 string) (ContentPoiImportBatch, error)
 	FindImportBatch(ctx context.Context, arg FindImportBatchParams) (ContentPoiImportBatch, error)
+	FindImportMatchByPOIAndVersion(ctx context.Context, arg FindImportMatchByPOIAndVersionParams) (pgtype.UUID, error)
 	FindPOICandidates(ctx context.Context, arg FindPOICandidatesParams) ([]FindPOICandidatesRow, error)
 	FindPOIPublicationByID(ctx context.Context, id pgtype.UUID) (FindPOIPublicationByIDRow, error)
 	FindPOIPublicationByIdempotencyKey(ctx context.Context, idempotencyKey pgtype.Text) (FindPOIPublicationByIdempotencyKeyRow, error)
@@ -74,6 +76,7 @@ type Querier interface {
 	LockFacilityForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockImportBatchSHA(ctx context.Context, fileSha256 string) error
 	LockImportRecordForMatchReplacement(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	LockImportRecordForResolution(ctx context.Context, id pgtype.UUID) (ContentPoiImportRecord, error)
 	LockMedia(ctx context.Context, id pgtype.UUID) (LockMediaRow, error)
 	LockMediaForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockPOIRootForPublication(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
@@ -81,6 +84,7 @@ type Querier interface {
 	LockPOITypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockShoppingType(ctx context.Context, id pgtype.UUID) (LockShoppingTypeRow, error)
 	LockShoppingTypeForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	NextImportMatchRank(ctx context.Context, arg NextImportMatchRankParams) (int32, error)
 	NextPOIPublicationNumber(ctx context.Context, poiID pgtype.UUID) (int64, error)
 	ResolveImportRecordCAS(ctx context.Context, arg ResolveImportRecordCASParams) (ContentPoiImportRecord, error)
 	UpdatePOI(ctx context.Context, arg UpdatePOIParams) (int64, error)

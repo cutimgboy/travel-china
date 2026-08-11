@@ -483,6 +483,26 @@ func TestCurrentComparableFieldsExposeChineseTextAndOpeningPeriods(t *testing.T)
 	}
 }
 
+func TestCurrentComparableFieldsRejectsSoftDeletedPOI(t *testing.T) {
+	t.Parallel()
+	tx := newMemoryTx()
+	service := newTestService(tx)
+	created, err := service.CreateDraft(context.Background(), testActor(), CreateDraft{CityID: testCityID, Category: CategoryRestaurant, CuisineID: id(testCuisineID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := tx.pois[created.ID]
+	deletedAt := testNow.Add(time.Minute)
+	deleted.DeletedAt = &deletedAt
+	tx.pois[created.ID] = deleted
+
+	if _, err := service.CurrentComparableFields(context.Background(), created.ID); err == nil {
+		t.Fatal("CurrentComparableFields returned a soft-deleted POI")
+	} else {
+		assertDomainError(t, err, CodeReferenceDeleted, "id")
+	}
+}
+
 func newTestService(tx *memoryTx) *Service {
 	return NewService(
 		&memoryStore{tx: tx},

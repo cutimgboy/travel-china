@@ -101,7 +101,10 @@ func unexpectedImport(err error) bool {
 		return false
 	}
 	var domain *importing.DomainError
-	return !errors.As(err, &domain)
+	if errors.As(err, &domain) {
+		return false
+	}
+	return unexpected(err)
 }
 
 func createImportProblem(ctx context.Context, err error) generated.CreatePoiImportResponseObject {

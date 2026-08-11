@@ -74,3 +74,28 @@ The initial STEP-004 environment could not discover the Colima socket. During ST
 ### STEP-006 handoff
 
 - STEP-005 implementation and its mapped race/generated checks are complete. Overall Task 08 remains open only for the task-wide STEP-006 report/trace closure workflow.
+
+## Review fix round 1 — 2026-08-11
+
+### Applied findings
+
+- The Admin import route now applies a 33 MiB request-body cap before kin-openapi validation can buffer multipart input. Authorization remains the outer boundary, normal multipart uploads still reach the strict handler, and an unbounded chunked reader is stopped at the cap.
+- Import resolution now executes through a Store-owned locked callback. Both the in-memory Store and PostgreSQL adapter serialize the final-decision check, POI ImportTarget call, record CAS, candidate decisions, field suggestions, and audit construction around the record resolution lock. A losing create/ignore race therefore cannot perform a second POI side effect.
+- Invalid import records reject `create_draft` and `link_existing` before any POI call while retaining the explicitly supported `ignore` decision.
+- `CurrentComparableFields` now loads through the deleted-aware draft read and rejects soft-deleted targets. Known POI reference, idempotency, and validation domain errors are mapped to the Admin operation's declared 404, 409, and 422 responses without leaking private details.
+- Linking an existing matcher candidate marks it accepted and all other candidates for that matcher version rejected, with operator and decision time. A manual POI selection creates a deterministic rank-last candidate with score zero and the controlled `MANUAL_SELECTION` reason before applying the same governance fields.
+- Import audit request metadata is now independent of the idempotency key. A source-compatible optional metadata provider supplies the middleware request ID and client IP through bootstrap; PostgreSQL persists both values in the same resolution transaction.
+
+### RED and GREEN evidence
+
+- Multipart RED: `cd backend && GOPROXY=off go test -count=1 ./internal/transport/http/openapi -run '^TestAdminImportRouter'` showed kin-openapi reading 35,651,584 bytes from an unbounded body before dispatch. GREEN passed all three focused router tests in 3.305s after installing the pre-validation cap.
+- Resolution RED: focused importing tests showed invalid create/link reaching the POI seam and a competing ignore committing while create was blocked. GREEN: `cd backend && GOPROXY=off go test -count=1 ./internal/content/importing -run 'TestResolve(InvalidRecord|SerializesCompeting)'` passed in 1.598s with one POI side effect and one committed decision.
+- Target/error RED: the deleted comparable-fields test returned a soft-deleted POI, and known POI errors all became 500 responses. GREEN: the focused POI and Admin tests passed after deleted-aware loading and existing POI error mapping were reused.
+- Metadata RED: the importing constructor lacked the metadata seam and bootstrap had no shared request-metadata provider; the focused build failed at those two missing surfaces. GREEN: importing, Admin, and bootstrap metadata tests passed in 2.236s, 2.223s, and 2.260s respectively, proving request ID/client IP propagation separately from the idempotency key.
+- PostgreSQL GREEN: with the explicit Colima socket variables, the focused candidate-governance and audit-metadata integration tests passed in 24.495s, and their race run passed in 27.911s. The complete impacted `^TestImportRepository` suite passed in 93.654s, including child/audit rollback and stale-version behavior. The tests cover selected-candidate acceptance, alternative rejection, deterministic manual candidate insertion, replay, request ID, and client IP persistence.
+- Scoped race GREEN: importing, POI, OpenAPI, and bootstrap passed in 3.049s, 3.113s, 4.106s, and 3.778s. The first Admin invocation lacked the Colima socket and failed only during Testcontainers provider discovery; the explicit-socket rerun passed in 26.852s.
+- Generation and static checks: `go tool sqlc generate`, `GOPROXY=off go tool sqlc compile`, and `git diff --check` exited 0. No migration, OpenAPI contract, generated Admin API, foreign key, `references`, `cascade`, Task 9, or global JSON behavior was added.
+
+### Remaining handoff
+
+- Review fix round 1 addresses every Critical and Important finding supplied against `60071b56585a2275f6a11e0c10f7a5c72131e442`. STEP-006 remains open for the parent task's remaining review rounds and final closure decision.

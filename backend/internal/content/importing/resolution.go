@@ -12,67 +12,65 @@ import (
 )
 
 func (s *Service) ResolveRecord(ctx context.Context, actor poi.Actor, cmd ResolveRecord) (Record, error) {
-	record, err := s.store.GetRecord(ctx, cmd.RecordID)
-	if err != nil {
-		return Record{}, err
-	}
-	if record.FinalDecision != "" {
-		if isResolutionReplay(record, cmd) {
-			return record, nil
+	return s.store.Resolve(ctx, cmd, func(ctx context.Context, record Record) (ResolutionCommit, error) {
+		if record.Status == RecordStatusInvalid && cmd.Decision != DecisionIgnore {
+			return ResolutionCommit{}, &DomainError{Code: CodeStateConflict}
 		}
-		return Record{}, &DomainError{Code: CodeAlreadyResolved}
-	}
-	if record.Version != cmd.ExpectedVersion {
-		return Record{}, &DomainError{Code: CodeVersionConflict}
-	}
-	var linked *uuid.UUID
-	var changes []FieldChange
-	switch cmd.Decision {
-	case DecisionCreateDraft:
-		created, err := s.poi.CreateDraftFromImport(ctx, actor, importDraft(record))
+		var linked *uuid.UUID
+		var changes []FieldChange
+		switch cmd.Decision {
+		case DecisionCreateDraft:
+			created, err := s.poi.CreateDraftFromImport(ctx, actor, importDraft(record))
+			if err != nil {
+				return ResolutionCommit{}, err
+			}
+			id := created.ID
+			linked = &id
+		case DecisionLinkExisting:
+			if cmd.TargetPOIID == nil {
+				return ResolutionCommit{}, &DomainError{Code: CodeStateConflict}
+			}
+			fields, err := s.poi.CurrentComparableFields(ctx, *cmd.TargetPOIID)
+			if err != nil {
+				return ResolutionCommit{}, err
+			}
+			changes = suggestedChanges(s.idGenerator, record, fields)
+			id := *cmd.TargetPOIID
+			linked = &id
+		case DecisionIgnore:
+		default:
+			return ResolutionCommit{}, &DomainError{Code: CodeStateConflict}
+		}
+		resolved, err := DecideRecord(record, actor, cmd.Decision, linked, s.clock())
 		if err != nil {
-			return Record{}, err
+			return ResolutionCommit{}, err
 		}
-		id := created.ID
-		linked = &id
-	case DecisionLinkExisting:
-		if cmd.TargetPOIID == nil {
-			return Record{}, &DomainError{Code: CodeStateConflict}
+		if cmd.Decision == DecisionCreateDraft {
+			resolved.LinkedPOIID = linked
 		}
-		fields, err := s.poi.CurrentComparableFields(ctx, *cmd.TargetPOIID)
-		if err != nil {
-			return Record{}, err
+		action := "poi_import.record.resolved"
+		if cmd.Decision == DecisionIgnore {
+			action = "poi_import.record.ignored"
 		}
-		changes = suggestedChanges(s.idGenerator, record, fields)
-		id := *cmd.TargetPOIID
-		linked = &id
-	case DecisionIgnore:
-	default:
-		return Record{}, &DomainError{Code: CodeStateConflict}
-	}
-	resolved, err := DecideRecord(record, actor, cmd.Decision, linked, s.clock())
-	if err != nil {
-		return Record{}, err
-	}
-	if cmd.Decision == DecisionCreateDraft {
-		resolved.LinkedPOIID = linked
-	}
-	action := "poi_import.record.resolved"
-	if cmd.Decision == DecisionIgnore {
-		action = "poi_import.record.ignored"
-	}
-	actorID := actor.ID
-	audit := platformaudit.Entry{
-		ID: s.idGenerator(), ActorID: &actorID, ActorName: actor.Name, Action: action,
-		ObjectKind: "poi_import_record", ObjectID: record.ID,
-		BeforeVersion: record.Version, AfterVersion: resolved.Version,
-		BeforeState: resolutionAuditJSON(record), AfterState: resolutionAuditJSON(resolved),
-		RequestID: cmd.IdempotencyKey, OccurredAt: s.clock().UTC(),
-	}
-	return s.store.CommitResolution(ctx, ResolutionCommit{Record: resolved, ExpectedVersion: cmd.ExpectedVersion, FieldChanges: changes, Audit: audit})
+		metadata := s.requestMetadata(ctx)
+		if metadata.RequestID == "" {
+			metadata.RequestID = "unknown"
+		}
+		actorID := actor.ID
+		audit := platformaudit.Entry{
+			ID: s.idGenerator(), ActorID: &actorID, ActorName: actor.Name, Action: action,
+			ObjectKind: "poi_import_record", ObjectID: record.ID,
+			BeforeVersion: record.Version, AfterVersion: resolved.Version,
+			BeforeState: resolutionAuditJSON(record), AfterState: resolutionAuditJSON(resolved),
+			RequestID: metadata.RequestID, ClientIP: metadata.ClientIP, OccurredAt: s.clock().UTC(),
+		}
+		return ResolutionCommit{Record: resolved, ExpectedVersion: cmd.ExpectedVersion, FieldChanges: changes, Audit: audit}, nil
+	})
 }
 
-func isResolutionReplay(record Record, cmd ResolveRecord) bool {
+// IsResolutionReplay reports whether a finalized record already represents
+// the exact decision requested by cmd.
+func IsResolutionReplay(record Record, cmd ResolveRecord) bool {
 	if record.FinalDecision != cmd.Decision {
 		return false
 	}

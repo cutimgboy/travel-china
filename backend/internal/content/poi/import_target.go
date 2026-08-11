@@ -133,5 +133,9 @@ func (s *Service) CreateDraftFromImport(ctx context.Context, actor Actor, cmd Im
 }
 
 func (s *Service) CurrentComparableFields(ctx context.Context, id uuid.UUID) (ComparableFields, error) {
-	return s.store.CurrentComparableFields(ctx, id)
+	value, err := s.LoadDraft(ctx, id)
+	if err != nil {
+		return ComparableFields{}, err
+	}
+	return ComparableFieldsFromPOI(value), nil
 }

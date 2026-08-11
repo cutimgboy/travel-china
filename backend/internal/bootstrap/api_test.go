@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/adapters/objectstore"
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
@@ -37,6 +39,21 @@ func TestBuildImportApplicationUsesInjectedS3FactoryWithoutNetwork(t *testing.T)
 	})
 	if err != nil || application == nil || !called {
 		t.Fatalf("buildImportApplication = %#v/%v called=%v", application, err, called)
+	}
+}
+
+func TestRequestMetadataReadsRequestIDAndClientIPFromHTTPContext(t *testing.T) {
+	var got poi.RequestMetadata
+	handler := middleware.RequestID(middleware.TrustedClientIP(nil, http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		got = requestMetadata(request.Context())
+	})))
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.RemoteAddr = "203.0.113.51:4321"
+	request.Header.Set("X-Request-ID", "request-import-bootstrap")
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	if got.RequestID != "request-import-bootstrap" || got.ClientIP != netip.MustParseAddr("203.0.113.51") {
+		t.Fatalf("request metadata = %#v", got)
 	}
 }
 

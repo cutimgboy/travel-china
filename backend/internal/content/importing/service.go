@@ -22,22 +22,29 @@ type CreateBatch struct {
 	ParserOptions                                    ParserOptions
 }
 type Service struct {
-	store       Store
-	objects     ObjectStore
-	parser      WorkbookParser
-	poi         poi.ImportTarget
-	idGenerator IDGenerator
-	clock       Clock
+	store           Store
+	objects         ObjectStore
+	parser          WorkbookParser
+	poi             poi.ImportTarget
+	idGenerator     IDGenerator
+	clock           Clock
+	requestMetadata poi.RequestMetadataProvider
 }
 
-func NewService(store Store, objects ObjectStore, parser WorkbookParser, target poi.ImportTarget, ids IDGenerator, clock Clock) *Service {
+func NewService(store Store, objects ObjectStore, parser WorkbookParser, target poi.ImportTarget, ids IDGenerator, clock Clock, metadataProviders ...poi.RequestMetadataProvider) *Service {
 	if ids == nil {
 		ids = uuid.New
 	}
 	if clock == nil {
 		clock = time.Now
 	}
-	return &Service{store: store, objects: objects, parser: parser, poi: target, idGenerator: ids, clock: clock}
+	requestMetadata := poi.RequestMetadataProvider(func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "unknown"}
+	})
+	if len(metadataProviders) != 0 && metadataProviders[0] != nil {
+		requestMetadata = metadataProviders[0]
+	}
+	return &Service{store: store, objects: objects, parser: parser, poi: target, idGenerator: ids, clock: clock, requestMetadata: requestMetadata}
 }
 func (s *Service) CreateBatch(ctx context.Context, actor poi.Actor, cmd CreateBatch) (Batch, error) {
 	if cmd.Body == nil || cmd.Size <= 0 || cmd.MaxFileBytes <= 0 || cmd.Size > cmd.MaxFileBytes || cmd.ContentType != XLSXContentType {
