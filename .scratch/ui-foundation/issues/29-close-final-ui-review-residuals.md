@@ -1,6 +1,6 @@
 # 关闭最终 UI 审查残留
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -32,3 +32,10 @@ Blocked by: 28
 
 - 2026-08-11：范围由用户明确授权；这是 Task 28 后唯一追加的 scoped re-review corrective task。
 - 2026-08-11：初始 trace validation 已通过；ticket 原状态为 ready-for-agent，合同未扩大范围，按明确授权自动批准并 claim。
+
+## Answer
+
+- Button 的 native 与 slotted 输出现在都带有稳定、通用的 `data-slot="button"`；真实 Next 城市 CTA 在浏览器中先证明共享 Button 组合，再成功导航。
+- UI workflow 和可执行配置契约都覆盖 `.gitignore` 与 `.scratch/ui-foundation/**`；Task 8 的 `ui:check` 顶层字符串未改变。
+- lifecycle checker 现在明确拒绝重复 ticket ID 和重复 map 编号；Task 29 claimed/resolved 的真实 29-row scan 均通过。
+- 所有 focused/full gates、固定 pnpm 11.21.0 frozen install、Playwright normal 2/2 与三个未变 PNG SHA-256 均已记录在 `.superpowers/sdd/2026-08-09-ui-component-library/task-29-report.md`。

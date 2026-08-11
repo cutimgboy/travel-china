@@ -8,7 +8,7 @@
   "title": "关闭最终 UI 审查残留",
   "summary": "以一个追加窄范围 corrective task 建立 Button/Next Link 运行时组合契约，补齐 UI gate 输入路径，并拒绝 lifecycle map 重复行。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["frontend", "quality-gate", "ui"],
   "source": {
@@ -63,7 +63,7 @@
       {"id": "STEP-003", "title": "建立 CI path RED 并最小修正", "description": "先让 requiredPaths 加入两个缺失输入并观察旧 workflow RED，再补 push/pull_request paths。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["scripts/ui-quality-config.test.mjs", ".github/workflows/ui.yml"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-002"], "status": "completed"},
       {"id": "STEP-004", "title": "建立 duplicate lifecycle RED 并最小修正", "description": "对真实 checker 增加 controlled duplicate mutation，观察旧 Set equality false-pass，再显式拒绝重复 ID/编号。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["scripts/ui-lifecycle.test.mjs", "scripts/check-ui-lifecycle.mjs"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
       {"id": "STEP-005", "title": "提交实现并运行 fresh gates", "description": "提交所有 production/test/config changes，运行 scoped/full gates、固定安装、PNG hash、全 trace validation 与 diff。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-09-ui-component-library/task-29-report.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"},
-      {"id": "STEP-006", "title": "生成结果并关闭 trace", "description": "生成 result、resolve ticket/map、validate --check-git，并以独立 trace-close commit 完成闭合。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/29-close-final-ui-review-residuals/result.json", ".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "in-progress"}
+      {"id": "STEP-006", "title": "生成结果并关闭 trace", "description": "生成 result、resolve ticket/map、validate --check-git，并以独立 trace-close commit 完成闭合。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".trace/ui-foundation/29-close-final-ui-review-residuals/result.json", ".scratch/ui-foundation/issues/29-close-final-ui-review-residuals.md", ".scratch/ui-foundation/map.md"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -77,5 +77,5 @@
   "dependencies": {"tasks": ["ui-foundation/28-correct-final-ui-review-gaps"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket was ready-for-agent, the initial trace validated, and the user explicitly authorized this exact narrow scope without expanded acceptance.", "approvedAt": "2026-08-11T00:53:35Z"},
   "execution": {"baseCommit": "d5478468e3154acf857f19b480691d026ea4213f", "branch": "codex/ui-component-library"},
-  "timestamps": {"createdAt": "2026-08-11T00:52:42Z", "updatedAt": "2026-08-11T00:59:42Z", "startedAt": "2026-08-11T00:53:35Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T00:52:42Z", "updatedAt": "2026-08-11T01:02:15Z", "startedAt": "2026-08-11T00:53:35Z", "closedAt": "2026-08-11T01:02:15Z"}
 }
