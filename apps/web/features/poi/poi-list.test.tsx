@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import messages from "../../messages/en.json";
 import type { PoiListOutcome, PoiListQuery } from "./model";
 import { PoiList } from "./poi-list";
+import { parsePoiListQuery } from "./query";
 
 vi.mock("../../lib/i18n/routing", () => ({
   Link: ({
@@ -30,6 +31,16 @@ const query: PoiListQuery = {
   limit: 20,
   cityId,
   category: "restaurant",
+  cuisineId,
+  facilityId,
+  latitude: 22.5431,
+  longitude: 114.0579,
+  radiusMeters: 1000,
+};
+
+const queryWithoutCategory: PoiListQuery = {
+  limit: 20,
+  cityId,
   cuisineId,
   facilityId,
   latitude: 22.5431,
@@ -126,6 +137,39 @@ describe("PoiList", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("lets the All category form submission clear the category without invalidating other filters", () => {
+    renderList(ready, queryWithoutCategory);
+
+    const form = screen.getByRole("combobox").closest("form");
+    expect(form).not.toBeNull();
+    const submitted = formSearchParams(form!);
+    expect(submitted.get("category")).toBe("");
+    expect(parsePoiListQuery(submitted)).toEqual({
+      kind: "ready",
+      query: {
+        limit: 20,
+        cityId,
+        cuisineId,
+        facilityId,
+        latitude: 22.5431,
+        longitude: 114.0579,
+        radiusMeters: 1000,
+      },
+    });
+  });
+
+  it("drops a stale cursor when the category GET form retains the other validated filters", () => {
+    renderList(ready, { ...query, cursor: "stale-cursor" });
+
+    const form = screen.getByRole("combobox").closest("form");
+    expect(form).not.toBeNull();
+    const submitted = formSearchParams(form!);
+    expect(submitted.has("cursor")).toBe(false);
+    expect(submitted.toString()).toBe(
+      `limit=20&city=${cityId}&cuisine=${cuisineId}&facility=${facilityId}&latitude=22.5431&longitude=114.0579&radiusMeters=1000&category=restaurant`,
+    );
+  });
+
   it("preserves filters while replacing the cursor for the next page", () => {
     renderList(ready);
 
@@ -146,6 +190,35 @@ describe("PoiList", () => {
     expect(
       screen.getByRole("status", { name: "Loading places…" }),
     ).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("prioritizes the first actual public cover when an earlier card has no image", () => {
+    const { cover: firstCover, ...noCover } = ready.page.items[0]!;
+    expect(firstCover).toBeDefined();
+    const coveredSecondItem = {
+      ...ready.page.items[0]!,
+      id: "11111111-1234-4abc-8def-1234567890ab",
+      name: "Second place with a cover",
+      cover: {
+        ...firstCover!,
+        mediaAssetId: "second-cover-id",
+        url: "https://media.example/second-cover.jpg",
+        altText: "Second place cover",
+      },
+    };
+
+    renderList({
+      kind: "ready",
+      page: { limit: 20, items: [noCover, coveredSecondItem] },
+    });
+
+    expect(screen.getByText("No image available")).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: "Second place cover" }),
+    ).toHaveAttribute("fetchpriority", "high");
+    expect(
+      screen.getByRole("img", { name: "Second place cover" }),
+    ).toHaveAttribute("loading", "eager");
   });
 
   it("keeps a clear-filters route when no places match", () => {
@@ -209,3 +282,11 @@ describe("PoiList", () => {
     ).toHaveClass("focus-visible:ring-2");
   });
 });
+
+function formSearchParams(form: HTMLFormElement): URLSearchParams {
+  const params = new URLSearchParams();
+  new FormData(form).forEach((value, key) => {
+    if (typeof value === "string") params.append(key, value);
+  });
+  return params;
+}

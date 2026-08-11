@@ -36,7 +36,7 @@ export function parsePoiListQuery(
   const facilityId = parseOptionalUuid(searchParams, "facility");
   if (facilityId.kind === "invalid") return invalid(facilityId.field);
 
-  const category = parseOptionalString(searchParams, "category");
+  const category = parseOptionalCategory(searchParams);
   if (category.kind === "invalid") return invalid(category.field);
   if (
     category.value !== undefined &&
@@ -102,6 +102,15 @@ function parseOptionalString(
   if (values.length > 1 || values.some((value) => value === "")) {
     return { kind: "invalid", field };
   }
+  return { kind: "ready", value: values[0] };
+}
+
+function parseOptionalCategory(
+  searchParams: URLSearchParams,
+): ParsedValue<string> {
+  const values = searchParams.getAll("category");
+  if (values.length > 1) return { kind: "invalid", field: "category" };
+  if (values[0] === "") return { kind: "ready", value: undefined };
   return { kind: "ready", value: values[0] };
 }
 

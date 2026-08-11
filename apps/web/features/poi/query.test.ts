@@ -7,6 +7,20 @@ import {
 } from "./query";
 
 describe("parsePoiListQuery", () => {
+  it("treats an empty category from the no-JavaScript All selector as absent", () => {
+    expect(parsePoiListQuery(new URLSearchParams("category="))).toEqual({
+      kind: "ready",
+      query: { limit: 20 },
+    });
+  });
+
+  it("continues rejecting empty non-category filters", () => {
+    expect(parsePoiListQuery(new URLSearchParams("city="))).toEqual({
+      kind: "invalid-query",
+      field: "city",
+    });
+  });
+
   it("rejects malformed UUID filter values", () => {
     expect(parsePoiListQuery(new URLSearchParams("city=not-a-uuid"))).toEqual({
       kind: "invalid-query",

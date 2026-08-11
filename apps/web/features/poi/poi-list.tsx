@@ -85,6 +85,10 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
     );
   }
 
+  const priorityCoverIndex = outcome.page.items.findIndex(
+    (poi) => poi.cover !== undefined,
+  );
+
   return (
     <main className="min-h-screen bg-[var(--color-surface-subtle)] pb-12">
       <section className="from-action-primary text-surface bg-gradient-to-r to-[#a3162e] px-4 py-12 sm:px-6 lg:px-8">
@@ -156,9 +160,13 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
                       <img
                         alt={poi.cover.altText}
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-                        fetchPriority={index === 0 ? "high" : "auto"}
+                        fetchPriority={
+                          index === priorityCoverIndex ? "high" : "auto"
+                        }
                         height={poi.cover.height ?? 800}
-                        loading={index === 0 ? "eager" : "lazy"}
+                        loading={
+                          index === priorityCoverIndex ? "eager" : "lazy"
+                        }
                         src={poi.cover.url}
                         width={poi.cover.width ?? 1200}
                       />
@@ -223,9 +231,6 @@ export function PoiList({ locale, outcome, query }: PoiListProps) {
 function HiddenFilters({ query }: { query: PoiListQuery }) {
   return (
     <>
-      {query.cursor ? (
-        <input name="cursor" type="hidden" value={query.cursor} />
-      ) : null}
       {query.cityId ? (
         <input name="city" type="hidden" value={query.cityId} />
       ) : null}
