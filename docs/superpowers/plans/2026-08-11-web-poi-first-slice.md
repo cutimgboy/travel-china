@@ -854,7 +854,7 @@ Add the Go fixture as the first `webServer`, wait for `http://127.0.0.1:18081/he
 
 Before capturing baselines, inspect the approved prototype at `1440x900` and `1024px` using `/cities`, `/poi/attraction/a1`, `Header.tsx`, `Cities.tsx`, `PoiCard.tsx`, and `POIDetail.tsx` as the visual oracle. At `1440x900`, reset the fixture, open `/zh-CN/pois`, disable animation, and capture `web-pois-list.png`; open the first canonical detail and capture `web-pois-detail.png`. At width `1024`, assert navigation, category selector, next/detail links, gallery, and back link remain visible/operable with no horizontal document overflow. The visual review must explicitly compare palette, header height/container, banner, grid/card geometry, gallery geometry, panel radius/shadow, typography hierarchy, hover/focus states, and responsive collapse; content and omitted out-of-scope controls may differ.
 
-Run: `pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-visual.spec.ts --config=../../playwright.config.ts --update-snapshots`
+Run: `pnpm --filter @travel-china/testing exec playwright test web/tests/poi-visual.spec.ts --config=../../playwright.config.ts --update-snapshots`
 
 Expected: two deterministic approved PNG baselines and passing 1024px checks.
 
@@ -862,7 +862,7 @@ Expected: two deterministic approved PNG baselines and passing 1024px checks.
 
 The smoke must reset, browse the Web list, open a detail, request a stale slug and assert the final canonical URL, then call the test-only offline control. Assert both direct Public API list and detail exclude the offlined ID immediately; the Web cache is allowed its documented 300-second window and is separately proven to use that value in Task 5.
 
-Run: `pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts`
+Run: `pnpm --filter @travel-china/testing exec playwright test web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts`
 
 Expected: PASS through the real Go handler and ephemeral PostgreSQL publication records.
 
@@ -897,7 +897,7 @@ pnpm --filter @travel-china/web test
 pnpm --filter @travel-china/web typecheck
 pnpm --filter @travel-china/web lint
 pnpm --filter @travel-china/web build
-pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-visual.spec.ts ../../apps/web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts
+pnpm --filter @travel-china/testing exec playwright test web/tests/poi-visual.spec.ts web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts
 ```
 
 Expected: every command exits 0.

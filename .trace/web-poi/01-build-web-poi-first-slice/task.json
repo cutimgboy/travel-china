@@ -164,7 +164,7 @@
       "required": true,
       "verification": {
         "method": "automated",
-        "command": "make backend-check && make api-check && make db-test && pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:visual && pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts && git diff --check",
+        "command": "make backend-check && make api-check && make db-test && pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:visual && pnpm --filter @travel-china/testing exec playwright test web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts && git diff --check",
         "expected": "后端、契约、数据库、前端、构建、视觉与固定 Web POI Smoke 全部退出 0。"
       }
     }
