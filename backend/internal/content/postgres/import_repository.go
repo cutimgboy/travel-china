@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -121,11 +122,16 @@ func (r *importRepository) CommitProcess(ctx context.Context, batchID uuid.UUID,
 	if err != nil {
 		return err
 	}
-	valid := 0
 	for index, record := range prepared.Records {
 		if record.Source.RowNumber != prepared.Parsed.Records[index].RowNumber || record.Record.ID != processedRecordID(batchID, record.Source.RowNumber) || record.Record.BatchID != batchID || record.Record.RowNumber != record.Source.RowNumber || record.Record.Canonical.CityID != uuidValue(cityID) {
 			return &importing.DomainError{Code: importing.CodeStateConflict}
 		}
+	}
+	if err := lockAndValidateImportMatchCandidates(ctx, queries, prepared.Records, batch.MatcherVersion); err != nil {
+		return err
+	}
+	valid := 0
+	for _, record := range prepared.Records {
 		params, recordValid, err := processedImportRecordParams(batchID, uuidValue(cityID), batch.NormalizerVersion, record, now)
 		if err != nil {
 			return err
@@ -285,6 +291,47 @@ func persistPreparedMatches(ctx context.Context, queries *dbgen.Queries, record 
 			MatcherVersion: matcherVersion, Score: score, ReasonCodes: reasons, CandidateRank: int32(match.Rank),
 		}); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func lockAndValidateImportMatchCandidates(ctx context.Context, queries *dbgen.Queries, records []importing.PreparedRecord, matcherVersion string) error {
+	expectedCities := make(map[uuid.UUID]uuid.UUID)
+	for _, prepared := range records {
+		if err := validateImportMatches(matcherVersion, prepared.Record.Matches); err != nil {
+			return err
+		}
+		for _, match := range prepared.Record.Matches {
+			if expected, exists := expectedCities[match.POIID]; exists && expected != prepared.Record.Canonical.CityID {
+				return &importing.DomainError{Code: importing.CodeStateConflict}
+			}
+			expectedCities[match.POIID] = prepared.Record.Canonical.CityID
+		}
+	}
+	if len(expectedCities) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(expectedCities))
+	for id := range expectedCities {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(left, right int) bool { return ids[left].String() < ids[right].String() })
+	queryIDs := make([]pgtype.UUID, len(ids))
+	for index, id := range ids {
+		queryIDs[index] = pgUUID(id)
+	}
+	locked, err := queries.LockImportMatchCandidates(ctx, queryIDs)
+	if err != nil {
+		return err
+	}
+	if len(locked) != len(ids) {
+		return &importing.DomainError{Code: importing.CodeStateConflict}
+	}
+	for index, row := range locked {
+		id := uuidValue(row.ID)
+		if id != ids[index] || row.Deleted || uuidValue(row.CityID) != expectedCities[id] {
+			return &importing.DomainError{Code: importing.CodeStateConflict}
 		}
 	}
 	return nil

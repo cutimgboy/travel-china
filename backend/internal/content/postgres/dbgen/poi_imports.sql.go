@@ -575,6 +575,40 @@ func (q *Queries) LockImportBatchSHA(ctx context.Context, fileSha256 string) err
 	return err
 }
 
+const lockImportMatchCandidates = `-- name: LockImportMatchCandidates :many
+SELECT id,city_id,(deleted_at IS NOT NULL)::boolean AS deleted
+FROM content.pois
+WHERE id = ANY($1::uuid[])
+ORDER BY id
+FOR SHARE
+`
+
+type LockImportMatchCandidatesRow struct {
+	ID      pgtype.UUID `json:"id"`
+	CityID  pgtype.UUID `json:"city_id"`
+	Deleted bool        `json:"deleted"`
+}
+
+func (q *Queries) LockImportMatchCandidates(ctx context.Context, ids []pgtype.UUID) ([]LockImportMatchCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, lockImportMatchCandidates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockImportMatchCandidatesRow{}
+	for rows.Next() {
+		var i LockImportMatchCandidatesRow
+		if err := rows.Scan(&i.ID, &i.CityID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockImportProcessAttempt = `-- name: LockImportProcessAttempt :one
 SELECT id,kind,dedupe_key,status,attempts,lease_owner
 FROM platform.jobs

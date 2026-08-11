@@ -29,6 +29,7 @@ type WorkbookOptions struct {
 	MalformedExtraSheet       bool
 	AdditionalSummaryRows     int
 	MalformedSummaryAfterRows bool
+	FirstPhone                string
 }
 
 // POIWorkbook is a minimal V1 XLSX with 14 synthetic locations and 229 synthetic comment references.
@@ -125,6 +126,9 @@ func summarySheetXML(options WorkbookOptions) string {
 		phone := "0755-12345678"
 		if index == 0 {
 			phone = "000000007610"
+			if options.FirstPhone != "" {
+				phone = options.FirstPhone
+			}
 		}
 		comments := "18"
 		if index == 12 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +146,57 @@ func TestImportProcessingStoreFencesReclaimedAttemptForSameJobID(t *testing.T) {
 	}
 }
 
+func TestImportProcessingStoreLocksAndRevalidatesMatchCandidates(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	store := NewImportProcessingStore(pool)
+
+	t.Run("waits for concurrent soft delete then rolls back the whole import", func(t *testing.T) {
+		batchID, candidateID, attempt, prepared := setupPreparedImportMatch(t, ctx, pool, now, "soft-delete")
+		deleter, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deletingActor := uuid.New()
+		if _, err := deleter.Exec(ctx, `UPDATE content.pois SET status='offline',deleted_by_id=$2,deleted_at=$3,updated_at=$3 WHERE id=$1`, candidateID, deletingActor, now.Add(2*time.Second)); err != nil {
+			_ = deleter.Rollback(context.Background())
+			t.Fatal(err)
+		}
+		commitDone := make(chan error, 1)
+		go func() { commitDone <- store.CommitProcess(ctx, batchID, attempt, prepared, now.Add(3*time.Second)) }()
+		select {
+		case err := <-commitDone:
+			_ = deleter.Rollback(context.Background())
+			t.Fatalf("CommitProcess returned before concurrent soft delete resolved: %v", err)
+		case <-time.After(150 * time.Millisecond):
+		}
+		if err := deleter.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-commitDone; !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("commit after candidate soft delete = %v, want state conflict", err)
+		}
+		assertImportCommitRolledBack(t, ctx, pool, batchID)
+	})
+
+	t.Run("rejects candidate moved to another city", func(t *testing.T) {
+		batchID, candidateID, attempt, prepared := setupPreparedImportMatch(t, ctx, pool, now.Add(time.Minute), "moved-city")
+		otherCityID := uuid.New()
+		if _, err := pool.Exec(ctx, `INSERT INTO content.cities (id,code,country_code,timezone,status,version,created_at,updated_at) VALUES ($1,$2,'CN','Asia/Shanghai','online',1,$3,$3)`, otherCityID, "other_"+strings.ReplaceAll(otherCityID.String(), "-", ""), now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE content.pois SET city_id=$2,updated_at=$3 WHERE id=$1`, candidateID, otherCityID, now.Add(2*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.CommitProcess(ctx, batchID, attempt, prepared, now.Add(3*time.Minute)); !importing.HasCode(err, importing.CodeStateConflict) {
+			t.Fatalf("commit after candidate moved city = %v, want state conflict", err)
+		}
+		assertImportCommitRolledBack(t, ctx, pool, batchID)
+	})
+}
+
 func TestImportProcessingStoreMarksOnlyCurrentJobFailed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -183,6 +235,52 @@ func insertRunningImportJob(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 		(id,kind,dedupe_key,payload,status,attempts,max_attempts,available_at,lease_owner,lease_expires_at,created_at,updated_at)
 		VALUES ($1,'poi_import.process',$2,'{}','running',$3,5,$4,$5,$6,$4,$4)`, jobID, batchID.String()+":v1", attempt, now, owner, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func setupPreparedImportMatch(t *testing.T, ctx context.Context, pool *pgxpool.Pool, now time.Time, suffix string) (uuid.UUID, uuid.UUID, importing.ProcessAttempt, importing.PreparedImport) {
+	t.Helper()
+	batchID, jobID, candidateID := uuid.New(), uuid.New(), uuid.New()
+	fileHash := strings.Repeat(strings.ReplaceAll(batchID.String(), "-", ""), 2)
+	if _, err := pool.Exec(ctx, `INSERT INTO content.poi_import_batches
+		(id,storage_key,original_filename,file_sha256,file_size,mime_type,source_kind,trust_level,scope_city,source_timezone,parser_version,normalizer_version,matcher_version,status,version,created_at,updated_at)
+		VALUES ($1,$2,$3,$4,100,$5,'crawler_spreadsheet','unverified','shenzhen/food/seafood','Asia/Shanghai','v1','v1','v1','uploaded',1,$6,$6)`, batchID, "poi-imports/"+suffix+".xlsx", suffix+".xlsx", fileHash, importing.XLSXContentType, now); err != nil {
+		t.Fatal(err)
+	}
+	insertRunningImportJob(t, ctx, pool, jobID, batchID, 1, "worker-a", now)
+	if _, err := pool.Exec(ctx, `INSERT INTO content.pois (id,city_id,poi_category,status,version,created_at,updated_at) VALUES ($1,$2,'restaurant','draft',1,$3,$3)`, candidateID, testShenzhenID, now); err != nil {
+		t.Fatal(err)
+	}
+	attempt := importing.ProcessAttempt{JobID: jobID, Attempt: 1, LeaseOwner: "worker-a"}
+	if _, proceed, err := NewImportProcessingStore(pool).ClaimProcess(ctx, batchID, attempt, now.Add(time.Second)); err != nil || !proceed {
+		t.Fatalf("claim prepared import = %v, %v", proceed, err)
+	}
+	parsed := importing.ParsedWorkbook{ParserVersion: "v1", NormalizerVersion: "v1", Records: []importing.ParsedRecord{{
+		RowNumber: 2, Candidate: importing.Candidate{PoiCategory: "restaurant", Name: "candidate", NormalizedName: "candidate"},
+	}}}
+	prepared := importing.PreparedImport{Parsed: parsed, Records: []importing.PreparedRecord{{Source: parsed.Records[0], Record: importing.Record{
+		ID: importProcessingRecordID(batchID, 2), BatchID: batchID, RowNumber: 2, Status: importing.RecordStatusSuggestedMatch, Version: 1,
+		Canonical: importing.ReviewedFields{CityID: testShenzhenID, Category: "restaurant", Name: "candidate", NormalizedName: "candidate"},
+		Matches:   []importing.Match{{POIID: candidateID, MatcherVersion: "v1", Score: 1, ReasonCodes: []importing.MatchReason{importing.ReasonNameExact}, Rank: 1}},
+	}}}}
+	return batchID, candidateID, attempt, prepared
+}
+
+func assertImportCommitRolledBack(t *testing.T, ctx context.Context, pool *pgxpool.Pool, batchID uuid.UUID) {
+	t.Helper()
+	var status string
+	var records, matches int
+	if err := pool.QueryRow(ctx, `SELECT status FROM content.poi_import_batches WHERE id=$1`, batchID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_import_records WHERE batch_id=$1`, batchID).Scan(&records); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM content.poi_import_matches m JOIN content.poi_import_records r ON r.id=m.record_id WHERE r.batch_id=$1`, batchID).Scan(&matches); err != nil {
+		t.Fatal(err)
+	}
+	if status != string(importing.BatchStatusProcessing) || records != 0 || matches != 0 {
+		t.Fatalf("rolled-back import = status:%s records:%d matches:%d", status, records, matches)
 	}
 }
 

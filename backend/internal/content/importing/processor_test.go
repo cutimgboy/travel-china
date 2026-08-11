@@ -3,10 +3,13 @@ package importing
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
+	"regexp"
 	"testing"
 	"time"
 
+	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/cutimgboy/travel-china/backend/tests/fixtures"
 	"github.com/google/uuid"
@@ -71,6 +74,50 @@ func TestProcessorRejectsNonPrivateOrInvalidWorkbookAndMarksBatchFailed(t *testi
 	}
 }
 
+func TestNormalizePhoneRejectsValuesOutsidePOICanonicalDomain(t *testing.T) {
+	for _, value := range []string{
+		"+1234567",
+		"+01234567",
+		"012345678901234",
+	} {
+		t.Run(value, func(t *testing.T) {
+			candidate, quality := normalizeRecord(RawEvidence{Phone: value}, time.UTC)
+			if candidate.Phone != nil {
+				t.Fatalf("candidate phone = %q, want nil", *candidate.Phone)
+			}
+			found := false
+			for _, code := range quality {
+				found = found || code == QualityInvalidPhone
+			}
+			if !found {
+				t.Fatalf("quality = %v, want %s", quality, QualityInvalidPhone)
+			}
+		})
+	}
+}
+
+func TestProcessorCompletesBatchWhenRawPhoneCannotEnterCanonicalDomain(t *testing.T) {
+	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{FirstPhone: "+01234567"})
+	batchID := uuid.New()
+	store := &memoryProcessingStore{batch: Batch{
+		ID: batchID, StorageKey: "poi-imports/invalid-phone.xlsx", ContentType: XLSXContentType, Size: int64(len(workbook)),
+		ParserVersion: SchemaVersionV1, NormalizerVersion: NormalizerVersionV1, MatcherVersion: "v1", SourceTimezone: "Asia/Shanghai", Status: BatchStatusUploaded,
+	}}
+	objects := &processorObjectStore{body: workbook, info: ObjectInfo{Key: store.batch.StorageKey, Size: int64(len(workbook)), ContentType: XLSXContentType, Private: true}}
+	processor := NewProcessor(store, objects, NewWorkbookParser(), &canonicalPhoneImportTarget{}, ProcessLimits{MaxFileBytes: 1 << 20, MaxRows: 500, MaxUnzippedBytes: 1 << 20}, nil)
+
+	if err := processor.ProcessBatch(context.Background(), batchID, ProcessAttempt{JobID: uuid.New(), Attempt: 1, LeaseOwner: "worker-a"}); err != nil {
+		t.Fatalf("ProcessBatch rejected invalid raw phone instead of completing the batch: %v", err)
+	}
+	if store.batch.Status != BatchStatusReadyForReview || store.failures != 0 || store.commits != 1 {
+		t.Fatalf("batch result = status:%s failures:%d commits:%d", store.batch.Status, store.failures, store.commits)
+	}
+	first := store.parsed.Records[0]
+	if first.Candidate.Phone != nil || !first.HasQualityCode(QualityInvalidPhone) {
+		t.Fatalf("invalid raw phone canonicalization = phone:%v quality:%v", first.Candidate.Phone, first.QualityCodes)
+	}
+}
+
 type memoryProcessingStore struct {
 	batch    Batch
 	parsed   ParsedWorkbook
@@ -112,6 +159,17 @@ type processorObjectStore struct {
 	body  []byte
 	info  ObjectInfo
 	opens int
+}
+
+type canonicalPhoneImportTarget struct{ recordingImportTarget }
+
+var canonicalPhonePattern = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+
+func (t *canonicalPhoneImportTarget) FindCandidates(ctx context.Context, query poi.CandidateQuery) ([]poi.CandidateSummary, error) {
+	if query.Phone != nil && !canonicalPhonePattern.MatchString(*query.Phone) {
+		return nil, errors.New("candidate phone is outside the POI canonical domain")
+	}
+	return t.recordingImportTarget.FindCandidates(ctx, query)
 }
 
 func (*processorObjectStore) PutPrivate(context.Context, string, io.Reader, int64, string) error {

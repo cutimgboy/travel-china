@@ -87,6 +87,13 @@ WHERE deleted_at IS NULL
 ORDER BY id
 LIMIT 1;
 
+-- name: LockImportMatchCandidates :many
+SELECT id,city_id,(deleted_at IS NOT NULL)::boolean AS deleted
+FROM content.pois
+WHERE id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY id
+FOR SHARE;
+
 -- name: UpsertProcessedImportRecord :exec
 INSERT INTO content.poi_import_records (
     id,batch_id,row_number,source_record_id,raw_payload,
