@@ -6,18 +6,18 @@
   "effortId": "admin-iam",
   "taskId": "08-review-fixes-round-1",
   "title": "Admin IAM 生产验收 Review Fix Round 1",
-  "outcome": "completed",
-  "summary": "All seven accepted Ticket 08 review findings are closed with production-boundary evidence: proxy Host preservation, retired-history readiness, absolute previous-key cutoff, global Session snapshots, hostile Router/PostgreSQL coverage, recursive OpenAPI bearer scanning and canonical Admin origins.",
+  "outcome": "partial",
+  "summary": "Round 1 delivered the proxy Host, readiness, key-cutoff and hostile-boundary fixes, but follow-up review found four remaining correctness/evidence gaps; those gaps are tracked and closed by Round 2 rather than treated as closed here.",
   "contextCapsule": {
     "originalIntent": "Close every accepted independent-review gap in the Ticket 08 production Admin IAM assembly without expanding identity features or infrastructure.",
     "deliveredBehavior": [
       "All four Nginx proxy locations forward the browser's original Host, and a controlled two-container proxy test verifies Host including its port.",
       "Identity readiness compares the exact active permission catalog while retaining valid retired history and preserving built-in role invariants.",
       "Previous one-time-token keys require a persisted absolute UTC acceptance deadline of at most 30 minutes; the cutoff survives restarts and never affects the current key.",
-      "Session gauges read global PostgreSQL active and revoked snapshots at controlled authentication collection points; observation failures do not change business results.",
+      "Session gauges used PostgreSQL snapshots at four authentication collection points; follow-up review showed this was insufficient for mutations outside those wrappers.",
       "Real production Router/PostgreSQL tests cover hostile Host, Origin, Fetch Metadata, CSRF, Cookie, content type, declared and chunked body caps, cursor, permission and concurrent last-system-administrator behavior.",
       "The OpenAPI one-time-bearer scanner recursively traverses refs, properties, items and composition schemas for every response media type, with negative mutation fixtures.",
-      "Admin origin configuration rejects empty, nonnumeric, out-of-range or noncanonical ports and any host/origin that does not round-trip exactly."
+      "Admin origin configuration rejected empty, nonnumeric, out-of-range or noncanonical port text, while follow-up review identified explicit default-port and browser IPv6 serialization gaps."
     ],
     "keyDecisions": [
       {"decision":"Use an absolute ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL timestamp rather than a restart-relative duration.","reason":"A duration recomputed on every process start can silently extend previous-key acceptance beyond the approved rotation window.","alternativesConsidered":["Keep a relative duration and depend on operator removal","Persist a separate rotation-start record"]},
@@ -28,7 +28,7 @@
       "No database foreign keys, fourth deployment secret, Redis, JWT, OAuth, MFA or fake primary-flow authorization is introduced.",
       "Only active permission rows participate in exact readiness matching; retired rows are history and required active codes cannot be retired.",
       "Previous-key acceptance ends when now is at or after the configured deadline and cannot be extended by restart.",
-      "Session metric failures remain nonblocking and metric dimensions remain bounded.",
+      "Session metric failures remain nonblocking and metric dimensions remain bounded; scrape-time freshness is completed in Round 2.",
       "One-time bearer values appear only in approved 2xx application/json response bodies."
     ],
     "futureChangeGuidance": [
@@ -37,16 +37,16 @@
       "If Session metric semantics change, update the PostgreSQL snapshot query and global multi-account fixture together rather than emitting request-local deltas.",
       "Add new schema composition forms to the recursive bearer walker before using them in response contracts."
     ],
-    "unresolved": ["Admin UI, ordinary-user identity, OAuth, MFA and automated invitation/reset delivery remain out of scope."]
+    "unresolved": ["Follow-up findings for Session scrape freshness, browser-canonical Origin, parameter schema scanning and under-limit network evidence are tracked in admin-iam/08-review-fixes-round-2.", "Admin UI, ordinary-user identity, OAuth, MFA and automated invitation/reset delivery remain out of scope."]
   },
   "requirementResults": [
     {"requirementId":"REQ-001","status":"satisfied","summary":"Nginx preserves original Host for every proxy location and executable proxy semantics plus syntax checks pass.","evidenceRefs":["EVID-001"]},
     {"requirementId":"REQ-002","status":"satisfied","summary":"Readiness accepts retired history and rejects required-active or built-in-role drift against real PostgreSQL.","evidenceRefs":["EVID-001"]},
     {"requirementId":"REQ-003","status":"satisfied","summary":"Clocked codec/config and production composition tests prove a restart-stable absolute previous-key cutoff with current-key continuity.","evidenceRefs":["EVID-001"]},
-    {"requirementId":"REQ-004","status":"satisfied","summary":"Global active/revoked Session snapshots use PostgreSQL and observation failures do not alter authentication results.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"partial","summary":"PostgreSQL snapshots and nonblocking failures were implemented, but non-wrapper revocations could leave the gauge indefinitely stale until Round 2.","evidenceRefs":["EVID-001"]},
     {"requirementId":"REQ-005","status":"satisfied","summary":"Real Router/PostgreSQL tests cover the hostile security matrix and concurrent final-system-administrator HTTP mapping.","evidenceRefs":["EVID-001"]},
-    {"requirementId":"REQ-006","status":"satisfied","summary":"Recursive all-media OpenAPI bearer scanning rejects nested, non-JSON and error-response mutations.","evidenceRefs":["EVID-001"]},
-    {"requirementId":"REQ-007","status":"satisfied","summary":"Admin origin parsing enforces exact canonical host and port round trips.","evidenceRefs":["EVID-001"]}
+    {"requirementId":"REQ-006","status":"partial","summary":"Response/request-body recursion was implemented, but parameter schema/content recursion remained for Round 2.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-007","status":"partial","summary":"Basic canonical host/port round trips were enforced, but browser default-port and IPv6 serialization remained for Round 2.","evidenceRefs":["EVID-001"]}
   ],
   "acceptanceResults": [
     {"acceptanceId":"AC-001","status":"passed","summary":"Nginx controlled proxy semantics and container syntax gate passed.","evidenceRefs":["EVID-001"]},

@@ -50,6 +50,25 @@ func TestManagementCursorRejectsCrossPrincipalAndCollectionReplay(t *testing.T) 
 	}
 }
 
+func TestManagementCursorRejectsNoncanonicalSignatureEncoding(t *testing.T) {
+	codec := mustManagementCursor(t)
+	principal := uuid.New()
+	encoded, err := codec.Encode(principal, "permissions", "content.poi.read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.SplitN(encoded, ".", 2)
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, parts[1][len(parts[1])-1])
+	if last < 0 || last%4 != 0 {
+		t.Fatalf("canonical 32-byte signature ended with unexpected base64 character %q", parts[1][len(parts[1])-1])
+	}
+	noncanonical := parts[0] + "." + parts[1][:len(parts[1])-1] + string(alphabet[last+1])
+	if decoded, decodeErr := codec.Decode(noncanonical, principal, "permissions"); decodeErr == nil {
+		t.Fatalf("noncanonical signature accepted as %q", decoded)
+	}
+}
+
 func TestIdentityManagementHandlerExactPermissionMatrix(t *testing.T) {
 	app := &managementAppStub{}
 	authorizer := &recordingAuthorizer{}

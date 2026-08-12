@@ -28,4 +28,4 @@ Blocked by: 08
 
 ## Answer
 
-已关闭七项生产验收 review 缺口：Nginx 四个代理 location 保留原始 Host；readiness 仅对 active 权限做精确目录检查并容纳 retired 历史；previous one-time key 使用最多 30 分钟且重启不延长的绝对 UTC 截止；Session gauge 从 PostgreSQL 读取全局有效 active/累计 revoked snapshot 且观测失败不影响业务；真实生产 Router/PostgreSQL 安全矩阵覆盖 Host/Origin/Fetch/CSRF/Cookie/body/cursor/permission 与最后系统管理员并发；OpenAPI bearer 扫描递归覆盖组合 schema 和全部 response media；Admin origin 拒绝非规范 host/port round-trip。实现提交 `669f64e0b89abb0e9031ebb1f57e4aa335edc9e9`，全部 focused race、真实 E2E、生成/SQLC/migration/no-FK、全 backend、Nginx 语义/语法、diff 和 trace Git 门禁通过。
+Round 1 在提交 `669f64e0b89abb0e9031ebb1f57e4aa335edc9e9` 中完成了 Nginx Host、readiness、previous-key 截止和真实安全矩阵等修复，并通过当时声明的门禁；后续审查确认 Session gauge 仍可能在非 wrapper 撤销后长期陈旧，Origin 仍接受显式默认端口，OpenAPI parameter schema/content 尚未递归扫描，真实网络 under-limit body 也缺直接证据。因此本轮结论更正为部分完成，剩余缺口由 [Round 2](08-review-fixes-round-2.md) 跟踪并最终闭环。

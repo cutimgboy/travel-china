@@ -38,11 +38,11 @@ func (c *ManagementCursorCodec) Decode(value string, principal uuid.UUID, collec
 	}
 	parts := strings.SplitN(value, ".", 2)
 	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || !hmac.Equal(signature, c.sign(parts[0])) {
+	if err != nil || len(signature) != sha256.Size || base64.RawURLEncoding.EncodeToString(signature) != parts[1] || !hmac.Equal(signature, c.sign(parts[0])) {
 		return "", errors.New("invalid management cursor")
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
+	if err != nil || base64.RawURLEncoding.EncodeToString(raw) != parts[0] {
 		return "", errors.New("invalid management cursor")
 	}
 	var p managementCursorPayload
