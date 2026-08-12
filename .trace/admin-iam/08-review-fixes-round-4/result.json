@@ -1,0 +1,84 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/08-review-fixes-round-4",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-4",
+  "title": "Admin IAM WHATWG Origin 证据可复现 Review Fix Round 4",
+  "outcome": "completed",
+  "summary": "The six Round 3 WHATWG URL.origin conclusions now live in a zero-dependency executable contract that make api-check runs before generated API drift verification, with precise durable links and no production behavior change.",
+  "contextCapsule": {
+    "originalIntent": "Close the Round 3 evidence reproducibility Minor without changing production Go behavior or introducing a test framework.",
+    "deliveredBehavior": [
+      "A zero-dependency Node script asserts five exotic IPv4-like inputs serialize to https://127.0.0.1 and the api0x7f.example.com DNS control remains unchanged.",
+      "Each mismatch reports input, expected and actual values plus a final mismatch count before a nonzero exit.",
+      "make api-check executes the WHATWG contract before the existing generated API drift validation.",
+      "Round 3 ticket/result/report now link the executable fixture and stable gate command while retaining their original Go and full-backend evidence."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Use one plain .mjs contract under contracts/scripts and a dedicated Make prerequisite.",
+        "reason": "The repository already requires Node >=22 for API generation; this keeps the evidence deterministic, visible and dependency-free without making pure Go tests invoke Node directly.",
+        "alternativesConsidered": ["Add a JavaScript test framework", "Capture one-off terminal output", "Invoke Node from Go backend tests"]
+      },
+      {
+        "decision": "Use literal expected origins rather than deriving them from another helper.",
+        "reason": "A wrong browser serialization must fail independently and show the exact differing value.",
+        "alternativesConsidered": ["Compute expected origins from normalized host fixtures", "Only assert every exotic input has the same origin"]
+      }
+    ],
+    "invariants": [
+      "The contract remains dependency-free and compatible with the root package Node >=22 constraint.",
+      "All expected origins are literal and the DNS positive control remains present.",
+      "The contract runs before generated drift checks so a mismatch cannot be hidden by later output.",
+      "Production Go behavior and Round 3 backend/IAM E2E evidence remain unchanged."
+    ],
+    "futureChangeGuidance": [
+      "Add any newly reviewed browser host class as a literal input/expected pair in contracts/scripts/check-whatwg-origin-serialization.mjs before changing the Go validator.",
+      "Keep WHATWG evidence in the Node-backed api-check boundary rather than introducing Node into focused Go test commands.",
+      "When a fixture fails on a supported Node upgrade, review the platform URL behavior before changing either the literal or the production validator."
+    ],
+    "unresolved": ["Complete WHATWG URL parsing and IDNA rewriting remain explicitly out of scope."]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"The zero-dependency contract contains all six literal URL.origin fixtures and emits actionable mismatch output.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"make api-check runs the contract first and retains fresh generated API drift validation.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Round 3 ticket/result/report now point to the script and make api-check without changing production claims or files.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"A deliberately wrong hex literal failed clearly; the final six-literal script passed on Node v24.14.0 under the repository Node >=22 constraint.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"make api-check printed the six-fixture success before completing generated API drift verification.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Whitespace and both Round 3/Round 4 trace validations passed; final Git validation is recorded at closure.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"Makefile","changeType":"modified","purpose":"Run the WHATWG Origin contract before existing generated API validation.","symbols":["api-check","whatwg-origin-check"],"requirementIds":["REQ-002"]},
+      {"path":"contracts/scripts/check-whatwg-origin-serialization.mjs","changeType":"added","purpose":"Execute six literal WHATWG URL.origin fixtures with clear mismatch reporting and nonzero failure.","symbols":["fixtures"],"requirementIds":["REQ-001"]}
+    ],
+    "commits": [
+      {"sha":"a83fe56438d05d2bed3956aa9909d39f2ad098ef","subject":"test(contracts): preserve WHATWG origin evidence","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Executable WHATWG URL.origin contract","command":"node contracts/scripts/check-whatwg-origin-serialization.mjs","status":"passed","exitCode":0,"actual":"Node v24.14.0 reported WHATWG Origin contract passed: 6 fixtures; the witnessed wrong hex literal previously produced the exact input/expected/actual mismatch and exit 1.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Stable API contract and generation gate","command":"make api-check","status":"passed","exitCode":0,"actual":"The six-fixture WHATWG contract ran first and fresh Go/TypeScript generated artifact comparison completed without drift.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Whitespace integrity","command":"git diff --check","status":"passed","exitCode":0,"actual":"No whitespace errors were reported; Round 3 remained Git-valid and Round 4 schema/source validation passed before closure.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"Node platform URL behavior could change on a future supported major runtime upgrade.","severity":"low","mitigation":"The gate fails with explicit per-input differences, forcing review before the repository changes its documented serialization assumption."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:a83fe56438d05d2bed3956aa9909d39f2ad098ef","summary":"Executable WHATWG URL.origin contract, stable api-check wiring and precise Round 3 evidence linkage.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "e9c568ba1db14c36872cca5fa0aebb3aa99e8e27",
+    "implementationHead": "a83fe56438d05d2bed3956aa9909d39f2ad098ef",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T07:30:00Z"
+  }
+}
