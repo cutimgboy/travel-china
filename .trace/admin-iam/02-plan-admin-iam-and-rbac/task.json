@@ -8,7 +8,7 @@
   "title": "规划 Admin IAM 与可管理 RBAC 实施",
   "summary": "把已获批的 Admin IAM 与可管理 RBAC 设计拆成六个可追踪、可测试、可审查的实施 ticket。",
   "taskType": "feature",
-  "status": "verified",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["admin", "backend", "identity", "planning", "security"],
   "source": {
@@ -182,8 +182,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-12T07:14:54Z",
-    "updatedAt": "2026-08-12T07:48:00Z",
+    "updatedAt": "2026-08-12T07:30:31Z",
     "startedAt": "2026-08-12T07:14:54Z",
-    "closedAt": null
+    "closedAt": "2026-08-12T07:30:31Z"
   }
 }

@@ -3,7 +3,7 @@
 | 编号 | Ticket | 状态 | 依赖 |
 |---|---|---|---|
 | 01 | [设计 Admin IAM 与可管理 RBAC](issues/01-design-admin-iam-and-rbac.md) | resolved | 无 |
-| 02 | [规划 Admin IAM 与可管理 RBAC 实施](issues/02-plan-admin-iam-and-rbac.md) | claimed | 01 |
+| 02 | [规划 Admin IAM 与可管理 RBAC 实施](issues/02-plan-admin-iam-and-rbac.md) | resolved | 01 |
 | 03 | [建立 Admin IAM 契约与默认拒绝传输 seam](issues/03-establish-admin-iam-contract-and-transport-seams.md) | ready-for-agent | 02 |
 | 04 | [建立 identity schema 与安全原语](issues/04-create-identity-schema-and-security-primitives.md) | ready-for-agent | 03 |
 | 05 | [实现 PostgreSQL 管理员认证与 Session](issues/05-implement-postgres-admin-authentication-and-sessions.md) | ready-for-agent | 04 |

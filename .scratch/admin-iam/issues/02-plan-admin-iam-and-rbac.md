@@ -1,6 +1,6 @@
 # 规划 Admin IAM 与可管理 RBAC 实施
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -33,4 +33,4 @@ Blocked by: 01
 
 ## Answer
 
-待实施计划验证并提交后填写。
+已在 `fc7a15d64ba784d0877a70a68cab053785a03ad1` 交付 605 行 Admin IAM 后端实施计划，并登记 Ticket 03–08 六个按依赖顺序执行的实现任务。计划明确处理 OpenAPI strict interface 扩张、按 operation security 区分匿名/受保护路由、无外键 identity schema、PostgreSQL Session/RBAC、HTTP Cookie/CSRF/Origin、管理员管理、`adminctl`、审计对账和生产端到端；本规划任务未修改运行时行为。
