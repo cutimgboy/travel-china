@@ -8,6 +8,7 @@ import (
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	identitydomain "github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 )
 
@@ -19,6 +20,11 @@ func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 		response.Code = "UNAUTHORIZED"
 		response.MessageKey = "errors.unauthorized"
 		return http.StatusUnauthorized, response
+	}
+	if errors.Is(err, ErrPermissionDenied) {
+		response.Code = string(identitydomain.CodePermissionDenied)
+		response.MessageKey = "errors.permissionDenied"
+		return http.StatusForbidden, response
 	}
 	var importDomain *importing.DomainError
 	if errors.As(err, &importDomain) {
@@ -112,6 +118,8 @@ func createImportProblem(ctx context.Context, err error) generated.CreatePoiImpo
 	switch status {
 	case http.StatusUnauthorized:
 		return generated.CreatePoiImport401ApplicationProblemPlusJSONResponse(body)
+	case http.StatusForbidden:
+		return generated.CreatePoiImport403ApplicationProblemPlusJSONResponse(body)
 	case http.StatusConflict:
 		return generated.CreatePoiImport409ApplicationProblemPlusJSONResponse(body)
 	case http.StatusUnprocessableEntity:
@@ -128,6 +136,9 @@ func getImportProblem(ctx context.Context, err error) generated.GetPoiImportResp
 	if status == http.StatusUnauthorized {
 		return generated.GetPoiImport401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
 	}
+	if status == http.StatusForbidden {
+		return generated.GetPoiImport403ApplicationProblemPlusJSONResponse(body)
+	}
 	if status == http.StatusNotFound {
 		return generated.GetPoiImport404ApplicationProblemPlusJSONResponse(body)
 	}
@@ -138,6 +149,9 @@ func listImportProblem(ctx context.Context, err error) generated.ListPoiImportRe
 	status, body := problem(requestIDFromContext(ctx), err)
 	if status == http.StatusUnauthorized {
 		return generated.ListPoiImportRecords401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	}
+	if status == http.StatusForbidden {
+		return generated.ListPoiImportRecords403ApplicationProblemPlusJSONResponse(body)
 	}
 	if status == http.StatusNotFound {
 		return generated.ListPoiImportRecords404ApplicationProblemPlusJSONResponse(body)
@@ -150,6 +164,8 @@ func resolveImportProblem(ctx context.Context, err error) generated.ResolvePoiIm
 	switch status {
 	case http.StatusUnauthorized:
 		return generated.ResolvePoiImportRecord401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(body)}
+	case http.StatusForbidden:
+		return generated.ResolvePoiImportRecord403ApplicationProblemPlusJSONResponse(body)
 	case http.StatusNotFound:
 		return generated.ResolvePoiImportRecord404ApplicationProblemPlusJSONResponse(body)
 	case http.StatusConflict:
@@ -166,6 +182,8 @@ func publishProblem(ctx context.Context, err error) generated.PublishPoiResponse
 	switch status {
 	case http.StatusUnauthorized:
 		return generated.PublishPoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case http.StatusForbidden:
+		return generated.PublishPoi403ApplicationProblemPlusJSONResponse(p)
 	case http.StatusNotFound:
 		return generated.PublishPoi404ApplicationProblemPlusJSONResponse(p)
 	case http.StatusConflict:
@@ -182,6 +200,8 @@ func offlineProblem(ctx context.Context, err error) generated.OfflinePoiResponse
 	switch status {
 	case http.StatusUnauthorized:
 		return generated.OfflinePoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case http.StatusForbidden:
+		return generated.OfflinePoi403ApplicationProblemPlusJSONResponse(p)
 	case http.StatusNotFound:
 		return generated.OfflinePoi404ApplicationProblemPlusJSONResponse(p)
 	case http.StatusConflict, http.StatusUnprocessableEntity:
@@ -196,6 +216,8 @@ func createProblem(ctx context.Context, err error) generated.CreatePoiResponseOb
 	switch status {
 	case 401:
 		return generated.CreatePoi401ApplicationProblemPlusJSONResponse(p)
+	case 403:
+		return generated.CreatePoi403ApplicationProblemPlusJSONResponse(p)
 	case 409:
 		return generated.CreatePoi409ApplicationProblemPlusJSONResponse(p)
 	default:
@@ -207,6 +229,9 @@ func getProblem(ctx context.Context, err error) generated.GetAdminPoiResponseObj
 	if status == http.StatusUnauthorized {
 		return generated.GetAdminPoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
 	}
+	if status == http.StatusForbidden {
+		return generated.GetAdminPoi403ApplicationProblemPlusJSONResponse(p)
+	}
 	return generated.GetAdminPoi404ApplicationProblemPlusJSONResponse(p)
 }
 func updateProblem(ctx context.Context, err error) generated.UpdatePoiResponseObject {
@@ -214,6 +239,8 @@ func updateProblem(ctx context.Context, err error) generated.UpdatePoiResponseOb
 	switch status {
 	case 401:
 		return generated.UpdatePoi401ApplicationProblemPlusJSONResponse(p)
+	case 403:
+		return generated.UpdatePoi403ApplicationProblemPlusJSONResponse(p)
 	case 404:
 		return generated.UpdatePoi404ApplicationProblemPlusJSONResponse(p)
 	case 409:
@@ -227,6 +254,8 @@ func deleteProblem(ctx context.Context, err error) generated.DeletePoiResponseOb
 	switch status {
 	case 401:
 		return generated.DeletePoi401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case 403:
+		return generated.DeletePoi403ApplicationProblemPlusJSONResponse(p)
 	case 404:
 		return generated.DeletePoi404ApplicationProblemPlusJSONResponse(p)
 	default:
@@ -238,6 +267,8 @@ func replaceTranslationsProblem(ctx context.Context, err error) generated.Replac
 	switch status {
 	case 401:
 		return generated.ReplacePoiTranslations401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case 403:
+		return generated.ReplacePoiTranslations403ApplicationProblemPlusJSONResponse(p)
 	case 404:
 		return generated.ReplacePoiTranslations404ApplicationProblemPlusJSONResponse(p)
 	case 409:
@@ -251,6 +282,8 @@ func replaceMediaProblem(ctx context.Context, err error) generated.ReplacePoiMed
 	switch status {
 	case 401:
 		return generated.ReplacePoiMedia401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case 403:
+		return generated.ReplacePoiMedia403ApplicationProblemPlusJSONResponse(p)
 	case 404:
 		return generated.ReplacePoiMedia404ApplicationProblemPlusJSONResponse(p)
 	case 409:
@@ -264,6 +297,8 @@ func replaceFacilitiesProblem(ctx context.Context, err error) generated.ReplaceP
 	switch status {
 	case 401:
 		return generated.ReplacePoiFacilities401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	case 403:
+		return generated.ReplacePoiFacilities403ApplicationProblemPlusJSONResponse(p)
 	case 404:
 		return generated.ReplacePoiFacilities404ApplicationProblemPlusJSONResponse(p)
 	case 409:
@@ -277,6 +312,8 @@ func statusLogProblem(ctx context.Context, err error) generated.ListPoiStatusLog
 	switch {
 	case status == http.StatusUnauthorized:
 		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse(p)
+	case status == http.StatusForbidden:
+		return generated.ListPoiStatusLog403ApplicationProblemPlusJSONResponse(p)
 	case cursorDomainError(err):
 		return generated.ListPoiStatusLog400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
 	default:
@@ -285,17 +322,23 @@ func statusLogProblem(ctx context.Context, err error) generated.ListPoiStatusLog
 }
 
 func listAdminProblem(ctx context.Context, err error) generated.ListAdminPoisResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
+	status, p := problem(requestIDFromContext(ctx), err)
 	if errors.Is(err, ErrUnauthorized) {
 		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse(p)
+	}
+	if status == http.StatusForbidden {
+		return generated.ListAdminPois403ApplicationProblemPlusJSONResponse(p)
 	}
 	return generated.ListAdminPois400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
 }
 
 func listDictionariesProblem(ctx context.Context, err error) generated.ListPoiDictionariesResponseObject {
-	_, p := problem(requestIDFromContext(ctx), err)
+	status, p := problem(requestIDFromContext(ctx), err)
 	if errors.Is(err, ErrUnauthorized) {
 		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse(p)
+	}
+	if status == http.StatusForbidden {
+		return generated.ListPoiDictionaries403ApplicationProblemPlusJSONResponse(p)
 	}
 	return generated.ListPoiDictionaries400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
 }

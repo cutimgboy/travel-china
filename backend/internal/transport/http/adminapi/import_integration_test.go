@@ -18,6 +18,7 @@ import (
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
@@ -87,7 +88,7 @@ func TestAdminImportHTTPImplementsUploadReadListAndResolve(t *testing.T) {
 	if imports.resolveCommand.RecordID != recordID || imports.resolveCommand.ExpectedVersion != 3 || imports.resolveCommand.Decision != importing.DecisionIgnore || imports.resolveCommand.IdempotencyKey != "resolve-key" {
 		t.Fatalf("resolve command = %#v", imports.resolveCommand)
 	}
-	if got := authorizer.actions; fmt.Sprint(got) != fmt.Sprint([]AdminAction{ActionWrite, ActionRead, ActionRead, ActionRead, ActionWrite}) {
+	if got := authorizer.actions; fmt.Sprint(got) != fmt.Sprint([]AdminAction{domain.PermissionPOIImport, domain.PermissionPOIImport, domain.PermissionPOIImport, domain.PermissionPOIImport, domain.PermissionPOIImport}) {
 		t.Fatalf("authorization actions = %v", got)
 	}
 }
@@ -187,6 +188,7 @@ func TestAdminImportResolvePropagatesRequestMetadataSeparatelyFromIdempotency(t 
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Request-ID", "request-import-resolution")
 	request.Header.Set("Idempotency-Key", "idempotency-import-resolution")
+	request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
 	response := httptest.NewRecorder()
 
 	server.ServeHTTP(response, request)
@@ -217,6 +219,9 @@ func serveImportRequest(server http.Handler, method, target string, body io.Read
 	request := httptest.NewRequest(method, target, body)
 	for key, value := range headers {
 		request.Header.Set(key, value)
+	}
+	if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete {
+		request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
 	}
 	response := httptest.NewRecorder()
 	server.ServeHTTP(response, request)

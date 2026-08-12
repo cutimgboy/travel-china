@@ -391,8 +391,6 @@ paths:
       responses:
         "200":
           description: Administrator account activated.
-          headers: { Set-Cookie: { schema: { type: string } } }
-          content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } }
         "401": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
@@ -407,8 +405,6 @@ paths:
       responses:
         "200":
           description: Password reset completed.
-          headers: { Set-Cookie: { schema: { type: string } } }
-          content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } }
         "401": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
@@ -646,7 +642,17 @@ components:
       type: object
       additionalProperties: false
       required: [admin, sessionId, idleExpiresAt, absoluteExpiresAt, csrfToken, permissions]
-      properties: { admin: { $ref: "#/components/schemas/AdminProfile" }, sessionId: { type: string, format: uuid }, idleExpiresAt: { type: string, format: date-time }, absoluteExpiresAt: { type: string, format: date-time }, csrfToken: { type: string }, permissions: { type: array, items: { type: string } } }
+      properties: { admin: { $ref: "#/components/schemas/AdminSessionPrincipal" }, sessionId: { type: string, format: uuid }, idleExpiresAt: { type: string, format: date-time }, absoluteExpiresAt: { type: string, format: date-time }, csrfToken: { type: string }, permissions: { type: array, items: { type: string } } }
+    AdminSessionPrincipal:
+      type: object
+      additionalProperties: false
+      required: [id, displayName, authVersion, roleIds, roleCodes]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        authVersion: { type: integer, format: int64, minimum: 1 }
+        roleIds: { type: array, items: { type: string, format: uuid } }
+        roleCodes: { type: array, items: { type: string } }
     AdminSession:
       type: object
       additionalProperties: false

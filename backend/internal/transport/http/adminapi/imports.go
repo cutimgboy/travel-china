@@ -14,6 +14,7 @@ import (
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/google/uuid"
 )
 
@@ -129,7 +130,7 @@ func (h *Handler) CreatePoiImport(ctx context.Context, request generated.CreateP
 	if h.imports == nil {
 		return nil, ErrNotImplemented
 	}
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIImport)
 	if err != nil {
 		return createImportProblem(ctx, err), nil
 	}
@@ -166,7 +167,7 @@ func (h *Handler) GetPoiImport(ctx context.Context, request generated.GetPoiImpo
 	if h.imports == nil {
 		return nil, ErrNotImplemented
 	}
-	if _, err := h.actor(ctx, ActionRead); err != nil {
+	if _, err := h.actor(ctx, domain.PermissionPOIImport); err != nil {
 		return getImportProblem(ctx, err), nil
 	}
 	id := uuid.UUID(request.BatchId)
@@ -187,7 +188,7 @@ func (h *Handler) ListPoiImportRecords(ctx context.Context, request generated.Li
 	if h.imports == nil {
 		return nil, ErrNotImplemented
 	}
-	if _, err := h.actor(ctx, ActionRead); err != nil {
+	if _, err := h.actor(ctx, domain.PermissionPOIImport); err != nil {
 		return listImportProblem(ctx, err), nil
 	}
 	batchID := uuid.UUID(request.BatchId)
@@ -228,7 +229,7 @@ func (h *Handler) ResolvePoiImportRecord(ctx context.Context, request generated.
 	if h.imports == nil {
 		return nil, ErrNotImplemented
 	}
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIImport)
 	if err != nil {
 		return resolveImportProblem(ctx, err), nil
 	}

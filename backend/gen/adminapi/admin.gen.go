@@ -109,14 +109,23 @@ type AdminSessionPage struct {
 	NextCursor *string        `json:"nextCursor,omitempty"`
 }
 
+// AdminSessionPrincipal defines model for AdminSessionPrincipal.
+type AdminSessionPrincipal struct {
+	AuthVersion int64                `json:"authVersion"`
+	DisplayName string               `json:"displayName"`
+	Id          openapi_types.UUID   `json:"id"`
+	RoleCodes   []string             `json:"roleCodes"`
+	RoleIds     []openapi_types.UUID `json:"roleIds"`
+}
+
 // AdminSessionView defines model for AdminSessionView.
 type AdminSessionView struct {
-	AbsoluteExpiresAt time.Time          `json:"absoluteExpiresAt"`
-	Admin             AdminProfile       `json:"admin"`
-	CsrfToken         string             `json:"csrfToken"`
-	IdleExpiresAt     time.Time          `json:"idleExpiresAt"`
-	Permissions       []string           `json:"permissions"`
-	SessionId         openapi_types.UUID `json:"sessionId"`
+	AbsoluteExpiresAt time.Time             `json:"absoluteExpiresAt"`
+	Admin             AdminSessionPrincipal `json:"admin"`
+	CsrfToken         string                `json:"csrfToken"`
+	IdleExpiresAt     time.Time             `json:"idleExpiresAt"`
+	Permissions       []string              `json:"permissions"`
+	SessionId         openapi_types.UUID    `json:"sessionId"`
 }
 
 // AdminWithOneTimeToken defines model for AdminWithOneTimeToken.
@@ -4483,28 +4492,12 @@ type ActivateResponseObject interface {
 	VisitActivateResponse(w http.ResponseWriter) error
 }
 
-type Activate200ResponseHeaders struct {
-	SetCookie *string
+type Activate200Response struct {
 }
 
-type Activate200JSONResponse struct {
-	Body    AdminSessionView
-	Headers Activate200ResponseHeaders
-}
-
-func (response Activate200JSONResponse) VisitActivateResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.SetCookie != nil {
-		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
-	}
+func (response Activate200Response) VisitActivateResponse(w http.ResponseWriter) error {
 	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
+	return nil
 }
 
 type Activate401ApplicationProblemPlusJSONResponse struct {
@@ -4718,28 +4711,12 @@ type ResetPasswordResponseObject interface {
 	VisitResetPasswordResponse(w http.ResponseWriter) error
 }
 
-type ResetPassword200ResponseHeaders struct {
-	SetCookie *string
+type ResetPassword200Response struct {
 }
 
-type ResetPassword200JSONResponse struct {
-	Body    AdminSessionView
-	Headers ResetPassword200ResponseHeaders
-}
-
-func (response ResetPassword200JSONResponse) VisitResetPasswordResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if response.Headers.SetCookie != nil {
-		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
-	}
+func (response ResetPassword200Response) VisitResetPasswordResponse(w http.ResponseWriter) error {
 	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
+	return nil
 }
 
 type ResetPassword401ApplicationProblemPlusJSONResponse struct {

@@ -55,13 +55,13 @@ func TestUnavailableIdentityHandlersReturnDeclaredServiceUnavailable(t *testing.
 		t.Fatalf("Login response = %#v, want IDENTITY_UNAVAILABLE 503", response)
 	}
 
-	response, err = h.ListAdmins(context.Background(), generated.ListAdminsRequestObject{})
+	managementResponse, err := h.ListAdmins(context.Background(), generated.ListAdminsRequestObject{})
 	if err != nil {
 		t.Fatalf("ListAdmins error = %v", err)
 	}
-	problem, ok = response.(generated.ListAdmins503ApplicationProblemPlusJSONResponse)
-	if !ok || problem.Code != "IDENTITY_UNAVAILABLE" {
-		t.Fatalf("ListAdmins response = %#v, want IDENTITY_UNAVAILABLE 503", response)
+	managementProblem, ok := managementResponse.(generated.ListAdmins503ApplicationProblemPlusJSONResponse)
+	if !ok || managementProblem.Code != "IDENTITY_UNAVAILABLE" {
+		t.Fatalf("ListAdmins response = %#v, want IDENTITY_UNAVAILABLE 503", managementResponse)
 	}
 }
 

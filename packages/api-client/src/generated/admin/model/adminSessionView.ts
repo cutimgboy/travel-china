@@ -4,10 +4,10 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
-import type { AdminProfile } from "./adminProfile.ts";
+import type { AdminSessionPrincipal } from "./adminSessionPrincipal.ts";
 
 export interface AdminSessionView {
-  admin: AdminProfile;
+  admin: AdminSessionPrincipal;
   sessionId: string;
   idleExpiresAt: string;
   absoluteExpiresAt: string;

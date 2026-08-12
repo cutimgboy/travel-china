@@ -1305,7 +1305,7 @@ export const login = async (
 };
 
 export type activateResponse200 = {
-  data: AdminSessionView;
+  data: void;
   status: 200;
 };
 
@@ -1352,7 +1352,7 @@ export const activate = async (
 };
 
 export type resetPasswordResponse200 = {
-  data: AdminSessionView;
+  data: void;
   status: 200;
 };
 

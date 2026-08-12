@@ -16,6 +16,10 @@ import (
 
 	adminapi "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	publicapi "github.com/cutimgboy/travel-china/backend/gen/publicapi"
+	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/httpsecurity"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -66,8 +70,57 @@ func TestAdminRouterPassesOpenAPIOperationToSecurity(t *testing.T) {
 	}))
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`)))
-	if got.ID != "login" || !got.Anonymous {
+	if got.ID != "login" || !got.Anonymous || !got.AuthenticationJSON {
 		t.Fatalf("operation = %#v, want login anonymous", got)
+	}
+}
+
+func TestAdminRouterMapsHTTPBoundaryFailuresWithoutExposingReason(t *testing.T) {
+	t.Parallel()
+	for name, testCase := range map[string]struct {
+		kind       httpsecurity.FailureKind
+		wantStatus int
+		wantCode   string
+		wantCookie bool
+	}{
+		"session": {httpsecurity.FailureSession, http.StatusUnauthorized, "SESSION_INVALID", true},
+		"origin":  {httpsecurity.FailureOrigin, http.StatusForbidden, "REQUEST_ORIGIN_REJECTED", false},
+		"request": {httpsecurity.FailureRequest, http.StatusBadRequest, "INVALID_REQUEST", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			boundary := rejectingHTTPBoundary{kind: testCase.kind, clear: "travel_china_admin_session=; Path=/; Max-Age=0"}
+			handler := mustAdminRouterWithStrict(t, &recordingAdminStrictHandler{}, boundary)
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/admin/v1/auth/session", nil))
+			assertProblem(t, recorder, testCase.wantStatus, testCase.wantCode, map[httpsecurity.FailureKind]string{httpsecurity.FailureSession: "errors.sessionInvalid", httpsecurity.FailureOrigin: "errors.requestOriginRejected", httpsecurity.FailureRequest: "errors.invalidRequest"}[testCase.kind])
+			if got := recorder.Header().Get("Set-Cookie"); (got != "") != testCase.wantCookie {
+				t.Fatalf("Set-Cookie = %q, wantCookie=%v", got, testCase.wantCookie)
+			}
+		})
+	}
+}
+
+func TestAdminRouterAppliesAuthenticationStreamCapBeforeGeneratedDecode(t *testing.T) {
+	t.Parallel()
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
+	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := mustAdminRouterWithStrict(t, &recordingAdminStrictHandler{}, boundary)
+	body := &countingInfiniteReader{maximum: httpsecurity.AuthenticationJSONLimit + 1024}
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", body)
+	request.Host = "admin.test"
+	request.ContentLength = -1
+	request.TransferEncoding = []string{"chunked"}
+	request.Header.Set("Origin", "http://admin.test")
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
+	if body.read > httpsecurity.AuthenticationJSONLimit+1 {
+		t.Fatalf("decoder read %d bytes, want at most 16 KiB + 1", body.read)
 	}
 }
 
@@ -90,6 +143,7 @@ func TestAdminRouterAllowsDeclaredRequestBodyToReachStrictHandler(t *testing.T) 
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader(`{"cityId":"90000000-0000-4000-8000-000000000001","category":"attraction","categoryDetails":{"category":"attraction"},"translations":[{"locale":"en","name":"test"}]}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Idempotency-Key", "key")
+	request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
 	recorder := httptest.NewRecorder()
 
 	handler.ServeHTTP(recorder, request)
@@ -143,6 +197,7 @@ func TestAdminImportRouterAllowsNormalMultipartUpload(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/poi-imports", &body)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request.Header.Set("Idempotency-Key", "normal-upload")
+	request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
 	recorder := httptest.NewRecorder()
 
 	handler.ServeHTTP(recorder, request)
@@ -216,7 +271,7 @@ func TestAdminRouterReportsUnexpectedErrorsWithRequestAndOperation(t *testing.T)
 	if err := json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry); err != nil {
 		t.Fatalf("decode structured error log %q: %v", logs.String(), err)
 	}
-	if entry["request_id"] != "req-unexpected" || entry["operation"] != "GET /api/admin/v1/pois" || !strings.Contains(entry["error"].(string), "storage password leaked") {
+	if entry["request_id"] != "req-unexpected" || entry["operation"] != "GET /api/admin/v1/pois" || strings.Contains(logs.String(), "storage password leaked") {
 		t.Fatalf("structured error log = %#v", entry)
 	}
 }
@@ -349,6 +404,25 @@ func assertProblem(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus
 type failingPublicHandler struct{}
 
 type failingAdminStrictHandler struct{ adminapi.StrictServerInterface }
+
+type rejectingHTTPBoundary struct {
+	kind  httpsecurity.FailureKind
+	clear string
+}
+
+func (b rejectingHTTPBoundary) Secure(*http.Request, httpsecurity.Operation) error {
+	return &httpsecurity.Failure{Kind: b.kind}
+}
+func (b rejectingHTTPBoundary) ClearCookieHeader() string { return b.clear }
+
+type inertAuthorization struct{}
+
+func (inertAuthorization) Resolve(context.Context, secret.SessionToken, identityapp.RequestMetadata) (domain.AdminPrincipal, identityapp.SessionView, error) {
+	return domain.AdminPrincipal{}, identityapp.SessionView{}, errors.New("not used for anonymous auth operation")
+}
+func (inertAuthorization) RecordDenied(context.Context, domain.AdminPrincipal, domain.PermissionCode, identityapp.RequestMetadata) error {
+	return nil
+}
 
 type countingInfiniteReader struct {
 	read, maximum int64

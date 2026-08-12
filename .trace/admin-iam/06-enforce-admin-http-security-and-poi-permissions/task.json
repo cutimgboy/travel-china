@@ -1,0 +1,143 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/06-enforce-admin-http-security-and-poi-permissions",
+  "effortId": "admin-iam",
+  "taskId": "06-enforce-admin-http-security-and-poi-permissions",
+  "title": "执行 Admin HTTP 安全与 POI 细权限",
+  "summary": "实现 Admin HTTP Cookie、来源、CSRF、请求体边界和真实认证 strict handler，并将 POI 授权收敛为四个稳定权限码。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "urgent",
+  "labels": ["identity", "http", "security", "authorization"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md",
+      "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+      ".trace/admin-iam/05-implement-postgres-admin-authentication-and-sessions/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "Identity authentication and authorization applications exist, but Admin HTTP still lacks a trusted Session/CSRF/source boundary and POI handlers still use coarse legacy action strings.",
+    "objective": "Provide reusable fail-closed Admin HTTP security, concrete authentication/session strict operations and four-code POI authorization without wiring production bootstrap or management handlers.",
+    "userValue": "A later production assembly can expose administrator login and POI operations through a security boundary that cannot be bypassed with forged headers or missing fine-grained permissions."
+  },
+  "scope": {
+    "inScope": [
+      "Implement environment-specific Session Cookie, exact Host/source/Fetch Metadata validation, CSRF HMAC and pre-decode JSON body policy.",
+      "Implement the identity authentication/session strict handler over Ticket 05 app.Authentication.",
+      "Attach private AdminPrincipal context and authorize every POI operation with one of four domain permission codes.",
+      "Record permission denials and report controlled unexpected failures without changing the selected 403 response."
+    ],
+    "outOfScope": [
+      "Production bootstrap/config/secrets assembly, administrator/RBAC management handlers, adminctl, reconciliation and Admin UI.",
+      "OpenAPI contract regeneration unless a proven contract defect exists, JWT, Redis or database changes."
+    ],
+    "assumptions": [
+      "Ticket 05 is closed at the recorded base HEAD and supplies app.Authentication/app.Authorization and current-state Principal resolution.",
+      "Ticket 06 is ready-for-agent and the approved brief preserves its source scope without expansion."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Every recognized Admin operation must enforce environment-correct Cookie semantics and exact Host/Origin/Referer/Fetch Metadata trust rules before business handling, with anonymous auth operations exempt only from Session and CSRF.",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md", "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Protected operations must resolve canonical Session bearers into private Principal context, require constant-time bearer-bound CSRF on unsafe methods, map invalid Sessions to clearing 401 and source/CSRF failures to sanitized 403.",
+      "acceptanceIds": ["AC-001", "AC-003", "AC-004"],
+      "sourceRefs": [".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Authentication JSON operations must require application/json and enforce a streamed 16 KiB cap before generated decoding while leaving the POI import 33 MiB policy unchanged.",
+      "acceptanceIds": ["AC-001", "AC-004"],
+      "sourceRefs": [".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-4-brief.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "The concrete strict handler must implement login, current/list/revoke sessions, logout, change-password, activation and reset with exact Cookie/CSRF and sanitized generated response behavior.",
+      "acceptanceIds": ["AC-002", "AC-004"],
+      "sourceRefs": ["docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md", ".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "POI operation groups must require content.poi.read/write/publish/import from private Principal context, produce 403 with zero downstream calls when denied and synchronously attempt a controlled denied event.",
+      "acceptanceIds": ["AC-003", "AC-004"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md", "docs/adr/0002-code-defined-permissions-data-defined-roles.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Table-driven HTTP security tests prove Cookie matrix, exact target/source checks, Fetch Metadata, anonymous/protected order, CSRF, JSON media type and Content-Length/streamed body bounds.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi", "expected": "HTTP security and pre-decode Router tests pass under race."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Strict-handler tests prove every authentication/session operation, generated error mapping and precise Cookie set/clear behavior while management stays unavailable.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -count=1 -race ./internal/transport/http/adminapi -run 'Test.*(Identity|Login|Session|Activate|Reset|Password)'", "expected": "Focused identity strict-handler tests pass under race."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "POI/import permission tests prove all four groups, Router 401, handler 403 with zero application calls, forged-header rejection and controlled denied-event failure reporting.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -count=1 -race ./internal/transport/http/openapi ./internal/transport/http/adminapi -run 'Test.*(Permission|Authorization|Security|Unavailable)'", "expected": "Focused authorization tests pass under race with management unavailable."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Fresh package race, API drift, secret-output, request-size, whitespace and trace/git gates all pass.",
+      "required": true,
+      "verification": {"method": "automated", "command": "(cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi ./internal/transport/http/adminapi) && make api-check && git diff --check", "expected": "All fresh focused, generated-contract and whitespace gates exit 0 without secret output."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001", "title": "建立并批准 trace", "description": "Create, validate and claim Ticket 06 at the exact base commit.", "dependsOn": [], "parallelizable": false,
+        "targetPaths": [".trace/admin-iam/06-enforce-admin-http-security-and-poi-permissions/task.json", ".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-004"], "status": "completed"
+      },
+      {
+        "id": "STEP-002", "title": "HTTP security RED/GREEN", "description": "Observe security-boundary failures, then implement context, Cookie, CSRF, source and pre-decode request policies.", "dependsOn": ["STEP-001"], "parallelizable": false,
+        "targetPaths": ["backend/internal/identity/httpsecurity", "backend/internal/transport/http/openapi"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"], "acceptanceIds": ["AC-001"], "status": "completed"
+      },
+      {
+        "id": "STEP-003", "title": "Authentication strict handler RED/GREEN", "description": "Observe strict-operation failures, then implement generated response and Cookie/CSRF mappings over app.Authentication.", "dependsOn": ["STEP-002"], "parallelizable": false,
+        "targetPaths": ["backend/internal/transport/http/adminapi", "backend/internal/identity/observability"],
+        "requirementIds": ["REQ-002", "REQ-004"], "acceptanceIds": ["AC-002"], "status": "completed"
+      },
+      {
+        "id": "STEP-004", "title": "POI permission RED/GREEN", "description": "Prove four permission groups fail correctly, then replace legacy authorizers with Principal-only authorization and controlled denial reporting.", "dependsOn": ["STEP-003"], "parallelizable": false,
+        "targetPaths": ["backend/internal/transport/http/adminapi", "backend/internal/transport/http/openapi", "backend/internal/identity/observability"],
+        "requirementIds": ["REQ-002", "REQ-005"], "acceptanceIds": ["AC-003"], "status": "completed"
+      },
+      {
+        "id": "STEP-005", "title": "验证并封存", "description": "Run fresh gates, self-review, commit implementation, compact result and close trace separately.", "dependsOn": ["STEP-004"], "parallelizable": false,
+        "targetPaths": [".trace/admin-iam/06-enforce-admin-http-security-and-poi-permissions", ".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"
+      }
+    ]
+  },
+  "constraints": [
+    "Security and authentication JSON body caps run before generated OpenAPI decoding; POI import retains its independent 33 MiB boundary.",
+    "Raw password, Session/CSRF/one-time token, Cookie or attacker-controlled header values may not enter logs, reports, observer labels or errors.",
+    "Only private request context can carry AdminPrincipal; no header or request field can synthesize authority.",
+    "No production bootstrap wiring or identity management implementation is permitted in this ticket."
+  ],
+  "dependencies": {"tasks": ["admin-iam/05-implement-postgres-admin-authentication-and-sessions"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent, Ticket 05 is closed at HEAD, and this contract exactly preserves the approved HTTP-security/auth-handler/POI-permission scope.", "approvedAt": "2026-08-12T11:43:49Z"},
+  "execution": {"baseCommit": "4fb55f2cfc5fc883b9da02f58e5d98b603c363ce", "branch": "codex/admin-iam-implementation"},
+  "timestamps": {"createdAt": "2026-08-12T11:43:49Z", "updatedAt": "2026-08-12T12:30:40Z", "startedAt": "2026-08-12T11:43:49Z", "closedAt": null}
+}

@@ -9,6 +9,7 @@ import (
 
 	adminapi "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	publicapi "github.com/cutimgboy/travel-china/backend/gen/publicapi"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/httpsecurity"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -36,8 +37,14 @@ func (f AdminAuthorizerFunc) AuthorizeAdmin(ctx context.Context, request *http.R
 }
 
 type AdminOperation struct {
-	ID        string
-	Anonymous bool
+	ID                 string
+	Anonymous          bool
+	AuthenticationJSON bool
+}
+
+type AdminHTTPBoundary interface {
+	Secure(*http.Request, httpsecurity.Operation) error
+	ClearCookieHeader() string
 }
 
 // AdminSecurity receives every recognized operation. Its operation metadata is
@@ -80,7 +87,7 @@ func NewSlogErrorReporter(logger *slog.Logger) ErrorReporter {
 
 func (reporter slogErrorReporter) ReportUnexpected(ctx context.Context, operation string, err error) {
 	requestID, _ := middleware.RequestIDFromContext(ctx)
-	reporter.logger.ErrorContext(ctx, "unexpected admin API error", "request_id", requestID, "operation", operation, "error", err)
+	reporter.logger.ErrorContext(ctx, "unexpected admin API error", "request_id", requestID, "operation", operation, "error_class", "unexpected")
 }
 
 // NewAdminRouter mounts the generated Admin strict router behind OpenAPI-derived
@@ -160,22 +167,29 @@ func NewPublicRouter(doc *openapi3.T, handler publicapi.StrictServerInterface) (
 	return isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter)), nil
 }
 
-func normalizeAdminSecurity(value any) AdminSecurity {
+type normalizedAdminSecurity struct {
+	legacy   AdminSecurity
+	boundary AdminHTTPBoundary
+}
+
+func normalizeAdminSecurity(value any) normalizedAdminSecurity {
 	switch security := value.(type) {
 	case nil:
-		return DenyProtectedSecurity{}
+		return normalizedAdminSecurity{legacy: DenyProtectedSecurity{}}
+	case AdminHTTPBoundary:
+		return normalizedAdminSecurity{boundary: security}
 	case AdminSecurity:
-		return security
+		return normalizedAdminSecurity{legacy: security}
 	case AdminAuthorizer:
-		return AdminSecurityFunc(func(ctx context.Context, request *http.Request, _ AdminOperation) error {
+		return normalizedAdminSecurity{legacy: AdminSecurityFunc(func(ctx context.Context, request *http.Request, _ AdminOperation) error {
 			return security.AuthorizeAdmin(ctx, request)
-		})
+		})}
 	default:
-		return DenyProtectedSecurity{}
+		return normalizedAdminSecurity{legacy: DenyProtectedSecurity{}}
 	}
 }
 
-func requireAdminSecurity(doc *openapi3.T, router routers.Router, security AdminSecurity, next http.Handler) http.Handler {
+func requireAdminSecurity(doc *openapi3.T, router routers.Router, security normalizedAdminSecurity, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		route, _, err := router.FindRoute(request)
 		if err != nil || route == nil || route.Operation == nil {
@@ -186,13 +200,36 @@ func requireAdminSecurity(doc *openapi3.T, router routers.Router, security Admin
 		if securityRequirements == nil {
 			securityRequirements = &doc.Security
 		}
-		operation := AdminOperation{ID: route.Operation.OperationID, Anonymous: securityRequirements != nil && len(*securityRequirements) == 0}
-		if err := security.AuthorizeAdmin(request.Context(), request, operation); err != nil {
+		operation := AdminOperation{ID: route.Operation.OperationID, Anonymous: securityRequirements != nil && len(*securityRequirements) == 0, AuthenticationJSON: authenticationJSONOperation(route.Operation.OperationID)}
+		if security.boundary != nil {
+			err := security.boundary.Secure(request, httpsecurity.Operation{ID: operation.ID, Anonymous: operation.Anonymous, AuthenticationJSON: operation.AuthenticationJSON})
+			if err != nil {
+				switch {
+				case httpsecurity.IsFailure(err, httpsecurity.FailureSession):
+					writer.Header().Set("Set-Cookie", security.boundary.ClearCookieHeader())
+					middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "SESSION_INVALID", "errors.sessionInvalid")
+				case httpsecurity.IsFailure(err, httpsecurity.FailureOrigin):
+					middleware.ErrorWriter(writer, request, http.StatusForbidden, "REQUEST_ORIGIN_REJECTED", "errors.requestOriginRejected")
+				default:
+					middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
+				}
+				return
+			}
+		} else if err := security.legacy.AuthorizeAdmin(request.Context(), request, operation); err != nil {
 			middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 			return
 		}
 		next.ServeHTTP(writer, request)
 	})
+}
+
+func authenticationJSONOperation(operationID string) bool {
+	switch operationID {
+	case "login", "activate", "resetPassword", "changeAdminPassword":
+		return true
+	default:
+		return false
+	}
 }
 
 func newRequestValidator(doc *openapi3.T, next http.Handler) (http.Handler, error) {

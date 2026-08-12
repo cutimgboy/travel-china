@@ -1,6 +1,6 @@
 # 执行 Admin HTTP 安全与 POI 细权限
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 

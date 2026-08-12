@@ -11,6 +11,7 @@ export * from "./adminPage.ts";
 export * from "./adminProfile.ts";
 export * from "./adminSession.ts";
 export * from "./adminSessionPage.ts";
+export * from "./adminSessionPrincipal.ts";
 export * from "./adminSessionView.ts";
 export * from "./adminWithOneTimeToken.ts";
 export * from "./apiErrorResponse.ts";

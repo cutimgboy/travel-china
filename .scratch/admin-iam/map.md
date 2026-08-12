@@ -7,7 +7,7 @@
 | 03 | [建立 Admin IAM 契约与默认拒绝传输 seam](issues/03-establish-admin-iam-contract-and-transport-seams.md) | ready-for-agent | 02 |
 | 04 | [建立 identity schema 与安全原语](issues/04-create-identity-schema-and-security-primitives.md) | ready-for-agent | 03 |
 | 05 | [实现 PostgreSQL 管理员认证与 Session](issues/05-implement-postgres-admin-authentication-and-sessions.md) | resolved | 04 |
-| 06 | [执行 Admin HTTP 安全与 POI 细权限](issues/06-enforce-admin-http-security-and-poi-permissions.md) | ready-for-agent | 05 |
+| 06 | [执行 Admin HTTP 安全与 POI 细权限](issues/06-enforce-admin-http-security-and-poi-permissions.md) | claimed | 05 |
 | 07 | [实现管理员 RBAC 操作与安全控制](issues/07-implement-admin-rbac-operations-and-controls.md) | ready-for-agent | 06 |
 | 08 | [装配生产 Admin IAM 并完成端到端验收](issues/08-wire-production-admin-iam-and-verify-end-to-end.md) | ready-for-agent | 07 |
 

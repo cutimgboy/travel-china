@@ -7,6 +7,7 @@ import (
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/google/uuid"
 )
 
@@ -32,6 +33,20 @@ type Handler struct {
 }
 
 func NewHandler(app Application, authorizer AdminAuthorizer, imports ...ImportApplication) *Handler {
+	return newHandler(app, authorizer, unavailableIdentityAuth{}, imports...)
+}
+
+// NewHandlerWithIdentityAuth enables the real authentication/session strict
+// handler while deliberately leaving management operations unavailable until
+// Ticket 07. Production bootstrap wiring remains owned by Ticket 08.
+func NewHandlerWithIdentityAuth(app Application, authorizer AdminAuthorizer, authentication IdentityAuthStrictHandler, imports ...ImportApplication) *Handler {
+	if authentication == nil {
+		authentication = unavailableIdentityAuth{}
+	}
+	return newHandler(app, authorizer, authentication, imports...)
+}
+
+func newHandler(app Application, authorizer AdminAuthorizer, authentication IdentityAuthStrictHandler, imports ...ImportApplication) *Handler {
 	if authorizer == nil {
 		authorizer = DenyAllAdminAuthorizer{}
 	}
@@ -40,7 +55,7 @@ func NewHandler(app Application, authorizer AdminAuthorizer, imports ...ImportAp
 		importApplication = imports[0]
 	}
 	return &Handler{
-		IdentityAuthStrictHandler:       unavailableIdentityAuth{},
+		IdentityAuthStrictHandler:       authentication,
 		IdentityManagementStrictHandler: unavailableIdentityManagement{},
 		app:                             app,
 		imports:                         importApplication,
@@ -50,12 +65,12 @@ func NewHandler(app Application, authorizer AdminAuthorizer, imports ...ImportAp
 
 var _ generated.StrictServerInterface = (*Handler)(nil)
 
-func (h *Handler) actor(ctx context.Context, action AdminAction) (poi.Actor, error) {
+func (h *Handler) actor(ctx context.Context, action domain.PermissionCode) (poi.Actor, error) {
 	return h.authorizer.Authorize(ctx, action)
 }
 
 func (h *Handler) CreatePoi(ctx context.Context, request generated.CreatePoiRequestObject) (generated.CreatePoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return createProblem(ctx, err), nil
 	}
@@ -77,7 +92,7 @@ func (h *Handler) CreatePoi(ctx context.Context, request generated.CreatePoiRequ
 	return generated.CreatePoi201JSONResponse(detailFromPOI(value)), nil
 }
 func (h *Handler) GetAdminPoi(ctx context.Context, request generated.GetAdminPoiRequestObject) (generated.GetAdminPoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionRead)
+	actor, err := h.actor(ctx, domain.PermissionPOIRead)
 	if err != nil {
 		return getProblem(ctx, err), nil
 	}
@@ -91,7 +106,7 @@ func (h *Handler) GetAdminPoi(ctx context.Context, request generated.GetAdminPoi
 	return generated.GetAdminPoi200JSONResponse(detailFromPOI(value)), nil
 }
 func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequestObject) (generated.UpdatePoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return updateProblem(ctx, err), nil
 	}
@@ -160,7 +175,7 @@ func (h *Handler) UpdatePoi(ctx context.Context, request generated.UpdatePoiRequ
 	return generated.UpdatePoi200JSONResponse(detailFromPOI(updated)), nil
 }
 func (h *Handler) DeletePoi(ctx context.Context, request generated.DeletePoiRequestObject) (generated.DeletePoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return deleteProblem(ctx, err), nil
 	}
@@ -175,7 +190,7 @@ func (h *Handler) DeletePoi(ctx context.Context, request generated.DeletePoiRequ
 }
 
 func (h *Handler) ReplacePoiTranslations(ctx context.Context, r generated.ReplacePoiTranslationsRequestObject) (generated.ReplacePoiTranslationsResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return replaceTranslationsProblem(ctx, err), nil
 	}
@@ -210,7 +225,7 @@ func (h *Handler) ReplacePoiMedia(ctx context.Context, r generated.ReplacePoiMed
 	return h.replaceMedia(ctx, r)
 }
 func (h *Handler) replaceMedia(ctx context.Context, r generated.ReplacePoiMediaRequestObject) (generated.ReplacePoiMediaResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return replaceMediaProblem(ctx, err), nil
 	}
@@ -238,7 +253,7 @@ func (h *Handler) replaceMedia(ctx context.Context, r generated.ReplacePoiMediaR
 	return generated.ReplacePoiMedia200JSONResponse(detailFromPOI(value)), nil
 }
 func (h *Handler) ReplacePoiFacilities(ctx context.Context, r generated.ReplacePoiFacilitiesRequestObject) (generated.ReplacePoiFacilitiesResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIWrite)
 	if err != nil {
 		return replaceFacilitiesProblem(ctx, err), nil
 	}
@@ -284,9 +299,9 @@ func cursor(value *string) string {
 	return *value
 }
 func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRequestObject) (generated.ListAdminPoisResponseObject, error) {
-	actor, err := h.actor(ctx, ActionRead)
+	actor, err := h.actor(ctx, domain.PermissionPOIRead)
 	if err != nil {
-		return generated.ListAdminPois401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return listAdminProblem(ctx, err), nil
 	}
 	after, err := decodeAdminPOICursor(cursor(r.Params.Cursor))
 	if err != nil {
@@ -325,9 +340,9 @@ func (h *Handler) ListAdminPois(ctx context.Context, r generated.ListAdminPoisRe
 	return generated.ListAdminPois200JSONResponse(response), nil
 }
 func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDictionariesRequestObject) (generated.ListPoiDictionariesResponseObject, error) {
-	actor, err := h.actor(ctx, ActionRead)
+	actor, err := h.actor(ctx, domain.PermissionPOIRead)
 	if err != nil {
-		return generated.ListPoiDictionaries401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return listDictionariesProblem(ctx, err), nil
 	}
 	after, err := decodeDictionaryCursor(cursor(r.Params.Cursor))
 	if err != nil {
@@ -351,9 +366,9 @@ func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDi
 	return generated.ListPoiDictionaries200JSONResponse(response), nil
 }
 func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatusLogRequestObject) (generated.ListPoiStatusLogResponseObject, error) {
-	actor, err := h.actor(ctx, ActionRead)
+	actor, err := h.actor(ctx, domain.PermissionPOIRead)
 	if err != nil {
-		return generated.ListPoiStatusLog401ApplicationProblemPlusJSONResponse(problemBody(ctx, err)), nil
+		return statusLogProblem(ctx, err), nil
 	}
 	after, err := decodeStatusLogCursor(cursor(r.Params.Cursor))
 	if err != nil {
@@ -377,7 +392,7 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	return generated.ListPoiStatusLog200JSONResponse(response), nil
 }
 func (h *Handler) PublishPoi(ctx context.Context, r generated.PublishPoiRequestObject) (generated.PublishPoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIPublish)
 	if err != nil {
 		return publishProblem(ctx, err), nil
 	}
@@ -404,7 +419,7 @@ func (h *Handler) PublishPoi(ctx context.Context, r generated.PublishPoiRequestO
 	return generated.PublishPoi200JSONResponse(detail), nil
 }
 func (h *Handler) OfflinePoi(ctx context.Context, r generated.OfflinePoiRequestObject) (generated.OfflinePoiResponseObject, error) {
-	actor, err := h.actor(ctx, ActionWrite)
+	actor, err := h.actor(ctx, domain.PermissionPOIPublish)
 	if err != nil {
 		return offlineProblem(ctx, err), nil
 	}
