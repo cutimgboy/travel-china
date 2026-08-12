@@ -1,6 +1,6 @@
 # Admin IAM WHATWG IPv4-like Origin Review Fix Round 3
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -27,4 +27,8 @@ Blocked by: 08-review-2
 
 ## Answer
 
-待实现与验证后填写。
+已完成严格限定的 Round 3 收尾。WHATWG `URL` fixtures 明确确认 hex `0x7f.0.0.1`、octal `0177.0.0.1`、short `127.1`/`127.0.1` 与单整数 `2130706433` 都序列化成 `127.0.0.1`。RED 证明现有 Go seam 只错误接受 hex 形式；其余纯数字形式已由原有保护拒绝。最小 GREEN 将“所有 dot segment 都是十进制或显式 `0x` 十六进制数”的 host 归入 IPv4-like 拒绝，不修改完整 URL/IDNA 规则。
+
+共享 `CanonicalOrigin`、`NewSourceValidator` 以及 production/development 配置矩阵都覆盖这些反例；`api0x7f.example.com`、普通 DNS、规范十进制 IPv4 与规范 IPv6 正例保持接受。Round 2 的 result、report 与 Answer 已精确收窄为当时实际验证的 DNS casing、十进制 IPv4、IPv6/mapped IPv6 和默认端口类别，不再声称完整 WHATWG 覆盖。
+
+Focused Origin/Source race 连续十次、API drift、相关 vet、真实 IAM E2E/security race、全量 backend race/vet/build、Nginx 和 `git diff --check` 均退出 0。当前已知 Ticket 08 review findings 已关闭；未实现也未声称完整 WHATWG URL parser 或 IDNA 重写。

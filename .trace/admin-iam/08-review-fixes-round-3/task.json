@@ -8,7 +8,7 @@
   "title": "Admin IAM WHATWG IPv4-like Origin Review Fix Round 3",
   "summary": "拒绝浏览器会改写的非十进制 IPv4-like Admin Origin，并更正 Round 2 对 WHATWG 覆盖范围的过度表述。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "security", "review-fix"],
   "source": {
@@ -50,7 +50,7 @@
     {"id":"STEP-001","title":"建立并批准 Round 3 trace","description":"Record the exact bounded review finding at the Round 2 close base and validate the trace.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/08-review-fixes-round-3"],"requirementIds":["REQ-001","REQ-002","REQ-003"],"acceptanceIds":["AC-001","AC-002","AC-003"],"status":"completed"},
     {"id":"STEP-002","title":"IPv4-like Origin RED/GREEN","description":"Characterize browser fixtures, write failing Go matrices, then minimally reject the reviewed exotic IPv4-like classes.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/bootstrap","backend/internal/identity/httpsecurity"],"requirementIds":["REQ-001"],"acceptanceIds":["AC-001"],"status":"completed"},
     {"id":"STEP-003","title":"更正 Round 2 精度声明","description":"Narrow durable Round 2 wording to the host classes actually verified and link the Round 3 closure.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":[".scratch/admin-iam/issues/08-review-fixes-round-2.md",".trace/admin-iam/08-review-fixes-round-2/result.json",".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-report.md"],"requirementIds":["REQ-002"],"acceptanceIds":["AC-002"],"status":"completed"},
-    {"id":"STEP-004","title":"完整验证、提交与封存","description":"Run every declared gate, commit implementation with the exact Task-ID, compact the result and close trace separately.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-3",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003"],"acceptanceIds":["AC-001","AC-002","AC-003"],"status":"in-progress"}
+    {"id":"STEP-004","title":"完整验证、提交与封存","description":"Run every declared gate, commit implementation with the exact Task-ID, compact the result and close trace separately.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-3",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003"],"acceptanceIds":["AC-001","AC-002","AC-003"],"status":"completed"}
   ]},
   "constraints": [
     "No production behavior change without a witnessed failing test first.",
@@ -60,5 +60,5 @@
   "dependencies": {"tasks": ["admin-iam/08-review-fixes-round-2"]},
   "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly supplied and approved the strict Round 3 scope and acceptance at the closed Round 2 HEAD.","approvedAt":"2026-08-13T06:15:00Z"},
   "execution": {"baseCommit":"8f90c91b553a14cf7668ea7f8f22f74552d2a85c","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-13T06:15:00Z","updatedAt":"2026-08-13T06:30:00Z","startedAt":"2026-08-13T06:15:00Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-13T06:15:00Z","updatedAt":"2026-08-13T06:45:00Z","startedAt":"2026-08-13T06:15:00Z","closedAt":"2026-08-13T06:45:00Z"}
 }
