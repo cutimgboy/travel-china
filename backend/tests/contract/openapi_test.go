@@ -305,11 +305,7 @@ func TestAdminIAMSecretSafeDTOs(t *testing.T) {
 	if schemaValue(t, admin, "AdminSessionView").Properties["csrfToken"] == nil {
 		t.Fatal("AdminSessionView must expose X-CSRF-Token response field")
 	}
-	for _, path := range []string{"/api/admin/v1/auth/activate", "/api/admin/v1/auth/reset-password"} {
-		if strings.Contains(path, "?") || strings.Contains(path, "{") {
-			t.Fatalf("one-time token operation path %q exposes a token location", path)
-		}
-	}
+	assertOneTimeTokensAreSuccessBodyOnly(t, admin)
 	for _, name := range []string{"AdminCredential", "AdminSessionView", "AdminProfile", "Role"} {
 		schema := schemaValue(t, admin, name)
 		for _, forbidden := range []string{"passwordHash", "tokenDigest", "authVersion", "lockReason"} {
@@ -318,6 +314,43 @@ func TestAdminIAMSecretSafeDTOs(t *testing.T) {
 			}
 		}
 	}
+}
+
+func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
+	t.Helper()
+	tokenResponse := schemaValue(t, contract, "OneTimeTokenResponse")
+	token := tokenResponse.Properties["token"]
+	if token == nil || token.Value == nil || !token.Value.ReadOnly || token.Value.WriteOnly {
+		t.Fatal("OneTimeTokenResponse.token must be readOnly and response-only")
+	}
+	for path, item := range contract.Paths.Map() {
+		for method, operation := range item.Operations() {
+			for _, parameter := range operation.Parameters {
+				if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+					t.Errorf("%s %s (%s) exposes one-time token parameter %q", method, path, operation.OperationID, parameter.Value.Name)
+				}
+			}
+			for status, response := range operation.Responses.Map() {
+				if response == nil || response.Value == nil {
+					continue
+				}
+				content := response.Value.Content.Get("application/json")
+				if content == nil || content.Schema == nil || content.Schema.Value == nil {
+					continue
+				}
+				if containsOneTimeTokenSchema(content.Schema) && (status < "200" || status >= "300") {
+					t.Errorf("%s %s (%s) exposes one-time token outside success response %s", method, path, operation.OperationID, status)
+				}
+			}
+		}
+	}
+}
+
+func containsOneTimeTokenSchema(schema *openapi3.SchemaRef) bool {
+	if schema == nil {
+		return false
+	}
+	return schema.Ref == "#/components/schemas/OneTimeTokenResponse" || (schema.Value != nil && schema.Value.Properties["activation"] != nil)
 }
 
 func TestAdminProtectedOperationsDeclareForbidden(t *testing.T) {

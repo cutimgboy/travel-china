@@ -6,6 +6,6 @@
  */
 
 export interface OneTimeTokenResponse {
-  token: string;
+  readonly token: string;
   expiresAt: string;
 }

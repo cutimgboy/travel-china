@@ -96,7 +96,7 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, imports ...admint
 	}
 	service := postgres.NewPOIService(pool, nil, nil, requestMetadata)
 	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{}, imports...)
-	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
+	return transportopenapi.NewAdminRouter(document, handler, nil, transportopenapi.NewSlogErrorReporter(logger))
 }
 
 type s3ClientFactory func(context.Context, string, string) (objectstore.S3Client, error)

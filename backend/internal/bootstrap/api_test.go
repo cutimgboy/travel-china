@@ -207,6 +207,33 @@ func TestProductionBusinessRouterKeepsAdminDenyAllAndPublicUnauthenticatedValida
 	}
 }
 
+// This catches production wiring that wraps declared anonymous IAM operations
+// in an unconditional legacy authorizer before they can reach their 503
+// unavailable strict fallback.
+func TestProductionAdminRouterAllowsAnonymousIdentityFallbackAndDeniesProtectedOperations(t *testing.T) {
+	t.Chdir(t.TempDir())
+	admin, err := buildAdminRouter(nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("buildAdminRouter: %v", err)
+	}
+
+	login := httptest.NewRecorder()
+	loginRequest := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`))
+	loginRequest.Header.Set("Content-Type", "application/json")
+	admin.ServeHTTP(login, loginRequest)
+	if login.Code != http.StatusServiceUnavailable {
+		t.Fatalf("anonymous login status = %d, want 503: %s", login.Code, login.Body.String())
+	}
+
+	protected := httptest.NewRecorder()
+	protectedRequest := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	protectedRequest.Header.Set("X-Admin-ID", uuid.NewString())
+	admin.ServeHTTP(protected, protectedRequest)
+	if protected.Code != http.StatusUnauthorized {
+		t.Fatalf("protected POI status = %d, want 401: %s", protected.Code, protected.Body.String())
+	}
+}
+
 func TestBusinessRouterPreservesGeneratedAdminOperationForErrorsLogsAndMetrics(t *testing.T) {
 	document, err := generatedadmin.GetSwagger()
 	if err != nil {

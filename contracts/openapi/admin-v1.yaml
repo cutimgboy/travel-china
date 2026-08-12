@@ -666,7 +666,7 @@ components:
       type: object
       additionalProperties: false
       required: [token, expiresAt]
-      properties: { token: { type: string, writeOnly: true }, expiresAt: { type: string, format: date-time } }
+      properties: { token: { type: string, readOnly: true }, expiresAt: { type: string, format: date-time } }
     AdminWithOneTimeToken:
       type: object
       additionalProperties: false
