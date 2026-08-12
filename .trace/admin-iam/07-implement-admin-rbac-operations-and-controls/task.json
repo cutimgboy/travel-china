@@ -76,6 +76,6 @@
   ],
   "dependencies": {"tasks": ["admin-iam/06-enforce-admin-http-security-and-poi-permissions"]},
   "approval": {"mode":"auto","status":"approved","reason":"Ticket 07 is ready-for-agent, Ticket 06 is closed at HEAD, and this contract exactly preserves the approved administration/bootstrap/reconciliation scope.","approvedAt":"2026-08-12T14:30:00Z"},
-  "execution": {"baseCommit":"1aa592dffc015f233c3797dfe462776de23ae60a","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-12T14:30:00Z","updatedAt":"2026-08-12T15:20:00Z","startedAt":"2026-08-12T14:30:00Z","closedAt":"2026-08-12T15:20:00Z"}
+  "execution": {"baseCommit":"6617b1ae8090b6e33ffe53f7a37a5c624c3a1944","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-12T14:30:00Z","updatedAt":"2026-08-12T16:39:32Z","startedAt":"2026-08-12T14:30:00Z","closedAt":"2026-08-12T16:39:32Z"}
 }
