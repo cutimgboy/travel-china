@@ -315,13 +315,27 @@ func TestAuthenticationResolveAndListRejectIdleAndAbsoluteExpiry(t *testing.T) {
 		idle := now.Add(time.Hour)
 		absolute := now.Add(time.Hour)
 		if absoluteExpired {
-			idle = now.Add(-time.Minute)
+			idle = now.Add(20 * time.Minute)
 			absolute = now.Add(-time.Second)
 		} else {
 			created = now.Add(-time.Hour)
 			lastSeen = now.Add(-31 * time.Minute)
 			idle = now.Add(-time.Second)
 			absolute = now.Add(7 * time.Hour)
+		}
+		if absoluteExpired && (!idle.After(now) || !absolute.Before(now)) {
+			t.Fatalf("absolute-expiry fixture is not isolated: idle=%v absolute=%v now=%v", idle, absolute, now)
+		}
+		if !absoluteExpired && (!idle.Before(now) || !absolute.After(now)) {
+			t.Fatalf("idle-expiry fixture is not isolated: idle=%v absolute=%v now=%v", idle, absolute, now)
+		}
+		if absoluteExpired {
+			// The production schema correctly enforces idle_expires_at <= absolute_expires_at,
+			// so an independently absolute-expired row can only represent corruption. Drop the
+			// row-local check in this disposable database to prove reads still fail closed.
+			if _, err := pool.Exec(ctx, `ALTER TABLE identity.admin_sessions DROP CONSTRAINT admin_sessions_check3`); err != nil {
+				t.Fatalf("prepare isolated absolute-expiry corruption fixture: %v", err)
+			}
 		}
 		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$5,$6,$7)`, id, adminID, digest[:], created, lastSeen, idle, absolute)
 		if err != nil {
