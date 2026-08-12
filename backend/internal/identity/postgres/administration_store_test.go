@@ -10,6 +10,7 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing.T) {
@@ -25,9 +26,21 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 		t.Fatal(err)
 	}
 	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Issuer", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "issue-invitation"}}
-	grant, err := administration.CreateAdmin(ctx, actor, identityapp.CreateAdminCommand{Email: "invited@example.com", DisplayName: "Invited", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, IdempotencyKey: "create-invited", Metadata: identityapp.RequestMetadata{RequestID: "create-invited"}})
+	create := identityapp.CreateAdminCommand{Email: "invited@example.com", DisplayName: "Invited", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, IdempotencyKey: "create-invited", Metadata: identityapp.RequestMetadata{RequestID: "create-invited"}}
+	grant, err := administration.CreateAdmin(ctx, actor, create)
 	if err != nil {
 		t.Fatal(err)
+	}
+	createState := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID)
+	replayedGrant, err := administration.CreateAdmin(ctx, actor, create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grant.Token.Expose() != replayedGrant.Token.Expose() || !grant.ExpiresAt.Equal(replayedGrant.ExpiresAt) {
+		t.Fatal("create-admin replay did not return the exact invitation bearer and expiry")
+	}
+	if replayed := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID); replayed != createState {
+		t.Fatalf("create-admin replay changed durable state: first=%+v replay=%+v", createState, replayed)
 	}
 	parsed, err := secret.ParseOneTimeToken(grant.Token.Expose())
 	if err != nil {
@@ -52,6 +65,17 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	resetState := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID)
+	replayedReset, err := administration.IssuePasswordReset(ctx, actor, grant.Admin.ID, 2, "reset-invited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reset.Token.Expose() != replayedReset.Token.Expose() || !reset.ExpiresAt.Equal(replayedReset.ExpiresAt) {
+		t.Fatal("password-reset replay did not return the exact bearer and expiry")
+	}
+	if replayed := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID); replayed != resetState {
+		t.Fatalf("password-reset replay changed durable state: first=%+v replay=%+v", resetState, replayed)
+	}
 	parsedReset, err := secret.ParseOneTimeToken(reset.Token.Expose())
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +83,41 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 	if err := authentication.ResetPassword(ctx, identityapp.ResetPasswordCommand{Token: parsedReset, Password: passwordValue}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type issuedTokenReplayState struct {
+	status                                      string
+	version, authVersion                        int64
+	tokens, securityEvents, audits, idempotency int
+}
+
+func readIssuedTokenReplayState(t *testing.T, ctx context.Context, pool interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, actorID, adminID uuid.UUID) issuedTokenReplayState {
+	t.Helper()
+	var state issuedTokenReplayState
+	if err := pool.QueryRow(ctx, `SELECT status,version,auth_version FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&state.status, &state.version, &state.authVersion); err != nil {
+		t.Fatal(err)
+	}
+	queries := []struct {
+		query string
+		out   *int
+	}{
+		{`SELECT count(*) FROM identity.admin_one_time_tokens WHERE admin_id=$1`, &state.tokens},
+		{`SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, &state.securityEvents},
+		{`SELECT count(*) FROM platform.audit_log WHERE module='identity' AND object_id=$1`, &state.audits},
+		{`SELECT count(*) FROM identity.management_idempotency WHERE actor_admin_id=$1`, &state.idempotency},
+	}
+	for i, item := range queries {
+		id := adminID
+		if i == len(queries)-1 {
+			id = actorID
+		}
+		if err := pool.QueryRow(ctx, item.query, id).Scan(item.out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return state
 }
 
 func TestAdministrationTamperedIssuanceContextCannotActivate(t *testing.T) {
@@ -96,6 +155,75 @@ func TestAdministrationTamperedIssuanceContextCannotActivate(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT used_at IS NOT NULL FROM identity.admin_one_time_tokens WHERE admin_id=$1`, grant.Admin.ID).Scan(&used)
 	if status != "invited" || credentials != 0 || used {
 		t.Fatalf("status=%s credentials=%d used=%v", status, credentials, used)
+	}
+}
+
+func TestAdministrationMissingWriteTargetsReturnNotFound(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "missing-writes@example.com", "issuer-phc")
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &incrementReader{value: 61})
+	administration, err := identityapp.NewAdministration(store, codec, []byte("idempotency-key-32-bytes-long!!!"), func() time.Time { return now }, uuid.New)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Issuer", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}}
+	missing := uuid.New()
+	roleID := uuid.MustParse("10000000-0000-4000-8000-000000000002")
+	cases := []struct {
+		name string
+		call func() error
+	}{
+		{"update admin", func() error {
+			_, e := administration.UpdateAdmin(ctx, actor, missing, 1, "Missing", "missing-update-admin")
+			return e
+		}},
+		{"replace admin roles", func() error {
+			_, e := administration.ReplaceAdminRoles(ctx, actor, missing, 1, []uuid.UUID{roleID}, "missing-admin-roles")
+			return e
+		}},
+		{"disable admin", func() error {
+			_, e := administration.DisableAdmin(ctx, actor, missing, 1, "missing-disable-admin")
+			return e
+		}},
+		{"enable admin", func() error {
+			_, e := administration.EnableAdmin(ctx, actor, missing, 1, "missing-enable-admin")
+			return e
+		}},
+		{"invitation", func() error {
+			_, e := administration.IssueInvitation(ctx, actor, missing, 1, "missing-invitation")
+			return e
+		}},
+		{"password reset", func() error {
+			_, e := administration.IssuePasswordReset(ctx, actor, missing, 1, "missing-password-reset")
+			return e
+		}},
+		{"update role", func() error {
+			_, e := administration.UpdateRole(ctx, actor, missing, 1, "Missing", "", "missing-update-role")
+			return e
+		}},
+		{"replace role permissions", func() error {
+			_, e := administration.ReplaceRolePermissions(ctx, actor, missing, 1, []domain.PermissionCode{domain.PermissionPOIRead}, "missing-role-permissions")
+			return e
+		}},
+		{"disable role", func() error {
+			_, e := administration.DisableRole(ctx, actor, missing, 1, "missing-disable-role")
+			return e
+		}},
+		{"enable role", func() error {
+			_, e := administration.EnableRole(ctx, actor, missing, 1, "missing-enable-role")
+			return e
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(); !domain.IsCode(err, domain.CodeNotFound) {
+				t.Fatalf("err=%v, want %s", err, domain.CodeNotFound)
+			}
+		})
 	}
 }
 

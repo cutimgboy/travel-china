@@ -213,6 +213,56 @@ func TestIdentityManagementGetHandlersMapAbsentResourcesToNotFound(t *testing.T)
 	}
 }
 
+func TestIdentityManagementWriteProblemsVisitNotFoundAs404(t *testing.T) {
+	notFound := &domain.Error{Code: domain.CodeNotFound}
+	cases := []struct {
+		name  string
+		visit func(context.Context, http.ResponseWriter) error
+	}{
+		{"update admin", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementUpdateAdminProblem(ctx, notFound).VisitUpdateAdminResponse(w)
+		}},
+		{"replace admin roles", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementReplaceAdminRolesProblem(ctx, notFound).VisitReplaceAdminRolesResponse(w)
+		}},
+		{"disable admin", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementDisableAdminProblem(ctx, notFound).VisitDisableAdminResponse(w)
+		}},
+		{"enable admin", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementEnableAdminProblem(ctx, notFound).VisitEnableAdminResponse(w)
+		}},
+		{"invitation", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementInvitationProblem(ctx, notFound).VisitCreateAdminInvitationResponse(w)
+		}},
+		{"password reset", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementPasswordResetProblem(ctx, notFound).VisitCreateAdminPasswordResetResponse(w)
+		}},
+		{"update role", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementUpdateRoleProblem(ctx, notFound).VisitUpdateRoleResponse(w)
+		}},
+		{"replace role permissions", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementReplaceRolePermissionsProblem(ctx, notFound).VisitReplaceRolePermissionsResponse(w)
+		}},
+		{"disable role", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementDisableRoleProblem(ctx, notFound).VisitDisableRoleResponse(w)
+		}},
+		{"enable role", func(ctx context.Context, w http.ResponseWriter) error {
+			return managementEnableRoleProblem(ctx, notFound).VisitEnableRoleResponse(w)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			if err := tc.visit(context.Background(), recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != http.StatusNotFound || !strings.Contains(recorder.Body.String(), `"code":"IDENTITY_NOT_FOUND"`) {
+				t.Fatalf("response=%d %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
+
 func managementPermissionFixture(t *testing.T) permissionAuthorizerFixture {
 	t.Helper()
 	catalog, _ := domain.DefaultPermissionCatalog()

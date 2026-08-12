@@ -2037,6 +2037,11 @@ export type disableAdminResponse403 = {
   status: 403;
 };
 
+export type disableAdminResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type disableAdminResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2058,6 +2063,7 @@ export type disableAdminResponseSuccess = disableAdminResponse200 & {
 export type disableAdminResponseError = (
   | disableAdminResponse401
   | disableAdminResponse403
+  | disableAdminResponse404
   | disableAdminResponse409
   | disableAdminResponse422
   | disableAdminResponse503
@@ -2105,6 +2111,11 @@ export type enableAdminResponse403 = {
   status: 403;
 };
 
+export type enableAdminResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type enableAdminResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2126,6 +2137,7 @@ export type enableAdminResponseSuccess = enableAdminResponse200 & {
 export type enableAdminResponseError = (
   | enableAdminResponse401
   | enableAdminResponse403
+  | enableAdminResponse404
   | enableAdminResponse409
   | enableAdminResponse422
   | enableAdminResponse503
@@ -2173,6 +2185,11 @@ export type createAdminInvitationResponse403 = {
   status: 403;
 };
 
+export type createAdminInvitationResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type createAdminInvitationResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2195,6 +2212,7 @@ export type createAdminInvitationResponseSuccess =
 export type createAdminInvitationResponseError = (
   | createAdminInvitationResponse401
   | createAdminInvitationResponse403
+  | createAdminInvitationResponse404
   | createAdminInvitationResponse409
   | createAdminInvitationResponse422
   | createAdminInvitationResponse503
@@ -2245,6 +2263,11 @@ export type createAdminPasswordResetResponse403 = {
   status: 403;
 };
 
+export type createAdminPasswordResetResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type createAdminPasswordResetResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2267,6 +2290,7 @@ export type createAdminPasswordResetResponseSuccess =
 export type createAdminPasswordResetResponseError = (
   | createAdminPasswordResetResponse401
   | createAdminPasswordResetResponse403
+  | createAdminPasswordResetResponse404
   | createAdminPasswordResetResponse409
   | createAdminPasswordResetResponse422
   | createAdminPasswordResetResponse503
@@ -2570,6 +2594,11 @@ export type updateRoleResponse403 = {
   status: 403;
 };
 
+export type updateRoleResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type updateRoleResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2591,6 +2620,7 @@ export type updateRoleResponseSuccess = updateRoleResponse200 & {
 export type updateRoleResponseError = (
   | updateRoleResponse401
   | updateRoleResponse403
+  | updateRoleResponse404
   | updateRoleResponse409
   | updateRoleResponse422
   | updateRoleResponse503
@@ -2638,6 +2668,11 @@ export type replaceRolePermissionsResponse403 = {
   status: 403;
 };
 
+export type replaceRolePermissionsResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type replaceRolePermissionsResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2660,6 +2695,7 @@ export type replaceRolePermissionsResponseSuccess =
 export type replaceRolePermissionsResponseError = (
   | replaceRolePermissionsResponse401
   | replaceRolePermissionsResponse403
+  | replaceRolePermissionsResponse404
   | replaceRolePermissionsResponse409
   | replaceRolePermissionsResponse422
   | replaceRolePermissionsResponse503
@@ -2710,6 +2746,11 @@ export type disableRoleResponse403 = {
   status: 403;
 };
 
+export type disableRoleResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type disableRoleResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2731,6 +2772,7 @@ export type disableRoleResponseSuccess = disableRoleResponse200 & {
 export type disableRoleResponseError = (
   | disableRoleResponse401
   | disableRoleResponse403
+  | disableRoleResponse404
   | disableRoleResponse409
   | disableRoleResponse422
   | disableRoleResponse503
@@ -2778,6 +2820,11 @@ export type enableRoleResponse403 = {
   status: 403;
 };
 
+export type enableRoleResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
 export type enableRoleResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -2799,6 +2846,7 @@ export type enableRoleResponseSuccess = enableRoleResponse200 & {
 export type enableRoleResponseError = (
   | enableRoleResponse401
   | enableRoleResponse403
+  | enableRoleResponse404
   | enableRoleResponse409
   | enableRoleResponse422
   | enableRoleResponse503

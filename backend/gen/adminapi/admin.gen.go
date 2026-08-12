@@ -4070,6 +4070,20 @@ func (response DisableAdmin403ApplicationProblemPlusJSONResponse) VisitDisableAd
 	return err
 }
 
+type DisableAdmin404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisableAdmin404ApplicationProblemPlusJSONResponse) VisitDisableAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DisableAdmin409ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response DisableAdmin409ApplicationProblemPlusJSONResponse) VisitDisableAdminResponse(w http.ResponseWriter) error {
@@ -4162,6 +4176,20 @@ func (response EnableAdmin403ApplicationProblemPlusJSONResponse) VisitEnableAdmi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableAdmin404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EnableAdmin404ApplicationProblemPlusJSONResponse) VisitEnableAdminResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4262,6 +4290,20 @@ func (response CreateAdminInvitation403ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type CreateAdminInvitation404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminInvitation404ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateAdminInvitation409ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response CreateAdminInvitation409ApplicationProblemPlusJSONResponse) VisitCreateAdminInvitationResponse(w http.ResponseWriter) error {
@@ -4354,6 +4396,20 @@ func (response CreateAdminPasswordReset403ApplicationProblemPlusJSONResponse) Vi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminPasswordReset404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminPasswordReset404ApplicationProblemPlusJSONResponse) VisitCreateAdminPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7058,6 +7114,20 @@ func (response UpdateRole403ApplicationProblemPlusJSONResponse) VisitUpdateRoleR
 	return err
 }
 
+type UpdateRole404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateRole404ApplicationProblemPlusJSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateRole409ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateRole409ApplicationProblemPlusJSONResponse) VisitUpdateRoleResponse(w http.ResponseWriter) error {
@@ -7150,6 +7220,20 @@ func (response DisableRole403ApplicationProblemPlusJSONResponse) VisitDisableRol
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableRole404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisableRole404ApplicationProblemPlusJSONResponse) VisitDisableRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7250,6 +7334,20 @@ func (response EnableRole403ApplicationProblemPlusJSONResponse) VisitEnableRoleR
 	return err
 }
 
+type EnableRole404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EnableRole404ApplicationProblemPlusJSONResponse) VisitEnableRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type EnableRole409ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response EnableRole409ApplicationProblemPlusJSONResponse) VisitEnableRoleResponse(w http.ResponseWriter) error {
@@ -7342,6 +7440,20 @@ func (response ReplaceRolePermissions403ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRolePermissions404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReplaceRolePermissions404ApplicationProblemPlusJSONResponse) VisitReplaceRolePermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }

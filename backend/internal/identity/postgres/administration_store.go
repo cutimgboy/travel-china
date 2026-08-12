@@ -221,7 +221,9 @@ func (s *Store) IssueAdminToken(ctx context.Context, in identityapp.IssueAdminTo
 		}
 		var status string
 		var version int64
-		if err = tx.QueryRow(ctx, `SELECT status,version FROM identity.admin_accounts WHERE id=$1 FOR UPDATE`, in.AdminID).Scan(&status, &version); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT status,version FROM identity.admin_accounts WHERE id=$1 FOR UPDATE`, in.AdminID).Scan(&status, &version); errors.Is(err, pgx.ErrNoRows) {
+			return &domain.Error{Code: domain.CodeNotFound}
+		} else if err != nil {
 			return err
 		}
 		if version != in.ExpectedVersion {

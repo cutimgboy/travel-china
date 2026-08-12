@@ -54,6 +54,8 @@ func managementUpdateAdminProblem(ctx context.Context, e error) generated.Update
 		return generated.UpdateAdmin401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.UpdateAdmin403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.UpdateAdmin404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.UpdateAdmin409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -69,6 +71,8 @@ func managementDisableAdminProblem(ctx context.Context, e error) generated.Disab
 		return generated.DisableAdmin401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.DisableAdmin403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.DisableAdmin404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.DisableAdmin409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -84,6 +88,8 @@ func managementEnableAdminProblem(ctx context.Context, e error) generated.Enable
 		return generated.EnableAdmin401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.EnableAdmin403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.EnableAdmin404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.EnableAdmin409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -99,6 +105,8 @@ func managementInvitationProblem(ctx context.Context, e error) generated.CreateA
 		return generated.CreateAdminInvitation401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.CreateAdminInvitation403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.CreateAdminInvitation404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.CreateAdminInvitation409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -114,6 +122,8 @@ func managementPasswordResetProblem(ctx context.Context, e error) generated.Crea
 		return generated.CreateAdminPasswordReset401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.CreateAdminPasswordReset403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.CreateAdminPasswordReset404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.CreateAdminPasswordReset409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -129,6 +139,8 @@ func managementReplaceAdminRolesProblem(ctx context.Context, e error) generated.
 		return generated.ReplaceAdminRoles401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.ReplaceAdminRoles403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.ReplaceAdminRoles404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.ReplaceAdminRoles409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -198,6 +210,8 @@ func managementUpdateRoleProblem(ctx context.Context, e error) generated.UpdateR
 		return generated.UpdateRole401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.UpdateRole403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.UpdateRole404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.UpdateRole409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -213,6 +227,8 @@ func managementDisableRoleProblem(ctx context.Context, e error) generated.Disabl
 		return generated.DisableRole401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.DisableRole403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.DisableRole404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.DisableRole409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -228,6 +244,8 @@ func managementEnableRoleProblem(ctx context.Context, e error) generated.EnableR
 		return generated.EnableRole401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.EnableRole403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.EnableRole404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.EnableRole409ApplicationProblemPlusJSONResponse(b)
 	case 422:
@@ -243,6 +261,8 @@ func managementReplaceRolePermissionsProblem(ctx context.Context, e error) gener
 		return generated.ReplaceRolePermissions401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 403:
 		return generated.ReplaceRolePermissions403ApplicationProblemPlusJSONResponse(b)
+	case 404:
+		return generated.ReplaceRolePermissions404ApplicationProblemPlusJSONResponse(b)
 	case 409:
 		return generated.ReplaceRolePermissions409ApplicationProblemPlusJSONResponse(b)
 	case 422:
