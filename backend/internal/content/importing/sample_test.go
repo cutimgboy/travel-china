@@ -61,6 +61,7 @@ func TestPrivateSampleWorkbook(t *testing.T) {
 	if removedRecent != 11 || missingCoordinates != 14 || missingMedia != 14 || invalidPhone != 1 || crossMidnight != 9 {
 		t.Fatalf("private sample anomaly counts mismatch: recent=%d coordinates=%d media=%d phone=%d cross_midnight=%d", removedRecent, missingCoordinates, missingMedia, invalidPhone, crossMidnight)
 	}
+	t.Logf("aggregate summary: locations=%d comment_refs=%d shops_with_comments=%d recent_suffix_removed=%d missing_coordinates=%d missing_media=%d invalid_phone=%d cross_midnight=%d", len(parsed.Records), parsed.CommentReferenceCount, parsed.ShopsWithComments, removedRecent, missingCoordinates, missingMedia, invalidPhone, crossMidnight)
 }
 
 func errorCode(err error) string {

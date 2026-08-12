@@ -14,6 +14,8 @@ import (
 var (
 	pricePattern = regexp.MustCompile(`^[¥￥]\s*([0-9]+(?:\.[0-9]{1,2})?)\s*/\s*人$`)
 	nonPhone     = regexp.MustCompile(`[\s()\-]+`)
+	phoneDigits  = regexp.MustCompile(`^\+?[0-9]+$`)
+	e164Phone    = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
 	punctuation  = regexp.MustCompile(`[\s\p{P}]+`)
 )
 
@@ -90,10 +92,26 @@ func normalizedKey(value string) string {
 
 func normalizePhone(value string) (string, bool) {
 	phone := nonPhone.ReplaceAllString(norm.NFKC.String(value), "")
-	if !regexp.MustCompile(`^\+?[0-9]{7,15}$`).MatchString(phone) || strings.HasPrefix(phone, "0000000") {
+	if !phoneDigits.MatchString(phone) || strings.HasPrefix(phone, "0000000") {
 		return "", false
 	}
-	return phone, true
+	canonical := ""
+	switch {
+	case strings.HasPrefix(phone, "+"):
+		canonical = phone
+	case strings.HasPrefix(phone, "86"):
+		canonical = "+" + phone
+	case strings.HasPrefix(phone, "0"):
+		canonical = "+86" + strings.TrimPrefix(phone, "0")
+	case len(phone) == 11 && strings.HasPrefix(phone, "1"):
+		canonical = "+86" + phone
+	default:
+		return "", false
+	}
+	if !e164Phone.MatchString(canonical) {
+		return "", false
+	}
+	return canonical, true
 }
 
 func normalizePrice(value string) (string, bool) {

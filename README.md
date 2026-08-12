@@ -12,4 +12,11 @@ Travel China（旅迹中国）是面向全球入境休闲游客的多语言中�
 - [System architecture](docs/architecture/system-architecture.md)
 - [Domain glossary](CONTEXT.md)
 
-应用代码尚未初始化。开始实施前，先阅读根目录 [`AGENTS.md`](AGENTS.md) 和上述稳定文档，并在 `.scratch/` 建立对应 effort 规格与 tickets。
+当前仓库包含独立 Next.js Web/Admin 应用、Go API/Worker、PostgreSQL/PostGIS migrations 与版本化 OpenAPI 合同。开始实施前，先阅读根目录 [`AGENTS.md`](AGENTS.md) 和上述稳定文档，并在 `.scratch/` 建立对应 effort 规格与 tickets。
+
+## Development
+
+- `make frontend-check` runs the existing frontend quality gate.
+- `make backend-check` runs the non-mutating backend contract, generation-drift, database, format, vet, race-test, and build gate.
+- `make backend-up` starts the pinned local PostGIS and MinIO services.
+- [POI backend local runbook](docs/runbooks/poi-backend-local.md) documents migration, seed, API/Worker startup, private-sample opt-in verification, diagnosis, and scoped reset.

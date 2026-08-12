@@ -6,10 +6,17 @@ package dbgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
+	ClaimOutboxEvent(ctx context.Context, arg ClaimOutboxEventParams) (PlatformOutboxEvent, error)
+	CountUndispatchedByKind(ctx context.Context) ([]CountUndispatchedByKindRow, error)
+	InsertHandoffJob(ctx context.Context, arg InsertHandoffJobParams) error
+	MarkOutboxDispatched(ctx context.Context, arg MarkOutboxDispatchedParams) (pgtype.UUID, error)
 	OutboxSchemaProbe(ctx context.Context) (int64, error)
+	RecordOutboxDispatchFailure(ctx context.Context, arg RecordOutboxDispatchFailureParams) (pgtype.UUID, error)
 }
 
 var _ Querier = (*Queries)(nil)

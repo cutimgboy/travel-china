@@ -75,6 +75,7 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	if translations.Code != http.StatusOK || translated.Phone == nil || *translated.Phone != "+1 212 555 0100" || translated.Version != 3 || translated.SortOrder != 9 {
 		t.Fatalf("translation replace lost omitted phone: status=%d detail=%#v", translations.Code, translated)
 	}
+	assertApprovedManualTranslations(t, ctx, pool, created.Id, 5)
 	assertAttractionTranslation(t, translated, "Autumn", "Reserve online")
 
 	wrongTranslation := performAdminRequest(t, server, http.MethodPut, "/api/admin/v1/pois/"+created.Id.String()+"/translations", `{"version":3,"translations":[{"locale":"en","name":"Wrong museum copy","freePolicy":"Not applicable"}]}`, "req-translations-wrong-type", true)
@@ -218,6 +219,21 @@ func TestAdminHTTPVerticalSlice(t *testing.T) {
 	remaining := decodeJSON[generated.PoiSummaryPage](t, remainingResponse)
 	if remainingResponse.Code != http.StatusOK || len(remaining.Items) != 1 || remaining.Items[0].Id != secondDetail.Id {
 		t.Fatalf("remaining=%d %#v", remainingResponse.Code, remaining)
+	}
+}
+
+func assertApprovedManualTranslations(t *testing.T, ctx context.Context, pool *pgxpool.Pool, poiID uuid.UUID, want int) {
+	t.Helper()
+	var total, approved int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*), count(*) FILTER (
+			WHERE source_kind='manual' AND translation_status='approved' AND is_manually_edited
+		)
+		FROM content.poi_translations WHERE poi_id=$1`, poiID).Scan(&total, &approved); err != nil {
+		t.Fatal(err)
+	}
+	if total != want || approved != want {
+		t.Fatalf("manual translation persistence = total:%d approved:%d, want %d approved manual rows", total, approved, want)
 	}
 }
 

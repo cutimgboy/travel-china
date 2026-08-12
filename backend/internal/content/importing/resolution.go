@@ -11,12 +11,18 @@ import (
 	"github.com/google/uuid"
 )
 
+type ResolutionConflictObservation struct{ Code Code }
+
+type ResolutionConflictObserver interface {
+	ObserveResolutionConflict(context.Context, ResolutionConflictObservation)
+}
+
 func (s *Service) ResolveRecord(ctx context.Context, actor poi.Actor, cmd ResolveRecord) (Record, error) {
 	if actor.ID == uuid.Nil {
 		return Record{}, &DomainError{Code: CodeStateConflict}
 	}
 	request := ResolutionRequest{Command: cmd, Actor: actor, ClaimedAt: s.clock().UTC()}
-	return s.store.Resolve(ctx, request, func(ctx context.Context, claim ResolutionClaim) (ResolutionCommit, error) {
+	resolved, err := s.store.Resolve(ctx, request, func(ctx context.Context, claim ResolutionClaim) (ResolutionCommit, error) {
 		record := claim.Record
 		var linked *uuid.UUID
 		var changes []FieldChange
@@ -68,6 +74,10 @@ func (s *Service) ResolveRecord(ctx context.Context, actor poi.Actor, cmd Resolv
 		}
 		return ResolutionCommit{Record: resolved, ExpectedVersion: cmd.ExpectedVersion, FieldChanges: changes, Audit: audit}, nil
 	})
+	if HasCode(err, CodeVersionConflict) && s.conflicts != nil {
+		s.conflicts.ObserveResolutionConflict(ctx, ResolutionConflictObservation{Code: CodeVersionConflict})
+	}
+	return resolved, err
 }
 
 // IsResolutionReplay reports whether a finalized record already represents

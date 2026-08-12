@@ -141,7 +141,8 @@ func TestResolveRecordRejectsVersionConflict(t *testing.T) {
 	record := reviewedRecord()
 	record.Version = 4
 	store.records[record.ID] = record
-	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow })
+	observer := &recordingResolutionConflictObserver{}
+	service := NewService(store, newMemoryObjectStore(), acceptingWorkbookParser(), unusedImportTarget{}, store.nextID, func() time.Time { return testNow }, WithResolutionConflictObserver(observer))
 
 	_, err := service.ResolveRecord(context.Background(), testActor, ResolveRecord{RecordID: record.ID, ExpectedVersion: 3, Decision: DecisionIgnore, IdempotencyKey: "stale-page"})
 	if !HasCode(err, CodeVersionConflict) {
@@ -150,6 +151,17 @@ func TestResolveRecordRejectsVersionConflict(t *testing.T) {
 	if store.resolutionCommits != 0 {
 		t.Fatalf("resolution commits = %d, want 0", store.resolutionCommits)
 	}
+	if len(observer.observations) != 1 || observer.observations[0].Code != CodeVersionConflict {
+		t.Fatalf("version-conflict observations = %#v", observer.observations)
+	}
+}
+
+type recordingResolutionConflictObserver struct {
+	observations []ResolutionConflictObservation
+}
+
+func (o *recordingResolutionConflictObserver) ObserveResolutionConflict(_ context.Context, observation ResolutionConflictObservation) {
+	o.observations = append(o.observations, observation)
 }
 
 // This catches a failed downstream POI operation losing its durable claim;

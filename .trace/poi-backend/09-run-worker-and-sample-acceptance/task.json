@@ -1,0 +1,151 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "poi-backend/09-run-worker-and-sample-acceptance",
+  "effortId": "poi-backend",
+  "taskId": "09-run-worker-and-sample-acceptance",
+  "title": "接通 Worker 与样例端到端验收",
+  "summary": "用 PostgreSQL Outbox/Jobs 接通 API 与 Worker，并建立 POI 样例端到端、孤儿对账、本地运行和 CI 质量门。",
+  "taskType": "test",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["backend", "ci", "jobs", "outbox", "poi", "worker"],
+  "source": {
+    "spec": ".scratch/poi-backend/spec.md",
+    "map": ".scratch/poi-backend/map.md",
+    "ticket": ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md",
+    "references": [
+      ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md",
+      "docs/superpowers/specs/2026-08-10-poi-ingestion-and-model-design.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/poi-backend/05-expose-admin-poi-http/result.json",
+      ".trace/poi-backend/06-publish-and-read-pois/result.json",
+      ".trace/poi-backend/08-review-and-apply-poi-imports/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "POI API 已能写入导入、草稿和发布数据，但缺少持久化 Outbox 到 Job 交接、并发 Worker 执行、孤儿检测和可重复端到端质量门。",
+    "objective": "交付至少一次语义的 PostgreSQL Outbox dispatcher 与 Job runner、导入和对账处理器、合成样例端到端验收、本地 Compose/runbook 及完整 backend-check/CI。",
+    "userValue": "运营导入可在进程重启和多 Worker 竞争下可靠完成，发布内容保持快照隔离，并能在本地和 CI 重复验证整条后端链路。"
+  },
+  "scope": {
+    "inScope": [
+      "Outbox 到 Job 的幂等事务交接和未绑定 publication 事件计数",
+      "Job 的 SKIP LOCKED 领取、租约 CAS、指数退避、dead 状态和人工重放 Store/use-case",
+      "导入处理和只报告计数/样例 ID 的显式孤儿对账处理器",
+      "合成工作簿的真实 API 到 Worker 到发布/Public 端到端测试",
+      "固定 PostGIS/MinIO Compose、本地 runbook、backend-check 和 CI"
+    ],
+    "outOfScope": [
+      "Admin 人工重放 HTTP 接口",
+      "搜索、CDN、Redis、消息 Broker、微服务或独立 Gateway",
+      "伪造 publication consumer 或传播状态",
+      "在 CI 或 Git 中复制、提交或输出私有真实工作簿数据",
+      "新增 migration，除非现有 schema 客观无法支持已批准行为"
+    ],
+    "assumptions": [
+      "Tasks 05、06、08 已 resolved，现有 jobs/outbox schema 足以完成本任务",
+      "CI 仅使用 synthetic fixture；真实样例只由显式 POI_IMPORT_SAMPLE_PATH 本地 opt-in",
+      "handler 在短 claim 事务之外执行，至少一次投递依赖业务处理器幂等"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Outbox dispatcher 必须用短事务和 FOR UPDATE SKIP LOCKED 并发领取已注册事件，以 kind+dedupe_key 幂等创建 Job 并在同一事务标记 dispatched；未注册 publication 事件保持未派发且可计数。",
+      "acceptanceIds": ["AC-001", "AC-005"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Job runner 必须支持多 Worker 的 SKIP LOCKED 领取、租约到期重领、owner CAS 完成/失败、确定性可注入指数退避、dead 状态、人工重放以及 panic/未知 handler/取消处理。",
+      "acceptanceIds": ["AC-002", "AC-005"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Worker 必须注册幂等导入处理器和覆盖全部批准引用族的只读孤儿对账，并仅返回计数和样例 ID。",
+      "acceptanceIds": ["AC-003", "AC-005"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "真实端到端测试必须用合成 fixture 覆盖上传、Worker 导入、决定创建餐厅草稿、13 locale/媒体/位置发布、Public 快照隔离、下线排除和逐引用族孤儿检测。",
+      "acceptanceIds": ["AC-004", "AC-005"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "本地 Compose、runbook、Makefile 和 CI 必须提供固定 PostGIS/MinIO、健康检查、明确命名卷、无生产秘密、生成漂移及不修改文件的完整 backend-check，并保留已有前端质量门。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-brief.md", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "两个 dispatcher 对同一 Outbox 行只产生一个去重 Job，publication 未绑定事件保持 undispatched 并可计数。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/platform/outbox/...", "expected": "Outbox 单元和 PostgreSQL 并发/去重测试通过。"}
+    },
+    {
+      "id": "AC-002",
+      "statement": "两个 Worker 每次尝试只有一个 lease owner；过期可重领，错误按指数退避重试，dead 可人工重放，CAS/panic/unknown/cancel 均安全。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/platform/jobs/...", "expected": "Job runner 单元和 PostgreSQL 并发、租约、重试测试通过。"}
+    },
+    {
+      "id": "AC-003",
+      "statement": "导入处理器幂等处理私有对象；孤儿对账覆盖 city、字典、media、POI children、publication、import、match/change 及 job/outbox actor 引用且不自动修复。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/content/importing ./internal/content/poi -run 'Test.*Job|Test.*Reconcile' -count=1", "expected": "处理器和对账 focused tests 通过。"}
+    },
+    {
+      "id": "AC-004",
+      "statement": "合成样例从 Admin 上传经 Worker 到餐厅草稿、发布、Public 快照隔离和下线排除的真实链路通过，并精确检测注入的各类孤儿。",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./tests/integration -run 'TestPOIEndToEnd|Test.*Dispatcher|Test.*Worker' -count=1", "expected": "PostGIS/对象存储端到端及多实例测试通过。"}
+    },
+    {
+      "id": "AC-005",
+      "statement": "统一 backend-check 覆盖无外键、契约/生成漂移、migration、合成样例、gofmt check、vet、race、build 并不修改文件。",
+      "required": true,
+      "verification": {"method": "automated", "command": "make backend-check", "expected": "完整 backend quality gate 退出 0 且工作树不因检查产生变化。"}
+    },
+    {
+      "id": "AC-006",
+      "statement": "私有样例仅经本地显式路径运行并只汇总计数；Compose/runbook/CI 不含生产秘密或私有原始数据。",
+      "required": true,
+      "verification": {"method": "automated", "command": "POI_IMPORT_SAMPLE_PATH=/Users/zhengwei/Downloads/深圳市_美食_海鲜河鲜_采集结果.xlsx ./scripts/verify-poi-sample.sh && git diff --check && git status --short", "expected": "样例检查仅输出聚合摘要，diff 检查通过，私有工作簿和 .turbo 均未 staged。"}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {"id": "STEP-001", "title": "建立并认领 trace", "description": "创建获批执行契约、验证依赖和 scope 后认领 ticket。", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/poi-backend/09-run-worker-and-sample-acceptance/task.json", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-002", "title": "实现 Outbox 与 Jobs", "description": "逐行为先写并运行 RED，再实现 dispatcher、store、runner、registry、重试和人工重放并运行 GREEN。", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/internal/platform/outbox", "backend/internal/platform/jobs", "backend/sqlc.yaml", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-report.md"], "requirementIds": ["REQ-001", "REQ-002"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+      {"id": "STEP-003", "title": "注册处理器与对账", "description": "以 RED/GREEN 实现导入 job handler、引用对账和 Worker 装配。", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/content/importing/job_handler.go", "backend/internal/content/poi/reference_reconciler.go", "backend/internal/bootstrap/worker.go", "backend/cmd/worker/main.go", ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-report.md"], "requirementIds": ["REQ-003"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "建立真实端到端测试", "description": "先观察完整链路 RED，再接通合成 fixture、Admin handler、Worker、发布/Public 和孤儿注入直到 GREEN。", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/tests/integration/poi_end_to_end_test.go", "backend/tests/fixtures"], "requirementIds": ["REQ-004"], "acceptanceIds": ["AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "添加本地运行和 CI", "description": "创建固定 Compose/runbook，合并 Makefile 前后端门并添加只用合成 fixture 的 CI。", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": ["deploy/compose/backend.yaml", "docs/runbooks/poi-backend-local.md", ".github/workflows/backend.yml", ".env.example", "Makefile", "README.md"], "requirementIds": ["REQ-005"], "acceptanceIds": ["AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-006", "title": "验证并提交实现", "description": "运行 focused/race/backend-check/样例 opt-in/diff/trace/scope，自审后提交实现并保留 trace in-progress、ticket claimed、closure pending。", "dependsOn": ["STEP-005"], "parallelizable": false, "targetPaths": [".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-report.md", ".trace/poi-backend/09-run-worker-and-sample-acceptance/task.json"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"},
+      {"id": "STEP-007", "title": "复审后关闭 trace", "description": "由控制器复审后创建 result、关闭 task/ticket 并单独提交 trace closure。", "dependsOn": ["STEP-006"], "parallelizable": false, "targetPaths": [".trace/poi-backend/09-run-worker-and-sample-acceptance", ".scratch/poi-backend/issues/09-run-worker-and-sample-acceptance.md", ".scratch/poi-backend/map.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"}
+    ]
+  },
+  "constraints": [
+    "所有新运行时行为必须先观察到真实失败测试，再写最小实现并记录 GREEN",
+    "所有实现提交必须带 Task-ID: poi-backend/09-run-worker-and-sample-acceptance",
+    "生成目录只由 sqlc 或既有 generator 更新，不手改",
+    "保持无外键、短 claim 事务、handler 事务外、至少一次语义和业务幂等",
+    "本实现阶段不得创建 result.json、关闭 Task09 或启动后续任务"
+  ],
+  "dependencies": {"tasks": ["poi-backend/05-expose-admin-poi-http", "poi-backend/06-publish-and-read-pois", "poi-backend/08-review-and-apply-poi-imports"]},
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "Task 09 ticket 初始状态为 ready-for-agent，依赖 Tasks 05、06、08 均已 resolved，本文契约严格复述批准 brief 与 ticket 范围。",
+    "approvedAt": "2026-08-11T08:28:29Z"
+  },
+  "execution": {"baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793", "branch": "codex/poi-worker-e2e"},
+  "timestamps": {"createdAt": "2026-08-11T08:28:29Z", "updatedAt": "2026-08-11T19:07:04Z", "startedAt": "2026-08-11T08:29:53Z", "closedAt": "2026-08-11T19:07:04Z"}
+}

@@ -3,3 +3,23 @@
 //   sqlc v1.31.1
 
 package dbgen
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type PlatformOutboxEvent struct {
+	ID                     pgtype.UUID        `json:"id"`
+	EventKind              string             `json:"event_kind"`
+	AggregateKind          string             `json:"aggregate_kind"`
+	AggregateID            pgtype.UUID        `json:"aggregate_id"`
+	Payload                []byte             `json:"payload"`
+	OccurredAt             pgtype.Timestamptz `json:"occurred_at"`
+	DispatchedAt           pgtype.Timestamptz `json:"dispatched_at"`
+	DispatchAttempts       int32              `json:"dispatch_attempts"`
+	NextAttemptAt          pgtype.Timestamptz `json:"next_attempt_at"`
+	DispatchOwner          pgtype.Text        `json:"dispatch_owner"`
+	DispatchLeaseExpiresAt pgtype.Timestamptz `json:"dispatch_lease_expires_at"`
+	LastErrorCode          pgtype.Text        `json:"last_error_code"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+}

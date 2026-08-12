@@ -1,0 +1,57 @@
+name: Backend quality gate
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "contracts/**"
+      - "db/**"
+      - "packages/api-client/**"
+      - "deploy/compose/backend.yaml"
+      - "scripts/**"
+      - ".github/workflows/backend.yml"
+      - ".env.example"
+      - "Makefile"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+  push:
+    paths:
+      - "backend/**"
+      - "contracts/**"
+      - "db/**"
+      - "packages/api-client/**"
+      - "deploy/compose/backend.yaml"
+      - "scripts/**"
+      - ".github/workflows/backend.yml"
+      - ".env.example"
+      - "Makefile"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  backend-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: make backend-up
+      - run: make backend-check
+      - if: always()
+        run: make backend-down

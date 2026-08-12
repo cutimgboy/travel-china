@@ -1,0 +1,1211 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "poi-backend/09-run-worker-and-sample-acceptance",
+  "effortId": "poi-backend",
+  "taskId": "09-run-worker-and-sample-acceptance",
+  "title": "接通 Worker 与样例端到端验收",
+  "outcome": "completed",
+  "summary": "已交付 PostgreSQL Outbox/Jobs 驱动的 Go Worker、幂等导入与引用对账、可审计重放、合成端到端链路、本地/CI 质量门及私有样本聚合验收。",
+  "contextCapsule": {
+    "originalIntent": "在现有 POI Admin、发布/Public 和采集复核能力之上，用 PostgreSQL 持久化 Outbox/Jobs 接通 API 与 Worker，并用可重复测试证明导入、发布、对账和本地运行链路。",
+    "deliveredBehavior": [
+      "Outbox dispatcher 以短事务、SKIP LOCKED 和 kind+dedupe_key 将已注册事件至少一次地交接为唯一 Job，未注册 publication 事件保持可观察且未派发。",
+      "Job runner 支持租约、续租、owner CAS、指数退避、dead、过期回收、稳定死亡事件、最小权限人工重放以及 panic/未知 handler/取消和有界停机。",
+      "导入处理器以批次与 Job 身份/租约 fencing 保证幂等，持久化候选、匹配和批次结果，并在失败补偿未完成时保留 running 交给租约回收。",
+      "只读引用对账覆盖批准的 29 个引用族，生产合成链路精确报告 35 个故意注入的损坏来源且不自动修复。",
+      "合成工作簿验收贯通 Admin 上传、Worker 导入、创建餐厅草稿、13 locale/媒体/位置发布、Public 快照隔离和下线排除。",
+      "固定 PostGIS/MinIO Compose、runbook、CI 和 backend-check 覆盖无外键、生成漂移、迁移、格式、vet、race、build；私有工作簿仅本地 opt-in 并只输出聚合。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "复用 PostgreSQL Outbox/Jobs，保持 Go modular monolith，不引入 Redis、Broker 或独立 Gateway。",
+        "reason": "V1 架构明确要求单写主库且现有 schema 能提供持久化至少一次语义。",
+        "alternativesConsidered": [
+          "进程内队列",
+          "Redis 队列",
+          "独立消息 Broker"
+        ]
+      },
+      {
+        "decision": "claim/dispatch 使用短事务和 SKIP LOCKED，handler 在事务外运行并通过租约与业务幂等防重。",
+        "reason": "避免长事务锁，同时允许多 Worker 竞争、崩溃恢复和安全重试。",
+        "alternativesConsidered": [
+          "handler 全程持有数据库锁",
+          "依赖单 Worker 串行执行"
+        ]
+      },
+      {
+        "decision": "停机时让业务失败补偿与 Job 终态共享一个截止预算，并原子发布补偿最终 outcome。",
+        "reason": "防止数据库先关闭或 Job 先 dead 而导入批次仍 processing，也消除 cleanup finish 与 handler result 之间的竞态。",
+        "alternativesConsidered": [
+          "为 FailProcess 固定独立 10 秒超时",
+          "立即把取消中的 Job 标记 dead",
+          "添加任意 grace sleep"
+        ]
+      },
+      {
+        "decision": "过期 dead 通过同事务 Outbox 事件持久化，并用事件 occurrence 身份支持同一 Job 重放后再次死亡。",
+        "reason": "直接进程内 observation 会在 commit 后崩溃窗口丢失，Job ID 本身也不能区分多次死亡。",
+        "alternativesConsidered": [
+          "sweep 后直接调用 observer",
+          "仅用 Job ID 去重"
+        ]
+      },
+      {
+        "decision": "jobctl 只执行 SECURITY DEFINER 四参数函数，重放时间由数据库生成。",
+        "reason": "限制操作角色权限并保证 Job availability、updated_at 与审计 occurred_at 使用同一可信数据库时钟。",
+        "alternativesConsidered": [
+          "授予 jobs/audit 表直接 DML",
+          "由 CLI 传入重放时间"
+        ]
+      }
+    ],
+    "invariants": [
+      "数据库迁移不得添加外键或级联删除。",
+      "浏览器和 Next.js 不直接访问 PostgreSQL；Worker/API 通过 Go 模块访问。",
+      "Outbox/Jobs 是至少一次交付，所有业务 handler 必须保持幂等并校验身份、attempt、owner 和未过期租约。",
+      "claim/dispatch 事务必须保持短小，handler 不得在 claim 事务内执行。",
+      "导入失败补偿未持久化完成时不得独立终结 Job；Job 保持 running 等待 lease expiry/sweep。",
+      "草稿不得进入 public cache/search/Sitemap；公开读取只使用发布快照。",
+      "私有原始工作簿不得提交、复制到 Git 或出现在 CI；验收只输出批准的聚合计数。",
+      "Worker 指标标签保持有界，不得包含 Job、批次、POI 或其他高基数标识。"
+    ],
+    "futureChangeGuidance": [
+      "新增 Outbox kind 时先注册显式 mapper，并为未注册事件保持未派发/可计数语义。",
+      "新增 Job handler 时实现幂等、租约 fencing、取消补偿和有界 observer 标签，再纳入 Runner race/停机测试。",
+      "扩展引用族时同步更新 reconciliation query、fixture family 计数、runbook 指标和端到端精确断言。",
+      "修改导入处理或停机状态机时保留 cleanup outcome 原子发布、shared deadline、Claim→active latch 和终态 CAS 回归。",
+      "运营重放继续使用 jobctl 专用连接角色和数据库函数，不给命令角色任何表级 DML。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "Outbox 并发领取、注册映射、去重 Job、原子 dispatched 和未绑定 publication 可观察语义均已实现并通过 race/PostgreSQL 测试。",
+      "evidenceRefs": []
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Job lease/CAS/续租/退避/dead/回收、持久化死亡 observation、停机状态机和最小权限审计重放已实现并验证。",
+      "evidenceRefs": []
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "导入 Job、fenced persistence、匹配/失败补偿、运维快照和全引用族只读对账已实现并验证。",
+      "evidenceRefs": []
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "合成 fixture 已贯通 Admin→Worker→草稿→发布/Public→下线及精确孤儿注入端到端链路。",
+      "evidenceRefs": []
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "固定 Compose/runbook/CI/backend-check 与私有样本 opt-in 已交付；完整门禁和样本聚合均通过且未产生工作区漂移。",
+      "evidenceRefs": []
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "Dispatcher 并发/去重与未注册事件行为通过完整 backend-check 的 race/PostgreSQL 测试。",
+      "evidenceRefs": []
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "多 Worker lease、CAS、退避、dead/replay、panic/unknown/cancel、停机和死亡事件生命周期测试全部通过。",
+      "evidenceRefs": []
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "导入处理器、匹配、失败补偿、运维指标和 29 个对账族 focused/race/PostgreSQL 测试通过。",
+      "evidenceRefs": []
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "真实 PostGIS 合成 POI 端到端和 35 个损坏来源/29 个引用族精确断言通过。",
+      "evidenceRefs": []
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "全新 make backend-check 退出 0，覆盖无外键、生成漂移、migration、gofmt、vet、race、build，且检查后无生成漂移。",
+      "evidenceRefs": []
+    },
+    {
+      "acceptanceId": "AC-006",
+      "status": "passed",
+      "summary": "私有样本仅由本地显式路径运行并只输出批准聚合；Git 未跟踪 xlsx/.turbo，用户 progress.md 哈希保持不变。",
+      "evidenceRefs": []
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": ".env.example",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": ".github/workflows/backend.yml",
+        "changeType": "added",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": ".superpowers/sdd/2026-08-10-poi-backend-vertical-slice/task-9-report.md",
+        "changeType": "added",
+        "purpose": "Records Task09 design, RED/GREEN iterations, independent review corrections, and verification evidence.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "Makefile",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "README.md",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/cmd/jobctl/main.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/cmd/jobctl/main_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/api.go",
+        "changeType": "modified",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/api_metrics.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/api_metrics_test.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/config.go",
+        "changeType": "modified",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/config_test.go",
+        "changeType": "modified",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/maintenance.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/maintenance_test.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker.go",
+        "changeType": "modified",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker_dead_observation_postgres_test.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker_metrics.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker_metrics_test.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker_shutdown_postgres_test.go",
+        "changeType": "added",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/worker_test.go",
+        "changeType": "modified",
+        "purpose": "Wires and verifies API/Worker configuration, lifecycle, metrics, maintenance, shutdown, and durable observation behavior.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/job_handler.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/job_handler_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/normalizer.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/normalizer_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/processor.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/processor_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/resolution.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/resolution_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/sample_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/service.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/service_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/importing/store.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies idempotent import Job processing, normalization, resolution, operational signals, and private-sample aggregation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/reference_reconciler.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies read-only reconciliation across approved POI reference families.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/reference_reconciler_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies read-only reconciliation across approved POI reference families.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/poi_imports.sql.go",
+        "changeType": "modified",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/querier.go",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/reference_reconciliation.sql.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_cancellation_test.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_operational.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_operational_test.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_processing_test.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_repository.go",
+        "changeType": "modified",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/import_repository_test.go",
+        "changeType": "modified",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/reference_reconciler_test.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/reference_store.go",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/queries/poi_imports.sql",
+        "changeType": "modified",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/content/queries/reference_reconciliation.sql",
+        "changeType": "added",
+        "purpose": "Adds PostgreSQL queries, generated accessors, stores, and tests for fenced import processing and reference reconciliation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/dead_observation.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/dead_observation_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/handler_cleanup.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/model.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/postgres/dbgen/jobs.sql.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/postgres/dbgen/models.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/postgres/dbgen/querier.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/postgres/store.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/postgres/store_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/queries/jobs.sql",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/registry.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/registry_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/runner.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/runner_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/jobs/store.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies leased Job execution, retry/dead handling, lifecycle-safe cleanup, and audited replay.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/dispatcher.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/dispatcher_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/model.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/postgres/dbgen/models.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/postgres/dbgen/outbox.sql.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/postgres/dbgen/querier.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/postgres/store.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/postgres/store_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/queries/outbox.sql",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/registry.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/registry_test.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/platform/outbox/store.go",
+        "changeType": "added",
+        "purpose": "Implements and verifies durable PostgreSQL Outbox claiming, mapping, deduplication, and dispatch.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-001"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/integration_test.go",
+        "changeType": "modified",
+        "purpose": "Connects Admin import HTTP mapping and integration behavior to the worker acceptance path.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/mapper.go",
+        "changeType": "modified",
+        "purpose": "Connects Admin import HTTP mapping and integration behavior to the worker acceptance path.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/mapper_test.go",
+        "changeType": "modified",
+        "purpose": "Connects Admin import HTTP mapping and integration behavior to the worker acceptance path.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/tests/fixtures/poi_workbook.go",
+        "changeType": "modified",
+        "purpose": "Provides synthetic workbook/orphan fixtures and the real API-to-Worker-to-public POI end-to-end acceptance test.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/tests/fixtures/reference_orphans.go",
+        "changeType": "added",
+        "purpose": "Provides synthetic workbook/orphan fixtures and the real API-to-Worker-to-public POI end-to-end acceptance test.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "backend/tests/integration/migrations_test.go",
+        "changeType": "modified",
+        "purpose": "Verifies migrations, no-foreign-key policy, and replay function security invariants.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "backend/tests/integration/poi_end_to_end_test.go",
+        "changeType": "added",
+        "purpose": "Provides synthetic workbook/orphan fixtures and the real API-to-Worker-to-public POI end-to-end acceptance test.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-004"
+        ]
+      },
+      {
+        "path": "db/migrations/00010_job_replay_least_privilege.sql",
+        "changeType": "added",
+        "purpose": "Adds the least-privilege SECURITY DEFINER function for atomic audited replay of dead Jobs.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "deploy/compose/backend.yaml",
+        "changeType": "added",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "docs/README.md",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "docs/runbooks/poi-backend-local.md",
+        "changeType": "added",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.sh",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.test.sh",
+        "changeType": "modified",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "scripts/verify-poi-sample.sh",
+        "changeType": "modified",
+        "purpose": "Provides explicit local opt-in verification of a private workbook while emitting aggregate counts only.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "scripts/verify-sqlc.sh",
+        "changeType": "added",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      },
+      {
+        "path": "scripts/verify-sqlc.test.sh",
+        "changeType": "added",
+        "purpose": "Adds or updates deterministic local/CI backend quality gates, fixed development infrastructure, and operator documentation.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "a2d4d02e4efb452db501089c48259fd4f4de4512",
+        "subject": "chore(trace): claim POI worker acceptance",
+        "role": "implementation"
+      },
+      {
+        "sha": "8c3e5d6db1178de95c6eeef18954fa9a470aad25",
+        "subject": "feat(backend): add durable outbox and job execution",
+        "role": "implementation"
+      },
+      {
+        "sha": "aa3f4d074383c4b675966ffd8e8cf564f569ad42",
+        "subject": "feat(backend): execute import and reconciliation jobs",
+        "role": "implementation"
+      },
+      {
+        "sha": "7b50cee0f4f2aea3ebc29061622238088a6d69d1",
+        "subject": "test(backend): cover POI worker end to end",
+        "role": "implementation"
+      },
+      {
+        "sha": "a90b56e6da9311829723832c866d064e24ead198",
+        "subject": "chore(backend): add local and CI quality gates",
+        "role": "implementation"
+      },
+      {
+        "sha": "42296a1f58446673807999e3b92d21b4ea705813",
+        "subject": "chore(trace): record Task09 verification",
+        "role": "implementation"
+      },
+      {
+        "sha": "a02a599f1527ec1fba6c2df5f667404d91dbd171",
+        "subject": "fix(backend): fence import attempts and persist matches",
+        "role": "implementation"
+      },
+      {
+        "sha": "f6e20f726f04b1e41fc7aa103e774b272e5b086f",
+        "subject": "fix(backend): isolate poison outbox events",
+        "role": "implementation"
+      },
+      {
+        "sha": "4859c95495792bd5aef161bb5bba1874cc46a858",
+        "subject": "fix(worker): bound shutdown and close",
+        "role": "implementation"
+      },
+      {
+        "sha": "13a39d664d740eee62ce4331cc163a4ea62b157e",
+        "subject": "feat(worker): schedule reference maintenance",
+        "role": "implementation"
+      },
+      {
+        "sha": "e6b6a35f8d56efdbea1183368b4fa7b180595764",
+        "subject": "fix(backend): validate import match candidates",
+        "role": "implementation"
+      },
+      {
+        "sha": "69bfbc1a86168971c830d65e0ffd0f388a3bbe46",
+        "subject": "fix(worker): complete durable operations lifecycle",
+        "role": "implementation"
+      },
+      {
+        "sha": "f31511691dc4f68665a04deb85e46a49b4d2fa10",
+        "subject": "fix(worker): harden leased import operations",
+        "role": "implementation"
+      },
+      {
+        "sha": "4e5a8e86267d20478268505605ed35748852b806",
+        "subject": "fix(worker): make terminal operations durable",
+        "role": "implementation"
+      },
+      {
+        "sha": "020946e25b4581e02347c584a73432fac3bcc0db",
+        "subject": "fix(worker): close lifecycle and replay gaps",
+        "role": "implementation"
+      },
+      {
+        "sha": "0b37ed40ce73b5f9fd6e3da1b636438fc477d3ab",
+        "subject": "fix(worker): share shutdown budget with handler cleanup",
+        "role": "implementation"
+      },
+      {
+        "sha": "145b3a49a03771a82169659385336dd4be5f938b",
+        "subject": "fix(worker): abandon incomplete compensation",
+        "role": "implementation"
+      },
+      {
+        "sha": "3dec981709f2d52f4329f48369579456760e4f73",
+        "subject": "fix(worker): publish cleanup outcome atomically",
+        "role": "implementation"
+      },
+      {
+        "sha": "def54f56b577e37ce61d8f2eb4beb4f1e7d5ee19",
+        "subject": "test(worker): align postgres integration budgets",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Outbox 并发与去重验收",
+        "command": "cd backend && go test -race ./internal/platform/outbox/...",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Outbox unit 2.457s、PostgreSQL concurrency/dedupe 26.567s 均通过；generated dbgen package 无测试文件。",
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "evidenceRefs": []
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Job lease、重试与重放验收",
+        "command": "cd backend && go test -race ./internal/platform/jobs/...",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Jobs unit（cached）与 PostgreSQL store/lease/replay suite 14.671s 均通过。",
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "evidenceRefs": []
+      },
+      {
+        "id": "CHECK-003",
+        "name": "导入 Job 与引用对账 focused 验收",
+        "command": "cd backend && go test -race ./internal/content/importing ./internal/content/poi -run 'Test.*Job|Test.*Reconcile' -count=1",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Importing 2.189s、POI reconciliation 2.689s 均通过。",
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "evidenceRefs": []
+      },
+      {
+        "id": "CHECK-004",
+        "name": "POI Worker 真实端到端验收",
+        "command": "cd backend && go test -race ./tests/integration -run 'TestPOIEndToEnd|Test.*Dispatcher|Test.*Worker' -count=1",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "PostGIS synthetic API→Worker→draft→publish/Public→offline 与精确 orphan injection 端到端测试 18.339s 通过。",
+        "acceptanceIds": [
+          "AC-004"
+        ],
+        "evidenceRefs": []
+      },
+      {
+        "id": "CHECK-005",
+        "name": "完整后端质量门",
+        "command": "make backend-check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "以明确 Colima/Testcontainers 环境运行全新门禁并退出 0；无外键、生成确定性、migration、gofmt、vet、全包 race（bootstrap 30.041s、integration 43.765s）和四个 Go command build 全部通过。",
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "evidenceRefs": []
+      },
+      {
+        "id": "CHECK-006",
+        "name": "私有工作簿与 Git scope 验收",
+        "command": "POI_IMPORT_SAMPLE_PATH=/Users/zhengwei/Downloads/深圳市_美食_海鲜河鲜_采集结果.xlsx ./scripts/verify-poi-sample.sh && git diff --check && git status --short",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "聚合为 locations=14、comment_refs=229、shops_with_comments=13、recent_suffix_removed=11、missing_coordinates=14、missing_media=14、invalid_phone=1、cross_midnight=9；diff clean，状态仅有用户 progress.md 与待提交 result.json，私有文件未出现。",
+        "acceptanceIds": [
+          "AC-006"
+        ],
+        "evidenceRefs": []
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "Outbox/Jobs 提供至少一次而非物理 exactly-once；崩溃边界可能重复调用 handler 或 observer。",
+      "severity": "low",
+      "mitigation": "持久化 dedupe_key、owner/attempt/lease CAS、稳定 occurrence/event identity 和业务 handler 幂等共同限制重复副作用。"
+    },
+    {
+      "id": "RISK-002",
+      "description": "本地私有样本当前仍缺全部坐标和媒体，不能代表未来完整内容丰富度。",
+      "severity": "low",
+      "mitigation": "字段和验证路径已预留；CI 继续使用 synthetic fixture，真实文件只作本地聚合验收，后续补数不改变协议边界。"
+    }
+  ],
+  "followUps": [],
+  "evidence": [],
+  "provenance": {
+    "baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793",
+    "implementationHead": "def54f56b577e37ce61d8f2eb4beb4f1e7d5ee19",
+    "generatedBy": "Codex tracing-code-changes skill",
+    "completedAt": "2026-08-11T19:02:38Z"
+  }
+}
