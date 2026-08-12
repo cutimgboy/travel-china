@@ -54,7 +54,7 @@ func (c *SessionCursorCodec) Decode(value string, adminID uuid.UUID) (sessionCur
 	}
 	parts := strings.SplitN(value, ".", 2)
 	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || len(signature) != sha256.Size || !hmac.Equal(signature, c.sign(parts[0])) {
+	if err != nil || len(signature) != sha256.Size || base64.RawURLEncoding.EncodeToString(signature) != parts[1] || !hmac.Equal(signature, c.sign(parts[0])) {
 		return sessionCursor{}, errSessionCursor
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])

@@ -63,9 +63,17 @@ func TestManagementCursorRejectsNoncanonicalSignatureEncoding(t *testing.T) {
 	if last < 0 || last%4 != 0 {
 		t.Fatalf("canonical 32-byte signature ended with unexpected base64 character %q", parts[1][len(parts[1])-1])
 	}
-	noncanonical := parts[0] + "." + parts[1][:len(parts[1])-1] + string(alphabet[last+1])
-	if decoded, decodeErr := codec.Decode(noncanonical, principal, "permissions"); decodeErr == nil {
-		t.Fatalf("noncanonical signature accepted as %q", decoded)
+	for name, noncanonical := range map[string]string{
+		"signature alias":    parts[0] + "." + parts[1][:len(parts[1])-1] + string(alphabet[last+1]),
+		"signature padding":  encoded + "=",
+		"additional segment": encoded + ".extra",
+	} {
+		if decoded, decodeErr := codec.Decode(noncanonical, principal, "permissions"); decodeErr == nil {
+			t.Errorf("%s accepted as %q", name, decoded)
+		}
+	}
+	if decoded, err := codec.Decode(encoded, principal, "permissions"); err != nil || decoded != "content.poi.read" {
+		t.Fatalf("canonical cursor rejected: decoded=%q err=%v", decoded, err)
 	}
 }
 

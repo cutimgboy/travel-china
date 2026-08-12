@@ -97,11 +97,12 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 		t.Fatal("list permissions did not return a management cursor")
 	}
 	tamperedCursor := *permissionPage.NextCursor
-	if tamperedCursor[len(tamperedCursor)-1] == 'A' {
-		tamperedCursor = tamperedCursor[:len(tamperedCursor)-1] + "B"
-	} else {
-		tamperedCursor = tamperedCursor[:len(tamperedCursor)-1] + "A"
+	const base64URLAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	lastCursorCharacter := strings.IndexByte(base64URLAlphabet, tamperedCursor[len(tamperedCursor)-1])
+	if lastCursorCharacter < 0 || lastCursorCharacter%4 != 0 {
+		t.Fatalf("management cursor had unexpected canonical signature ending %q", tamperedCursor[len(tamperedCursor)-1])
 	}
+	tamperedCursor = tamperedCursor[:len(tamperedCursor)-1] + string(base64URLAlphabet[lastCursorCharacter+1])
 	badCursor := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/permissions?cursor="+tamperedCursor, "", map[string]string{"Cookie": cookie})
 	if badCursor.Code != http.StatusBadRequest {
 		t.Fatalf("tampered management cursor=%d %s", badCursor.Code, badCursor.Body.String())

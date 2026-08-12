@@ -122,6 +122,33 @@ func TestIdentityAuthHandlerPaginatesOwnSessionsWithBoundSignedCursor(t *testing
 	}
 }
 
+func TestSessionCursorRejectsNoncanonicalEncodings(t *testing.T) {
+	codec, err := NewSessionCursorCodec([]byte(strings.Repeat("s", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminID := uuid.New()
+	encoded := codec.Encode(adminID, identityapp.SessionView{ID: uuid.New(), LastSeenAt: time.Now().UTC()})
+	parts := strings.SplitN(encoded, ".", 2)
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, parts[1][len(parts[1])-1])
+	if last < 0 || last%4 != 0 {
+		t.Fatalf("canonical 32-byte signature ended with unexpected base64 character %q", parts[1][len(parts[1])-1])
+	}
+	for name, noncanonical := range map[string]string{
+		"signature alias":    parts[0] + "." + parts[1][:len(parts[1])-1] + string(alphabet[last+1]),
+		"signature padding":  encoded + "=",
+		"additional segment": encoded + ".extra",
+	} {
+		if _, decodeErr := codec.Decode(noncanonical, adminID); decodeErr == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := codec.Decode(encoded, adminID); err != nil {
+		t.Fatalf("canonical Session cursor rejected: %v", err)
+	}
+}
+
 func TestIdentityAuthHandlerClearsOnlyCurrentRevocationAndGlobalCredentialChanges(t *testing.T) {
 	t.Parallel()
 	fixture := newIdentityAuthFixture(t)
