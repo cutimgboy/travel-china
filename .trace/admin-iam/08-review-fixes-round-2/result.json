@@ -1,0 +1,124 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/08-review-fixes-round-2",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-2",
+  "title": "Admin IAM 生产验收 Review Fix Round 2",
+  "outcome": "completed",
+  "summary": "Round 2 closes the four accepted correctness/evidence gaps with scrape-time Session truth, browser-canonical origins, complete parameter scanning and real-network body evidence; final E2E diagnosis also makes both signed cursor codecs reject noncanonical encodings.",
+  "contextCapsule": {
+    "originalIntent": "Close the four accepted follow-up review gaps at the exact closed Round 1 base without adding identity features or infrastructure.",
+    "deliveredBehavior": [
+      "Every Session metrics scrape performs one global PostgreSQL effective-state snapshot with a 100ms deadline and fixed active/revoked labels; query failures suppress that scrape's samples without affecting business operations.",
+      "Admin configuration and SourceValidator share exact browser Origin serialization rules across canonical DNS, IPv4, IPv6, IPv4-mapped IPv6, localhost and default-port behavior.",
+      "The OpenAPI one-time-bearer guard recursively inspects path-item and operation parameter schema/content shapes, including additionalProperties, while allowing X-CSRF-Token only as a parameter name.",
+      "A real HTTP server/client boundary proves under-limit authentication JSON reaches the strict handler, both over-limit transfer forms are rejected, and exactly four authentication operations receive the body policy.",
+      "Management and Session cursor decoders reject Base64URL aliases, padding and extra segments; deterministic fixtures and real E2E assert invalid cursors return 400.",
+      "Round 1 history now reports its true partial outcome and points to this trace for the completed closure."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Collect Session gauges at Prometheus scrape time rather than after selected authentication operations.",
+        "reason": "Reset, administrator disable and role permission changes can revoke Sessions without passing through authentication metrics wrappers, so request-triggered snapshots cannot guarantee freshness.",
+        "alternativesConsidered": ["Add more wrapper call sites", "Maintain process-local counter deltas", "Introduce a background metrics service"]
+      },
+      {
+        "decision": "Require parsed origins and signed cursor components to round-trip to their exact canonical textual encoding.",
+        "reason": "Semantic parsing alone accepts browser-impossible origin spellings and Base64URL aliases whose unused tail bits decode to the same signature bytes.",
+        "alternativesConsidered": ["Normalize and accept alternate spellings", "Compare only decoded hosts and HMAC bytes"]
+      },
+      {
+        "decision": "Keep the one-time-token contract guard structural and recursive across every supported parameter schema carrier.",
+        "reason": "Checking parameter names or top-level schema properties misses bearer values hidden in content media schemas and additionalProperties.",
+        "alternativesConsidered": ["Search serialized YAML text", "Maintain a path allowlist"]
+      }
+    ],
+    "invariants": [
+      "Session metric labels remain limited to active and revoked, every scrape query is deadline-bounded, and observation failures never become business failures.",
+      "Only exact browser-serializable configured origins pass before environment-specific HTTPS or loopback policy is applied.",
+      "One-time bearer values remain confined to approved success response bodies and never appear in parameter schema/content shapes.",
+      "Signed cursors have exactly two unpadded canonical Base64URL segments and generated canonical cursors remain backward-compatible.",
+      "No database foreign keys, Redis, message broker, JWT, OAuth, MFA or new identity feature is introduced."
+    ],
+    "futureChangeGuidance": [
+      "If Session state semantics change, update the single PostgreSQL snapshot and the immediate-next-scrape multi-account fixture together.",
+      "Route all configured Admin origins and runtime Origin checks through CanonicalOrigin before adding environment policy.",
+      "Extend the recursive contract walker before introducing a new OpenAPI schema carrier for parameters.",
+      "Any new signed textual token codec should validate decode-then-reencode equality in addition to cryptographic bytes."
+    ],
+    "unresolved": ["Admin UI, ordinary-user identity, OAuth, MFA and automated invitation/reset delivery remain outside the approved V1 scope."]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Scrape-time bounded global PostgreSQL snapshots immediately reflect reset, disable and role-permission revocations without wrapper calls, while failures stay isolated.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Shared canonical-origin validation covers environment policy, default ports, DNS, IPv4, IPv6 and IPv4-mapped IPv6 spellings.","evidenceRefs":["EVID-002","EVID-003"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Contract mutations prove recursive path-item/operation parameter schema and content scanning, including additionalProperties.","evidenceRefs":["EVID-002","EVID-003"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"Real network tests prove under-limit strict-handler reachability, declared/chunked over-limit rejection and the exact four-operation classifier.","evidenceRefs":["EVID-002"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"Round 1 overclaim is corrected, canonical cursor edge cases are closed and every exact repository quality gate passes at the final implementation head.","evidenceRefs":["EVID-003","EVID-004","EVID-005"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Focused scrape collector, bounded failure, bypass mutation and real PostgreSQL snapshot race suites passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Focused bootstrap and shared canonical-origin SourceValidator race suites passed.","evidenceRefs":["EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Parameter mutation contract tests and fresh generated Go/TypeScript comparisons passed without drift.","evidenceRefs":["EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"Focused real-network authentication body policy and exact classifier race suite passed.","evidenceRefs":["EVID-002"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"Exact IAM E2E/security race and repository-wide API, SQLC, no-FK, database, backend, Nginx and diff gates exited 0.","evidenceRefs":["EVID-003","EVID-004","EVID-005"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/internal/bootstrap/admin_config.go","changeType":"modified","purpose":"Apply shared browser-canonical Origin serialization before environment policy.","symbols":["parseAdminOrigin"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/bootstrap/admin_config_test.go","changeType":"modified","purpose":"Cover production/development canonical Origin matrices and default-port/IP spellings.","symbols":["TestParseAdminOrigin"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/bootstrap/api.go","changeType":"modified","purpose":"Register the bounded scrape-time Session collector in the production metrics registry.","symbols":["BuildAPI"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/bootstrap/api_identity_metrics_test.go","changeType":"modified","purpose":"Prove business authentication does not query metrics and a blocking store cannot make scrape unbounded.","symbols":["TestIdentitySessionMetricsCollectAtScrapeTime"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/httpsecurity/origin.go","changeType":"modified","purpose":"Provide exact canonical Origin validation shared by configuration and runtime source checks.","symbols":["CanonicalOrigin","SourceValidator"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/httpsecurity/origin_test.go","changeType":"modified","purpose":"Lock canonical DNS, IPv4, IPv6, mapped IPv6, localhost and default-port behavior.","symbols":["TestCanonicalOrigin","TestSourceValidator"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/observability/metrics.go","changeType":"modified","purpose":"Remove request-triggered Session gauge mutation and retain bounded authentication counters.","symbols":["Metrics"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/observability/metrics_test.go","changeType":"modified","purpose":"Keep fixed-label authentication metric behavior covered after Session collection extraction.","symbols":["TestMetrics"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/observability/session_collector.go","changeType":"added","purpose":"Collect active/revoked Session snapshots on scrape with a short context deadline and const metrics.","symbols":["SessionCollector","NewSessionCollector","Collect"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/postgres/session_metrics_collector_test.go","changeType":"added","purpose":"Prove immediate real PostgreSQL scrape truth across reset, disable, role mutation, expiry and multiple accounts.","symbols":["TestSessionMetricsCollector"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_auth_handler_test.go","changeType":"modified","purpose":"Prove Session cursor canonical encoding plus alias, padding and segment rejection.","symbols":["TestSessionCursor"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler_test.go","changeType":"modified","purpose":"Prove Management cursor canonical encoding plus alias, padding and segment rejection.","symbols":["TestManagementCursor"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/transport/http/adminapi/management_cursor.go","changeType":"modified","purpose":"Reject noncanonical payload/signature Base64URL encodings before HMAC acceptance.","symbols":["ManagementCursorCodec.Decode"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/transport/http/adminapi/session_cursor.go","changeType":"modified","purpose":"Reject noncanonical Session cursor signature encodings before HMAC acceptance.","symbols":["SessionCursorCodec.Decode"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/transport/http/openapi/router_internal_test.go","changeType":"added","purpose":"Fix the authentication JSON classifier contract to exactly four operation IDs.","symbols":["TestAuthenticationJSONOperation"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"Exercise under-limit and declared/chunked over-limit bodies through a real HTTP server/client boundary.","symbols":["TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary"],"requirementIds":["REQ-004"]},
+      {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"Recursively scan path-item/operation parameter schema/content carriers and mutation fixtures.","symbols":["oneTimeTokenContractViolations","containsOneTimeTokenSchema"],"requirementIds":["REQ-003"]},
+      {"path":"backend/tests/integration/admin_identity_end_to_end_test.go","changeType":"modified","purpose":"Prove real service rejection of deterministic noncanonical signed cursor aliases.","symbols":["TestAdminIdentityEndToEnd"],"requirementIds":["REQ-005"]}
+    ],
+    "commits": [
+      {"sha":"00e9049cd8c54e7ad05856916ca09e4f9d3ff565","subject":"fix(identity): collect session metrics at scrape time","role":"implementation"},
+      {"sha":"36059e800bf8218434089f53f4cfe4eb21dc5c10","subject":"fix(identity): close canonical contract review gaps","role":"implementation"},
+      {"sha":"c8e8da277d1a161c431b88eb6ad99f876d82e220","subject":"fix(identity): cover reviewed canonical schema edges","role":"implementation"},
+      {"sha":"b643b1e67bb450fad85ce6312346fc5604dc2bcc","subject":"fix(identity): reject noncanonical management cursors","role":"implementation"},
+      {"sha":"008e4e6687e41f4ffc519b1693941eccd98ff3cb","subject":"test(identity): prove canonical cursor encodings","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Scrape-time Session truth race","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/observability ./internal/identity/postgres -run 'Test.*Session.*(Collector|Snapshot|Scrape|Bypass)'","status":"passed","exitCode":0,"actual":"Bootstrap passed in 3.204s, observability in 2.293s and real PostgreSQL collector cases in 27.905s.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Canonical Origin and source validation race","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/httpsecurity -run 'Test.*(Origin|Source)'","status":"passed","exitCode":0,"actual":"Bootstrap passed in 5.026s and shared identity/httpsecurity canonical Origin cases in 4.327s.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-002","EVID-003"]},
+      {"id":"CHECK-003","name":"Fresh API generation and parameter mutations","command":"make api-check","status":"passed","exitCode":0,"actual":"Contract mutations and fresh Go/TypeScript generated output comparisons completed with no drift.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-002","EVID-003"]},
+      {"id":"CHECK-004","name":"Real-network authentication JSON body policy race","command":"cd backend && go test -count=1 -race ./internal/transport/http/openapi -run 'TestAdminRouter.*Authentication|TestAuthenticationJSONOperation'","status":"passed","exitCode":0,"actual":"Under-limit strict-handler reachability, both over-limit encodings and the exact classifier passed in 2.799s.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-002"]},
+      {"id":"CHECK-005","name":"Exact IAM and repository-wide quality gates","command":"make sqlc-check && make check-no-foreign-keys && make db-test && cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","status":"passed","exitCode":0,"actual":"SQLC and API generation self-tests, 13 no-FK migrations, database tests, exact IAM E2E/security race (66.953s), full backend vet/race/build (integration 110.100s), Nginx syntax and whitespace checks all exited 0.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-003","EVID-004","EVID-005"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"Every Prometheus scrape now issues one aggregate Session query against PostgreSQL.","severity":"low","mitigation":"The collector uses a 100ms context deadline, fixed-cardinality output and emits no samples on query failure; monitor scrape and database latency."},
+    {"id":"RISK-002","description":"Exact Origin and cursor textual canonicality is stricter than decode-and-normalize behavior.","severity":"low","mitigation":"Service-generated canonical values are unchanged, browser-origin forms are exhaustively tested, and rejected alternatives were either browser-impossible or ambiguous aliases."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:00e9049cd8c54e7ad05856916ca09e4f9d3ff565","summary":"Scrape-time bounded global Session collector and real PostgreSQL mutation visibility.","redacted":false},
+    {"id":"EVID-002","type":"git-commit","ref":"git:36059e800bf8218434089f53f4cfe4eb21dc5c10","summary":"Shared canonical Origin, recursive parameter scanning and real-network authentication body evidence.","redacted":false},
+    {"id":"EVID-003","type":"git-commit","ref":"git:c8e8da277d1a161c431b88eb6ad99f876d82e220","summary":"Mapped IPv6 and additionalProperties review edge closures plus expanded tests.","redacted":false},
+    {"id":"EVID-004","type":"git-commit","ref":"git:b643b1e67bb450fad85ce6312346fc5604dc2bcc","summary":"Management cursor canonical Base64URL enforcement and historical Round 1 outcome correction.","redacted":false},
+    {"id":"EVID-005","type":"git-commit","ref":"git:008e4e6687e41f4ffc519b1693941eccd98ff3cb","summary":"Both cursor codecs covered for aliases, padding and extra segments with deterministic real E2E evidence.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "7a354d252b03e0bca493f06d401575b4fe01f263",
+    "implementationHead": "008e4e6687e41f4ffc519b1693941eccd98ff3cb",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T06:00:00Z"
+  }
+}

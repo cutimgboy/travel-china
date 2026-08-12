@@ -1,6 +1,6 @@
 # Admin IAM 生产验收 Review Fix Round 2
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -29,4 +29,8 @@ Blocked by: 08-review-1
 
 ## Answer
 
-待实现与验证后填写。
+已完成 Round 2 闭环：Session 指标改为每次 scrape 都执行 100ms 上限的 PostgreSQL 全局快照，业务操作不再触发指标查询；Admin Origin 与 SourceValidator 共享浏览器规范化逻辑，覆盖 DNS、IPv4、IPv6、IPv4-mapped IPv6 与默认端口；OpenAPI 参数扫描覆盖 path-item/operation 的 `schema`、所有 `content` media schema 和 `additionalProperties`；真实网络测试证明 under-limit 请求进入 strict handler，并固定四项认证 operation classifier。
+
+最终 E2E 还暴露出 Base64URL 尾部未使用 bit 可产生“不同文本、相同签名字节”的 cursor alias。Management 与 Session cursor 均补齐 decode 后再编码的文本规范校验，并由 alias、padding、额外 segment 单测及真实 HTTP 400 断言锁定；该修复不改变服务生成的规范 cursor。
+
+Round 1 的“全部关闭”表述已改为 `partial` 并指向本轮。五个实现提交均携带 `Task-ID: admin-iam/08-review-fixes-round-2`；所有声明验收命令、真实 PostgreSQL IAM E2E/security race、全量 backend race/build、API/SQLC drift、no-FK、迁移、Nginx 与 `git diff --check` 均退出 0。独立复核对最终 cursor 增量给出 APPROVED，未发现 Critical、Important 或 Minor。
