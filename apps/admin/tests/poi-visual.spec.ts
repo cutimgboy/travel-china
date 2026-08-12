@@ -123,6 +123,7 @@ async function interceptPoiApi(page: Page) {
               id: "10000000-0000-5000-8000-000000000001",
               kind: "type",
               name: "宫殿",
+              applicableCategories: ["attraction"],
             },
             {
               active: true,
@@ -130,6 +131,33 @@ async function interceptPoiApi(page: Page) {
               id: "50000000-0000-5000-8000-000000000001",
               kind: "facility",
               name: "无障碍设施",
+              applicableCategories: [
+                "attraction",
+                "restaurant",
+                "museum",
+                "shopping",
+                "experience",
+                "embassy",
+              ],
+            },
+          ],
+          limit: 100,
+        },
+      });
+      return;
+    }
+    if (
+      request.method() === "GET" &&
+      url.pathname === "/api/admin/v1/poi-editor-references"
+    ) {
+      await route.fulfill({
+        json: {
+          items: [
+            { id: cityId, kind: "city", name: "北京" },
+            {
+              id: "70000000-0000-5000-8000-000000000001",
+              kind: "media_asset",
+              name: "故宫博物院封面图",
             },
           ],
           limit: 100,
@@ -146,6 +174,11 @@ async function interceptPoiApi(page: Page) {
           items: [
             {
               action: "updated",
+              actorName: "运营员甲",
+              afterStatus: "draft",
+              afterVersion: 3,
+              beforeStatus: "draft",
+              beforeVersion: 2,
               id: "80000000-0000-5000-8000-000000000001",
               occurredAt: "2026-08-11T09:30:00Z",
               poiId,
@@ -177,6 +210,30 @@ async function expectShellAnchors(page: Page) {
   expect(sidebar?.width).toBe(224);
 }
 
+async function settleVisualPage(page: Page) {
+  await page.addStyleTag({
+    content: `
+      *, *::before, *::after {
+        animation-duration: 0s !important;
+        animation-delay: 0s !important;
+        transition-duration: 0s !important;
+        caret-color: transparent !important;
+      }
+
+      nextjs-portal {
+        display: none !important;
+      }
+    `,
+  });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    document
+      .querySelectorAll("nextjs-portal")
+      .forEach((portal) => portal.remove());
+  });
+  await expect(page.locator("nextjs-portal")).toHaveCount(0);
+}
+
 test.beforeEach(async ({ page }) => {
   await interceptPoiApi(page);
 });
@@ -188,7 +245,8 @@ test("Admin POI list baseline", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("table", { name: "POI 列表" })).toBeVisible();
   await expectShellAnchors(page);
-  await expect(page).toHaveScreenshot("admin-poi-list.png", { fullPage: true });
+  await settleVisualPage(page);
+  await expect(page).toHaveScreenshot("admin-poi-list.png");
 });
 
 test("Admin POI editor basic and translated preview baselines", async ({
@@ -208,14 +266,13 @@ test("Admin POI editor basic and translated preview baselines", async ({
     .boundingBox();
   expect(configuration?.width).toBe(224);
   expect(preview?.width).toBe(384);
-  await expect(page).toHaveScreenshot("admin-poi-editor-basic.png", {
-    fullPage: true,
-  });
+  await settleVisualPage(page);
+  await expect(page).toHaveScreenshot("admin-poi-editor-basic.png");
 
   await page.getByRole("button", { name: "多语言内容" }).click();
   await expect(page.getByRole("tab", { name: "English" })).toBeVisible();
+  await settleVisualPage(page);
   await expect(page).toHaveScreenshot(
     "admin-poi-editor-translations-preview.png",
-    { fullPage: true },
   );
 });

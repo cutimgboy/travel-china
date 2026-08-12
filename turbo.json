@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["TRAVEL_CHINA_API_ORIGIN"],
       "outputs": [".next/**", "dist/**", "storybook-static/**"]
     },
     "dev": {
@@ -19,7 +20,8 @@
       "cache": false
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"]
+      "dependsOn": ["^typecheck"],
+      "env": ["TRAVEL_CHINA_API_ORIGIN"]
     }
   }
 }
