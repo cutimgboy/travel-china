@@ -10,7 +10,11 @@
   "taskType": "feature",
   "status": "closed",
   "priority": "urgent",
-  "labels": ["identity", "postgres", "security"],
+  "labels": [
+    "identity",
+    "postgres",
+    "security"
+  ],
   "source": {
     "spec": ".scratch/admin-iam/spec.md",
     "map": ".scratch/admin-iam/map.md",
@@ -44,25 +48,222 @@
     ]
   },
   "requirements": [
-    {"id":"REQ-001","statement":"Authentication must use uniform INVALID_CREDENTIALS, a same-parameter virtual hash, concurrency-safe 15-minute/five-failure locking, short post-hash transactions, success reset and transactional rehash.","acceptanceIds":["AC-001","AC-003"],"sourceRefs":[".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md","docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"]},
-    {"id":"REQ-002","statement":"Sessions must persist only SHA-256 bearer digests, enforce 30-minute idle/eight-hour absolute expiry, maximum five active sessions, five-minute touches, auth_version and own-session boundaries.","acceptanceIds":["AC-001","AC-003"],"sourceRefs":[".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"]},
-    {"id":"REQ-003","statement":"Activation, reset and change-password transitions must hash before short transactions, consume tokens once, revoke required sessions/tokens, clear failure state and rollback fully on event failure.","acceptanceIds":["AC-001","AC-003","AC-004"],"sourceRefs":[".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"]},
-    {"id":"REQ-004","statement":"Authorization must reread current Session, account, roles and catalog on every resolve; ignore illegal/orphaned authority, grant system administrators all current active permissions, and observe event-store failures using controlled labels.","acceptanceIds":["AC-002","AC-003"],"sourceRefs":["docs/adr/0002-code-defined-permissions-data-defined-roles.md",".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"]},
-    {"id":"REQ-005","statement":"Identity persistence must use an independent sqlc stanza and explicit foreign-key-free transactional validation, with generated-code, race, rollback, secret-boundary and trace evidence.","acceptanceIds":["AC-003","AC-004","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"]}
+    {
+      "id": "REQ-001",
+      "statement": "Authentication must use uniform INVALID_CREDENTIALS, a same-parameter virtual hash, concurrency-safe 15-minute/five-failure locking, short post-hash transactions, success reset and transactional rehash.",
+      "acceptanceIds": [
+        "AC-001",
+        "AC-003"
+      ],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md",
+        "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Sessions must persist only SHA-256 bearer digests, enforce 30-minute idle/eight-hour absolute expiry, maximum five active sessions, five-minute touches, auth_version and own-session boundaries.",
+      "acceptanceIds": [
+        "AC-001",
+        "AC-003"
+      ],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Activation, reset and change-password transitions must hash before short transactions, consume tokens once, revoke required sessions/tokens, clear failure state and rollback fully on event failure.",
+      "acceptanceIds": [
+        "AC-001",
+        "AC-003",
+        "AC-004"
+      ],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "Authorization must reread current Session, account, roles and catalog on every resolve; ignore illegal/orphaned authority, grant system administrators all current active permissions, and observe event-store failures using controlled labels.",
+      "acceptanceIds": [
+        "AC-002",
+        "AC-003"
+      ],
+      "sourceRefs": [
+        "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+        ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "Identity persistence must use an independent sqlc stanza and explicit foreign-key-free transactional validation, with generated-code, race, rollback, secret-boundary and trace evidence.",
+      "acceptanceIds": [
+        "AC-003",
+        "AC-004",
+        "AC-005"
+      ],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+      ]
+    }
   ],
   "acceptanceCriteria": [
-    {"id":"AC-001","statement":"Fake-port Application tests prove authentication, Session, token-consumption, own-session and password state machines.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/app","expected":"All fake-port identity Application tests pass under race."}},
-    {"id":"AC-002","statement":"Authorization tests prove current-state resolution, default deny, illegal relation rejection, immediate system-admin catalog authority and controlled observer inputs.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/app -run 'TestAuthorization'","expected":"Focused authorization tests pass under race."}},
-    {"id":"AC-003","statement":"Real PostgreSQL tests prove concurrent lockout/token use, Session cap/expiry/touch/version, current RBAC semantics and transaction rollback.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/postgres","expected":"PostgreSQL identity tests pass against a disposable PostGIS database."}},
-    {"id":"AC-004","statement":"Focused rollback and secret-boundary tests prove no sensitive partial commit or raw password/token persistence or reporting.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 ./internal/identity/app ./internal/identity/postgres -run 'Test.*(Rollback|Secret|Token)'","expected":"Focused rollback and secret-boundary tests pass without exposing test secrets."}},
-    {"id":"AC-005","statement":"sqlc generation/check, no-foreign-key policy, race tests, whitespace and trace/git validation pass.","required":true,"verification":{"method":"automated","command":"make sqlc-generate && make sqlc-check && (cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres) && ./scripts/check-no-foreign-keys.sh && git diff --check","expected":"All generation, compile, race, database-policy and whitespace gates exit 0."}}
+    {
+      "id": "AC-001",
+      "statement": "Fake-port Application tests prove authentication, Session, token-consumption, own-session and password state machines.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test -count=1 -race ./internal/identity/app",
+        "expected": "All fake-port identity Application tests pass under race."
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "Authorization tests prove current-state resolution, default deny, illegal relation rejection, immediate system-admin catalog authority and controlled observer inputs.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test -count=1 -race ./internal/identity/app -run 'TestAuthorization'",
+        "expected": "Focused authorization tests pass under race."
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "Real PostgreSQL tests prove concurrent lockout/token use, Session cap/expiry/touch/version, current RBAC semantics and transaction rollback.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test -count=1 -race ./internal/identity/postgres",
+        "expected": "PostgreSQL identity tests pass against a disposable PostGIS database."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "Focused rollback and secret-boundary tests prove no sensitive partial commit or raw password/token persistence or reporting.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "cd backend && go test -count=1 ./internal/identity/app ./internal/identity/postgres -run 'Test.*(Rollback|Secret|Token)'",
+        "expected": "Focused rollback and secret-boundary tests pass without exposing test secrets."
+      }
+    },
+    {
+      "id": "AC-005",
+      "statement": "sqlc generation/check, no-foreign-key policy, race tests, whitespace and trace/git validation pass.",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "make sqlc-generate && make sqlc-check && (cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres) && ./scripts/check-no-foreign-keys.sh && git diff --check",
+        "expected": "All generation, compile, race, database-policy and whitespace gates exit 0."
+      }
+    }
   ],
-  "plan": {"steps": [
-    {"id":"STEP-001","title":"建立并批准 trace","description":"Create, validate and claim Ticket 05 at the exact base commit.","dependsOn":[],"parallelizable":false,"targetPaths":[".trace/admin-iam/05-implement-postgres-admin-authentication-and-sessions/task.json",".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-005"],"status":"completed"},
-    {"id":"STEP-002","title":"Application RED/GREEN","description":"Observe fake-port failures, then implement authentication, Session, token and authorization application state machines.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/app"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002"],"status":"completed"},
-    {"id":"STEP-003","title":"PostgreSQL RED/GREEN","description":"Observe database behavior failures, then add sqlc and explicit transaction stores for concurrency/current-state/rollback semantics.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/queries","backend/internal/identity/postgres","backend/sqlc.yaml"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-003","AC-004","AC-005"],"status":"completed"},
-    {"id":"STEP-004","title":"验证并封存","description":"Run fresh gates, self-review, commit implementation, compact result and close trace separately.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".trace/admin-iam/05-implement-postgres-admin-authentication-and-sessions",".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"}
-  ]},
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "建立并批准 trace",
+        "description": "Create, validate and claim Ticket 05 at the exact base commit.",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/admin-iam/05-implement-postgres-admin-authentication-and-sessions/task.json",
+          ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005"
+        ],
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "Application RED/GREEN",
+        "description": "Observe fake-port failures, then implement authentication, Session, token and authorization application state machines.",
+        "dependsOn": [
+          "STEP-001"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/identity/app"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004"
+        ],
+        "acceptanceIds": [
+          "AC-001",
+          "AC-002"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "PostgreSQL RED/GREEN",
+        "description": "Observe database behavior failures, then add sqlc and explicit transaction stores for concurrency/current-state/rollback semantics.",
+        "dependsOn": [
+          "STEP-002"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          "backend/internal/identity/queries",
+          "backend/internal/identity/postgres",
+          "backend/sqlc.yaml"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005"
+        ],
+        "acceptanceIds": [
+          "AC-003",
+          "AC-004",
+          "AC-005"
+        ],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "验证并封存",
+        "description": "Run fresh gates, self-review, commit implementation, compact result and close trace separately.",
+        "dependsOn": [
+          "STEP-003"
+        ],
+        "parallelizable": false,
+        "targetPaths": [
+          ".trace/admin-iam/05-implement-postgres-admin-authentication-and-sessions",
+          ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005"
+        ],
+        "acceptanceIds": [
+          "AC-001",
+          "AC-002",
+          "AC-003",
+          "AC-004",
+          "AC-005"
+        ],
+        "status": "completed"
+      }
+    ]
+  },
   "constraints": [
     "No HTTP, Cookie, CSRF, Origin, bootstrap, CLI, management writes, Admin UI, JWT, Redis or database foreign keys.",
     "Raw password, bearer token, CSRF value, HMAC key or reversible secret may not enter PostgreSQL, errors, logs, reports or metadata.",
@@ -70,8 +271,25 @@
     "Authorization never trusts permissions cached in Session state and defaults to no authority.",
     "Controlled unexpected-observer values contain no arbitrary identifiers, names, secrets or attacker-controlled labels."
   ],
-  "dependencies": {"tasks":["admin-iam/04-create-identity-schema-and-security-primitives"]},
-  "approval": {"mode":"auto","status":"approved","reason":"Ticket 05 is ready-for-agent, Ticket 04 is closed at HEAD, and this task contract exactly preserves the approved HTTP-independent authentication/Session scope and acceptance.","approvedAt":"2026-08-12T10:22:11Z"},
-  "execution": {"baseCommit":"1b78e2ddcd0977052551067a4128360ad324d0ef","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-12T10:22:11Z","updatedAt":"2026-08-12T11:02:00Z","startedAt":"2026-08-12T10:22:11Z","closedAt":"2026-08-12T11:02:00Z"}
+  "dependencies": {
+    "tasks": [
+      "admin-iam/04-create-identity-schema-and-security-primitives"
+    ]
+  },
+  "approval": {
+    "mode": "auto",
+    "status": "approved",
+    "reason": "Ticket 05 is ready-for-agent, Ticket 04 is closed at HEAD, and this task contract exactly preserves the approved HTTP-independent authentication/Session scope and acceptance.",
+    "approvedAt": "2026-08-12T10:22:11Z"
+  },
+  "execution": {
+    "baseCommit": "82fac415646c194d804fb9006e02a736264f4e3f",
+    "branch": "codex/admin-iam-implementation"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-12T10:22:11Z",
+    "updatedAt": "2026-08-12T11:20:00Z",
+    "startedAt": "2026-08-12T10:22:11Z",
+    "closedAt": "2026-08-12T11:20:00Z"
+  }
 }
