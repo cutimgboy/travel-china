@@ -46,6 +46,8 @@ type httpServer interface {
 	Shutdown(context.Context) error
 }
 
+const identitySessionCollectionTimeout = 100 * time.Millisecond
+
 func BuildAPI(ctx context.Context, cfg Config, adminConfig AdminConfig, logger *slog.Logger) (*API, error) {
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -75,7 +77,7 @@ func BuildAPI(ctx context.Context, cfg Config, adminConfig AdminConfig, logger *
 		pool.Close()
 		return nil, err
 	}
-	admin, err := buildAdminRouter(pool, logger, adminConfig, identityMetrics, importApplication)
+	admin, err := buildAdminRouter(pool, logger, adminConfig, identityMetrics, metrics.registry, importApplication)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -112,7 +114,7 @@ func newBusinessRouter(admin, public http.Handler) chi.Router {
 	return business
 }
 
-func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfig, identityObserver identityobservability.Observer, imports ...admintransport.ImportApplication) (http.Handler, error) {
+func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfig, identityObserver identityobservability.Observer, registerer prometheus.Registerer, imports ...admintransport.ImportApplication) (http.Handler, error) {
 	if pool == nil {
 		return nil, errors.New("administrator identity database is required")
 	}
@@ -145,6 +147,13 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 		return nil, errors.New("administrator password hashing initialization failed")
 	}
 	store := identitypostgres.NewStore(pool, slogIdentityUnexpectedObserver{logger: logger})
+	sessionCollector, err := identityobservability.NewSessionCollector(store, func() time.Time { return time.Now().UTC() }, identitySessionCollectionTimeout)
+	if err != nil {
+		return nil, errors.New("administrator Session metrics initialization failed")
+	}
+	if err := registerer.Register(sessionCollector); err != nil {
+		return nil, errors.New("administrator Session metrics registration failed")
+	}
 	authentication, err := identityapp.NewService(store, hasher, virtualHash, tokenCodec, func() time.Time { return time.Now().UTC() }, uuid.New, rand.Reader, config.FingerprintKey(), slogIdentityUnexpectedObserver{logger: logger})
 	if err != nil {
 		return nil, errors.New("administrator authentication initialization failed")
@@ -163,7 +172,7 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 	if err != nil {
 		return nil, errors.New("administrator management cursor initialization failed")
 	}
-	observedAuthentication := &identityAuthenticationMetrics{Authentication: authentication, metrics: metrics, sessions: store, now: func() time.Time { return time.Now().UTC() }}
+	observedAuthentication := &identityAuthenticationMetrics{Authentication: authentication, metrics: metrics}
 	authHandler, err := admintransport.NewIdentityAuthHandler(observedAuthentication, config.Cookie, csrf, sessionCursor)
 	if err != nil {
 		return nil, errors.New("administrator authentication handler initialization failed")
@@ -187,13 +196,7 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 
 type identityAuthenticationMetrics struct {
 	identityapp.Authentication
-	metrics  *identityobservability.Metrics
-	sessions sessionMetricSnapshotter
-	now      func() time.Time
-}
-
-type sessionMetricSnapshotter interface {
-	SessionMetricSnapshot(context.Context, time.Time) (active, revoked int64, err error)
+	metrics *identityobservability.Metrics
 }
 
 func (a *identityAuthenticationMetrics) Login(ctx context.Context, command identityapp.LoginCommand) (identityapp.SessionGrant, error) {
@@ -207,46 +210,7 @@ func (a *identityAuthenticationMetrics) Login(ctx context.Context, command ident
 		result, reason = identityobservability.AuthenticationUnexpected, identityobservability.AuthenticationReasonInternal
 	}
 	a.metrics.ObserveAuthentication(ctx, result, reason, time.Since(started))
-	if err == nil {
-		a.observeSessionSnapshot(ctx)
-	}
 	return grant, err
-}
-
-func (a *identityAuthenticationMetrics) ListOwnSessions(ctx context.Context, principal domain.AdminPrincipal) ([]identityapp.SessionView, error) {
-	views, err := a.Authentication.ListOwnSessions(ctx, principal)
-	if err == nil {
-		a.observeSessionSnapshot(ctx)
-	}
-	return views, err
-}
-
-func (a *identityAuthenticationMetrics) RevokeOwnSession(ctx context.Context, principal domain.AdminPrincipal, id uuid.UUID) (identityapp.RevokeResult, error) {
-	result, err := a.Authentication.RevokeOwnSession(ctx, principal, id)
-	if err == nil && result.Revoked {
-		a.observeSessionSnapshot(ctx)
-	}
-	return result, err
-}
-
-func (a *identityAuthenticationMetrics) RevokeAllOwnSessions(ctx context.Context, principal domain.AdminPrincipal) error {
-	err := a.Authentication.RevokeAllOwnSessions(ctx, principal)
-	if err == nil {
-		a.observeSessionSnapshot(ctx)
-	}
-	return err
-}
-
-func (a *identityAuthenticationMetrics) observeSessionSnapshot(ctx context.Context) {
-	if a == nil || a.metrics == nil || a.sessions == nil || a.now == nil {
-		return
-	}
-	active, revoked, err := a.sessions.SessionMetricSnapshot(ctx, a.now())
-	if err != nil {
-		return
-	}
-	a.metrics.ObserveSessions(ctx, identityobservability.SessionActive, float64(active))
-	a.metrics.ObserveSessions(ctx, identityobservability.SessionRevoked, float64(revoked))
 }
 
 type slogIdentityUnexpectedObserver struct{ logger *slog.Logger }

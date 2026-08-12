@@ -33,7 +33,6 @@ type Metrics struct {
 	authLatency    *prometheus.HistogramVec
 	argonQueue     *prometheus.HistogramVec
 	argonWork      *prometheus.HistogramVec
-	sessions       *prometheus.GaugeVec
 	denied         *prometheus.CounterVec
 }
 
@@ -46,10 +45,9 @@ func NewMetrics(registerer prometheus.Registerer) (*Metrics, error) {
 		authLatency:    prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: "travel_china", Subsystem: "identity", Name: "authentication_duration_seconds", Help: "Administrator authentication latency.", Buckets: prometheus.DefBuckets}, []string{"result"}),
 		argonQueue:     prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: "travel_china", Subsystem: "identity", Name: "argon2_queue_duration_seconds", Help: "Argon2 queue latency.", Buckets: prometheus.DefBuckets}, []string{"operation"}),
 		argonWork:      prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: "travel_china", Subsystem: "identity", Name: "argon2_work_duration_seconds", Help: "Argon2 work latency.", Buckets: prometheus.DefBuckets}, []string{"operation"}),
-		sessions:       prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: "travel_china", Subsystem: "identity", Name: "sessions", Help: "Administrator Session counts at controlled collection points."}, []string{"state"}),
 		denied:         prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "travel_china", Subsystem: "identity", Name: "permission_denied_total", Help: "Administrator permission denials by code-defined permission."}, []string{"result", "reason", "permission"}),
 	}
-	collectors := []prometheus.Collector{metrics.authentication, metrics.authLatency, metrics.argonQueue, metrics.argonWork, metrics.sessions, metrics.denied}
+	collectors := []prometheus.Collector{metrics.authentication, metrics.authLatency, metrics.argonQueue, metrics.argonWork, metrics.denied}
 	for _, collector := range collectors {
 		if err := registerer.Register(collector); err != nil {
 			return nil, err
@@ -75,16 +73,6 @@ func (m *Metrics) ObserveArgon2(_ context.Context, operation password.Operation,
 	m.argonQueue.WithLabelValues(string(bounded)).Observe(nonnegativeSeconds(queue))
 	m.argonWork.WithLabelValues(string(bounded)).Observe(nonnegativeSeconds(work))
 }
-func (m *Metrics) ObserveSessions(_ context.Context, state SessionState, count float64) {
-	if m == nil {
-		return
-	}
-	state = boundedSessionState(state)
-	if count < 0 {
-		count = 0
-	}
-	m.sessions.WithLabelValues(string(state)).Set(count)
-}
 func (m *Metrics) ObserveAuthorization(_ context.Context, result Result, reason Reason, permission domain.PermissionCode, _ time.Duration) {
 	if m == nil {
 		return
@@ -109,12 +97,6 @@ func boundedAuthenticationReason(v AuthenticationReason) AuthenticationReason {
 }
 func boundedArgon2Operation(v Argon2Operation) Argon2Operation {
 	if v == Argon2Hash || v == Argon2Verify {
-		return v
-	}
-	return "unknown"
-}
-func boundedSessionState(v SessionState) SessionState {
-	if v == SessionActive || v == SessionRevoked {
 		return v
 	}
 	return "unknown"

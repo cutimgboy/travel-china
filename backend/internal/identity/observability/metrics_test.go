@@ -20,7 +20,6 @@ func TestMetricsExposeOnlyBoundedIdentityDimensions(t *testing.T) {
 	}
 	metrics.ObserveAuthentication(context.Background(), AuthenticationSucceeded, AuthenticationReasonNone, time.Millisecond)
 	metrics.ObserveArgon2(context.Background(), password.OperationHash, 2*time.Millisecond, 3*time.Millisecond)
-	metrics.ObserveSessions(context.Background(), SessionActive, 3)
 	metrics.ObserveAuthorization(context.Background(), ResultDenied, "", domain.PermissionPOIRead, time.Millisecond)
 	families, err := registry.Gather()
 	if err != nil {
