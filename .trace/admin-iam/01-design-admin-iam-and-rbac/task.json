@@ -8,7 +8,7 @@
   "title": "设计 Admin IAM 与可管理 RBAC",
   "summary": "把管理员登录、PostgreSQL Session、邀请与重置流程以及可管理 RBAC 固化为稳定、可实施的设计。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["admin", "backend", "design", "identity", "security"],
   "source": {
@@ -180,7 +180,7 @@
         "targetPaths": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"],
         "requirementIds": ["REQ-005"],
         "acceptanceIds": ["AC-004"],
-        "status": "pending"
+        "status": "completed"
       }
     ]
   },
@@ -206,8 +206,8 @@
   },
   "timestamps": {
     "createdAt": "2026-08-12T05:54:08Z",
-    "updatedAt": "2026-08-12T06:21:00Z",
+    "updatedAt": "2026-08-12T06:35:00Z",
     "startedAt": "2026-08-12T05:54:08Z",
-    "closedAt": null
+    "closedAt": "2026-08-12T06:35:00Z"
   }
 }

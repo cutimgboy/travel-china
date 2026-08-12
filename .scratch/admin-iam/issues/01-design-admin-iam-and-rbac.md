@@ -1,6 +1,6 @@
 # 设计 Admin IAM 与可管理 RBAC
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -35,4 +35,4 @@ Blocked by: none
 
 ## Answer
 
-设计尚待仓库书面复核。
+已在 `c844aa5cc0285061d3587eb48fc7ea87c2b08b4c` 交付完整 Admin IAM 与可管理 RBAC 设计，并经用户完成仓库书面复核。设计确定管理员账号、角色和权限分离，多角色权限取并集，权限由代码注册、角色由数据维护，系统管理员角色隐式拥有全部权限；同时固化 PostgreSQL Session、邀请激活、密码重置、CSRF、来源校验、限流、审计、无外键协议和实施拆分。

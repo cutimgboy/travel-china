@@ -1,0 +1,274 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/01-design-admin-iam-and-rbac",
+  "effortId": "admin-iam",
+  "taskId": "01-design-admin-iam-and-rbac",
+  "title": "设计 Admin IAM 与可管理 RBAC",
+  "outcome": "completed",
+  "summary": "已交付并经用户书面复核 Admin IAM 与标准可管理 RBAC 设计，同步稳定需求、领域词汇和架构决策。",
+  "contextCapsule": {
+    "originalIntent": "解除生产 Admin API 的 deny-all 阻塞，并建立可扩展且安全的管理员登录、服务端 Session、账号、角色和权限模型。",
+    "deliveredBehavior": [
+      "书面设计覆盖邮箱密码登录、Argon2id、PostgreSQL 不透明 Session、邀请激活、密码重置、CSRF、来源校验和限流。",
+      "管理员账号、角色和权限独立建模；一个账号可拥有多个角色，有效权限取启用角色权限并集且默认拒绝。",
+      "权限码与可委派属性由代码和 migration 注册，角色及分配由数据维护。",
+      "受保护的系统管理员角色隐式拥有全部当前和未来权限，并用并发安全事务保护最后一个启用持有人。",
+      "产品需求、项目启动规格、系统架构、领域词汇、ADR 和文档索引已与最新 RBAC 决策对齐。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "采用 PostgreSQL 服务端不透明 Session。",
+        "reason": "V1 需要即时撤销、角色变化和账号停用，PostgreSQL 已是共享写主库且无需增加 Redis。",
+        "alternativesConsidered": ["JWT 与 Refresh Token", "外部身份供应商", "Redis Session"]
+      },
+      {
+        "decision": "代码定义权限，数据定义角色和多角色分配。",
+        "reason": "权限必须对应真实后端用例，同时允许运营按已实现能力组合职责。",
+        "alternativesConsidered": ["账号保存固定角色枚举", "后台自由创建权限码"]
+      },
+      {
+        "decision": "系统管理员角色隐式拥有全部有效权限并禁止修改。",
+        "reason": "避免每次新增权限漏配导致最高管理能力缺失，同时保持全部操作可审计。",
+        "alternativesConsidered": ["通过普通角色权限关系逐项授予系统管理员"]
+      },
+      {
+        "decision": "管理员自行通过短时一次性邀请令牌设置密码。",
+        "reason": "系统管理员不应知道或替他人设置初始密码，且同一令牌能力可复用到线下密码重置。",
+        "alternativesConsidered": ["系统管理员直接设置初始密码", "在本期接入邮件服务"]
+      }
+    ],
+    "invariants": [
+      "管理员账号、角色和权限彼此独立，一个账号可拥有多个角色。",
+      "未知、退役或 system_only 权限不能分配给自定义角色。",
+      "系统管理员角色不可修改、停用或删除，且始终至少有一个启用持有人。",
+      "密码、原始 Session、CSRF、邀请和重置令牌不得进入日志或审计快照。",
+      "所有 identity 关系遵循无数据库外键的事务校验、删除保护、索引和对账协议。",
+      "OpenAPI 是 HTTP 契约唯一来源，生成目录禁止手工修改。"
+    ],
+    "futureChangeGuidance": [
+      "先按设计第 19 节编写详细实施计划，再为每个独立 ticket 建立 trace 并按 TDD 执行。",
+      "新增后台用例时先注册稳定权限码和可委派属性，再由角色配置使用。",
+      "Admin 登录和权限管理页面使用独立前端 effort，不与 IAM 后端实现混合。",
+      "任何放宽 Session、Cookie、CSRF、来源校验或系统管理员保护的改动必须单独安全评审。"
+    ],
+    "unresolved": [
+      "IAM OpenAPI、migration、Go 实现、adminctl、生产装配和 Admin 页面尚未实现。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "设计完整覆盖管理员认证、凭据、Session、邀请、重置、撤销和安全事件。",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "设计明确账号、角色、权限分离及多角色权限并集。",
+      "evidenceRefs": ["EVID-001"]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "设计明确代码权限目录、角色治理、系统管理员隐式全权限与最后持有人保护。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "稳定产品、架构、领域词汇、ADR 和索引已同步。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "用户已明确确认仓库中的书面设计。",
+      "evidenceRefs": ["EVID-003"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "设计占位扫描无匹配，章节覆盖已确认身份、RBAC、安全、契约和验收决策。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "固定角色旧表述已移除，稳定文档明确可管理多角色 RBAC。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "规格、地图、ticket、trace、设计、ADR 和索引路径完整且 trace validation 通过。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "用户复核后明确回复确认。",
+      "evidenceRefs": ["EVID-003"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "CONTEXT.md",
+        "changeType": "modified",
+        "purpose": "增加管理员账号、权限、角色和两个内置角色的领域词汇。",
+        "symbols": ["管理员账号", "权限", "角色", "系统管理员角色", "普通管理员角色"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]
+      },
+      {
+        "path": "docs/README.md",
+        "changeType": "modified",
+        "purpose": "索引 IAM/RBAC 设计与 ADR。",
+        "symbols": ["Admin IAM 与可管理 RBAC 设计", "ADR-0002"],
+        "requirementIds": ["REQ-004"]
+      },
+      {
+        "path": "docs/architecture/project-bootstrap.md",
+        "changeType": "modified",
+        "purpose": "把固定管理员类型改为内置与自定义角色并补充系统管理员保护。",
+        "symbols": ["目标用户", "安全、隐私和权限", "V1 上线条件"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]
+      },
+      {
+        "path": "docs/architecture/system-architecture.md",
+        "changeType": "modified",
+        "purpose": "记录账号/角色/权限 seam 和授权变化 Session 撤销规则。",
+        "symbols": ["登录与访客数据合并", "安全设计"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]
+      },
+      {
+        "path": "docs/product/product-requirements.md",
+        "changeType": "modified",
+        "purpose": "将 V1 管理员需求、权限基线、数据实体和验收更新为可管理多角色 RBAC。",
+        "symbols": ["V1 内置角色权限基线", "ADM-ADMIN", "BE-IAM-001", "AdminAccount", "Role", "Permission"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"]
+      },
+      {
+        "path": "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+        "changeType": "added",
+        "purpose": "记录代码权限目录与数据角色的架构决策。",
+        "symbols": ["代码定义权限，数据定义角色"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"]
+      },
+      {
+        "path": "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+        "changeType": "added",
+        "purpose": "记录完整 Admin IAM、Session、RBAC、安全、契约与实施边界。",
+        "symbols": ["RBAC 模型", "数据模型", "HTTP 与 OpenAPI 契约", "实施拆分"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "c844aa5cc0285061d3587eb48fc7ea87c2b08b4c",
+        "subject": "docs(identity): design admin IAM and managed RBAC",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "设计占位与一致性自检",
+        "command": "rg -n 'TBD|TODO|待定|待确认' docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "命令无输出；身份、Session、RBAC、安全、契约和验收章节完成一致性自检。",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "固定角色旧约束扫描",
+        "command": "rg -n 'V1 只启用以上四类角色|V1 后台只有系统管理员和普通管理员|现有两级角色' docs/product/product-requirements.md docs/architecture/project-bootstrap.md",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "命令无输出；稳定文档不再限制两个固定后台角色。",
+        "acceptanceIds": ["AC-002"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "设计 trace validation",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/01-design-admin-iam-and-rbac --repo-root .",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "validator returned OK admin-iam/01-design-admin-iam-and-rbac before close.",
+        "acceptanceIds": ["AC-003"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "用户书面复核",
+        "command": null,
+        "status": "passed",
+        "exitCode": null,
+        "actual": "用户在设计提交后明确回复确认。",
+        "acceptanceIds": ["AC-004"],
+        "evidenceRefs": ["EVID-003"]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "身份与权限属于高风险模块，任何实现偏离都可能造成认证绕过、自我提权或管理员锁死。",
+      "severity": "high",
+      "mitigation": "按独立 tickets、TDD、安全用例和最终生产装配端到端验收实施；偏离设计必须重新审批。"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "编写 Admin IAM 与 RBAC 详细实施计划并创建后续 tickets。",
+      "disposition": "required",
+      "sourceRef": ".scratch/admin-iam/spec.md"
+    },
+    {
+      "id": "FOLLOW-002",
+      "description": "按计划实现 IAM OpenAPI、数据库、领域、HTTP 安全、adminctl 和生产装配。",
+      "disposition": "required",
+      "sourceRef": "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:c844aa5cc0285061d3587eb48fc7ea87c2b08b4c",
+      "summary": "设计、稳定文档、领域词汇、ADR 与 trace 的实现提交。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:admin-iam-design-self-review",
+      "summary": "格式、占位、旧约束、链接、diff 和 trace validation 均通过。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:user-written-spec-confirmation-2026-08-12",
+      "summary": "用户明确确认仓库中的书面设计。",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "a67b040d16e5f14817a5779de33aec93d062c8c8",
+    "implementationHead": "c844aa5cc0285061d3587eb48fc7ea87c2b08b4c",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-12T06:35:00Z"
+  }
+}
