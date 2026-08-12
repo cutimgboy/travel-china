@@ -11,12 +11,23 @@ generated_paths=(
   packages/api-client/src/generated/public
 )
 backup_dir=$(mktemp -d "${TMPDIR:-/tmp}/travel-china-api-generated.XXXXXX")
-trap 'rm -rf "$backup_dir"' EXIT
+restore_generated() {
+	for generated_path in "${generated_paths[@]}"; do
+		rm -rf -- "$generated_path"
+		if [[ -f "$backup_dir/$generated_path/.tree-existed" ]]; then
+			mkdir -p "$generated_path"
+			cp -R "$backup_dir/$generated_path/tree/." "$generated_path/"
+		fi
+	done
+	rm -rf -- "$backup_dir"
+}
+trap restore_generated EXIT
 
 for generated_path in "${generated_paths[@]}"; do
-  mkdir -p "$backup_dir/$generated_path"
+	mkdir -p "$backup_dir/$generated_path/tree"
   if [[ -d "$generated_path" ]]; then
-    cp -R "$generated_path/." "$backup_dir/$generated_path/"
+		touch "$backup_dir/$generated_path/.tree-existed"
+		cp -R "$generated_path/." "$backup_dir/$generated_path/tree/"
   fi
 done
 
@@ -24,7 +35,7 @@ done
 
 drift_detected=0
 for generated_path in "${generated_paths[@]}"; do
-  if ! diff -ru "$backup_dir/$generated_path" "$generated_path"; then
+	if [[ ! -f "$backup_dir/$generated_path/.tree-existed" ]] || ! diff -ru "$backup_dir/$generated_path/tree" "$generated_path"; then
     drift_detected=1
   fi
 done

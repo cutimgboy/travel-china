@@ -17,7 +17,7 @@ import (
 func TestPublicHandlerMapsStoreNotFoundToGenerated404(t *testing.T) {
 	record := publicTransportRecord()
 	store := &fakePublicPOIStore{getErr: &poi.DomainError{Code: poi.CodeReferenceNotFound, Field: "id"}}
-	handler := NewHandler(store, &recordingLocaleFallbackObserver{})
+	handler := NewHandler(store, fakePublicMediaURLResolver{}, &recordingLocaleFallbackObserver{})
 
 	response, err := handler.GetPoi(context.Background(), generated.GetPoiRequestObject{
 		PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.En},
@@ -39,7 +39,7 @@ func TestPublicHandlerMapsUnexpectedStoreErrorsToSanitizedGenerated500(t *testin
 	record := publicTransportRecord()
 
 	listStore := &fakePublicPOIStore{listErr: rawErr}
-	listResponse, err := NewHandler(listStore, &recordingLocaleFallbackObserver{}).ListPois(
+	listResponse, err := NewHandler(listStore, fakePublicMediaURLResolver{}, &recordingLocaleFallbackObserver{}).ListPois(
 		context.Background(), generated.ListPoisRequestObject{Params: generated.ListPoisParams{Locale: generated.En}},
 	)
 	if err != nil {
@@ -52,7 +52,7 @@ func TestPublicHandlerMapsUnexpectedStoreErrorsToSanitizedGenerated500(t *testin
 	assertSanitizedInternalProblem(t, listProblem, rawErr.Error())
 
 	getStore := &fakePublicPOIStore{getErr: rawErr}
-	getResponse, err := NewHandler(getStore, &recordingLocaleFallbackObserver{}).GetPoi(
+	getResponse, err := NewHandler(getStore, fakePublicMediaURLResolver{}, &recordingLocaleFallbackObserver{}).GetPoi(
 		context.Background(), generated.GetPoiRequestObject{PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.En}},
 	)
 	if err != nil {
@@ -70,7 +70,7 @@ func TestPublicHandlerReturnsSanitizedGenerated500WhenHistoricSnapshotHasNoEngli
 		poi.SnapshotTranslation{Locale: "fr", FieldCode: "name", Content: "Nom sans anglais"},
 	)
 	store := &fakePublicPOIStore{record: record}
-	response, err := NewHandler(store, &recordingLocaleFallbackObserver{}).GetPoi(
+	response, err := NewHandler(store, fakePublicMediaURLResolver{}, &recordingLocaleFallbackObserver{}).GetPoi(
 		context.Background(), generated.GetPoiRequestObject{PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.Zh}},
 	)
 	if err != nil {
@@ -83,20 +83,21 @@ func TestPublicHandlerReturnsSanitizedGenerated500WhenHistoricSnapshotHasNoEngli
 	assertSanitizedInternalProblem(t, problem, "Nom sans anglais")
 }
 
-func TestPublicHandlerReturnsSanitizedGenerated500WhenEnglishBundleContainsWhitespace(t *testing.T) {
+func TestPublicHandlerOmitsMediaWithoutLocalizedAltText(t *testing.T) {
 	record := publicTransportRecord()
 	setLocalizedBundleField(t, &record, "zh", "cover_alt", " \t\n ")
 	setLocalizedBundleField(t, &record, "en", "cover_alt", " \t\n ")
 	observer := &recordingLocaleFallbackObserver{}
-	response, err := NewHandler(&fakePublicPOIStore{record: record}, observer).GetPoi(
+	response, err := NewHandler(&fakePublicPOIStore{record: record}, fakePublicMediaURLResolver{}, observer).GetPoi(
 		context.Background(),
 		generated.GetPoiRequestObject{PoiId: openapi_types.UUID(record.POIID), Params: generated.GetPoiParams{Locale: generated.Zh}},
 	)
 	if err != nil {
 		t.Fatalf("corrupt whitespace snapshot error escaped strict response: %v", err)
 	}
-	if _, ok := response.(generated.GetPoi500ApplicationProblemPlusJSONResponse); !ok {
-		t.Fatalf("corrupt whitespace snapshot response = %T, want generated 500", response)
+	detail, ok := response.(generated.GetPoi200JSONResponse)
+	if !ok || detail.Body.Cover != nil || len(detail.Body.Media) != 1 || detail.Body.Name != "中文名称" {
+		t.Fatalf("media omission response = %T %#v", response, response)
 	}
 	if len(observer.events) != 0 {
 		t.Fatalf("failed fallback emitted observation: %#v", observer.events)

@@ -148,6 +148,60 @@ func TestPublicContractContainsNoAdminPaths(t *testing.T) {
 	}
 }
 
+func TestPublicPOIUsesDedicatedDeliverySchemas(t *testing.T) {
+	contract := loadContract(t, "public-v1.yaml")
+	list := contract.Paths.Value("/api/v1/pois").Get.Responses.Value("200").Value.Content.Get("application/json").Schema
+	detail := contract.Paths.Value("/api/v1/pois/{poiId}").Get.Responses.Value("200").Value.Content.Get("application/json").Schema
+	if list.Ref != "./common.yaml#/components/schemas/PoiSummaryPage" && list.Ref != "#/components/schemas/PublicPoiSummaryPage" {
+		t.Fatalf("list response ref = %q", list.Ref)
+	}
+	if list.Ref != "#/components/schemas/PublicPoiSummaryPage" {
+		t.Fatalf("list still uses shared Admin DTO: %q", list.Ref)
+	}
+	if detail.Ref != "#/components/schemas/PublicPoiDetail" {
+		t.Fatalf("detail response ref = %q", detail.Ref)
+	}
+	for _, name := range []string{
+		"PublicPoiSummary", "PublicPoiDetail", "PublicPoiMedia",
+		"PublicCityReference", "PublicNamedReference",
+	} {
+		assertClosedObject(t, name, schemaValue(t, contract, name))
+	}
+
+	categoryDetails := schemaValue(t, contract, "PublicPoiCategoryDetails")
+	if len(categoryDetails.OneOf) != len(fixedPoiCategories) {
+		t.Fatalf("PublicPoiCategoryDetails variants = %d, want %d", len(categoryDetails.OneOf), len(fixedPoiCategories))
+	}
+	if categoryDetails.Discriminator == nil || categoryDetails.Discriminator.PropertyName != "category" {
+		t.Fatalf("PublicPoiCategoryDetails discriminator = %#v, want category", categoryDetails.Discriminator)
+	}
+	if len(categoryDetails.Discriminator.Mapping) != len(fixedPoiCategories) {
+		t.Fatalf("PublicPoiCategoryDetails discriminator mappings = %d, want %d", len(categoryDetails.Discriminator.Mapping), len(fixedPoiCategories))
+	}
+	for _, category := range fixedPoiCategories {
+		if categoryDetails.Discriminator.Mapping[category].Ref == "" {
+			t.Fatalf("PublicPoiCategoryDetails has no %q discriminator mapping", category)
+		}
+	}
+	for _, name := range []string{
+		"PublicAttractionPoiDetails",
+		"PublicRestaurantPoiDetails",
+		"PublicMuseumPoiDetails",
+		"PublicShoppingPoiDetails",
+		"PublicExperiencePoiDetails",
+		"PublicEmbassyPoiDetails",
+	} {
+		assertClosedObject(t, name, schemaValue(t, contract, name))
+	}
+
+	media := schemaValue(t, contract, "PublicPoiMedia")
+	for _, forbidden := range []string{"storageKey", "objectKey", "translations"} {
+		if media.Properties[forbidden] != nil {
+			t.Fatalf("PublicPoiMedia must not expose %q", forbidden)
+		}
+	}
+}
+
 func TestOperationIDsAreStable(t *testing.T) {
 	t.Parallel()
 

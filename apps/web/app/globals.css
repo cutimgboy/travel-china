@@ -8,4 +8,7 @@
 
 body {
   margin: 0;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
 }

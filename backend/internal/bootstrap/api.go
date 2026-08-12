@@ -19,6 +19,7 @@ import (
 	publictransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/publicapi"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/otel"
 )
@@ -45,7 +46,13 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	importApplication, err := buildImportApplication(ctx, pool, cfg, objectstore.NewAWSClient)
+	meter := otel.GetMeterProvider().Meter("travel-china/api")
+	metrics, err := newAPIMetrics(meter)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	importApplication, err := buildImportApplication(ctx, pool, cfg, objectstore.NewAWSClient, metrics)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -55,15 +62,14 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	public, err := buildPublicRouter(pool, logger)
+	public, err := buildPublicRouter(pool, logger, cfg.PublicMediaBaseURL)
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
 	business := newBusinessRouter(admin, public)
 	logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
-	internal := newInternalRouter(pool.Ping)
-	internal.Handle("/metrics", promhttp.Handler())
+	internal := newAPIInternalRouter(pool.Ping, prometheus.DefaultGatherer, metrics.registry)
 	chain := middleware.Chain(logger, otel.GetTracerProvider(), otel.GetMeterProvider().Meter("travel-china/http"), cfg.TrustedProxyCIDRs, cfg.RequestTimeout)
 	return &API{
 		Business:        &http.Server{Addr: cfg.APIAddr, Handler: chain(business)},
@@ -95,13 +101,20 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, imports ...admint
 
 type s3ClientFactory func(context.Context, string, string) (objectstore.S3Client, error)
 
-func buildImportApplication(ctx context.Context, pool *pgxpool.Pool, cfg Config, factory s3ClientFactory) (admintransport.ImportApplication, error) {
+func buildImportApplication(ctx context.Context, pool *pgxpool.Pool, cfg Config, factory s3ClientFactory, observers ...importing.ResolutionConflictObserver) (admintransport.ImportApplication, error) {
 	client, err := factory(ctx, cfg.S3Endpoint, cfg.S3Region)
 	if err != nil {
 		return nil, err
 	}
 	poiTarget := postgres.NewPOIService(pool, nil, nil, requestMetadata)
-	return importing.NewService(postgres.NewImportStore(pool), objectstore.NewS3Store(client, cfg.S3Bucket), importing.NewWorkbookParser(), poiTarget, nil, nil, requestMetadata), nil
+	var conflictObserver importing.ResolutionConflictObserver
+	if len(observers) != 0 {
+		conflictObserver = observers[0]
+	}
+	return importing.NewService(
+		postgres.NewImportStore(pool), objectstore.NewS3Store(client, cfg.S3Bucket), importing.NewWorkbookParser(), poiTarget, nil, nil,
+		importing.WithRequestMetadataProvider(requestMetadata), importing.WithResolutionConflictObserver(conflictObserver),
+	), nil
 }
 
 func requestMetadata(ctx context.Context) poi.RequestMetadata {
@@ -110,13 +123,17 @@ func requestMetadata(ctx context.Context) poi.RequestMetadata {
 	return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
 }
 
-func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger, publicMediaBaseURL string) (http.Handler, error) {
 	document, err := generatedpublic.GetSwagger()
 	if err != nil {
 		return nil, err
 	}
 	store := postgres.NewPublicPOIStore(pool)
-	handler := publictransport.NewHandler(store, slogLocaleFallbackObserver{logger: logger})
+	resolver, err := publictransport.NewBaseURLMediaResolver(publicMediaBaseURL)
+	if err != nil {
+		return nil, err
+	}
+	handler := publictransport.NewHandler(store, resolver, slogLocaleFallbackObserver{logger: logger})
 	return transportopenapi.NewPublicRouter(document, handler)
 }
 
@@ -168,6 +185,12 @@ func shutdownHTTPServers(timeout time.Duration, business, internal httpServer, c
 	defer cancel()
 	defer closePool()
 	return errors.Join(business.Shutdown(ctx), internal.Shutdown(ctx))
+}
+
+func newAPIInternalRouter(ready func(context.Context) error, gatherers ...prometheus.Gatherer) chi.Router {
+	router := newInternalRouter(ready)
+	router.Handle("/metrics", promhttp.HandlerFor(prometheus.Gatherers(gatherers), promhttp.HandlerOpts{}))
+	return router
 }
 
 func newInternalRouter(ready func(context.Context) error) chi.Router {

@@ -168,11 +168,34 @@ type POIPage struct {
 // PublicPOI is the immutable publication fact returned by the public-read
 // seam. Mutable working data and governance metadata deliberately cannot cross
 // this interface.
+type PublicCityReference struct {
+	ID    uuid.UUID
+	Names map[Locale]string
+}
+
+type PublicNamedReference struct {
+	ID    uuid.UUID
+	Code  string
+	Names map[Locale]string
+}
+
+type PublicMediaAsset struct {
+	ID         uuid.UUID
+	StorageKey string
+	MIMEType   string
+	Width      *int32
+	Height     *int32
+}
+
 type PublicPOI struct {
 	POIID             uuid.UUID
 	PublicationID     uuid.UUID
 	PublicationNumber int64
 	Snapshot          SnapshotV1
+	City              PublicCityReference
+	CategoryReference *PublicNamedReference
+	Facilities        []PublicNamedReference
+	MediaAssets       map[uuid.UUID]PublicMediaAsset
 }
 
 type PublicPOIFilter struct {

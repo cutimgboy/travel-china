@@ -8,7 +8,7 @@
   "title": "构建 Admin POI 首期纵向切片",
   "summary": "以视觉等价重建方式，用现有组件库和正式契约实现 Admin Shell、POI 列表、编辑器、草稿预览与首期内容操作。",
   "taskType": "feature",
-  "status": "needs-input",
+  "status": "in-progress",
   "priority": "high",
   "labels": ["frontend", "admin", "poi", "ui", "accessibility"],
   "source": {
@@ -168,7 +168,7 @@
     "正式 API Adapter 和纵向 Smoke 必须等待 POI 后端分支安全整合，不得在其活跃脏 worktree 上并发修改。"
   ],
   "dependencies": {"tasks": []},
-  "approval": {"mode": "user", "status": "needs-input", "reason": "Task 5 复审确认真实生命周期在当前后端中静态不可达：Admin 人工翻译写入为 draft，但发布要求 approved，且新建流程缺少可用媒体关系。继续需要用户批准 V1 人工翻译直接 approved，以及媒体 ID 关联、完整创建保存链和窄状态日志/字典契约修复。", "approvedAt": null},
+  "approval": {"mode": "user", "status": "approved", "reason": "最终 POI 后端已整合并修复人工翻译 approved 语义；用户于 2026-08-12 明确要求开始，批准在原有单一 ticket 内集中完成媒体/城市选择、完整创建保存链和窄状态日志/字典契约兼容性收尾。", "approvedAt": "2026-08-12T05:13:12Z"},
   "execution": {"baseCommit": "aafa7d3293197ef4b38fd96c1f281a4db50e2ebb", "branch": "codex/admin-poi"},
-  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-11T15:38:48Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-11T06:44:24Z", "updatedAt": "2026-08-12T05:13:12Z", "startedAt": "2026-08-11T06:44:24Z", "closedAt": null}
 }

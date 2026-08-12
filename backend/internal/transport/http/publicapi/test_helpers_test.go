@@ -43,6 +43,12 @@ type recordingLocaleFallbackObserver struct {
 	events []LocaleFallbackEvent
 }
 
+type fakePublicMediaURLResolver struct{}
+
+func (fakePublicMediaURLResolver) Resolve(storageKey string) (string, error) {
+	return "https://media.example.test/" + storageKey, nil
+}
+
 func (o *recordingLocaleFallbackObserver) ObserveLocaleFallback(_ context.Context, event LocaleFallbackEvent) {
 	o.events = append(o.events, event)
 }
@@ -84,13 +90,62 @@ func publicTransportRecord(translations ...poi.SnapshotTranslation) poi.PublicPO
 					{Locale: "en", AltText: "English cover"},
 					{Locale: "zh", AltText: "中文封面"},
 				},
+			}, {
+				MediaAssetID: uuid.MustParse("70000000-0000-5000-8000-000000000002"), Purpose: "gallery", SortOrder: 1,
+				Translations: []poi.SnapshotMediaTranslation{{Locale: "en", AltText: "English gallery"}, {Locale: "zh", AltText: "中文图库"}},
 			}},
 			FacilityIDs: []uuid.UUID{facilityID},
 			Restaurant:  &poi.SnapshotRestaurant{CuisineID: cuisineID},
 			CreatedAt:   createdAt,
 			UpdatedAt:   updatedAt,
 		},
+		City:              poi.PublicCityReference{ID: cityID, Names: map[poi.Locale]string{"en": "Shenzhen", "zh": "深圳"}},
+		CategoryReference: &poi.PublicNamedReference{ID: cuisineID, Code: "cantonese", Names: map[poi.Locale]string{"en": "English cuisine", "zh": "中文菜系"}},
+		Facilities:        []poi.PublicNamedReference{{ID: facilityID, Code: "wifi", Names: map[poi.Locale]string{"en": "English facility", "zh": "中文设施"}}},
+		MediaAssets: map[uuid.UUID]poi.PublicMediaAsset{
+			mediaID: {ID: mediaID, StorageKey: "poi/cover.webp"},
+			uuid.MustParse("70000000-0000-5000-8000-000000000002"): {ID: uuid.MustParse("70000000-0000-5000-8000-000000000002"), StorageKey: "poi/gallery.webp"},
+		},
 	}
+}
+
+func publicTransportRecordForCategory(category poi.Category) poi.PublicPOI {
+	record := publicTransportRecord()
+	record.Snapshot.Category = category
+	referenceID := uuid.MustParse("2f000000-0000-5000-8000-000000000002")
+	record.CategoryReference = &poi.PublicNamedReference{ID: referenceID, Code: string(category) + "-reference", Names: map[poi.Locale]string{"en": "English " + string(category), "zh": "中文" + string(category)}}
+	record.Snapshot.Attraction, record.Snapshot.Restaurant, record.Snapshot.Museum, record.Snapshot.Shopping, record.Snapshot.Experience, record.Snapshot.Embassy = nil, nil, nil, nil, nil, nil
+	switch category {
+	case poi.CategoryAttraction:
+		duration := int32(90)
+		record.Snapshot.Attraction = &poi.SnapshotAttraction{TypeID: referenceID, RecommendedDurationMinutes: &duration}
+	case poi.CategoryRestaurant:
+		halal, vegetarian, priceRange := true, false, int16(3)
+		record.Snapshot.Restaurant = &poi.SnapshotRestaurant{CuisineID: referenceID, IsHalal: &halal, IsVegetarian: &vegetarian, PriceRange: &priceRange}
+	case poi.CategoryMuseum:
+		record.Snapshot.Museum = &poi.SnapshotMuseum{TypeID: referenceID, IsFree: true}
+	case poi.CategoryShopping:
+		hasDining, hasParking := true, false
+		record.Snapshot.Shopping = &poi.SnapshotShopping{ShoppingTypeID: referenceID, RepresentativeBrands: []string{"Alpha", "Beta"}, HasDiningArea: &hasDining, HasParking: &hasParking}
+	case poi.CategoryExperience:
+		duration := int32(120)
+		record.Snapshot.Experience = &poi.SnapshotExperience{CategoryID: referenceID, DurationMinutes: &duration}
+	case poi.CategoryEmbassy:
+		record.CategoryReference = nil
+		record.Snapshot.Embassy = &poi.SnapshotEmbassy{CountryCode: "US", MissionType: "consulate", Phone: "+86 20 1234 5678", EmergencyPhone: "+86 20 8765 4321", Website: "https://embassy.example.test", Email: "consular@example.test", ConsularHours: "09:00-12:00", VisaService: true, VisaAppointmentURL: "https://embassy.example.test/appointments"}
+	}
+	return record
+}
+
+func removePublicLocaleBundle(t *testing.T, record *poi.PublicPOI, locale poi.Locale) {
+	t.Helper()
+	translations := record.Snapshot.Translations[:0]
+	for _, translation := range record.Snapshot.Translations {
+		if translation.Locale != locale {
+			translations = append(translations, translation)
+		}
+	}
+	record.Snapshot.Translations = translations
 }
 
 func publicLocaleBundle(locale poi.Locale, name string) []poi.SnapshotTranslation {

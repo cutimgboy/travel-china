@@ -23,6 +23,22 @@ func TestOpeningFromAPIAcceptsOmittedValidityDates(t *testing.T) {
 	}
 }
 
+func TestTranslationsFromAPIRecordsAuthenticatedManualInputAsApproved(t *testing.T) {
+	description := "publishable description"
+	values, err := translationsFromAPI([]generated.PoiTranslation{{Locale: generated.En, Name: "publishable name", Description: &description}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(values) != 2 {
+		t.Fatalf("translations = %#v", values)
+	}
+	for _, value := range values {
+		if value.SourceKind != "manual" || value.TranslationStatus != "approved" || !value.IsManuallyEdited {
+			t.Fatalf("manual translation metadata = %#v", value)
+		}
+	}
+}
+
 func TestMoneyFromAPIPreservesNegativeFractionSign(t *testing.T) {
 	value, err := moneyFromAPI(&generated.MoneyCNY{Amount: "-0.50", Currency: generated.CNY})
 

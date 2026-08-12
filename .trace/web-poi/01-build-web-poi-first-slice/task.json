@@ -1,0 +1,292 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "web-poi/01-build-web-poi-first-slice",
+  "effortId": "web-poi",
+  "taskId": "01-build-web-poi-first-slice",
+  "title": "构建 Web POI 首期纵向切片",
+  "summary": "补深专用公开 POI 读模型，并交付 13 种 locale 下的 Web Shell、POI 列表、详情、Canonical、正式 Adapter 与集中验证。",
+  "taskType": "feature",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["frontend", "web", "poi", "openapi", "seo", "accessibility"],
+  "source": {
+    "spec": ".scratch/web-poi/spec.md",
+    "map": ".scratch/web-poi/map.md",
+    "ticket": ".scratch/web-poi/issues/01-build-web-poi-first-slice.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md",
+      "docs/README.md",
+      "docs/product/product-requirements.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "CONTEXT.md",
+      ".scratch/ui-foundation/spec.md",
+      ".scratch/poi-backend/spec.md"
+    ]
+  },
+  "intent": {
+    "problem": "Web 当前只有读取 fixture 的城市验证切片；现有 Public POI DTO 缺少公开媒体、城市摘要和稳定的 locale/Canonical seam，不能支撑生产级 POI 页面。",
+    "objective": "以一个契约优先的纵向切片交付只读取已发布内容的 Web POI 列表与详情，并建立可复用的深 POI Module。",
+    "userValue": "游客可通过可索引、多语言、稳定 URL 的页面浏览真实 POI 内容，后续搜索、地图、收藏和咨询可以复用同一公开读取基础。"
+  },
+  "scope": {
+    "inScope": [
+      "专用 Public POI Summary/Detail、城市摘要、公开媒体描述和 Go 公开读取。",
+      "最小 city_translations 结构，以及只用于测试/开发联调的 13 语种合成数据。",
+      "13 种 Web locale、Public API locale 映射、Accept-Language 默认和 slug-uuid Canonical。",
+      "Web Shell、POI 列表、POI 详情、URL Query/游标、Metadata 和完整页面状态。",
+      "深 POI Module、正式生成客户端 Adapter、测试内存 Adapter 和时间型缓存。",
+      "契约/Go/Web 测试、两张视觉基线、真实公开读取 Smoke 和集中质量门。"
+    ],
+    "outOfScope": [
+      "城市正式页面、首页推荐、全局搜索、地图、币种、身份、收藏、咨询、分享和其他 Web 业务域。",
+      "Admin POI、Worker 导入逻辑、媒体上传/转码和发布事件缓存失效消费者。",
+      "真实库存、购买、支付、评论、返现承诺和 V1.1/V2 能力。",
+      "旧原型运行时代码、生产 fixture、Next.js 业务 Route Handler 或全局万能 Store。"
+    ],
+    "assumptions": [
+      "UI foundation 和 Web 构建/测试基线保持稳定。",
+      "main 上的 Public POI 发布读取是本切片的起点，Task09 只约束最终导入发布 Smoke。",
+      "公开媒体可由配置化 PublicMediaURLResolver 生成受控 URL，不需要本切片新增媒体代理服务。",
+      "真实爬虫内容未到不阻塞开发；它到达后继续走导入、发布和同一 Public API，不建立 Web 特例。"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Public API 必须使用专用公开 POI 读模型，只返回已发布内容、当前命中 locale、城市摘要和可交付媒体，不暴露草稿、全部翻译或对象存储内部键。",
+      "acceptanceIds": ["AC-001", "AC-007"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md", "docs/product/product-requirements.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Web 必须支持 13 种正式 locale、显式 zh-CN→zh 映射、slug-uuid 稳定定位和当前本地化名称的 Canonical 重定向。",
+      "acceptanceIds": ["AC-002", "AC-006"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md", "docs/product/product-requirements.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "features/poi 必须形成只暴露列表和详情的深 Module；生产 HTTP Adapter 与测试内存 Adapter 共用同一 Interface，生成 DTO 不直接进入页面。",
+      "acceptanceIds": ["AC-003", "AC-005"],
+      "sourceRefs": ["docs/architecture/project-bootstrap.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "POI 列表必须展示可靠的六类内容、城市、摘要、封面/无图和参考价，筛选与游标存在 URL 且覆盖 Ready/Loading/Empty/Error。",
+      "acceptanceIds": ["AC-004", "AC-006"],
+      "sourceRefs": ["docs/product/product-requirements.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "POI 详情必须展示图库、内容、地址、营业信息、设施和六类专属字段，并正确处理 404、媒体缺失、外部链接和未实现能力隐藏。",
+      "acceptanceIds": ["AC-005", "AC-006"],
+      "sourceRefs": ["docs/product/product-requirements.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md"]
+    },
+    {
+      "id": "REQ-006",
+      "statement": "公开页面必须使用 Server Components、Metadata、Canonical 和 300 秒时间型重新验证；生产失败不得回退到 fixture 或伪造缓存失效。",
+      "acceptanceIds": ["AC-003", "AC-006", "AC-007"],
+      "sourceRefs": ["docs/architecture/system-architecture.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md"]
+    },
+    {
+      "id": "REQ-007",
+      "statement": "所有行为按 TDD 实现并通过契约、Go、Web、生成漂移、构建、可访问性、视觉和真实公开读取集中质量门。",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
+      "sourceRefs": ["docs/architecture/project-bootstrap.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "专用 Public POI DTO、发布态隔离、locale 回退、城市摘要、公开媒体解析和六类边界具有契约与 Go 自动化覆盖。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "make api-check && cd backend && go test ./internal/transport/http/publicapi ./tests/contract",
+        "expected": "生成代码无漂移，Public Handler 与契约测试退出 0。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "13 种 locale、zh-CN→zh、Unicode slug、末尾 UUID 解析和 Canonical 重定向具有自动化覆盖。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/web test",
+        "expected": "Web locale 与 Canonical Module 测试退出 0。"
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "生产 HTTP Adapter 使用生成客户端和 Server Component 缓存语义，测试 Adapter 不进入生产路径，稳定错误由 POI Module 归一化。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/web test && pnpm check:boundaries",
+        "expected": "Adapter/错误/缓存测试和前端边界检查退出 0。"
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "POI 列表的内容、筛选/游标 URL、Ready/Loading/Empty/Error 和媒体状态具有自动化覆盖。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/web test",
+        "expected": "Web POI 列表 Module 与页面测试退出 0。"
+      }
+    },
+    {
+      "id": "AC-005",
+      "statement": "POI 详情的 Canonical、404、图库、条件区块、六类专属字段、外部链接和无虚假动作具有自动化覆盖。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm --filter @travel-china/web test",
+        "expected": "Web POI 详情 Module 与页面测试退出 0。"
+      }
+    },
+    {
+      "id": "AC-006",
+      "statement": "POI 列表和详情在 1440x900 视觉基线与 1024px 操作性检查下保持公网站视觉语言、可访问性和无关键文本溢出。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "pnpm test:visual",
+        "expected": "Web POI 两张视觉快照与桌面操作性检查退出 0。"
+      }
+    },
+    {
+      "id": "AC-007",
+      "statement": "集中质量门和真实 Go Public API 已发布 POI Smoke 通过；下线后列表与详情均不可见。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "make backend-check && make api-check && make db-test && pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:visual && pnpm --filter @travel-china/testing exec playwright test web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts && git diff --check",
+        "expected": "后端、契约、数据库、前端、构建、视觉与固定 Web POI Smoke 全部退出 0。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "固化设计与追踪合同",
+        "description": "创建单一 effort/ticket/trace，提交用户确认的 Web POI 首期设计。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": ["docs/README.md", "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md", ".scratch/web-poi", ".trace/web-poi/01-build-web-poi-first-slice/task.json"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "书面复核、实施计划与隔离工作区",
+        "description": "用户复核书面规格后编写详细计划，并从最新 main 建立 codex/web-poi worktree。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": ["docs/superpowers/plans/2026-08-11-web-poi-first-slice.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "补深 Public POI 契约与读取 RED/GREEN",
+        "description": "先写契约和 Go 失败测试，再实现专用公开 DTO、城市摘要、媒体 URL 解析和发布态读取。",
+        "dependsOn": ["STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["db/migrations", "db/seeds/dev", "contracts/openapi", "backend/gen", "backend/internal/content", "backend/internal/transport/http/publicapi", "packages/api-client/src/generated"],
+        "requirementIds": ["REQ-001", "REQ-007"],
+        "acceptanceIds": ["AC-001", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-004",
+        "title": "建立 locale、URL 与 Web POI Module RED/GREEN",
+        "description": "测试先行实现 13 locale、slug-uuid、Canonical、页面模型 Interface 和两个 Adapter。",
+        "dependsOn": ["STEP-003"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web/features/poi", "apps/web/lib/i18n", "apps/web/lib/api", "apps/web/package.json", "pnpm-lock.yaml"],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-002", "AC-003", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-005",
+        "title": "实现 Web Shell 与 POI 列表 RED/GREEN",
+        "description": "测试先行实现只显示真实入口的 Shell、筛选/游标 URL、列表卡片和完整列表状态。",
+        "dependsOn": ["STEP-004"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web/app", "apps/web/features/poi", "apps/web/components"],
+        "requirementIds": ["REQ-004", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-004", "AC-006", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-006",
+        "title": "实现 POI 详情与 SEO RED/GREEN",
+        "description": "测试先行实现详情内容、六类条件区块、媒体降级、404、Canonical 和 Metadata。",
+        "dependsOn": ["STEP-005"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web/app/[locale]/pois", "apps/web/features/poi", "apps/web/components"],
+        "requirementIds": ["REQ-002", "REQ-005", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-002", "AC-005", "AC-006", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-007",
+        "title": "真实 Adapter、视觉与纵向 Smoke",
+        "description": "接通真实 Go Public API，建立列表/详情视觉基线并验证发布可见、Canonical 与下线不可见。",
+        "dependsOn": ["STEP-006"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web/tests", "apps/web/features/poi", "packages/testing", "playwright.config.ts"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-008",
+        "title": "集中验证、整体审查与关闭",
+        "description": "运行所有质量门，完成一次整体代码/规格审查，记录结果并关闭单一 ticket。",
+        "dependsOn": ["STEP-007"],
+        "parallelizable": false,
+        "targetPaths": ["apps/web", "contracts/openapi", "backend/internal/transport/http/publicapi", ".trace/web-poi/01-build-web-poi-first-slice", ".scratch/web-poi"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007"],
+        "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-007"],
+        "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "使用一个 effort 和一个 ticket；不得为 locale、筛选器、列表卡片、详情区块等小功能重复创建完整闭环。",
+    "OpenAPI 是 HTTP Interface 唯一来源，生成目录不得手改。",
+    "公开读取只访问已发布快照，酒店和交通枢纽不得进入 POI 类型或页面模型。",
+    "生产路径不得包含 fixture、直接数据库/对象存储访问、内部 object key 或旧原型运行时代码。",
+    "Next.js 不承担业务后端，不新增业务 Route Handler、Redis、搜索服务、媒体代理或全局万能 Store。",
+    "当前 Admin/Worker 活跃 worktree 不作为基线且不得并发修改；从最新 main 的独立 codex/web-poi worktree 实施。",
+    "发布事件缓存失效不在本切片伪实现；初期只承诺 300 秒时间型重新验证。"
+  ],
+  "dependencies": {
+    "tasks": []
+  },
+  "approval": {
+    "mode": "user",
+    "status": "approved",
+    "reason": "用户于 2026-08-11 确认采用建议方案：本切片新增最小 city_translations 和测试/开发合成数据，真实爬虫内容后续通过既有导入、发布和 Public API 接入。",
+    "approvedAt": "2026-08-11T10:21:15Z"
+  },
+  "execution": {
+    "baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793",
+    "branch": "codex/web-poi"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-11T09:41:13Z",
+    "updatedAt": "2026-08-11T19:10:34Z",
+    "startedAt": "2026-08-11T09:41:13Z",
+    "closedAt": "2026-08-11T19:10:34Z"
+  }
+}

@@ -54,7 +54,7 @@ func TestPublicHandlerMapsMalformedAndWrongTypeCursorToGenerated400(t *testing.T
 	} {
 		value := generated.Cursor(value)
 		store := &fakePublicPOIStore{}
-		handler := NewHandler(store, &recordingLocaleFallbackObserver{})
+		handler := NewHandler(store, fakePublicMediaURLResolver{}, &recordingLocaleFallbackObserver{})
 		response, err := handler.ListPois(context.Background(), generated.ListPoisRequestObject{Params: generated.ListPoisParams{Locale: generated.En, Cursor: &value}})
 		if err != nil {
 			t.Fatalf("ListPois invalid cursor returned transport error: %v", err)
