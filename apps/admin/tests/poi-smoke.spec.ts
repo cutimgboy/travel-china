@@ -95,7 +95,9 @@ test("real Admin POI lifecycle", async ({ context, page }) => {
 
   await page.getByRole("button", { name: "发布" }).click();
   await page.getByRole("button", { name: "确认发布" }).click();
-  await expect(page.getByRole("alert")).toContainText("请修正以下字段");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "请修正以下字段" }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "多语言内容" }).click();
   const locales = [

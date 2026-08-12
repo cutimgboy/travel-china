@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -20,9 +21,13 @@ import (
 	"syscall"
 	"time"
 
+	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/bootstrap"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	contentpostgres "github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
+	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
+	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -34,7 +39,11 @@ const (
 	apiAddress          = "127.0.0.1:18080"
 	internalAddress     = "127.0.0.1:18081"
 	mediaControlAddress = "127.0.0.1:18082"
+	adminAddress        = "127.0.0.1:18083"
 	fixtureMediaBaseURL = "http://127.0.0.1:18082/media/"
+
+	fixtureAdminSessionCookieName = "travel_china_admin_session"
+	fixtureAdminSession           = "travel-china-admin-playwright-session-v1"
 )
 
 var (
@@ -61,6 +70,16 @@ type fixtureDefinition struct {
 type fixtureMediaAsset struct {
 	ID         uuid.UUID
 	StorageKey string
+}
+
+type fixtureAdminSessionAuthorizer struct{}
+
+func (fixtureAdminSessionAuthorizer) AuthorizeAdmin(_ context.Context, request *http.Request) error {
+	cookie, err := request.Cookie(fixtureAdminSessionCookieName)
+	if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(fixtureAdminSession)) != 1 {
+		return transportopenapi.ErrUnauthorized
+	}
+	return nil
 }
 
 func main() {
@@ -154,14 +173,33 @@ func runFixture(parent context.Context) error {
 		service: contentpostgres.NewPOIService(pool, uuid.New, func() time.Time { return fixtureNow }, fixtureRequestMetadata),
 		known:   fixtureDefinitionMap(definitions),
 	}
+	adminDocument, err := generatedadmin.GetSwagger()
+	if err != nil {
+		return fmt.Errorf("load generated Admin contract: %w", err)
+	}
+	adminHandler, err := transportopenapi.NewAdminRouter(
+		adminDocument,
+		admintransport.NewHandler(controller.service, admintransport.AllowAllAdminAuthorizer{Actor: fixtureActor}),
+		fixtureAdminSessionAuthorizer{},
+		transportopenapi.NewSlogErrorReporter(logger),
+	)
+	if err != nil {
+		return fmt.Errorf("build fixture Admin router: %w", err)
+	}
+	adminServer := &http.Server{
+		Addr:              adminAddress,
+		Handler:           middleware.RequestID(adminHandler),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	mediaControl := &http.Server{
 		Addr:              mediaControlAddress,
 		Handler:           newMediaControlHandler(controller),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
 	go func() { errCh <- normalizeServerError(api.Run(runContext)) }()
+	go func() { errCh <- normalizeServerError(adminServer.ListenAndServe()) }()
 	go func() { errCh <- normalizeServerError(mediaControl.ListenAndServe()) }()
 
 	var firstErr error
@@ -173,7 +211,7 @@ func runFixture(parent context.Context) error {
 	}
 	cancel()
 	shutdownContext, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	shutdownErr := mediaControl.Shutdown(shutdownContext)
+	shutdownErr := errors.Join(adminServer.Shutdown(shutdownContext), mediaControl.Shutdown(shutdownContext))
 	shutdownCancel()
 
 	serverErr := collectServerErrors(errCh, completedServers, 15*time.Second)
@@ -181,7 +219,7 @@ func runFixture(parent context.Context) error {
 }
 
 func collectServerErrors(results <-chan error, completed int, timeout time.Duration) error {
-	const serverCount = 2
+	const serverCount = 3
 	if completed < 0 || completed > serverCount {
 		return fmt.Errorf("invalid completed server count %d", completed)
 	}
@@ -536,8 +574,12 @@ func stableDefinitionIDGenerator(first uuid.UUID) poi.IDGenerator {
 	}
 }
 
-func fixtureRequestMetadata(context.Context) poi.RequestMetadata {
-	return poi.RequestMetadata{RequestID: "web-poi-browser-fixture"}
+func fixtureRequestMetadata(ctx context.Context) poi.RequestMetadata {
+	requestID, _ := middleware.RequestIDFromContext(ctx)
+	if requestID == "" {
+		requestID = "web-poi-browser-fixture"
+	}
+	return poi.RequestMetadata{RequestID: requestID}
 }
 
 func findRepositoryRoot() (string, error) {

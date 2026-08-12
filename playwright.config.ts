@@ -6,8 +6,18 @@ import { join } from "node:path";
 
 import { createPlaywrightWebEnvironment } from "./apps/web/playwright-environment";
 
+const adminTestSession = "travel-china-admin-playwright-session-v1";
+const fixtureCityId = "60000000-0000-5000-8000-000000000001";
+const fixtureAttractionTypeId = "1f000000-0000-5000-8000-000000000001";
+process.env.TRAVEL_CHINA_ADMIN_TEST_SESSION = adminTestSession;
+process.env.TRAVEL_CHINA_POI_SMOKE_CITY_ID = fixtureCityId;
+process.env.TRAVEL_CHINA_POI_SMOKE_TYPE_ID = fixtureAttractionTypeId;
+
 const fixtureEnvironment: Record<string, string> = {};
 const webEnvironment = createPlaywrightWebEnvironment(randomUUID());
+const adminEnvironment = {
+  TRAVEL_CHINA_API_ORIGIN: "http://127.0.0.1:18083",
+};
 const colimaSocket = join(homedir(), ".colima/default/docker.sock");
 if (!process.env.DOCKER_HOST && existsSync(colimaSocket)) {
   fixtureEnvironment.DOCKER_HOST = `unix://${colimaSocket}`;
@@ -61,6 +71,7 @@ export default defineConfig({
     },
     {
       command: "pnpm --filter @travel-china/admin dev --hostname 127.0.0.1",
+      env: adminEnvironment,
       url: "http://127.0.0.1:3001/admin/cities",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	generatedadmin "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
+	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	"github.com/google/uuid"
 )
 
@@ -19,15 +23,98 @@ func TestCollectServerErrorsWaitsForEveryServer(t *testing.T) {
 	t.Parallel()
 
 	apiErr := errors.New("api stopped")
+	adminErr := errors.New("admin stopped")
 	mediaErr := errors.New("media stopped")
-	results := make(chan error, 2)
+	results := make(chan error, 3)
 	results <- apiErr
+	results <- adminErr
 	results <- mediaErr
 
 	err := collectServerErrors(results, 0, time.Second)
-	if !errors.Is(err, apiErr) || !errors.Is(err, mediaErr) {
-		t.Fatalf("collectServerErrors() error = %v, want both server errors", err)
+	if !errors.Is(err, apiErr) || !errors.Is(err, adminErr) || !errors.Is(err, mediaErr) {
+		t.Fatalf("collectServerErrors() error = %v, want all server errors", err)
 	}
+}
+
+func TestFixtureAdminSessionAuthorizerRequiresExactCookie(t *testing.T) {
+	t.Parallel()
+
+	authorizer := fixtureAdminSessionAuthorizer{}
+	valid := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	valid.AddCookie(&http.Cookie{Name: fixtureAdminSessionCookieName, Value: fixtureAdminSession})
+	if err := authorizer.AuthorizeAdmin(context.Background(), valid); err != nil {
+		t.Fatalf("valid fixture session denied: %v", err)
+	}
+
+	for name, configure := range map[string]func(*http.Request){
+		"missing cookie": func(*http.Request) {},
+		"wrong cookie": func(request *http.Request) {
+			request.AddCookie(&http.Cookie{Name: fixtureAdminSessionCookieName, Value: "wrong-session"})
+		},
+		"header bypass": func(request *http.Request) {
+			request.Header.Set("X-Admin-User", fixtureAdminSession)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+			configure(request)
+			if err := authorizer.AuthorizeAdmin(context.Background(), request); !errors.Is(err, transportopenapi.ErrUnauthorized) {
+				t.Fatalf("AuthorizeAdmin() error = %v, want ErrUnauthorized", err)
+			}
+		})
+	}
+}
+
+func TestFixtureAdminRouterRejectsInvalidSessionBeforeStrictHandler(t *testing.T) {
+	t.Parallel()
+
+	document, err := generatedadmin.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := &recordingFixtureAdminStrictHandler{}
+	handler, err := transportopenapi.NewAdminRouter(document, strict, fixtureAdminSessionAuthorizer{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	request.AddCookie(&http.Cookie{Name: fixtureAdminSessionCookieName, Value: "invalid"})
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d: %s", response.Code, http.StatusUnauthorized, response.Body.String())
+	}
+	if strict.called {
+		t.Fatal("invalid fixture session reached strict Admin handler")
+	}
+}
+
+func TestFixtureRequestMetadataUsesHTTPContextRequestID(t *testing.T) {
+	t.Parallel()
+
+	var metadata poi.RequestMetadata
+	handler := middleware.RequestID(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		metadata = fixtureRequestMetadata(request.Context())
+	}))
+	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", nil)
+	request.Header.Set("X-Request-ID", "req-fixture-admin")
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	if metadata.RequestID != "req-fixture-admin" {
+		t.Fatalf("request ID = %q, want req-fixture-admin", metadata.RequestID)
+	}
+}
+
+type recordingFixtureAdminStrictHandler struct {
+	generatedadmin.StrictServerInterface
+	called bool
+}
+
+func (handler *recordingFixtureAdminStrictHandler) ListAdminPois(context.Context, generatedadmin.ListAdminPoisRequestObject) (generatedadmin.ListAdminPoisResponseObject, error) {
+	handler.called = true
+	return generatedadmin.ListAdminPois200JSONResponse{}, nil
 }
 
 func TestBuildFixtureDefinitionsReturnsSixPublishableCategoriesInStableOrder(t *testing.T) {
