@@ -1,6 +1,6 @@
 # 执行 Admin HTTP 安全与 POI 细权限
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -33,4 +33,4 @@ Blocked by: 05
 
 ## Answer
 
-待实现、验证并封存后填写。
+已实现可复用 Admin HTTP 安全边界、真实认证/Session strict handler 和 POI 四权限授权。Cookie 按环境使用严格属性；Host、Origin/Referer、Fetch Metadata、CSRF、认证 JSON Content-Type 与 16 KiB 流式上限均在生成解码和业务 handling 前执行，失效 Session 返回并清除 Cookie 的 401，来源/CSRF 失败返回 403。登录和当前会话只返回无邮箱的私有 Principal 投影；激活与重置不自动登录。POI read/write/publish/import 分组使用四个代码权限，拒绝同步尝试安全事件并保持零业务 Application 调用。生产 bootstrap 与管理员/RBAC management handler 仍分别由 Ticket 08 与 Ticket 07 接入。

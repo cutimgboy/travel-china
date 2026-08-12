@@ -8,7 +8,7 @@
   "title": "执行 Admin HTTP 安全与 POI 细权限",
   "summary": "实现 Admin HTTP Cookie、来源、CSRF、请求体边界和真实认证 strict handler，并将 POI 授权收敛为四个稳定权限码。",
   "taskType": "feature",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "http", "security", "authorization"],
   "source": {
@@ -126,7 +126,7 @@
       {
         "id": "STEP-005", "title": "验证并封存", "description": "Run fresh gates, self-review, commit implementation, compact result and close trace separately.", "dependsOn": ["STEP-004"], "parallelizable": false,
         "targetPaths": [".trace/admin-iam/06-enforce-admin-http-security-and-poi-permissions", ".scratch/admin-iam/issues/06-enforce-admin-http-security-and-poi-permissions.md"],
-        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "in-progress"
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004"], "status": "completed"
       }
     ]
   },
@@ -139,5 +139,5 @@
   "dependencies": {"tasks": ["admin-iam/05-implement-postgres-admin-authentication-and-sessions"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent, Ticket 05 is closed at HEAD, and this contract exactly preserves the approved HTTP-security/auth-handler/POI-permission scope.", "approvedAt": "2026-08-12T11:43:49Z"},
   "execution": {"baseCommit": "4fb55f2cfc5fc883b9da02f58e5d98b603c363ce", "branch": "codex/admin-iam-implementation"},
-  "timestamps": {"createdAt": "2026-08-12T11:43:49Z", "updatedAt": "2026-08-12T12:30:40Z", "startedAt": "2026-08-12T11:43:49Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-12T11:43:49Z", "updatedAt": "2026-08-12T12:34:00Z", "startedAt": "2026-08-12T11:43:49Z", "closedAt": "2026-08-12T12:34:00Z"}
 }

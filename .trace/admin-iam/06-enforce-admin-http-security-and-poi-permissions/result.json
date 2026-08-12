@@ -1,0 +1,117 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/06-enforce-admin-http-security-and-poi-permissions",
+  "effortId": "admin-iam",
+  "taskId": "06-enforce-admin-http-security-and-poi-permissions",
+  "title": "执行 Admin HTTP 安全与 POI 细权限",
+  "outcome": "completed",
+  "summary": "Delivered reusable fail-closed Admin HTTP security, real authentication/session strict handling, private Principal context and four-code POI authorization without production bootstrap or management wiring.",
+  "contextCapsule": {
+    "originalIntent": "Turn Ticket 05 identity applications into a trusted reusable HTTP boundary and replace coarse POI authorization while preserving later production and management assembly tickets.",
+    "deliveredBehavior": [
+      "Environment-specific Session Cookies, exact Host/source/Fetch Metadata checks, bearer-bound CSRF and pre-decode authentication JSON caps reject unsafe requests with stable sanitized errors.",
+      "Login and own-session strict operations use app.Authentication, precise Cookie set/clear behavior and private no-email Principal responses; activation and reset never auto-login.",
+      "POI read, write, publish and import groups use the four domain permission codes and reject before business Application calls while synchronously attempting denied-event recording.",
+      "OpenAPI and generated Go/TypeScript artifacts now represent no-auto-login activation/reset and a private AdminSessionPrincipal rather than management AdminProfile."
+    ],
+    "keyDecisions": [
+      {"decision": "Run HTTP boundary security from loaded operation metadata ahead of generated validation/decoding.", "reason": "Content type and streamed body limits, Session and source checks must fail before generated request parsing or business handling.", "alternativesConsidered": ["Strict-handler-only checks", "Path allowlists"]},
+      {"decision": "Correct activation/reset and current-session schemas before implementing the handler.", "reason": "The approved design forbids automatic login and excludes email from AdminPrincipal, so the existing generated shape was a proven contract defect.", "alternativesConsidered": ["Returning fabricated Session views", "Leaking management AdminProfile through auth responses"]},
+      {"decision": "Keep allow-all exclusively in a test-only file.", "reason": "No production constructor or package symbol may silently grant POI authority.", "alternativesConsidered": ["Retaining a deprecated production helper", "Action-string compatibility aliases"]}
+    ],
+    "invariants": [
+      "Session, CSRF, one-time bearers, passwords and raw attacker-controlled header values never enter logs, observers, errors or generated URLs.",
+      "Only the private httpsecurity context can carry AdminPrincipal; headers cannot synthesize identity.",
+      "Authentication JSON is limited to 16 KiB before decode while POI import retains its independent 33 MiB Router cap.",
+      "Production API bootstrap and identity management strict handlers remain unwired."
+    ],
+    "futureChangeGuidance": [
+      "Ticket 07 should replace only IdentityManagementStrictHandler and use the same private Principal/permission model.",
+      "Ticket 08 should load validated origin/Cookie/CSRF configuration, construct real Authentication/Authorization adapters and pass the HTTP boundary plus PrincipalAuthorizer into production Router assembly.",
+      "New protected JSON operations must explicitly decide whether they belong to the small pre-decode authentication JSON policy or a separate operation-specific body policy."
+    ],
+    "unresolved": [
+      "Production secret/config loading and Router assembly remain Ticket 08.",
+      "Administrator/RBAC management handlers, adminctl and reconciliation remain Ticket 07."
+    ]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Exact environment Cookie and target/source/Fetch Metadata policies are implemented and table-tested.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Canonical Session resolution, private context, bearer-bound CSRF and 401-clear/403 mappings are implemented.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Authentication JSON media type and declared/streamed 16 KiB caps run before generated decode without changing import cap behavior.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "All approved authentication/session strict operations and Cookie semantics are implemented over app.Authentication.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Four POI permission groups, private actor projection, zero downstream denial and controlled event failure observation are implemented.", "evidenceRefs": ["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Fresh HTTP security and Router race tests passed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused and full strict-handler tests passed, with management remaining unavailable.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Four permission groups, denial, forged context and observer behavior passed under race/full suites.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Fresh three-package race, api-check, focused security, secret scan, vet and whitespace gates passed.", "evidenceRefs": ["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "contracts/openapi/admin-v1.yaml", "changeType": "modified", "purpose": "Correct auth Session privacy and no-auto-login response semantics.", "symbols": ["AdminSessionPrincipal", "AdminSessionView"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/gen/adminapi/admin.gen.go", "changeType": "modified", "purpose": "Generated Go strict contract for corrected Admin auth schemas.", "symbols": ["AdminSessionPrincipal", "Activate200Response", "ResetPassword200Response"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/gen/adminapi/spec.gen.go", "changeType": "modified", "purpose": "Generated embedded Admin OpenAPI document.", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/identity/httpsecurity/context.go", "changeType": "added", "purpose": "Private authenticated Principal/Session/bearer transport context.", "symbols": ["Context", "FromContext"], "requirementIds": ["REQ-002", "REQ-005"]},
+      {"path": "backend/internal/identity/httpsecurity/cookie.go", "changeType": "added", "purpose": "Environment Cookie set/read/clear and canonical duplicate-safe parsing.", "symbols": ["CookiePolicy", "NewCookiePolicy"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/identity/httpsecurity/csrf.go", "changeType": "added", "purpose": "Dedicated bearer-bound HMAC CSRF issue/verify primitive.", "symbols": ["CSRF", "NewCSRF"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/identity/httpsecurity/origin.go", "changeType": "added", "purpose": "Exact target/source and Fetch Metadata validator.", "symbols": ["SourceValidator", "NewSourceValidator"], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/identity/httpsecurity/security.go", "changeType": "added", "purpose": "Ordered anonymous/protected security and pre-decode auth JSON policy.", "symbols": ["Security", "Operation", "Failure"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/identity/httpsecurity/cookie_test.go", "changeType": "added", "purpose": "Cookie matrix and hostile parsing behavior tests.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/identity/httpsecurity/csrf_test.go", "changeType": "added", "purpose": "CSRF binding/canonical/key-boundary tests.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/identity/httpsecurity/origin_test.go", "changeType": "added", "purpose": "Host/source/Fetch Metadata table tests.", "symbols": [], "requirementIds": ["REQ-001"]},
+      {"path": "backend/internal/identity/httpsecurity/security_test.go", "changeType": "added", "purpose": "Ordered security, media type and streamed body-limit tests.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/identity/observability/observer.go", "changeType": "added", "purpose": "Bounded authorization observability contract without arbitrary identifiers.", "symbols": ["Observer", "Result", "Reason"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/openapi/router.go", "changeType": "modified", "purpose": "Run HTTP boundary from operation metadata before generated decode and map security failures.", "symbols": ["AdminHTTPBoundary", "AdminOperation"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/transport/http/openapi/router_test.go", "changeType": "modified", "purpose": "Router failure mapping, pre-decode stream cap, import independence and sanitized reporter tests.", "symbols": [], "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]},
+      {"path": "backend/internal/transport/http/adminapi/identity_auth_handler.go", "changeType": "added", "purpose": "Real auth/session strict handler and trusted metadata mapper.", "symbols": ["IdentityAuthHandler", "NewIdentityAuthHandler", "RequestMetadata"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/transport/http/adminapi/identity_auth_handler_test.go", "changeType": "added", "purpose": "Strict operation, generated response, Cookie and management fallback tests.", "symbols": [], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/transport/http/adminapi/auth.go", "changeType": "modified", "purpose": "Principal-only domain permission authorizer and denied-event behavior.", "symbols": ["PrincipalAuthorizer", "NewPrincipalAuthorizer"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/errors.go", "changeType": "modified", "purpose": "Stable PERMISSION_DENIED 403 mappings across POI/import responses.", "symbols": ["problem"], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/handler.go", "changeType": "modified", "purpose": "Real auth injection seam and read/write/publish permission mapping.", "symbols": ["NewHandlerWithIdentityAuth"], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/imports.go", "changeType": "modified", "purpose": "Uniform import permission mapping.", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/handler_test.go", "changeType": "modified", "purpose": "Generated-contract compatibility and unavailable fallback assertions.", "symbols": [], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/import_integration_test.go", "changeType": "modified", "purpose": "Generated CSRF fixture and import permission expectations.", "symbols": [], "requirementIds": ["REQ-003", "REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/integration_test.go", "changeType": "modified", "purpose": "Generated CSRF fixture compatibility.", "symbols": [], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/transport/http/adminapi/permission_matrix_test.go", "changeType": "added", "purpose": "Exact operation-group permission and zero-downstream denial tests.", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/permission_test.go", "changeType": "added", "purpose": "Private Principal, four-code union and denied-event observer tests.", "symbols": [], "requirementIds": ["REQ-005"]},
+      {"path": "backend/internal/transport/http/adminapi/test_authorizer_test.go", "changeType": "added", "purpose": "Explicit test-only allow-all fixture isolated from production package code.", "symbols": ["AllowAllAdminAuthorizer"], "requirementIds": ["REQ-005"]},
+      {"path": "packages/api-client/src/generated/admin/index.ts", "changeType": "modified", "purpose": "Generated TypeScript client for corrected auth contract.", "symbols": [], "requirementIds": ["REQ-004"]},
+      {"path": "packages/api-client/src/generated/admin/model/adminSessionPrincipal.ts", "changeType": "added", "purpose": "Generated private current-session Principal model.", "symbols": ["AdminSessionPrincipal"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/api-client/src/generated/admin/model/adminSessionView.ts", "changeType": "modified", "purpose": "Use private Principal in generated Session view.", "symbols": ["AdminSessionView"], "requirementIds": ["REQ-004"]},
+      {"path": "packages/api-client/src/generated/admin/model/index.ts", "changeType": "modified", "purpose": "Export generated AdminSessionPrincipal model.", "symbols": [], "requirementIds": ["REQ-004"]}
+    ],
+    "commits": [
+      {"sha": "e3df2227d16f2d642064cb14a14aef11c54b7c59", "subject": "feat(identity): enforce admin HTTP security and POI permissions", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "HTTP security and pre-decode Router race", "command": "cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi", "status": "passed", "exitCode": 0, "actual": "Both packages passed under race in 4.226s and 5.397s.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Identity strict-handler race", "command": "cd backend && go test -count=1 -race ./internal/transport/http/adminapi -run 'Test.*(Identity|Login|Session|Activate|Reset|Password)'", "status": "passed", "exitCode": 0, "actual": "Focused identity strict-handler tests passed under race in 4.429s.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Authorization and unavailable-handler race", "command": "cd backend && go test -count=1 -race ./internal/transport/http/openapi ./internal/transport/http/adminapi -run 'Test.*(Permission|Authorization|Security|Unavailable)'", "status": "passed", "exitCode": 0, "actual": "Both focused authorization packages passed under race in 1.439s and 1.412s.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-004", "name": "Fresh race, generated-contract and whitespace gates", "command": "(cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi ./internal/transport/http/adminapi) && make api-check && git diff --check", "status": "passed", "exitCode": 0, "actual": "All three fresh race packages passed (3.320s, 4.443s and 29.856s); deterministic Go/TypeScript regeneration and whitespace gates also passed without secret output.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "The reusable security and strict handlers are not yet reachable from production bootstrap.", "severity": "medium", "mitigation": "Ticket 08 owns validated production config/secrets and final assembly; existing production path remains fail-closed meanwhile."},
+    {"id": "RISK-002", "description": "Identity management operations intentionally still return IDENTITY_UNAVAILABLE.", "severity": "low", "mitigation": "Ticket 07 implements management handlers before Ticket 08 exposes the complete IAM assembly."}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Implement administrator/RBAC management, adminctl, audit and reconciliation.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md"},
+    {"id": "FOLLOW-002", "description": "Wire validated production identity HTTP assembly and end-to-end verification.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:e3df2227d16f2d642064cb14a14aef11c54b7c59", "summary": "Ticket 06 implementation and committed tests; fresh validation commands are recorded in this result.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "4fb55f2cfc5fc883b9da02f58e5d98b603c363ce",
+    "implementationHead": "e3df2227d16f2d642064cb14a14aef11c54b7c59",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-12T12:34:00Z"
+  }
+}
