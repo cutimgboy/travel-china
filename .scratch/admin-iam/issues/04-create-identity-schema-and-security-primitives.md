@@ -1,6 +1,6 @@
 # 建立 identity schema 与安全原语
 
-Status: claimed
+Status: resolved
 
 Type: database
 
@@ -33,4 +33,4 @@ Blocked by: 03
 
 ## Answer
 
-待实现、验证并封存后填写。
+已建立 migration 00012 的无外键 identity 九表、八项权限与两个受保护内置角色，兼容扩展并可精确回滚 `platform.audit_log`。已交付纯领域状态机与权限并集、受限 Argon2id PHC、虚拟哈希、并发控制，以及默认格式化和 JSON/Text 均不可泄漏的 Session/一次性 token 与 HMAC key rotation 原语；PostgreSQL up/down/up、全库无外键和 race 测试通过。
