@@ -67,6 +67,7 @@ import type {
   RevokeAllAdminSessionsHeaders,
   Role,
   RolePage,
+  SessionApiErrorResponse,
   UpdateAdminHeaders,
   UpdateAdminRequest,
   UpdatePoiHeaders,
@@ -1405,7 +1406,7 @@ export type getAdminSessionResponse200 = {
 };
 
 export type getAdminSessionResponse401 = {
-  data: ApiErrorResponse;
+  data: SessionApiErrorResponse;
   status: 401;
 };
 
@@ -1451,8 +1452,13 @@ export type listAdminSessionsResponse200 = {
   status: 200;
 };
 
-export type listAdminSessionsResponse401 = {
+export type listAdminSessionsResponse400 = {
   data: ApiErrorResponse;
+  status: 400;
+};
+
+export type listAdminSessionsResponse401 = {
+  data: SessionApiErrorResponse;
   status: 401;
 };
 
@@ -1470,6 +1476,7 @@ export type listAdminSessionsResponseSuccess = listAdminSessionsResponse200 & {
   headers: Headers;
 };
 export type listAdminSessionsResponseError = (
+  | listAdminSessionsResponse400
   | listAdminSessionsResponse401
   | listAdminSessionsResponse403
   | listAdminSessionsResponse503
@@ -1515,7 +1522,7 @@ export type revokeAllAdminSessionsResponse200 = {
 };
 
 export type revokeAllAdminSessionsResponse401 = {
-  data: ApiErrorResponse;
+  data: SessionApiErrorResponse;
   status: 401;
 };
 
@@ -1568,7 +1575,7 @@ export type revokeAdminSessionResponse200 = {
 };
 
 export type revokeAdminSessionResponse401 = {
-  data: ApiErrorResponse;
+  data: SessionApiErrorResponse;
   status: 401;
 };
 
@@ -1622,7 +1629,7 @@ export type changeAdminPasswordResponse200 = {
 };
 
 export type changeAdminPasswordResponse401 = {
-  data: ApiErrorResponse;
+  data: SessionApiErrorResponse;
   status: 401;
 };
 

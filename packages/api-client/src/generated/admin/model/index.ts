@@ -117,6 +117,7 @@ export * from "./revokeAdminSessionHeaders.ts";
 export * from "./revokeAllAdminSessionsHeaders.ts";
 export * from "./role.ts";
 export * from "./rolePage.ts";
+export * from "./sessionApiErrorResponse.ts";
 export * from "./shoppingPoiDetails.ts";
 export * from "./shoppingPoiDetailsCategory.ts";
 export * from "./updateAdminHeaders.ts";

@@ -413,7 +413,7 @@ paths:
       operationId: getAdminSession
       responses:
         "200": { description: Current session, content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } } }
-        "401": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/SessionApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/auth/sessions:
@@ -422,7 +422,8 @@ paths:
       parameters: [ { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" } ]
       responses:
         "200": { description: Current administrator sessions, content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionPage" } } } }
-        "401": { $ref: "#/components/responses/ApiError" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/SessionApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
     delete:
@@ -430,7 +431,7 @@ paths:
       parameters: [ { $ref: "#/components/parameters/CsrfToken" } ]
       responses:
         "200": { description: All sessions revoked, headers: { Set-Cookie: { schema: { type: string } } } }
-        "401": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/SessionApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/auth/sessions/{sessionId}:
@@ -439,7 +440,7 @@ paths:
       parameters: [ { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/CsrfToken" } ]
       responses:
         "200": { description: Session revoked, headers: { Set-Cookie: { schema: { type: string } } } }
-        "401": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/SessionApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/auth/change-password:
@@ -451,7 +452,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ChangePasswordRequest" } } }
       responses:
         "200": { description: Password changed, headers: { Set-Cookie: { schema: { type: string } } } }
-        "401": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/SessionApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "503": { $ref: "#/components/responses/ApiError" }
@@ -589,6 +590,15 @@ components:
   responses:
     ApiError:
       description: Stable machine-readable error response.
+      content:
+        application/problem+json:
+          schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }
+    SessionApiError:
+      description: Stable machine-readable Session error response.
+      headers:
+        Set-Cookie:
+          description: Session Cookie deletion header when the Session became invalid.
+          schema: { type: string }
       content:
         application/problem+json:
           schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }

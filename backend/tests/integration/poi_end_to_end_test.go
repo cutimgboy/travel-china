@@ -24,6 +24,7 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	contentpostgres "github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	identitydomain "github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
@@ -253,7 +254,7 @@ func newPOIE2EServer(t *testing.T, pool *pgxpool.Pool, poiService *poi.Service, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	admin, err := transportopenapi.NewAdminRouter(adminDocument, admintransport.NewHandler(poiService, admintransport.AllowAllAdminAuthorizer{Actor: actor}, importService), transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }), nil)
+	admin, err := transportopenapi.NewAdminRouter(adminDocument, admintransport.NewHandler(poiService, e2eAdminAuthorizer{actor: actor}, importService), transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,6 +277,12 @@ func newPOIE2EServer(t *testing.T, pool *pgxpool.Pool, poiService *poi.Service, 
 		}
 		public.ServeHTTP(writer, request)
 	})
+}
+
+type e2eAdminAuthorizer struct{ actor poi.Actor }
+
+func (a e2eAdminAuthorizer) Authorize(context.Context, identitydomain.PermissionCode) (poi.Actor, error) {
+	return a.actor, nil
 }
 
 func e2eImportMultipart(t *testing.T, workbook []byte) (*bytes.Reader, string) {

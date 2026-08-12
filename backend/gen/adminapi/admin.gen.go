@@ -350,6 +350,9 @@ type Version = int64
 // ApiError defines model for ApiError.
 type ApiError = ErrorResponse
 
+// SessionApiError defines model for SessionApiError.
+type SessionApiError = ErrorResponse
+
 // ListAdminsParams defines parameters for ListAdmins.
 type ListAdminsParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3639,6 +3642,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 
 type ApiErrorApplicationProblemPlusJSONResponse ErrorResponse
 
+type SessionApiErrorResponseHeaders struct {
+	SetCookie *string
+}
+type SessionApiErrorApplicationProblemPlusJSONResponse struct {
+	Body ErrorResponse
+
+	Headers SessionApiErrorResponseHeaders
+}
+
 type ListAdminsRequestObject struct {
 	Params ListAdminsParams
 }
@@ -4570,22 +4582,27 @@ func (response ChangeAdminPassword200Response) VisitChangeAdminPasswordResponse(
 }
 
 type ChangeAdminPassword401ApplicationProblemPlusJSONResponse struct {
-	ApiErrorApplicationProblemPlusJSONResponse
+	SessionApiErrorApplicationProblemPlusJSONResponse
 }
 
 func (response ChangeAdminPassword401ApplicationProblemPlusJSONResponse) VisitChangeAdminPasswordResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type ChangeAdminPassword403ApplicationProblemPlusJSONResponse ErrorResponse
+type ChangeAdminPassword403ApplicationProblemPlusJSONResponse struct {
+	ApiErrorApplicationProblemPlusJSONResponse
+}
 
 func (response ChangeAdminPassword403ApplicationProblemPlusJSONResponse) VisitChangeAdminPasswordResponse(w http.ResponseWriter) error {
 
@@ -4785,22 +4802,27 @@ func (response GetAdminSession200JSONResponse) VisitGetAdminSessionResponse(w ht
 }
 
 type GetAdminSession401ApplicationProblemPlusJSONResponse struct {
-	ApiErrorApplicationProblemPlusJSONResponse
+	SessionApiErrorApplicationProblemPlusJSONResponse
 }
 
 func (response GetAdminSession401ApplicationProblemPlusJSONResponse) VisitGetAdminSessionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type GetAdminSession403ApplicationProblemPlusJSONResponse ErrorResponse
+type GetAdminSession403ApplicationProblemPlusJSONResponse struct {
+	ApiErrorApplicationProblemPlusJSONResponse
+}
 
 func (response GetAdminSession403ApplicationProblemPlusJSONResponse) VisitGetAdminSessionResponse(w http.ResponseWriter) error {
 
@@ -4853,22 +4875,27 @@ func (response RevokeAllAdminSessions200Response) VisitRevokeAllAdminSessionsRes
 }
 
 type RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse struct {
-	ApiErrorApplicationProblemPlusJSONResponse
+	SessionApiErrorApplicationProblemPlusJSONResponse
 }
 
 func (response RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse) VisitRevokeAllAdminSessionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type RevokeAllAdminSessions403ApplicationProblemPlusJSONResponse ErrorResponse
+type RevokeAllAdminSessions403ApplicationProblemPlusJSONResponse struct {
+	ApiErrorApplicationProblemPlusJSONResponse
+}
 
 func (response RevokeAllAdminSessions403ApplicationProblemPlusJSONResponse) VisitRevokeAllAdminSessionsResponse(w http.ResponseWriter) error {
 
@@ -4918,17 +4945,36 @@ func (response ListAdminSessions200JSONResponse) VisitListAdminSessionsResponse(
 	return err
 }
 
-type ListAdminSessions401ApplicationProblemPlusJSONResponse struct {
+type ListAdminSessions400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
 
-func (response ListAdminSessions401ApplicationProblemPlusJSONResponse) VisitListAdminSessionsResponse(w http.ResponseWriter) error {
+func (response ListAdminSessions400ApplicationProblemPlusJSONResponse) VisitListAdminSessionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminSessions401ApplicationProblemPlusJSONResponse struct {
+	SessionApiErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminSessions401ApplicationProblemPlusJSONResponse) VisitListAdminSessionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
@@ -4988,22 +5034,27 @@ func (response RevokeAdminSession200Response) VisitRevokeAdminSessionResponse(w 
 }
 
 type RevokeAdminSession401ApplicationProblemPlusJSONResponse struct {
-	ApiErrorApplicationProblemPlusJSONResponse
+	SessionApiErrorApplicationProblemPlusJSONResponse
 }
 
 func (response RevokeAdminSession401ApplicationProblemPlusJSONResponse) VisitRevokeAdminSessionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.SetCookie != nil {
+		w.Header().Set("Set-Cookie", fmt.Sprint(*response.Headers.SetCookie))
+	}
 	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
 
-type RevokeAdminSession403ApplicationProblemPlusJSONResponse ErrorResponse
+type RevokeAdminSession403ApplicationProblemPlusJSONResponse struct {
+	ApiErrorApplicationProblemPlusJSONResponse
+}
 
 func (response RevokeAdminSession403ApplicationProblemPlusJSONResponse) VisitRevokeAdminSessionResponse(w http.ResponseWriter) error {
 

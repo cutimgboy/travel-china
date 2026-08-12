@@ -100,6 +100,63 @@ func TestAdminRouterMapsHTTPBoundaryFailuresWithoutExposingReason(t *testing.T) 
 	}
 }
 
+// This catches infrastructure failures from Session resolution being
+// misclassified as an invalid bearer, which would clear a still-valid Cookie.
+func TestAdminRouterDistinguishesInvalidSessionFromUnexpectedResolveFailure(t *testing.T) {
+	t.Parallel()
+	storageErr := errors.New("storage unavailable with private marker")
+	for name, testCase := range map[string]struct {
+		resolveErr   error
+		wantStatus   int
+		wantCode     string
+		wantCookie   bool
+		wantReported bool
+	}{
+		"invalid Session": {resolveErr: &domain.Error{Code: domain.CodeSessionInvalid}, wantStatus: http.StatusUnauthorized, wantCode: string(domain.CodeSessionInvalid), wantCookie: true},
+		"storage failure": {resolveErr: storageErr, wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantReported: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+			csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
+			token, _ := secret.GenerateSessionToken(strings.NewReader(strings.Repeat("s", secret.TokenBytes)))
+			boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: failingResolveAuthorization{err: testCase.resolveErr}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reporter := &recordingErrorReporter{}
+			handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), &recordingAdminStrictHandler{}, boundary, reporter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			handler = middleware.RequestID(handler)
+			request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/auth/session", nil)
+			request.Host = "admin.test"
+			request.Header.Set("Cookie", policy.Name()+"="+token.Expose())
+			recorder := httptest.NewRecorder()
+
+			handler.ServeHTTP(recorder, request)
+
+			wantMessage := "errors.internalError"
+			if testCase.wantStatus == http.StatusUnauthorized {
+				wantMessage = "errors.sessionInvalid"
+			}
+			assertProblem(t, recorder, testCase.wantStatus, testCase.wantCode, wantMessage)
+			if got := recorder.Header().Get("Set-Cookie"); (got != "") != testCase.wantCookie {
+				t.Fatalf("Set-Cookie = %q, wantCookie=%v", got, testCase.wantCookie)
+			}
+			if (reporter.calls != 0) != testCase.wantReported {
+				t.Fatalf("reporter calls = %d, wantReported=%v", reporter.calls, testCase.wantReported)
+			}
+			if testCase.wantReported && !errors.Is(reporter.err, storageErr) {
+				t.Fatalf("reported error = %v, want wrapped storage error", reporter.err)
+			}
+			if strings.Contains(recorder.Body.String(), "private marker") {
+				t.Fatalf("response leaked storage error: %s", recorder.Body.String())
+			}
+		})
+	}
+}
+
 func TestAdminRouterAppliesAuthenticationStreamCapBeforeGeneratedDecode(t *testing.T) {
 	t.Parallel()
 	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
@@ -422,6 +479,25 @@ func (inertAuthorization) Resolve(context.Context, secret.SessionToken, identity
 }
 func (inertAuthorization) RecordDenied(context.Context, domain.AdminPrincipal, domain.PermissionCode, identityapp.RequestMetadata) error {
 	return nil
+}
+
+type failingResolveAuthorization struct{ err error }
+
+func (a failingResolveAuthorization) Resolve(context.Context, secret.SessionToken, identityapp.RequestMetadata) (domain.AdminPrincipal, identityapp.SessionView, error) {
+	return domain.AdminPrincipal{}, identityapp.SessionView{}, a.err
+}
+func (failingResolveAuthorization) RecordDenied(context.Context, domain.AdminPrincipal, domain.PermissionCode, identityapp.RequestMetadata) error {
+	return nil
+}
+
+type recordingErrorReporter struct {
+	calls int
+	err   error
+}
+
+func (r *recordingErrorReporter) ReportUnexpected(_ context.Context, _ string, err error) {
+	r.calls++
+	r.err = err
 }
 
 type countingInfiniteReader struct {

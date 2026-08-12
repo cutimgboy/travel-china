@@ -62,6 +62,66 @@ func TestIdentityAuthHandlerCurrentAndListSessionsUsePrivateContext(t *testing.T
 	}
 }
 
+// This catches ListAdminSessions returning every Session, repeating page
+// boundaries, or accepting forged/cross-administrator cursors.
+func TestIdentityAuthHandlerPaginatesOwnSessionsWithBoundSignedCursor(t *testing.T) {
+	t.Parallel()
+	fixture := newIdentityAuthFixture(t)
+	third := identityapp.SessionView{ID: uuid.MustParse("20000000-0000-0000-0000-000000000003"), LastSeenAt: fixture.sessions[1].LastSeenAt.Add(-time.Minute), IdleExpiresAt: fixture.sessions[1].IdleExpiresAt, AbsoluteExpiresAt: fixture.sessions[1].AbsoluteExpiresAt}
+	fixture.authentication.sessions = append(fixture.authentication.sessions, third)
+	limit := generated.Limit(1)
+
+	firstResponse, err := fixture.handler.ListAdminSessions(fixture.securityContext(), generated.ListAdminSessionsRequestObject{Params: generated.ListAdminSessionsParams{Limit: &limit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := firstResponse.(generated.ListAdminSessions200JSONResponse)
+	if len(first.Items) != 1 || first.NextCursor == nil || first.Limit != 1 {
+		t.Fatalf("first page = %#v", first)
+	}
+	// The cursor keyset must remain usable if its boundary Session is revoked
+	// between requests; it must not depend on finding that row again.
+	fixture.authentication.sessions = fixture.authentication.sessions[1:]
+	cursor := generated.Cursor(*first.NextCursor)
+	secondResponse, err := fixture.handler.ListAdminSessions(fixture.securityContext(), generated.ListAdminSessionsRequestObject{Params: generated.ListAdminSessionsParams{Limit: &limit, Cursor: &cursor}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := secondResponse.(generated.ListAdminSessions200JSONResponse)
+	if len(second.Items) != 1 || second.Items[0].Id == first.Items[0].Id || second.NextCursor == nil {
+		t.Fatalf("second page = %#v after %#v", second, first)
+	}
+	secondCursor := generated.Cursor(*second.NextCursor)
+	thirdResponse, err := fixture.handler.ListAdminSessions(fixture.securityContext(), generated.ListAdminSessionsRequestObject{Params: generated.ListAdminSessionsParams{Limit: &limit, Cursor: &secondCursor}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	thirdPage := thirdResponse.(generated.ListAdminSessions200JSONResponse)
+	if len(thirdPage.Items) != 1 || thirdPage.Items[0].Id == first.Items[0].Id || thirdPage.Items[0].Id == second.Items[0].Id || thirdPage.NextCursor != nil {
+		t.Fatalf("third page = %#v", thirdPage)
+	}
+
+	for name, value := range map[string]string{
+		"tampered":            *first.NextCursor + "x",
+		"other administrator": fixture.cursor.Encode(uuid.MustParse("10000000-0000-0000-0000-000000000099"), fixture.sessions[0]),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cursor := generated.Cursor(value)
+			response, err := fixture.handler.ListAdminSessions(fixture.securityContext(), generated.ListAdminSessionsRequestObject{Params: generated.ListAdminSessionsParams{Limit: &limit, Cursor: &cursor}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorder := httptest.NewRecorder()
+			if err := response.VisitListAdminSessionsResponse(recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"field":"cursor"`) {
+				t.Fatalf("invalid cursor response = %d %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
+
 func TestIdentityAuthHandlerClearsOnlyCurrentRevocationAndGlobalCredentialChanges(t *testing.T) {
 	t.Parallel()
 	fixture := newIdentityAuthFixture(t)
@@ -125,6 +185,79 @@ func TestIdentityAuthHandlerMapsStableErrorsAndReportsUnexpectedWithoutSecret(t 
 	}
 }
 
+// This catches revocation/expiry between the HTTP boundary Resolve and the
+// protected strict operation being surfaced as a 500 without deleting Cookie.
+func TestIdentityAuthHandlerMapsProtectedSessionRaceToClearing401Visitors(t *testing.T) {
+	t.Parallel()
+	for name, invoke := range map[string]func(identityAuthFixture) (int, string, string, error){
+		"current": func(f identityAuthFixture) (int, string, string, error) {
+			f.authentication.currentErr = &domain.Error{Code: domain.CodeSessionInvalid}
+			response, err := f.handler.GetAdminSession(f.securityContext(), generated.GetAdminSessionRequestObject{})
+			if err != nil {
+				return 0, "", "", err
+			}
+			recorder := httptest.NewRecorder()
+			err = response.VisitGetAdminSessionResponse(recorder)
+			return recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String(), err
+		},
+		"list": func(f identityAuthFixture) (int, string, string, error) {
+			f.authentication.listErr = &domain.Error{Code: domain.CodeSessionInvalid}
+			response, err := f.handler.ListAdminSessions(f.securityContext(), generated.ListAdminSessionsRequestObject{})
+			if err != nil {
+				return 0, "", "", err
+			}
+			recorder := httptest.NewRecorder()
+			err = response.VisitListAdminSessionsResponse(recorder)
+			return recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String(), err
+		},
+		"revoke": func(f identityAuthFixture) (int, string, string, error) {
+			f.authentication.revokeErr = &domain.Error{Code: domain.CodeSessionInvalid}
+			response, err := f.handler.RevokeAdminSession(f.securityContext(), generated.RevokeAdminSessionRequestObject{SessionId: f.sessions[1].ID})
+			if err != nil {
+				return 0, "", "", err
+			}
+			recorder := httptest.NewRecorder()
+			err = response.VisitRevokeAdminSessionResponse(recorder)
+			return recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String(), err
+		},
+		"revoke all": func(f identityAuthFixture) (int, string, string, error) {
+			f.authentication.revokeAllErr = &domain.Error{Code: domain.CodeSessionInvalid}
+			response, err := f.handler.RevokeAllAdminSessions(f.securityContext(), generated.RevokeAllAdminSessionsRequestObject{})
+			if err != nil {
+				return 0, "", "", err
+			}
+			recorder := httptest.NewRecorder()
+			err = response.VisitRevokeAllAdminSessionsResponse(recorder)
+			return recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String(), err
+		},
+		"change password": func(f identityAuthFixture) (int, string, string, error) {
+			f.authentication.changeErr = &domain.Error{Code: domain.CodeSessionInvalid}
+			current, next := "current password value", "a new password value"
+			response, err := f.handler.ChangeAdminPassword(f.securityContext(), generated.ChangeAdminPasswordRequestObject{Body: &generated.ChangePasswordRequest{CurrentPassword: &current, NewPassword: &next}})
+			if err != nil {
+				return 0, "", "", err
+			}
+			recorder := httptest.NewRecorder()
+			err = response.VisitChangeAdminPasswordResponse(recorder)
+			return recorder.Code, recorder.Header().Get("Set-Cookie"), recorder.Body.String(), err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newIdentityAuthFixture(t)
+			status, cookie, body, err := invoke(fixture)
+			if err != nil {
+				t.Fatalf("strict response visitor: %v", err)
+			}
+			if status != http.StatusUnauthorized || cookie != fixture.cookie.ClearHeader() {
+				t.Fatalf("status/Cookie = %d/%q, want 401/%q; body=%s", status, cookie, fixture.cookie.ClearHeader(), body)
+			}
+			if !strings.Contains(body, `"code":"SESSION_INVALID"`) {
+				t.Fatalf("problem body = %s", body)
+			}
+		})
+	}
+}
+
 func TestRequestMetadataUsesTrustedContextAndBoundsUserAgent(t *testing.T) {
 	t.Parallel()
 	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", nil)
@@ -170,6 +303,11 @@ type fakeAuthentication struct {
 	principal       domain.AdminPrincipal
 	sessions        []identityapp.SessionView
 	loginErr        error
+	currentErr      error
+	listErr         error
+	revokeErr       error
+	revokeAllErr    error
+	changeErr       error
 	loginCommand    identityapp.LoginCommand
 	activateCommand identityapp.ActivateCommand
 	resetCommand    identityapp.ResetPasswordCommand
@@ -183,19 +321,19 @@ func (f *fakeAuthentication) ResolveSession(context.Context, secret.SessionToken
 	return f.principal, f.sessions[0], nil
 }
 func (f *fakeAuthentication) CurrentSession(context.Context, domain.AdminPrincipal) (identityapp.SessionView, error) {
-	return f.sessions[0], nil
+	return f.sessions[0], f.currentErr
 }
 func (f *fakeAuthentication) ListOwnSessions(context.Context, domain.AdminPrincipal) ([]identityapp.SessionView, error) {
-	return append([]identityapp.SessionView(nil), f.sessions...), nil
+	return append([]identityapp.SessionView(nil), f.sessions...), f.listErr
 }
 func (f *fakeAuthentication) RevokeOwnSession(_ context.Context, principal domain.AdminPrincipal, id uuid.UUID) (identityapp.RevokeResult, error) {
-	return identityapp.RevokeResult{Revoked: true, Current: principal.SessionID == id}, nil
+	return identityapp.RevokeResult{Revoked: true, Current: principal.SessionID == id}, f.revokeErr
 }
-func (*fakeAuthentication) RevokeAllOwnSessions(context.Context, domain.AdminPrincipal) error {
-	return nil
+func (f *fakeAuthentication) RevokeAllOwnSessions(context.Context, domain.AdminPrincipal) error {
+	return f.revokeAllErr
 }
-func (*fakeAuthentication) ChangePassword(context.Context, domain.AdminPrincipal, identityapp.ChangePasswordCommand) error {
-	return nil
+func (f *fakeAuthentication) ChangePassword(context.Context, domain.AdminPrincipal, identityapp.ChangePasswordCommand) error {
+	return f.changeErr
 }
 func (f *fakeAuthentication) Activate(_ context.Context, command identityapp.ActivateCommand) error {
 	f.activateCommand = command
@@ -212,6 +350,7 @@ type identityAuthFixture struct {
 	security       *httpsecurity.Security
 	cookie         httpsecurity.CookiePolicy
 	csrf           *httpsecurity.CSRF
+	cursor         *SessionCursorCodec
 	token          secret.SessionToken
 	oneTime        secret.OneTimeToken
 	principal      domain.AdminPrincipal
@@ -229,9 +368,13 @@ func newIdentityAuthFixture(t *testing.T) identityAuthFixture {
 	catalog, _ := domain.DefaultPermissionCatalog()
 	principal, _ := domain.NewAdminPrincipal(uuid.MustParse("10000000-0000-0000-0000-000000000001"), "Operator", uuid.MustParse("20000000-0000-0000-0000-000000000001"), 7, []domain.RoleGrant{{ID: uuid.MustParse("30000000-0000-0000-0000-000000000001"), Code: "content_editor", Kind: domain.RoleCustom, Status: domain.RoleActive, Permissions: []domain.PermissionCode{domain.PermissionPOIRead, domain.PermissionPOIWrite}}}, catalog)
 	now := time.Unix(1000, 0).UTC()
-	sessions := []identityapp.SessionView{{ID: principal.SessionID, Current: true, CreatedAt: now, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(2 * time.Hour)}, {ID: uuid.MustParse("20000000-0000-0000-0000-000000000002"), CreatedAt: now, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(2 * time.Hour)}}
+	sessions := []identityapp.SessionView{{ID: principal.SessionID, Current: true, CreatedAt: now, LastSeenAt: now.Add(2 * time.Minute), IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(2 * time.Hour)}, {ID: uuid.MustParse("20000000-0000-0000-0000-000000000002"), CreatedAt: now, LastSeenAt: now.Add(time.Minute), IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(2 * time.Hour)}}
 	authentication := &fakeAuthentication{grant: identityapp.SessionGrant{Token: token, Session: sessions[0]}, principal: principal, sessions: sessions}
-	handler, err := NewIdentityAuthHandler(authentication, cookie, csrf)
+	cursorCodec, err := NewSessionCursorCodec([]byte(strings.Repeat("p", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := NewIdentityAuthHandler(authentication, cookie, csrf, cursorCodec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +382,7 @@ func newIdentityAuthFixture(t *testing.T) identityAuthFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return identityAuthFixture{handler: handler, authentication: authentication, security: security, cookie: cookie, csrf: csrf, token: token, oneTime: oneTime, principal: principal, sessions: sessions}
+	return identityAuthFixture{handler: handler, authentication: authentication, security: security, cookie: cookie, csrf: csrf, cursor: cursorCodec, token: token, oneTime: oneTime, principal: principal, sessions: sessions}
 }
 
 func (f identityAuthFixture) securityContext() context.Context {

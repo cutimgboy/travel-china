@@ -20,13 +20,14 @@ type IdentityAuthHandler struct {
 	authentication identityapp.Authentication
 	cookie         httpsecurity.CookiePolicy
 	csrf           *httpsecurity.CSRF
+	cursor         *SessionCursorCodec
 }
 
-func NewIdentityAuthHandler(authentication identityapp.Authentication, cookie httpsecurity.CookiePolicy, csrf *httpsecurity.CSRF) (*IdentityAuthHandler, error) {
-	if authentication == nil || cookie.Name() == "" || csrf == nil {
+func NewIdentityAuthHandler(authentication identityapp.Authentication, cookie httpsecurity.CookiePolicy, csrf *httpsecurity.CSRF, cursor *SessionCursorCodec) (*IdentityAuthHandler, error) {
+	if authentication == nil || cookie.Name() == "" || csrf == nil || cursor == nil {
 		return nil, errors.New("invalid identity auth handler dependency")
 	}
-	return &IdentityAuthHandler{authentication: authentication, cookie: cookie, csrf: csrf}, nil
+	return &IdentityAuthHandler{authentication: authentication, cookie: cookie, csrf: csrf, cursor: cursor}, nil
 }
 
 func (h *IdentityAuthHandler) Login(ctx context.Context, request generated.LoginRequestObject) (generated.LoginResponseObject, error) {
@@ -55,10 +56,13 @@ func (h *IdentityAuthHandler) Login(ctx context.Context, request generated.Login
 func (h *IdentityAuthHandler) GetAdminSession(ctx context.Context, _ generated.GetAdminSessionRequestObject) (generated.GetAdminSessionResponseObject, error) {
 	security, ok := httpsecurity.FromContext(ctx)
 	if !ok {
-		return generated.GetAdminSession401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeSessionInvalid))}, nil
+		return generated.GetAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
 	current, err := h.authentication.CurrentSession(ctx, security.Principal)
 	if err != nil {
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return generated.GetAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
+		}
 		return nil, err
 	}
 	return generated.GetAdminSession200JSONResponse(sessionView(security.Principal, current, h.csrf.Issue(security.Bearer))), nil
@@ -67,30 +71,66 @@ func (h *IdentityAuthHandler) GetAdminSession(ctx context.Context, _ generated.G
 func (h *IdentityAuthHandler) ListAdminSessions(ctx context.Context, request generated.ListAdminSessionsRequestObject) (generated.ListAdminSessionsResponseObject, error) {
 	security, ok := httpsecurity.FromContext(ctx)
 	if !ok {
-		return generated.ListAdminSessions401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeSessionInvalid))}, nil
+		return generated.ListAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
 	values, err := h.authentication.ListOwnSessions(ctx, security.Principal)
 	if err != nil {
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return generated.ListAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
+		}
 		return nil, err
 	}
-	limit := len(values)
+	limit := 20
 	if request.Params.Limit != nil {
 		limit = *request.Params.Limit
 	}
-	items := make([]generated.AdminSession, len(values))
-	for i, value := range values {
+	if limit < 1 || limit > 100 {
+		return generated.ListAdminSessions400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityCursorProblem(ctx))}, nil
+	}
+	start := 0
+	if request.Params.Cursor != nil {
+		after, err := h.cursor.Decode(*request.Params.Cursor, security.Principal.AdminID)
+		if err != nil {
+			return generated.ListAdminSessions400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityCursorProblem(ctx))}, nil
+		}
+		start = sessionCursorStart(values, after)
+	}
+	end := min(start+limit, len(values))
+	items := make([]generated.AdminSession, end-start)
+	for i, value := range values[start:end] {
 		items[i] = generated.AdminSession{Id: value.ID, Current: value.Current, IdleExpiresAt: value.IdleExpiresAt, AbsoluteExpiresAt: value.AbsoluteExpiresAt}
 	}
-	return generated.ListAdminSessions200JSONResponse{Items: items, Limit: limit}, nil
+	response := generated.ListAdminSessions200JSONResponse{Items: items, Limit: limit}
+	if end < len(values) {
+		next := h.cursor.Encode(security.Principal.AdminID, values[end-1])
+		response.NextCursor = &next
+	}
+	return response, nil
+}
+
+func sessionCursorStart(values []identityapp.SessionView, after sessionCursor) int {
+	for i, value := range values {
+		if value.LastSeenAt.Before(after.LastSeenAt) || value.LastSeenAt.Equal(after.LastSeenAt) && value.ID.String() > after.SessionID.String() {
+			return i
+		}
+	}
+	return len(values)
+}
+
+func identityCursorProblem(ctx context.Context) generated.ErrorResponse {
+	return generated.ErrorResponse{RequestId: requestIDFromContext(ctx), Code: "INVALID_REQUEST", MessageKey: "errors.invalidRequest", FieldErrors: []generated.FieldError{{Field: "cursor", Code: "INVALID"}}, Retryable: false}
 }
 
 func (h *IdentityAuthHandler) RevokeAdminSession(ctx context.Context, request generated.RevokeAdminSessionRequestObject) (generated.RevokeAdminSessionResponseObject, error) {
 	security, ok := httpsecurity.FromContext(ctx)
 	if !ok {
-		return generated.RevokeAdminSession401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeSessionInvalid))}, nil
+		return generated.RevokeAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
 	result, err := h.authentication.RevokeOwnSession(ctx, security.Principal, uuid.UUID(request.SessionId))
 	if err != nil {
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return generated.RevokeAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
+		}
 		return nil, err
 	}
 	response := generated.RevokeAdminSession200Response{}
@@ -104,9 +144,12 @@ func (h *IdentityAuthHandler) RevokeAdminSession(ctx context.Context, request ge
 func (h *IdentityAuthHandler) RevokeAllAdminSessions(ctx context.Context, _ generated.RevokeAllAdminSessionsRequestObject) (generated.RevokeAllAdminSessionsResponseObject, error) {
 	security, ok := httpsecurity.FromContext(ctx)
 	if !ok {
-		return generated.RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeSessionInvalid))}, nil
+		return generated.RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
 	if err := h.authentication.RevokeAllOwnSessions(ctx, security.Principal); err != nil {
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return generated.RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
+		}
 		return nil, err
 	}
 	clear := h.cookie.ClearHeader()
@@ -116,7 +159,7 @@ func (h *IdentityAuthHandler) RevokeAllAdminSessions(ctx context.Context, _ gene
 func (h *IdentityAuthHandler) ChangeAdminPassword(ctx context.Context, request generated.ChangeAdminPasswordRequestObject) (generated.ChangeAdminPasswordResponseObject, error) {
 	security, ok := httpsecurity.FromContext(ctx)
 	if !ok {
-		return generated.ChangeAdminPassword401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeSessionInvalid))}, nil
+		return generated.ChangeAdminPassword401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
 	if request.Body == nil || request.Body.CurrentPassword == nil || request.Body.NewPassword == nil {
 		return generated.ChangeAdminPassword422ApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodePasswordPolicyViolation)), nil
@@ -127,8 +170,11 @@ func (h *IdentityAuthHandler) ChangeAdminPassword(ctx context.Context, request g
 		return generated.ChangeAdminPassword422ApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodePasswordPolicyViolation)), nil
 	}
 	if err := h.authentication.ChangePassword(ctx, security.Principal, identityapp.ChangePasswordCommand{CurrentPassword: current, NewPassword: next, Metadata: security.Metadata}); err != nil {
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return generated.ChangeAdminPassword401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
+		}
 		if domain.IsCode(err, domain.CodeInvalidCredentials) {
-			return generated.ChangeAdminPassword401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodeInvalidCredentials))}, nil
+			return generated.ChangeAdminPassword401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: generated.SessionApiErrorApplicationProblemPlusJSONResponse{Body: identityProblem(ctx, domain.CodeInvalidCredentials)}}, nil
 		}
 		if domain.IsCode(err, domain.CodePasswordPolicyViolation) {
 			return generated.ChangeAdminPassword422ApplicationProblemPlusJSONResponse(identityProblem(ctx, domain.CodePasswordPolicyViolation)), nil
@@ -137,6 +183,11 @@ func (h *IdentityAuthHandler) ChangeAdminPassword(ctx context.Context, request g
 	}
 	clear := h.cookie.ClearHeader()
 	return generated.ChangeAdminPassword200Response{Headers: generated.ChangeAdminPassword200ResponseHeaders{SetCookie: &clear}}, nil
+}
+
+func (h *IdentityAuthHandler) sessionInvalid(ctx context.Context) generated.SessionApiErrorApplicationProblemPlusJSONResponse {
+	clear := h.cookie.ClearHeader()
+	return generated.SessionApiErrorApplicationProblemPlusJSONResponse{Body: identityProblem(ctx, domain.CodeSessionInvalid), Headers: generated.SessionApiErrorResponseHeaders{SetCookie: &clear}}
 }
 
 func (h *IdentityAuthHandler) Activate(ctx context.Context, request generated.ActivateRequestObject) (generated.ActivateResponseObject, error) {

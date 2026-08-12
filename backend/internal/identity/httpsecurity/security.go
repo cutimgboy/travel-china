@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cutimgboy/travel-china/backend/internal/identity/app"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 )
 
 const AuthenticationJSONLimit int64 = 16 << 10
@@ -13,14 +14,19 @@ const AuthenticationJSONLimit int64 = 16 << 10
 type FailureKind string
 
 const (
-	FailureSession FailureKind = "session"
-	FailureOrigin  FailureKind = "origin"
-	FailureRequest FailureKind = "request"
+	FailureSession  FailureKind = "session"
+	FailureOrigin   FailureKind = "origin"
+	FailureRequest  FailureKind = "request"
+	FailureInternal FailureKind = "internal"
 )
 
-type Failure struct{ Kind FailureKind }
+type Failure struct {
+	Kind  FailureKind
+	Cause error
+}
 
 func (f *Failure) Error() string { return "admin HTTP security rejected request" }
+func (f *Failure) Unwrap() error { return f.Cause }
 
 func IsFailure(err error, kind FailureKind) bool {
 	var failure *Failure
@@ -87,7 +93,10 @@ func (s *Security) Secure(request *http.Request, operation Operation) error {
 	metadata := s.metadata(request)
 	principal, session, err := s.authorization.Resolve(request.Context(), bearer, metadata)
 	if err != nil {
-		return &Failure{Kind: FailureSession}
+		if domain.IsCode(err, domain.CodeSessionInvalid) {
+			return &Failure{Kind: FailureSession}
+		}
+		return &Failure{Kind: FailureInternal, Cause: err}
 	}
 	*request = *request.WithContext(withContext(request.Context(), Context{Principal: principal, Session: session, Bearer: bearer, Metadata: metadata}))
 	if !safeMethod(request.Method) && !s.csrf.Verify(bearer, request.Header.Get("X-CSRF-Token")) {

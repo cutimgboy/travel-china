@@ -117,7 +117,7 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, sec
 	if err != nil {
 		return nil, err
 	}
-	return requireAdminSecurity(doc, operationRouter, normalizeAdminSecurity(security), capAdminImportRequestBody(isolatedRouter)), nil
+	return requireAdminSecurity(doc, operationRouter, normalizeAdminSecurity(security), reporter, capAdminImportRequestBody(isolatedRouter)), nil
 }
 
 func capAdminImportRequestBody(next http.Handler) http.Handler {
@@ -189,7 +189,7 @@ func normalizeAdminSecurity(value any) normalizedAdminSecurity {
 	}
 }
 
-func requireAdminSecurity(doc *openapi3.T, router routers.Router, security normalizedAdminSecurity, next http.Handler) http.Handler {
+func requireAdminSecurity(doc *openapi3.T, router routers.Router, security normalizedAdminSecurity, reporter ErrorReporter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		route, _, err := router.FindRoute(request)
 		if err != nil || route == nil || route.Operation == nil {
@@ -210,6 +210,11 @@ func requireAdminSecurity(doc *openapi3.T, router routers.Router, security norma
 					middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "SESSION_INVALID", "errors.sessionInvalid")
 				case httpsecurity.IsFailure(err, httpsecurity.FailureOrigin):
 					middleware.ErrorWriter(writer, request, http.StatusForbidden, "REQUEST_ORIGIN_REJECTED", "errors.requestOriginRejected")
+				case httpsecurity.IsFailure(err, httpsecurity.FailureInternal):
+					if reporter != nil {
+						reporter.ReportUnexpected(request.Context(), requestOperation(request), err)
+					}
+					writeInternalError(writer, request, err)
 				default:
 					middleware.ErrorWriter(writer, request, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 				}
