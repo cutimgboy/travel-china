@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/google/uuid"
 )
 
 func TestSessionTokenGenerationExposureAndDigest(t *testing.T) {
@@ -106,54 +104,72 @@ func TestOneTimeTokenReconstructsDeterministicallyFromPersistedState(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	rowID := uuid.MustParse("12345678-1234-4234-8234-123456789abc")
+	tokenID := bytes.Repeat([]byte{0x42}, TokenBytes)
 
-	first, err := codec.Reconstruct(rowID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	first, err := codec.Reconstruct(tokenID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}
-	replayed, err := codec.Reconstruct(rowID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	replayed, err := codec.Reconstruct(tokenID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Expose() != replayed.Expose() || first.Digest() != replayed.Digest() {
 		t.Fatalf("same persisted state produced different token: %q != %q", first.Expose(), replayed.Expose())
 	}
-	if first.ID() != rowID || first.KeyVersion() != 2 {
-		t.Fatalf("reconstructed identity = %s/v%d", first.ID(), first.KeyVersion())
+	if !bytes.Equal(first.TokenID(), tokenID) || len(first.TokenID()) != TokenBytes || first.KeyVersion() != 2 {
+		t.Fatalf("reconstructed token ID length = %d, key version = %d", len(first.TokenID()), first.KeyVersion())
 	}
 
-	changedPurpose, _ := codec.Reconstruct(rowID, 2, "activation", "admin-1|2026-08-12T09:00:00Z")
-	changedContext, _ := codec.Reconstruct(rowID, 2, "password_reset", "admin-2|2026-08-12T09:00:00Z")
-	changedKey, _ := codec.Reconstruct(rowID, 1, "password_reset", "admin-1|2026-08-12T09:00:00Z")
-	changedID, _ := codec.Reconstruct(uuid.MustParse("12345678-1234-4234-8234-123456789abd"), 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	changedPurpose, _ := codec.Reconstruct(tokenID, 2, "activation", "admin-1|2026-08-12T09:00:00Z")
+	changedContext, _ := codec.Reconstruct(tokenID, 2, "password_reset", "admin-2|2026-08-12T09:00:00Z")
+	changedKey, _ := codec.Reconstruct(tokenID, 1, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	changedTokenID := append([]byte(nil), tokenID...)
+	changedTokenID[TokenBytes-1]++
+	changedID, _ := codec.Reconstruct(changedTokenID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
 	for name, changed := range map[string]OneTimeToken{"purpose": changedPurpose, "context": changedContext, "key": changedKey, "id": changedID} {
 		if changed.Expose() == first.Expose() {
 			t.Errorf("changed %s produced same token", name)
 		}
 	}
-	if _, err := codec.Reconstruct(rowID, 99, "password_reset", "admin-1|2026-08-12T09:00:00Z"); !errors.Is(err, ErrInvalidToken) {
+	if _, err := codec.Reconstruct(tokenID, 99, "password_reset", "admin-1|2026-08-12T09:00:00Z"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("unknown persisted key version error = %v", err)
 	}
-	if _, err := codec.Reconstruct(uuid.Nil, 2, "password_reset", "context"); !errors.Is(err, ErrInvalidToken) {
-		t.Fatalf("zero persisted row ID error = %v", err)
+	if _, err := codec.Reconstruct(tokenID[:TokenBytes-1], 2, "password_reset", "context"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("short persisted token ID error = %v", err)
 	}
 }
 
-func TestIssuedOneTimeTokenUsesItsPersistableRowIDForReplay(t *testing.T) {
+func TestIssuedOneTimeTokenConsumesAndReplaysFullPersistedTokenID(t *testing.T) {
 	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
-	codec, _ := NewOneTimeTokenCodec(current, nil, bytes.NewReader(bytes.Repeat([]byte{0x44}, 16)))
+	randomID := bytes.Repeat([]byte{0x44}, TokenBytes)
+	reader := &countingReader{Reader: bytes.NewReader(randomID)}
+	codec, _ := NewOneTimeTokenCodec(current, nil, reader)
 	issued, err := codec.Issue("activation", "admin-1|issued-at")
 	if err != nil {
 		t.Fatal(err)
 	}
-	replayed, err := codec.Reconstruct(issued.ID(), issued.KeyVersion(), "activation", "admin-1|issued-at")
+	if reader.read != TokenBytes || !bytes.Equal(issued.TokenID(), randomID) {
+		t.Fatalf("Issue consumed %d bytes and token ID has %d bytes, want %d", reader.read, len(issued.TokenID()), TokenBytes)
+	}
+	replayed, err := codec.Reconstruct(issued.TokenID(), issued.KeyVersion(), "activation", "admin-1|issued-at")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if replayed.Expose() != issued.Expose() {
 		t.Fatalf("issued token cannot replay from row state: %q != %q", replayed.Expose(), issued.Expose())
 	}
+}
+
+type countingReader struct {
+	*bytes.Reader
+	read int
+}
+
+func (r *countingReader) Read(value []byte) (int, error) {
+	n, err := r.Reader.Read(value)
+	r.read += n
+	return n, err
 }
 
 func TestOneTimeTokenCodecAcceptsPreviousKeyAndRejectsUnknownOrTampered(t *testing.T) {

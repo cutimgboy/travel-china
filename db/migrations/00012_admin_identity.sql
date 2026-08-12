@@ -159,6 +159,7 @@ CREATE TABLE identity.admin_one_time_tokens (
     admin_id uuid NOT NULL,
     purpose text NOT NULL CHECK (purpose IN ('activation', 'password_reset')),
     key_version integer NOT NULL CHECK (key_version > 0),
+    token_id bytea NOT NULL CHECK (octet_length(token_id) = 32),
     token_digest bytea NOT NULL CHECK (octet_length(token_digest) = 32),
     idempotency_digest bytea NOT NULL CHECK (octet_length(idempotency_digest) = 32),
     issued_by_id uuid,
@@ -173,6 +174,7 @@ CREATE TABLE identity.admin_one_time_tokens (
 );
 
 CREATE UNIQUE INDEX admin_one_time_tokens_token_digest_uidx ON identity.admin_one_time_tokens (token_digest);
+CREATE UNIQUE INDEX admin_one_time_tokens_token_id_uidx ON identity.admin_one_time_tokens (token_id);
 CREATE UNIQUE INDEX admin_one_time_tokens_idempotency_digest_uidx ON identity.admin_one_time_tokens (idempotency_digest);
 CREATE INDEX admin_one_time_tokens_admin_id_idx ON identity.admin_one_time_tokens (admin_id);
 CREATE INDEX admin_one_time_tokens_issued_by_id_idx ON identity.admin_one_time_tokens (issued_by_id);

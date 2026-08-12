@@ -87,5 +87,5 @@
   ],
   "followUps": [{"id": "FOLLOW-001", "description": "Implement PostgreSQL administrator authentication and Session applications over these primitives.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"}],
   "evidence": [{"id": "EVID-001", "type": "git-commit", "ref": "git:a1f4742565e655e487e85d1916e2cbd03c4d3fcf", "summary": "Initial implementation and tests.", "redacted": false}, {"id": "EVID-002", "type": "git-commit", "ref": "git:87a8235b7d6b63b1923437403474b32a99f532d4", "summary": "Review-fix commit proves lossless rollback refusal, deterministic token reconstruction and terminal-state rehydration.", "redacted": false}],
-  "provenance": {"baseCommit": "021334ad673141eaa5834c0c0a296f290eb2801a", "implementationHead": "87a8235b7d6b63b1923437403474b32a99f532d4", "generatedBy": "Codex", "completedAt": "2026-08-12T09:54:00Z"}
+  "provenance": {"baseCommit": "6f4b74e31b85d17bb7c99ff58a3280f56359e2ab", "implementationHead": "87a8235b7d6b63b1923437403474b32a99f532d4", "generatedBy": "Codex", "completedAt": "2026-08-12T09:54:00Z"}
 }

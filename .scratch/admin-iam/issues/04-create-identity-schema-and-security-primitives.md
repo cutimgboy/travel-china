@@ -1,6 +1,6 @@
 # 建立 identity schema 与安全原语
 
-Status: resolved
+Status: claimed
 
 Type: database
 

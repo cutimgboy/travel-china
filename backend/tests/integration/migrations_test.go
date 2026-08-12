@@ -394,7 +394,7 @@ func assertAdminIdentitySchema(t testing.TB, ctx context.Context, db *sql.DB) {
 		"role_permissions":           {"role_id": "uuid", "permission_code": "text", "granted_by_id": "uuid", "granted_at": "timestamptz"},
 		"admin_role_assignments":     {"admin_id": "uuid", "role_id": "uuid", "assigned_by_id": "uuid", "assigned_at": "timestamptz"},
 		"admin_sessions":             {"id": "uuid", "admin_id": "uuid", "token_digest": "bytea", "issued_auth_version": "int8", "created_at": "timestamptz", "last_seen_at": "timestamptz", "idle_expires_at": "timestamptz", "absolute_expires_at": "timestamptz", "last_ip": "inet", "user_agent": "text", "revoked_at": "timestamptz", "revoked_reason": "text", "revoked_by_id": "uuid"},
-		"admin_one_time_tokens":      {"id": "uuid", "admin_id": "uuid", "purpose": "text", "key_version": "int4", "token_digest": "bytea", "idempotency_digest": "bytea", "issued_by_id": "uuid", "issued_at": "timestamptz", "expires_at": "timestamptz", "used_at": "timestamptz", "revoked_at": "timestamptz"},
+		"admin_one_time_tokens":      {"id": "uuid", "admin_id": "uuid", "purpose": "text", "key_version": "int4", "token_id": "bytea", "token_digest": "bytea", "idempotency_digest": "bytea", "issued_by_id": "uuid", "issued_at": "timestamptz", "expires_at": "timestamptz", "used_at": "timestamptz", "revoked_at": "timestamptz"},
 		"security_events":            {"id": "uuid", "event_kind": "text", "occurred_at": "timestamptz", "result": "text", "reason_code": "text", "target_admin_id": "uuid", "actor_admin_id": "uuid", "session_id": "uuid", "request_id": "text", "client_ip": "inet", "user_agent": "text", "subject_fingerprint": "bytea", "metadata": "jsonb"},
 	}
 	for table, expected := range columns {
@@ -425,6 +425,7 @@ func assertAdminIdentitySchema(t testing.TB, ctx context.Context, db *sql.DB) {
 		"identity.role_permissions_permission_code_idx", "identity.admin_role_assignments_role_id_idx",
 		"identity.admin_sessions_token_digest_uidx", "identity.admin_sessions_active_admin_idx",
 		"identity.admin_one_time_tokens_token_digest_uidx", "identity.admin_one_time_tokens_active_admin_purpose_idx",
+		"identity.admin_one_time_tokens_token_id_uidx",
 		"identity.security_events_target_admin_id_idx", "identity.security_events_request_id_idx",
 	} {
 		var exists bool
