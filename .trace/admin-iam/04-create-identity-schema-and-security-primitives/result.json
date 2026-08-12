@@ -7,22 +7,24 @@
   "taskId": "04-create-identity-schema-and-security-primitives",
   "title": "建立 identity schema、权限目录与安全原语",
   "outcome": "completed",
-  "summary": "Delivered migration 00012, exact permission and protected-role seeds, compatible identity audit expansion, pure IAM domain/RBAC behavior, bounded Argon2id, and non-leaking Session/one-time token primitives.",
+  "summary": "Delivered migration 00012 with lossless rollback refusal, exact permission and protected-role seeds, persisted-state rehydration, deterministic UUID-backed one-time token reconstruction, bounded Argon2id, and non-leaking secret primitives.",
   "contextCapsule": {
     "originalIntent": "Establish the data and security foundation needed by later Admin authentication and RBAC applications without implementing persistence applications, HTTP, CLI, or production assembly.",
     "deliveredBehavior": [
       "Migration 00012 creates nine foreign-key-free identity tables with row checks, access indexes, eight approved permissions, protected system/default roles, and four default POI permission relationships.",
-      "platform.audit_log supports nullable objects, Session and role snapshots, module/result/failure context, User-Agent and query summaries while old POI/import/job inserts remain valid; Down restores its exact prior columns, nullability and snapshot check.",
-      "Pure domain types enforce account, role, Session and one-time token transitions with stable typed errors and deterministic, default-deny effective permissions.",
+      "platform.audit_log supports nullable objects, Session and role snapshots, module/result/failure context, User-Agent and query summaries while old POI/import/job inserts remain valid; Down refuses without modification when an expanded audit row is not representable by the old shape, and otherwise restores the exact prior structure.",
+      "Pure domain types enforce account, role, Session and one-time token transitions and strictly rehydrate legal active/issued and revoked/used persisted states with stable typed errors.",
       "The code catalog registers exactly eight permissions, ignores stored system_only relationships, and gives active system administrators every current active catalog permission implicitly.",
       "Passwords use exact Unicode/byte policy and bounded Argon2id PHC parameters with constant-time comparison, rehash signaling, default concurrency two, injectable RNG and current-parameter virtual hashing.",
-      "Session and one-time tokens use 32 random bytes, base64url, SHA-256/HMAC digests, explicit purpose/context/key-version binding and current/previous key verification; token and HMAC key types redact fmt and reject JSON/Text serialization."
+      "Session tokens use 32 random bytes. One-time token issuance creates a CSPRNG UUIDv4 matching its persisted row ID, stores the key version, and deterministically reconstructs the same HMAC token from row ID, key version, purpose and immutable context; token and HMAC key types redact fmt and reject JSON/Text serialization."
     ],
     "keyDecisions": [
       {"decision": "Use explicit DROP TABLE statements instead of DROP SCHEMA CASCADE.", "reason": "The repository forbids cascade delete semantics and explicit rollback ordering proves the owned schema contents.", "alternativesConsidered": ["DROP SCHEMA CASCADE"]},
       {"decision": "Seed default role grants with nullable granted_by_id.", "reason": "The migration has no administrator account by design, and a role UUID must not masquerade as an actor reference.", "alternativesConsidered": ["Synthetic administrator actor", "Role UUID as actor"]},
       {"decision": "Reject over-bounded PHC inputs before invoking Argon2.", "reason": "Untrusted hashes must not control excessive memory, iterations, parallelism, salt/key sizes or parser allocation.", "alternativesConsidered": ["Trust all stored PHC parameters"]},
       {"decision": "Make HMAC key fields private and serialization-redacted like token values.", "reason": "fmt's default struct formatting otherwise exposes exported byte slices even without String methods.", "alternativesConsidered": ["Exported key bytes", "String-only redaction"]}
+      ,{"decision": "Reject migration Down when expanded audit rows cannot fit the old schema.", "reason": "Audit records are immutable and may not be silently discarded; a transactional explicit refusal preserves both data and version 12.", "alternativesConsidered": ["Delete incompatible rows", "Invent lossy object IDs or snapshots"]}
+      ,{"decision": "Use the one-time token row UUID as its stable token ID and persist key_version.", "reason": "The UUID and signing inputs are sufficient to deterministically reconstruct the same unexpired response without plaintext or reversible token storage.", "alternativesConsidered": ["Persist random 32-byte token ID", "Store plaintext or reversible token ciphertext"]}
     ],
     "invariants": [
       "No identity relation uses a database foreign key, REFERENCES clause or cascade delete.",
@@ -30,60 +32,53 @@
       "system_only permissions never become effective through stored ordinary role relationships.",
       "Secret bytes and HMAC key material are deliberately observable only at explicit Expose or constructor boundaries.",
       "Argon2 PHC parsing enforces defensive upper bounds before derivation and uses constant-time key comparison.",
-      "Migration Down must restore the original platform.audit_log shape and check before earlier migrations run."
+      "Migration Down must restore the original platform.audit_log shape only when lossless; otherwise it must fail transactionally and preserve all rows and version 12.",
+      "Persisted one-time token state must include the row UUID, purpose, key_version and immutable signing context needed to reconstruct the exact response token."
     ],
     "futureChangeGuidance": [
       "Ticket 05 should validate all UUID relationships and delegation/protection rules inside transactions before using these tables.",
-      "Construct one-time token context from immutable token ID, purpose, issuance context and key version consistently on issue and verify.",
+      "Construct and persist one-time token context from the row UUID, purpose, immutable issuance context and key version consistently on issue, replay and verify.",
       "Keep Session raw token values only at adapters; persist SessionToken.Digest and one-time token Digest values.",
       "When adding a permission, update both the code catalog and an explicit migration, and declare delegation policy."
     ],
     "unresolved": ["PostgreSQL applications, reconciliation jobs, HTTP/Cookie/CSRF behavior, CLI bootstrap and production wiring remain later-ticket work."]
   },
   "requirementResults": [
-    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Migration, seeds, indexes, audit compatibility and exact rollback passed real PostgreSQL up/down/up tests.", "evidenceRefs": ["EVID-001"]},
-    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Domain and exact permission catalog behavior passed focused and race tests.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "Migration, seeds, indexes, audit compatibility, lossless rollback refusal and normal up/down/up passed real PostgreSQL tests.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Domain, persisted terminal-state rehydration and exact permission catalog behavior passed focused and race tests.", "evidenceRefs": ["EVID-001", "EVID-002"]},
     {"requirementId": "REQ-003", "status": "satisfied", "summary": "Password policy, Argon2 PHC bounds, rehash, concurrency, RNG and virtual hash tests passed under race.", "evidenceRefs": ["EVID-001"]},
-    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Token generation, digests, binding/rotation and formatting/serialization leakage tests passed under race.", "evidenceRefs": ["EVID-001"]},
-    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Observed RED/GREEN cycles, fresh database/race checks and clean implementation commit were recorded.", "evidenceRefs": ["EVID-001"]}
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Token generation, deterministic persisted-state reconstruction, digests, binding/rotation and leakage tests passed under race.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Initial and review-fix RED/GREEN cycles, fresh database/race checks and trailer-bearing commits were recorded.", "evidenceRefs": ["EVID-001", "EVID-002"]}
   ],
   "acceptanceResults": [
-    {"acceptanceId": "AC-001", "status": "passed", "summary": "Fresh Testcontainers migration/no-FK run passed with version 12 and up/down/up.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Fresh Testcontainers run proved incompatible audit Down refusal retains row/version and compatible up/down/up succeeds.", "evidenceRefs": ["EVID-001", "EVID-002"]},
     {"acceptanceId": "AC-002", "status": "passed", "summary": "Static no-foreign-key and make db-test targets passed.", "evidenceRefs": ["EVID-001"]},
-    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused identity domain tests passed.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused identity domain tests including persisted terminal-state rehydration passed.", "evidenceRefs": ["EVID-001", "EVID-002"]},
     {"acceptanceId": "AC-004", "status": "passed", "summary": "Race-enabled password tests passed.", "evidenceRefs": ["EVID-001"]},
-    {"acceptanceId": "AC-005", "status": "passed", "summary": "Race-enabled secret generation, binding, rotation and leakage tests passed.", "evidenceRefs": ["EVID-001"]},
-    {"acceptanceId": "AC-006", "status": "passed", "summary": "All identity packages passed under race; vet, whitespace and trace validation passed.", "evidenceRefs": ["EVID-001"]}
+    {"acceptanceId": "AC-005", "status": "passed", "summary": "Race-enabled secret generation, deterministic reconstruction, binding, rotation and leakage tests passed.", "evidenceRefs": ["EVID-001", "EVID-002"]},
+    {"acceptanceId": "AC-006", "status": "passed", "summary": "All identity packages passed under race; vet, whitespace and trace validation passed after review fixes.", "evidenceRefs": ["EVID-001", "EVID-002"]}
   ],
   "changes": {
     "files": [
-      {"path": "backend/go.mod", "changeType": "modified", "purpose": "Promote x/crypto to a direct Argon2 dependency.", "symbols": [], "requirementIds": ["REQ-003"]},
-      {"path": "backend/internal/identity/domain/account.go", "changeType": "added", "purpose": "Account state and lifecycle invariants.", "symbols": ["AdminAccount", "NewAdminAccount"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/domain/domain_test.go", "changeType": "added", "purpose": "Domain, catalog, Principal and lifecycle behavioral coverage.", "symbols": [], "requirementIds": ["REQ-002", "REQ-005"]},
-      {"path": "backend/internal/identity/domain/errors.go", "changeType": "added", "purpose": "Stable typed identity error codes.", "symbols": ["ErrorCode", "Error"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/domain/permission.go", "changeType": "added", "purpose": "Exact code-defined permission catalog and delegation policies.", "symbols": ["PermissionCatalog", "DefaultPermissionCatalog"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/domain/role.go", "changeType": "added", "purpose": "Role protection and deterministic Principal permission resolution.", "symbols": ["Role", "AdminPrincipal", "NewAdminPrincipal"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/domain/session.go", "changeType": "added", "purpose": "Pure Session validity and revocation state.", "symbols": ["Session", "NewSession"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/domain/token.go", "changeType": "added", "purpose": "Pure one-time token lifecycle state.", "symbols": ["OneTimeToken", "NewOneTimeToken"], "requirementIds": ["REQ-002"]},
-      {"path": "backend/internal/identity/password/argon2id.go", "changeType": "added", "purpose": "Password policy and bounded Argon2id PHC implementation.", "symbols": ["Validate", "Hasher", "NewHasher"], "requirementIds": ["REQ-003"]},
-      {"path": "backend/internal/identity/password/argon2id_test.go", "changeType": "added", "purpose": "Password policy, PHC, DoS bounds, semaphore, RNG and virtual-hash tests.", "symbols": [], "requirementIds": ["REQ-003", "REQ-005"]},
-      {"path": "backend/internal/identity/secret/token.go", "changeType": "added", "purpose": "Redacted Session/one-time tokens and HMAC key rotation codec.", "symbols": ["SessionToken", "OneTimeToken", "OneTimeTokenCodec", "Key"], "requirementIds": ["REQ-004"]},
-      {"path": "backend/internal/identity/secret/token_test.go", "changeType": "added", "purpose": "Token generation, digest, HMAC binding/rotation and leakage tests.", "symbols": [], "requirementIds": ["REQ-004", "REQ-005"]},
-      {"path": "backend/tests/integration/migrations_test.go", "changeType": "modified", "purpose": "Real PostgreSQL identity schema, constraints, seeds, audit compatibility and rollback verification.", "symbols": ["assertAdminIdentitySchema", "assertAdminIdentitySeeds", "assertExpandedAuditLog", "assertIdentityMigrationDown"], "requirementIds": ["REQ-001", "REQ-005"]},
-      {"path": "backend/tests/integration/no_foreign_keys_test.go", "changeType": "modified", "purpose": "Reject cascade syntax in addition to foreign-key forms.", "symbols": ["forbiddenRelationshipSyntax"], "requirementIds": ["REQ-001", "REQ-005"]},
-      {"path": "db/migrations/00012_admin_identity.sql", "changeType": "added", "purpose": "Identity schema, exact seeds and backward-compatible audit expansion with exact Down.", "symbols": [], "requirementIds": ["REQ-001"]}
+      {"path": "backend/internal/identity/domain/domain_test.go", "changeType": "modified", "purpose": "Add persisted terminal-state rehydration coverage and correct the prior terminal-state rejection expectation.", "symbols": [], "requirementIds": ["REQ-002", "REQ-005"]},
+      {"path": "backend/internal/identity/domain/session.go", "changeType": "modified", "purpose": "Strictly rehydrate active and revoked persisted Sessions.", "symbols": ["RehydrateSession"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/identity/domain/token.go", "changeType": "modified", "purpose": "Strictly rehydrate issued, used and revoked persisted one-time tokens.", "symbols": ["RehydrateOneTimeToken"], "requirementIds": ["REQ-002"]},
+      {"path": "backend/internal/identity/secret/token.go", "changeType": "modified", "purpose": "Use persisted row UUIDs and key versions for deterministic one-time token reconstruction.", "symbols": ["OneTimeTokenCodec.Reconstruct", "OneTimeToken.ID", "OneTimeToken.KeyVersion"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/internal/identity/secret/token_test.go", "changeType": "modified", "purpose": "Prove deterministic replay and binding changes from persisted state.", "symbols": [], "requirementIds": ["REQ-004", "REQ-005"]},
+      {"path": "backend/tests/integration/migrations_test.go", "changeType": "modified", "purpose": "Prove incompatible audit Down refuses transactionally without deleting the row and normal rollback remains valid.", "symbols": ["assertIdentityMigrationDownRejectsLossyAudit"], "requirementIds": ["REQ-001", "REQ-005"]},
+      {"path": "db/migrations/00012_admin_identity.sql", "changeType": "modified", "purpose": "Persist token key version and refuse lossy audit rollback instead of deleting rows.", "symbols": [], "requirementIds": ["REQ-001", "REQ-004"]}
     ],
-    "commits": [{"sha": "a1f4742565e655e487e85d1916e2cbd03c4d3fcf", "subject": "feat(identity): add identity schema and security primitives", "role": "implementation"}]
+    "commits": [{"sha": "87a8235b7d6b63b1923437403474b32a99f532d4", "subject": "fix(identity): preserve audit and rehydrate persisted state", "role": "implementation"}]
   },
   "validation": {
     "status": "passed",
     "checks": [
-      {"id": "CHECK-001", "name": "Focused migrations", "command": "cd backend && go test ./tests/integration -run 'TestMigrations|TestNoForeignKeys'", "status": "passed", "exitCode": 0, "actual": "TestMigrations and TestNoForeignKeys passed against PostGIS Testcontainers with Colima environment configured.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-001", "name": "Focused migrations", "command": "cd backend && go test ./tests/integration -run 'TestMigrations|TestNoForeignKeys'", "status": "passed", "exitCode": 0, "actual": "TestMigrations and TestNoForeignKeys passed against PostGIS; incompatible audit Down retained the row/version, then normal up/down/up passed.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001", "EVID-002"]},
       {"id": "CHECK-002", "name": "Database policy and integration", "command": "make check-no-foreign-keys && make db-test", "status": "passed", "exitCode": 0, "actual": "Static scan checked 12 migration files and database migration tests passed with Colima environment configured.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
-      {"id": "CHECK-003", "name": "Domain behavior", "command": "cd backend && go test ./internal/identity/domain", "status": "passed", "exitCode": 0, "actual": "Identity domain tests passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Domain behavior", "command": "cd backend && go test ./internal/identity/domain", "status": "passed", "exitCode": 0, "actual": "Identity domain tests including active/revoked Session and issued/used/revoked token rehydration passed.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001", "EVID-002"]},
       {"id": "CHECK-004", "name": "Password race", "command": "cd backend && go test -race ./internal/identity/password", "status": "passed", "exitCode": 0, "actual": "Race-enabled password tests passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001"]},
-      {"id": "CHECK-005", "name": "Secret race", "command": "cd backend && go test -race ./internal/identity/secret", "status": "passed", "exitCode": 0, "actual": "Race-enabled secret tests passed.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-001"]},
-      {"id": "CHECK-006", "name": "Identity race and trace", "command": "cd backend && go test -race ./internal/identity/... && cd .. && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/04-create-identity-schema-and-security-primitives --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "All identity packages passed under race; whitespace and trace/git validation passed.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-001"]}
+      {"id": "CHECK-005", "name": "Secret race", "command": "cd backend && go test -race ./internal/identity/secret", "status": "passed", "exitCode": 0, "actual": "Race-enabled deterministic reconstruction, binding, rotation and leakage tests passed.", "acceptanceIds": ["AC-005"], "evidenceRefs": ["EVID-001", "EVID-002"]},
+      {"id": "CHECK-006", "name": "Identity race and trace", "command": "cd backend && go test -race ./internal/identity/... && cd .. && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/04-create-identity-schema-and-security-primitives --repo-root . --check-git", "status": "passed", "exitCode": 0, "actual": "All identity packages passed under race; whitespace and trace/git validation passed after review fixes.", "acceptanceIds": ["AC-006"], "evidenceRefs": ["EVID-001", "EVID-002"]}
     ]
   },
   "risks": [
@@ -91,6 +86,6 @@
     {"id": "RISK-002", "description": "Argon2's exact 64 MiB parameters make race tests memory-heavy.", "severity": "low", "mitigation": "Default semaphore two bounds concurrent production memory; focused tests inject derivation only for concurrency mechanics."}
   ],
   "followUps": [{"id": "FOLLOW-001", "description": "Implement PostgreSQL administrator authentication and Session applications over these primitives.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/05-implement-postgres-admin-authentication-and-sessions.md"}],
-  "evidence": [{"id": "EVID-001", "type": "git-commit", "ref": "git:a1f4742565e655e487e85d1916e2cbd03c4d3fcf", "summary": "Implementation commit contains behavior and automated tests; validation commands are recorded in result validation.", "redacted": false}],
-  "provenance": {"baseCommit": "0671b0368eae8f862c5fe70857b86d12ca2a153e", "implementationHead": "a1f4742565e655e487e85d1916e2cbd03c4d3fcf", "generatedBy": "Codex", "completedAt": "2026-08-12T09:31:00Z"}
+  "evidence": [{"id": "EVID-001", "type": "git-commit", "ref": "git:a1f4742565e655e487e85d1916e2cbd03c4d3fcf", "summary": "Initial implementation and tests.", "redacted": false}, {"id": "EVID-002", "type": "git-commit", "ref": "git:87a8235b7d6b63b1923437403474b32a99f532d4", "summary": "Review-fix commit proves lossless rollback refusal, deterministic token reconstruction and terminal-state rehydration.", "redacted": false}],
+  "provenance": {"baseCommit": "021334ad673141eaa5834c0c0a296f290eb2801a", "implementationHead": "87a8235b7d6b63b1923437403474b32a99f532d4", "generatedBy": "Codex", "completedAt": "2026-08-12T09:54:00Z"}
 }
