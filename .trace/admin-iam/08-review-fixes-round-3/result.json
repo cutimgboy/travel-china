@@ -11,7 +11,7 @@
   "contextCapsule": {
     "originalIntent": "Close the single exotic IPv4-like Origin review finding at the exact Round 2 close base without implementing a complete WHATWG URL or IDNA parser.",
     "deliveredBehavior": [
-      "CanonicalOrigin and NewSourceValidator reject reviewed IPv4-like forms that WHATWG serializes to a different decimal IPv4 host.",
+      "CanonicalOrigin and NewSourceValidator reject reviewed IPv4-like forms that the executable contracts/scripts/check-whatwg-origin-serialization.mjs fixture proves WHATWG URL.origin serializes to a different decimal IPv4 host; make api-check continuously runs that contract.",
       "Production and development Admin configuration reject hex, octal, shortened and single-integer loopback aliases before applying environment policy.",
       "Ordinary DNS labels containing numeric/hex-like text, canonical DNS, canonical decimal IPv4 and canonical IPv6 remain accepted as their environment permits.",
       "Round 2 durable records now limit their Origin claims to the DNS casing, decimal IPv4, compressed/mapped IPv6 and default-port classes actually tested."
@@ -19,7 +19,7 @@
     "keyDecisions": [
       {
         "decision": "Extend the existing IPv4-like guard only when every dot segment is decimal or explicitly 0x-prefixed hexadecimal.",
-        "reason": "WHATWG fixtures showed only the hex class escaped the existing all-numeric guard; requiring every segment to be numeric prevents false positives such as api0x7f.example.com.",
+        "reason": "The executable contracts/scripts/check-whatwg-origin-serialization.mjs fixtures showed only the hex class escaped the existing all-numeric guard; requiring every segment to be numeric prevents false positives such as api0x7f.example.com.",
         "alternativesConsidered": ["Embed a complete WHATWG URL parser", "Reject every hostname containing 0x", "Normalize exotic hosts to decimal and accept them"]
       },
       {
@@ -35,7 +35,7 @@
       "The helper is a bounded security validator and does not claim complete WHATWG URL or IDNA conformance."
     ],
     "futureChangeGuidance": [
-      "Before adding another host spelling rule, first characterize the exact browser URL serialization with literal fixtures and add positive DNS controls.",
+      "Before adding another host spelling rule, first extend contracts/scripts/check-whatwg-origin-serialization.mjs with literal WHATWG URL.origin fixtures and positive DNS controls.",
       "If complete WHATWG/IDNA equivalence becomes a requirement, adopt a reviewed parser boundary rather than growing this bounded helper ad hoc.",
       "Keep configuration and runtime source validation routed through the same CanonicalOrigin seam."
     ],
@@ -70,11 +70,11 @@
     ]
   },
   "risks": [
-    {"id":"RISK-001","description":"The bounded helper intentionally implements only reviewed IPv4-like classes, not all browser host parsing behavior.","severity":"low","mitigation":"Comments and durable records state the boundary; future classes require independent browser fixtures and DNS positive controls before code changes."}
+    {"id":"RISK-001","description":"The bounded helper intentionally implements only reviewed IPv4-like classes, not all browser host parsing behavior.","severity":"low","mitigation":"Comments and durable records state the boundary; the zero-dependency contracts/scripts/check-whatwg-origin-serialization.mjs contract now preserves the reviewed WHATWG evidence in make api-check, and future classes require new literal fixtures plus DNS positive controls."}
   ],
   "followUps": [],
   "evidence": [
-    {"id":"EVID-001","type":"git-commit","ref":"git:0d31918779baa914f5aafa1640d55abc491d14c1","summary":"TDD implementation, regression matrices and precise Round 2 historical correction for exotic IPv4-like Admin Origins.","redacted":false}
+    {"id":"EVID-001","type":"git-commit","ref":"git:0d31918779baa914f5aafa1640d55abc491d14c1","summary":"TDD implementation, regression matrices and precise Round 2 historical correction for exotic IPv4-like Admin Origins; executable WHATWG evidence is added by the linked Round 4 trace and make api-check gate.","redacted":false}
   ],
   "provenance": {
     "baseCommit": "8f90c91b553a14cf7668ea7f8f22f74552d2a85c",

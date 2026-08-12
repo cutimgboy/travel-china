@@ -1,4 +1,4 @@
-.PHONY: frontend-build frontend-check frontend-dev ui-check backend-test backend-build backend-check backend-format backend-format-check backend-vet backend-up backend-down backend-reset sqlc-generate sqlc-compile sqlc-check api-generate api-check generated-check-tests db-test check-no-foreign-keys verify-poi-sample nginx-check
+.PHONY: frontend-build frontend-check frontend-dev ui-check backend-test backend-build backend-check backend-format backend-format-check backend-vet backend-up backend-down backend-reset sqlc-generate sqlc-compile sqlc-check api-generate api-check whatwg-origin-check generated-check-tests db-test check-no-foreign-keys verify-poi-sample nginx-check
 
 frontend-build:
 	pnpm build
@@ -59,8 +59,11 @@ sqlc-check: sqlc-compile
 api-generate:
 	./scripts/generate-api.sh
 
-api-check:
+api-check: whatwg-origin-check
 	./scripts/verify-generated.sh
+
+whatwg-origin-check:
+	node contracts/scripts/check-whatwg-origin-serialization.mjs
 
 generated-check-tests:
 	bash ./scripts/verify-generated.test.sh

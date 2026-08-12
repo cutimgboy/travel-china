@@ -13,5 +13,6 @@
 | 08-review-1 | [Admin IAM 生产验收 Review Fix Round 1](issues/08-review-fixes-round-1.md) | resolved | 08 |
 | 08-review-2 | [Admin IAM 生产验收 Review Fix Round 2](issues/08-review-fixes-round-2.md) | resolved | 08-review-1 |
 | 08-review-3 | [Admin IAM WHATWG IPv4-like Origin Review Fix Round 3](issues/08-review-fixes-round-3.md) | resolved | 08-review-2 |
+| 08-review-4 | [Admin IAM WHATWG Origin 证据可复现 Review Fix Round 4](issues/08-review-fixes-round-4.md) | claimed | 08-review-3 |
 
 设计已经书面复核通过。Ticket 03–08 必须按依赖顺序执行；每个 ticket 在行为修改前创建并验证独立 trace，完成实现提交和验证后再用单独 close commit 封存。
