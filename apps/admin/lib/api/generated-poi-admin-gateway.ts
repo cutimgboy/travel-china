@@ -31,6 +31,7 @@ import { ApiError } from "@travel-china/api-client/errors";
 import type {
   PoiAdminFailure,
   PoiAdminGateway,
+  PoiEditorOptions,
   PoiEditorRecord,
   SavePoiDraftCommand,
   VersionedPoiAction,
@@ -49,7 +50,6 @@ import {
   type PoiLocale,
   type PoiTranslationDraft,
 } from "../../features/poi-management/poi-editor-draft";
-import type { PoiEditorDictionaries } from "../../features/poi-management/poi-editor-screen";
 
 const generatedCategories = [
   "attraction",
@@ -172,8 +172,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
     });
   }
 
-  async loadDictionaries(..._unused: [] | [string | undefined]): Promise<PoiEditorDictionaries> {
-    void _unused;
+  async loadEditorOptions(): Promise<PoiEditorOptions> {
     return this.guard(async () => {
       const items: Array<{
         active: boolean;

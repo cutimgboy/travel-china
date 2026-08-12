@@ -3,8 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { GeneratedPoiAdminGateway } from "../../lib/api/generated-poi-admin-gateway";
-import { isPoiAdminFailure } from "./poi-admin-gateway";
+import { isPoiAdminFailure, type PoiAdminGateway } from "./poi-admin-gateway";
 import type {
   PoiCategoryView,
   PoiListQuery,
@@ -16,9 +15,12 @@ import { PoiEditorScreen } from "./poi-editor-screen";
 import { serializePoiListQuery } from "./poi-list-query";
 import { PoiListScreen, type PoiListScreenState } from "./poi-list-screen";
 
-const gateway = new GeneratedPoiAdminGateway();
+export interface PoiListRouteProps {
+  gateway: PoiAdminGateway;
+  query: PoiListQuery;
+}
 
-export function PoiListRoute({ query }: { query: PoiListQuery }) {
+export function PoiListRoute({ gateway, query }: PoiListRouteProps) {
   const router = useRouter();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<PoiListScreenState>({ kind: "loading" });
@@ -58,7 +60,7 @@ export function PoiListRoute({ query }: { query: PoiListQuery }) {
     return () => {
       active = false;
     };
-  }, [query, revision]);
+  }, [gateway, query, revision]);
 
   return (
     <PoiListScreen
@@ -85,9 +87,10 @@ export function PoiListRoute({ query }: { query: PoiListQuery }) {
   );
 }
 
-interface PoiEditorRouteProps {
+export interface PoiEditorRouteProps {
   category?: PoiCategoryView;
   cityId?: string;
+  gateway: PoiAdminGateway;
   poiId?: string;
 }
 
@@ -110,6 +113,7 @@ type EditorLoadState =
 export function PoiEditorRoute({
   category = "attraction",
   cityId,
+  gateway,
   poiId,
 }: PoiEditorRouteProps) {
   const router = useRouter();
@@ -125,7 +129,7 @@ export function PoiEditorRoute({
         const draft = createEmptyPoiEditorDraft(category);
         draft.cityId = cityId ?? "";
         return {
-          dictionaries: await gateway.loadDictionaries(cityId),
+          dictionaries: await gateway.loadEditorOptions(),
           draft,
           kind: "ready",
           poiId: "new",
@@ -136,7 +140,7 @@ export function PoiEditorRoute({
       }
       const record = await gateway.loadEditor(poiId);
       const [dictionaries, statusLog] = await Promise.all([
-        gateway.loadDictionaries(record.draft.cityId),
+        gateway.loadEditorOptions(),
         gateway.loadStatusLog(poiId),
       ]);
       return {
@@ -176,7 +180,7 @@ export function PoiEditorRoute({
     return () => {
       active = false;
     };
-  }, [category, cityId, poiId, revision]);
+  }, [category, cityId, gateway, poiId, revision]);
 
   const editorGateway = useMemo(
     () => ({
@@ -192,7 +196,7 @@ export function PoiEditorRoute({
         return created;
       },
     }),
-    [router],
+    [gateway, router],
   );
 
   if (state.kind === "loading") {

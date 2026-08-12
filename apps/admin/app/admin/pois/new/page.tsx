@@ -1,7 +1,5 @@
-import {
-  parsePoiListQuery,
-  PoiEditorRoute,
-} from "../../../../features/poi-management";
+import { parsePoiListQuery } from "../../../../features/poi-management";
+import { ProductionPoiEditorRoute } from "../../../../lib/api/production-poi-route";
 
 export default async function NewAdminPoiPage({
   searchParams,
@@ -12,7 +10,7 @@ export default async function NewAdminPoiPage({
 }) {
   const query = parsePoiListQuery(await searchParams);
   return (
-    <PoiEditorRoute
+    <ProductionPoiEditorRoute
       {...(query.category === undefined ? {} : { category: query.category })}
       {...(query.cityId === undefined ? {} : { cityId: query.cityId })}
     />

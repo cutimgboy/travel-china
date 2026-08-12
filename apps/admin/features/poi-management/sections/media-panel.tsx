@@ -94,6 +94,7 @@ export function MediaPanel({
 
       <Field label="替代文本语言">
         <Select
+          aria-label="替代文本语言"
           onValueChange={(value) => setAltLocale(value as PoiLocale)}
           options={poiLocales.map((locale) => ({
             label: poiLocaleLabels[locale],

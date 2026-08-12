@@ -1,4 +1,4 @@
-import { PoiEditorRoute } from "../../../../features/poi-management";
+import { ProductionPoiEditorRoute } from "../../../../lib/api/production-poi-route";
 
 export default async function AdminPoiEditorPage({
   params,
@@ -6,5 +6,5 @@ export default async function AdminPoiEditorPage({
   params: Promise<{ poiId: string }>;
 }) {
   const { poiId } = await params;
-  return <PoiEditorRoute poiId={poiId} />;
+  return <ProductionPoiEditorRoute poiId={poiId} />;
 }

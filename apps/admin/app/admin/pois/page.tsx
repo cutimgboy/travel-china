@@ -1,7 +1,5 @@
-import {
-  parsePoiListQuery,
-  PoiListRoute,
-} from "../../../features/poi-management";
+import { parsePoiListQuery } from "../../../features/poi-management";
+import { ProductionPoiListRoute } from "../../../lib/api/production-poi-route";
 
 export default async function AdminPoiListPage({
   searchParams,
@@ -11,5 +9,5 @@ export default async function AdminPoiListPage({
   >;
 }) {
   const query = parsePoiListQuery(await searchParams);
-  return <PoiListRoute query={query} />;
+  return <ProductionPoiListRoute query={query} />;
 }

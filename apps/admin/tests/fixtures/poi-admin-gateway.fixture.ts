@@ -54,8 +54,28 @@ export const poiAdminGatewayFixture: PoiAdminGateway = {
     overview: true,
     stableSort: true,
   },
+  async createDraft(draft) {
+    return { draft, id: "created-poi", status: "draft", version: 1 };
+  },
   async list() {
     return fixturePoiListPage;
+  },
+  async loadEditor(poiId) {
+    return {
+      draft: createEmptyPoiEditorDraft("attraction"),
+      id: poiId,
+      status: "draft",
+      version: 1,
+    };
+  },
+  async loadEditorOptions() {
+    return {
+      cities: [],
+      facilities: [],
+    };
+  },
+  async loadStatusLog() {
+    return [];
   },
   async offline(command) {
     return {

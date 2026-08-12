@@ -18,13 +18,10 @@ import {
   isPoiAdminFailure,
   type PoiAdminFailure,
   type PoiAdminGateway,
+  type PoiEditorOptions,
   type PoiEditorRecord,
 } from "./poi-admin-gateway";
-import type {
-  PoiEditorOption,
-  PoiStatusLogEntry,
-  PoiStatusView,
-} from "./poi-admin-model";
+import type { PoiStatusLogEntry, PoiStatusView } from "./poi-admin-model";
 import {
   poiLocaleLabels,
   poiLocales,
@@ -34,19 +31,13 @@ import {
 import { poiEditorDraftSchema } from "./poi-editor-schema";
 import { DraftPreview } from "./draft-preview";
 import { useDirtyNavigationBoundary } from "./dirty-navigation-boundary";
-import {
-  BasicFields,
-  type BasicFieldsDictionaries,
-} from "./sections/basic-fields";
+import { BasicFields } from "./sections/basic-fields";
 import { FacilitiesPanel } from "./sections/facilities-panel";
 import { MediaPanel } from "./sections/media-panel";
 import { StatusLogPanel } from "./sections/status-log-panel";
 import { TranslationsPanel } from "./sections/translations-panel";
 
-export interface PoiEditorDictionaries extends BasicFieldsDictionaries {
-  facilities: readonly PoiEditorOption[];
-  mediaAssets?: readonly PoiEditorOption[];
-}
+export type PoiEditorDictionaries = PoiEditorOptions;
 
 export type PoiEditorSection =
   "basic" | "translations" | "media" | "facilities" | "status-log";

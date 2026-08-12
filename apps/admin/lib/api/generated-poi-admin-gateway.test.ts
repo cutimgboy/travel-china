@@ -368,7 +368,7 @@ describe("GeneratedPoiAdminGateway", () => {
       },
     });
 
-    const dictionaries = await gateway.loadDictionaries();
+    const dictionaries = await gateway.loadEditorOptions();
 
     expect(calls).toEqual([
       "/api/admin/v1/poi-dictionaries?locale=zh&limit=100",

@@ -1,7 +1,9 @@
 import type {
+  PoiEditorOption,
   PoiListCapabilities,
   PoiListPage,
   PoiListQuery,
+  PoiStatusLogEntry,
   PoiStatusView,
 } from "./poi-admin-model";
 import type { PoiEditorDraft } from "./poi-editor-draft";
@@ -24,6 +26,17 @@ export interface PoiEditorRecord {
   id: string;
   status: PoiStatusView;
   version: number;
+}
+
+export interface PoiEditorOptions {
+  cities: readonly PoiEditorOption[];
+  experienceCategories?: readonly PoiEditorOption[];
+  facilities: readonly PoiEditorOption[];
+  mediaAssets?: readonly PoiEditorOption[];
+  museumTypes?: readonly PoiEditorOption[];
+  poiTypes?: readonly PoiEditorOption[];
+  restaurantCuisines?: readonly PoiEditorOption[];
+  shoppingTypes?: readonly PoiEditorOption[];
 }
 
 export interface PoiFieldError {
@@ -75,7 +88,14 @@ export function isPoiAdminFailure(value: unknown): value is PoiAdminFailure {
  */
 export interface PoiAdminGateway {
   readonly listCapabilities: PoiListCapabilities;
+  createDraft(
+    draft: PoiEditorDraft,
+    idempotencyKey: string,
+  ): Promise<PoiEditorRecord>;
   list(query: PoiListQuery): Promise<PoiListPage>;
+  loadEditor(poiId: string): Promise<PoiEditorRecord>;
+  loadEditorOptions(): Promise<PoiEditorOptions>;
+  loadStatusLog(poiId: string): Promise<readonly PoiStatusLogEntry[]>;
   offline(command: VersionedPoiAction): Promise<PoiEditorRecord>;
   publish(command: VersionedPoiAction): Promise<PoiEditorRecord>;
   saveDraft(command: SavePoiDraftCommand): Promise<PoiEditorRecord>;

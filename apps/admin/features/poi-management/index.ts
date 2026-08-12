@@ -13,6 +13,7 @@ export {
   isPoiAdminFailure,
   type PoiAdminFailure,
   type PoiAdminGateway,
+  type PoiEditorOptions,
   type PoiEditorRecord,
   type PoiFieldError,
   type SavePoiDraftCommand,
@@ -57,4 +58,9 @@ export {
   type PoiEditorScreenProps,
   type PoiEditorSection,
 } from "./poi-editor-screen";
-export { PoiEditorRoute, PoiListRoute } from "./poi-route-entry";
+export {
+  PoiEditorRoute,
+  PoiListRoute,
+  type PoiEditorRouteProps,
+  type PoiListRouteProps,
+} from "./poi-route-entry";
