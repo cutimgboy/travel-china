@@ -207,6 +207,21 @@ test("gates backend, generated API, and database changes before the UI gate", ()
   }
 });
 
+test("approves the native build dependencies required by the Web toolchain", () => {
+  const workspace = readFileSync(
+    new URL("../pnpm-workspace.yaml", import.meta.url),
+    "utf8",
+  );
+
+  for (const dependency of ["@parcel/watcher", "@swc/core"]) {
+    assert.match(
+      workspace,
+      new RegExp(`^  ["']?${dependency.replace("/", "\\/")}["']?: true$`, "m"),
+      `${dependency} must be explicitly approved in allowBuilds`,
+    );
+  }
+});
+
 test("keeps durable trace sources tracked while standard SDD artifacts stay ignored", () => {
   const sddIgnore = readFileSync(
     new URL("../.superpowers/sdd/.gitignore", import.meta.url),
