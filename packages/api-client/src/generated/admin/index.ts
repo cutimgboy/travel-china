@@ -5,36 +5,74 @@
  * OpenAPI spec version: 1.0.0
  */
 import type {
+  ActivateRequest,
+  AdminPage,
+  AdminProfile,
+  AdminSessionPage,
+  AdminSessionView,
+  AdminWithOneTimeToken,
   ApiErrorResponse,
+  ChangeAdminPasswordHeaders,
+  ChangePasswordRequest,
+  CreateAdminHeaders,
+  CreateAdminInvitationHeaders,
+  CreateAdminPasswordResetHeaders,
+  CreateAdminRequest,
   CreatePoiHeaders,
   CreatePoiImportHeaders,
   CreatePoiImportRequest,
   CreatePoiRequest,
+  CreateRoleHeaders,
+  CreateRoleRequest,
   DeletePoiHeaders,
   DeletePoiParams,
+  DisableAdminHeaders,
+  DisableRoleHeaders,
+  EnableAdminHeaders,
+  EnableRoleHeaders,
   ImportBatchSummary,
   ImportRecordPage,
   ImportRecordSummary,
   ListAdminPoisParams,
+  ListAdminSessionsParams,
+  ListAdminsParams,
+  ListPermissionsParams,
   ListPoiDictionariesParams,
   ListPoiImportRecordsParams,
   ListPoiStatusLogParams,
+  ListRolesParams,
+  LoginRequest,
   OfflinePoiHeaders,
+  OneTimeTokenResponse,
+  PermissionPage,
   PoiDetail,
   PoiDictionaryPage,
   PoiStatusLogPage,
   PoiSummaryPage,
   PublishPoiHeaders,
+  ReplaceAdminRolesHeaders,
+  ReplaceAdminRolesRequest,
   ReplaceFacilitiesRequest,
   ReplaceMediaRequest,
   ReplacePoiFacilitiesHeaders,
   ReplacePoiMediaHeaders,
   ReplacePoiTranslationsHeaders,
+  ReplaceRolePermissionsHeaders,
+  ReplaceRolePermissionsRequest,
   ReplaceTranslationsRequest,
+  ResetPasswordRequest,
   ResolvePoiImportRecordHeaders,
   ResolvePoiImportRecordRequest,
+  RevokeAdminSessionHeaders,
+  RevokeAllAdminSessionsHeaders,
+  Role,
+  RolePage,
+  UpdateAdminHeaders,
+  UpdateAdminRequest,
   UpdatePoiHeaders,
   UpdatePoiRequest,
+  UpdateRoleHeaders,
+  UpdateRoleRequest,
   VersionedActionRequest,
 } from "./model";
 
@@ -83,6 +121,11 @@ export type listAdminPoisResponse401 = {
   status: 401;
 };
 
+export type listAdminPoisResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type listAdminPoisResponse500 = {
   data: ApiErrorResponse;
   status: 500;
@@ -92,7 +135,10 @@ export type listAdminPoisResponseSuccess = listAdminPoisResponse200 & {
   headers: Headers;
 };
 export type listAdminPoisResponseError = (
-  listAdminPoisResponse400 | listAdminPoisResponse401 | listAdminPoisResponse500
+  | listAdminPoisResponse400
+  | listAdminPoisResponse401
+  | listAdminPoisResponse403
+  | listAdminPoisResponse500
 ) & {
   headers: Headers;
 };
@@ -141,6 +187,11 @@ export type createPoiResponse401 = {
   status: 401;
 };
 
+export type createPoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type createPoiResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -162,6 +213,7 @@ export type createPoiResponseSuccess = createPoiResponse201 & {
 export type createPoiResponseError = (
   | createPoiResponse400
   | createPoiResponse401
+  | createPoiResponse403
   | createPoiResponse409
   | createPoiResponse422
   | createPoiResponse500
@@ -203,6 +255,11 @@ export type getAdminPoiResponse401 = {
   status: 401;
 };
 
+export type getAdminPoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type getAdminPoiResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -217,7 +274,10 @@ export type getAdminPoiResponseSuccess = getAdminPoiResponse200 & {
   headers: Headers;
 };
 export type getAdminPoiResponseError = (
-  getAdminPoiResponse401 | getAdminPoiResponse404 | getAdminPoiResponse500
+  | getAdminPoiResponse401
+  | getAdminPoiResponse403
+  | getAdminPoiResponse404
+  | getAdminPoiResponse500
 ) & {
   headers: Headers;
 };
@@ -254,6 +314,11 @@ export type updatePoiResponse401 = {
   status: 401;
 };
 
+export type updatePoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type updatePoiResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -280,6 +345,7 @@ export type updatePoiResponseSuccess = updatePoiResponse200 & {
 export type updatePoiResponseError = (
   | updatePoiResponse400
   | updatePoiResponse401
+  | updatePoiResponse403
   | updatePoiResponse404
   | updatePoiResponse409
   | updatePoiResponse422
@@ -323,6 +389,11 @@ export type deletePoiResponse401 = {
   status: 401;
 };
 
+export type deletePoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type deletePoiResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -343,6 +414,7 @@ export type deletePoiResponseSuccess = deletePoiResponse204 & {
 };
 export type deletePoiResponseError = (
   | deletePoiResponse401
+  | deletePoiResponse403
   | deletePoiResponse404
   | deletePoiResponse409
   | deletePoiResponse500
@@ -392,6 +464,11 @@ export type replacePoiTranslationsResponse401 = {
   status: 401;
 };
 
+export type replacePoiTranslationsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type replacePoiTranslationsResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -418,6 +495,7 @@ export type replacePoiTranslationsResponseSuccess =
   };
 export type replacePoiTranslationsResponseError = (
   | replacePoiTranslationsResponse401
+  | replacePoiTranslationsResponse403
   | replacePoiTranslationsResponse404
   | replacePoiTranslationsResponse409
   | replacePoiTranslationsResponse422
@@ -464,6 +542,11 @@ export type replacePoiMediaResponse401 = {
   status: 401;
 };
 
+export type replacePoiMediaResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type replacePoiMediaResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -489,6 +572,7 @@ export type replacePoiMediaResponseSuccess = replacePoiMediaResponse200 & {
 };
 export type replacePoiMediaResponseError = (
   | replacePoiMediaResponse401
+  | replacePoiMediaResponse403
   | replacePoiMediaResponse404
   | replacePoiMediaResponse409
   | replacePoiMediaResponse422
@@ -532,6 +616,11 @@ export type replacePoiFacilitiesResponse401 = {
   status: 401;
 };
 
+export type replacePoiFacilitiesResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type replacePoiFacilitiesResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -558,6 +647,7 @@ export type replacePoiFacilitiesResponseSuccess =
   };
 export type replacePoiFacilitiesResponseError = (
   | replacePoiFacilitiesResponse401
+  | replacePoiFacilitiesResponse403
   | replacePoiFacilitiesResponse404
   | replacePoiFacilitiesResponse409
   | replacePoiFacilitiesResponse422
@@ -609,6 +699,11 @@ export type listPoiStatusLogResponse401 = {
   status: 401;
 };
 
+export type listPoiStatusLogResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type listPoiStatusLogResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -625,6 +720,7 @@ export type listPoiStatusLogResponseSuccess = listPoiStatusLogResponse200 & {
 export type listPoiStatusLogResponseError = (
   | listPoiStatusLogResponse400
   | listPoiStatusLogResponse401
+  | listPoiStatusLogResponse403
   | listPoiStatusLogResponse404
   | listPoiStatusLogResponse500
 ) & {
@@ -682,6 +778,11 @@ export type listPoiDictionariesResponse401 = {
   status: 401;
 };
 
+export type listPoiDictionariesResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type listPoiDictionariesResponse500 = {
   data: ApiErrorResponse;
   status: 500;
@@ -694,6 +795,7 @@ export type listPoiDictionariesResponseSuccess =
 export type listPoiDictionariesResponseError = (
   | listPoiDictionariesResponse400
   | listPoiDictionariesResponse401
+  | listPoiDictionariesResponse403
   | listPoiDictionariesResponse500
 ) & {
   headers: Headers;
@@ -743,6 +845,11 @@ export type publishPoiResponse401 = {
   status: 401;
 };
 
+export type publishPoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type publishPoiResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -768,6 +875,7 @@ export type publishPoiResponseSuccess = publishPoiResponse200 & {
 };
 export type publishPoiResponseError = (
   | publishPoiResponse401
+  | publishPoiResponse403
   | publishPoiResponse404
   | publishPoiResponse409
   | publishPoiResponse422
@@ -811,6 +919,11 @@ export type offlinePoiResponse401 = {
   status: 401;
 };
 
+export type offlinePoiResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type offlinePoiResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -831,6 +944,7 @@ export type offlinePoiResponseSuccess = offlinePoiResponse200 & {
 };
 export type offlinePoiResponseError = (
   | offlinePoiResponse401
+  | offlinePoiResponse403
   | offlinePoiResponse404
   | offlinePoiResponse409
   | offlinePoiResponse500
@@ -878,6 +992,11 @@ export type createPoiImportResponse401 = {
   status: 401;
 };
 
+export type createPoiImportResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type createPoiImportResponse409 = {
   data: ApiErrorResponse;
   status: 409;
@@ -899,6 +1018,7 @@ export type createPoiImportResponseSuccess = createPoiImportResponse202 & {
 export type createPoiImportResponseError = (
   | createPoiImportResponse400
   | createPoiImportResponse401
+  | createPoiImportResponse403
   | createPoiImportResponse409
   | createPoiImportResponse422
   | createPoiImportResponse500
@@ -941,6 +1061,11 @@ export type getPoiImportResponse401 = {
   status: 401;
 };
 
+export type getPoiImportResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type getPoiImportResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -955,7 +1080,10 @@ export type getPoiImportResponseSuccess = getPoiImportResponse200 & {
   headers: Headers;
 };
 export type getPoiImportResponseError = (
-  getPoiImportResponse401 | getPoiImportResponse404 | getPoiImportResponse500
+  | getPoiImportResponse401
+  | getPoiImportResponse403
+  | getPoiImportResponse404
+  | getPoiImportResponse500
 ) & {
   headers: Headers;
 };
@@ -987,6 +1115,11 @@ export type listPoiImportRecordsResponse401 = {
   status: 401;
 };
 
+export type listPoiImportRecordsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type listPoiImportRecordsResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -1003,6 +1136,7 @@ export type listPoiImportRecordsResponseSuccess =
   };
 export type listPoiImportRecordsResponseError = (
   | listPoiImportRecordsResponse401
+  | listPoiImportRecordsResponse403
   | listPoiImportRecordsResponse404
   | listPoiImportRecordsResponse500
 ) & {
@@ -1055,6 +1189,11 @@ export type resolvePoiImportRecordResponse401 = {
   status: 401;
 };
 
+export type resolvePoiImportRecordResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
 export type resolvePoiImportRecordResponse404 = {
   data: ApiErrorResponse;
   status: 404;
@@ -1081,6 +1220,7 @@ export type resolvePoiImportRecordResponseSuccess =
   };
 export type resolvePoiImportRecordResponseError = (
   | resolvePoiImportRecordResponse401
+  | resolvePoiImportRecordResponse403
   | resolvePoiImportRecordResponse404
   | resolvePoiImportRecordResponse409
   | resolvePoiImportRecordResponse422
@@ -1115,4 +1255,1549 @@ export const resolvePoiImportRecord = async (
       body: JSON.stringify(resolvePoiImportRecordRequest),
     },
   );
+};
+
+export type loginResponse200 = {
+  data: AdminSessionView;
+  status: 200;
+};
+
+export type loginResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type loginResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type loginResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type loginResponseSuccess = loginResponse200 & {
+  headers: Headers;
+};
+export type loginResponseError = (
+  loginResponse401 | loginResponse422 | loginResponse503
+) & {
+  headers: Headers;
+};
+
+export type loginResponse = loginResponseSuccess | loginResponseError;
+
+export const getLoginUrl = () => {
+  return `/api/admin/v1/auth/login`;
+};
+
+export const login = async (
+  loginRequest: LoginRequest,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<loginResponse> => {
+  return apiRequest<loginResponse>(getLoginUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(loginRequest),
+  });
+};
+
+export type activateResponse200 = {
+  data: AdminSessionView;
+  status: 200;
+};
+
+export type activateResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type activateResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type activateResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type activateResponseSuccess = activateResponse200 & {
+  headers: Headers;
+};
+export type activateResponseError = (
+  activateResponse401 | activateResponse422 | activateResponse503
+) & {
+  headers: Headers;
+};
+
+export type activateResponse = activateResponseSuccess | activateResponseError;
+
+export const getActivateUrl = () => {
+  return `/api/admin/v1/auth/activate`;
+};
+
+export const activate = async (
+  activateRequest: ActivateRequest,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<activateResponse> => {
+  return apiRequest<activateResponse>(getActivateUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(activateRequest),
+  });
+};
+
+export type resetPasswordResponse200 = {
+  data: AdminSessionView;
+  status: 200;
+};
+
+export type resetPasswordResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type resetPasswordResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type resetPasswordResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type resetPasswordResponseSuccess = resetPasswordResponse200 & {
+  headers: Headers;
+};
+export type resetPasswordResponseError = (
+  resetPasswordResponse401 | resetPasswordResponse422 | resetPasswordResponse503
+) & {
+  headers: Headers;
+};
+
+export type resetPasswordResponse =
+  resetPasswordResponseSuccess | resetPasswordResponseError;
+
+export const getResetPasswordUrl = () => {
+  return `/api/admin/v1/auth/reset-password`;
+};
+
+export const resetPassword = async (
+  resetPasswordRequest: ResetPasswordRequest,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<resetPasswordResponse> => {
+  return apiRequest<resetPasswordResponse>(getResetPasswordUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(resetPasswordRequest),
+  });
+};
+
+export type getAdminSessionResponse200 = {
+  data: AdminSessionView;
+  status: 200;
+};
+
+export type getAdminSessionResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type getAdminSessionResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type getAdminSessionResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type getAdminSessionResponseSuccess = getAdminSessionResponse200 & {
+  headers: Headers;
+};
+export type getAdminSessionResponseError = (
+  | getAdminSessionResponse401
+  | getAdminSessionResponse403
+  | getAdminSessionResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAdminSessionResponse =
+  getAdminSessionResponseSuccess | getAdminSessionResponseError;
+
+export const getGetAdminSessionUrl = () => {
+  return `/api/admin/v1/auth/session`;
+};
+
+export const getAdminSession = async (
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<getAdminSessionResponse> => {
+  return apiRequest<getAdminSessionResponse>(getGetAdminSessionUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type listAdminSessionsResponse200 = {
+  data: AdminSessionPage;
+  status: 200;
+};
+
+export type listAdminSessionsResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type listAdminSessionsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type listAdminSessionsResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type listAdminSessionsResponseSuccess = listAdminSessionsResponse200 & {
+  headers: Headers;
+};
+export type listAdminSessionsResponseError = (
+  | listAdminSessionsResponse401
+  | listAdminSessionsResponse403
+  | listAdminSessionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAdminSessionsResponse =
+  listAdminSessionsResponseSuccess | listAdminSessionsResponseError;
+
+export const getListAdminSessionsUrl = (params?: ListAdminSessionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/v1/auth/sessions?${stringifiedParams}`
+    : `/api/admin/v1/auth/sessions`;
+};
+
+export const listAdminSessions = async (
+  params?: ListAdminSessionsParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<listAdminSessionsResponse> => {
+  return apiRequest<listAdminSessionsResponse>(
+    getListAdminSessionsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export type revokeAllAdminSessionsResponse200 = {
+  data: void;
+  status: 200;
+};
+
+export type revokeAllAdminSessionsResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type revokeAllAdminSessionsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type revokeAllAdminSessionsResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type revokeAllAdminSessionsResponseSuccess =
+  revokeAllAdminSessionsResponse200 & {
+    headers: Headers;
+  };
+export type revokeAllAdminSessionsResponseError = (
+  | revokeAllAdminSessionsResponse401
+  | revokeAllAdminSessionsResponse403
+  | revokeAllAdminSessionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type revokeAllAdminSessionsResponse =
+  revokeAllAdminSessionsResponseSuccess | revokeAllAdminSessionsResponseError;
+
+export const getRevokeAllAdminSessionsUrl = () => {
+  return `/api/admin/v1/auth/sessions`;
+};
+
+export const revokeAllAdminSessions = async (
+  headers: RevokeAllAdminSessionsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<revokeAllAdminSessionsResponse> => {
+  return apiRequest<revokeAllAdminSessionsResponse>(
+    getRevokeAllAdminSessionsUrl(),
+    {
+      ...options,
+      method: "DELETE",
+      headers: { ...headers, ...options?.headers },
+    },
+  );
+};
+
+export type revokeAdminSessionResponse200 = {
+  data: void;
+  status: 200;
+};
+
+export type revokeAdminSessionResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type revokeAdminSessionResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type revokeAdminSessionResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type revokeAdminSessionResponseSuccess =
+  revokeAdminSessionResponse200 & {
+    headers: Headers;
+  };
+export type revokeAdminSessionResponseError = (
+  | revokeAdminSessionResponse401
+  | revokeAdminSessionResponse403
+  | revokeAdminSessionResponse503
+) & {
+  headers: Headers;
+};
+
+export type revokeAdminSessionResponse =
+  revokeAdminSessionResponseSuccess | revokeAdminSessionResponseError;
+
+export const getRevokeAdminSessionUrl = (sessionId: string) => {
+  return `/api/admin/v1/auth/sessions/${sessionId}`;
+};
+
+export const revokeAdminSession = async (
+  sessionId: string,
+  headers: RevokeAdminSessionHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<revokeAdminSessionResponse> => {
+  return apiRequest<revokeAdminSessionResponse>(
+    getRevokeAdminSessionUrl(sessionId),
+    {
+      ...options,
+      method: "DELETE",
+      headers: { ...headers, ...options?.headers },
+    },
+  );
+};
+
+export type changeAdminPasswordResponse200 = {
+  data: void;
+  status: 200;
+};
+
+export type changeAdminPasswordResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type changeAdminPasswordResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type changeAdminPasswordResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type changeAdminPasswordResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type changeAdminPasswordResponseSuccess =
+  changeAdminPasswordResponse200 & {
+    headers: Headers;
+  };
+export type changeAdminPasswordResponseError = (
+  | changeAdminPasswordResponse401
+  | changeAdminPasswordResponse403
+  | changeAdminPasswordResponse422
+  | changeAdminPasswordResponse503
+) & {
+  headers: Headers;
+};
+
+export type changeAdminPasswordResponse =
+  changeAdminPasswordResponseSuccess | changeAdminPasswordResponseError;
+
+export const getChangeAdminPasswordUrl = () => {
+  return `/api/admin/v1/auth/change-password`;
+};
+
+export const changeAdminPassword = async (
+  changePasswordRequest: ChangePasswordRequest,
+  headers: ChangeAdminPasswordHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<changeAdminPasswordResponse> => {
+  return apiRequest<changeAdminPasswordResponse>(getChangeAdminPasswordUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(changePasswordRequest),
+  });
+};
+
+export type listAdminsResponse200 = {
+  data: AdminPage;
+  status: 200;
+};
+
+export type listAdminsResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type listAdminsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type listAdminsResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type listAdminsResponseSuccess = listAdminsResponse200 & {
+  headers: Headers;
+};
+export type listAdminsResponseError = (
+  listAdminsResponse401 | listAdminsResponse403 | listAdminsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAdminsResponse =
+  listAdminsResponseSuccess | listAdminsResponseError;
+
+export const getListAdminsUrl = (params?: ListAdminsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/v1/admins?${stringifiedParams}`
+    : `/api/admin/v1/admins`;
+};
+
+export const listAdmins = async (
+  params?: ListAdminsParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<listAdminsResponse> => {
+  return apiRequest<listAdminsResponse>(getListAdminsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type createAdminResponse201 = {
+  data: AdminWithOneTimeToken;
+  status: 201;
+};
+
+export type createAdminResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type createAdminResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type createAdminResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type createAdminResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type createAdminResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type createAdminResponseSuccess = createAdminResponse201 & {
+  headers: Headers;
+};
+export type createAdminResponseError = (
+  | createAdminResponse401
+  | createAdminResponse403
+  | createAdminResponse409
+  | createAdminResponse422
+  | createAdminResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAdminResponse =
+  createAdminResponseSuccess | createAdminResponseError;
+
+export const getCreateAdminUrl = () => {
+  return `/api/admin/v1/admins`;
+};
+
+export const createAdmin = async (
+  createAdminRequest: CreateAdminRequest,
+  headers: CreateAdminHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<createAdminResponse> => {
+  return apiRequest<createAdminResponse>(getCreateAdminUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(createAdminRequest),
+  });
+};
+
+export type getAdminResponse200 = {
+  data: AdminProfile;
+  status: 200;
+};
+
+export type getAdminResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type getAdminResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type getAdminResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
+export type getAdminResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type getAdminResponseSuccess = getAdminResponse200 & {
+  headers: Headers;
+};
+export type getAdminResponseError = (
+  | getAdminResponse401
+  | getAdminResponse403
+  | getAdminResponse404
+  | getAdminResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAdminResponse = getAdminResponseSuccess | getAdminResponseError;
+
+export const getGetAdminUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}`;
+};
+
+export const getAdmin = async (
+  adminId: string,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<getAdminResponse> => {
+  return apiRequest<getAdminResponse>(getGetAdminUrl(adminId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type updateAdminResponse200 = {
+  data: AdminProfile;
+  status: 200;
+};
+
+export type updateAdminResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type updateAdminResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type updateAdminResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
+export type updateAdminResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type updateAdminResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type updateAdminResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type updateAdminResponseSuccess = updateAdminResponse200 & {
+  headers: Headers;
+};
+export type updateAdminResponseError = (
+  | updateAdminResponse401
+  | updateAdminResponse403
+  | updateAdminResponse404
+  | updateAdminResponse409
+  | updateAdminResponse422
+  | updateAdminResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateAdminResponse =
+  updateAdminResponseSuccess | updateAdminResponseError;
+
+export const getUpdateAdminUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}`;
+};
+
+export const updateAdmin = async (
+  adminId: string,
+  updateAdminRequest: UpdateAdminRequest,
+  headers: UpdateAdminHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<updateAdminResponse> => {
+  return apiRequest<updateAdminResponse>(getUpdateAdminUrl(adminId), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(updateAdminRequest),
+  });
+};
+
+export type replaceAdminRolesResponse200 = {
+  data: AdminProfile;
+  status: 200;
+};
+
+export type replaceAdminRolesResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type replaceAdminRolesResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type replaceAdminRolesResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
+export type replaceAdminRolesResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type replaceAdminRolesResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type replaceAdminRolesResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type replaceAdminRolesResponseSuccess = replaceAdminRolesResponse200 & {
+  headers: Headers;
+};
+export type replaceAdminRolesResponseError = (
+  | replaceAdminRolesResponse401
+  | replaceAdminRolesResponse403
+  | replaceAdminRolesResponse404
+  | replaceAdminRolesResponse409
+  | replaceAdminRolesResponse422
+  | replaceAdminRolesResponse503
+) & {
+  headers: Headers;
+};
+
+export type replaceAdminRolesResponse =
+  replaceAdminRolesResponseSuccess | replaceAdminRolesResponseError;
+
+export const getReplaceAdminRolesUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}/roles`;
+};
+
+export const replaceAdminRoles = async (
+  adminId: string,
+  replaceAdminRolesRequest: ReplaceAdminRolesRequest,
+  headers: ReplaceAdminRolesHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<replaceAdminRolesResponse> => {
+  return apiRequest<replaceAdminRolesResponse>(
+    getReplaceAdminRolesUrl(adminId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(replaceAdminRolesRequest),
+    },
+  );
+};
+
+export type disableAdminResponse200 = {
+  data: AdminProfile;
+  status: 200;
+};
+
+export type disableAdminResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type disableAdminResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type disableAdminResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type disableAdminResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type disableAdminResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type disableAdminResponseSuccess = disableAdminResponse200 & {
+  headers: Headers;
+};
+export type disableAdminResponseError = (
+  | disableAdminResponse401
+  | disableAdminResponse403
+  | disableAdminResponse409
+  | disableAdminResponse422
+  | disableAdminResponse503
+) & {
+  headers: Headers;
+};
+
+export type disableAdminResponse =
+  disableAdminResponseSuccess | disableAdminResponseError;
+
+export const getDisableAdminUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}/disable`;
+};
+
+export const disableAdmin = async (
+  adminId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: DisableAdminHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<disableAdminResponse> => {
+  return apiRequest<disableAdminResponse>(getDisableAdminUrl(adminId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(versionedActionRequest),
+  });
+};
+
+export type enableAdminResponse200 = {
+  data: AdminProfile;
+  status: 200;
+};
+
+export type enableAdminResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type enableAdminResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type enableAdminResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type enableAdminResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type enableAdminResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type enableAdminResponseSuccess = enableAdminResponse200 & {
+  headers: Headers;
+};
+export type enableAdminResponseError = (
+  | enableAdminResponse401
+  | enableAdminResponse403
+  | enableAdminResponse409
+  | enableAdminResponse422
+  | enableAdminResponse503
+) & {
+  headers: Headers;
+};
+
+export type enableAdminResponse =
+  enableAdminResponseSuccess | enableAdminResponseError;
+
+export const getEnableAdminUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}/enable`;
+};
+
+export const enableAdmin = async (
+  adminId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: EnableAdminHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<enableAdminResponse> => {
+  return apiRequest<enableAdminResponse>(getEnableAdminUrl(adminId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(versionedActionRequest),
+  });
+};
+
+export type createAdminInvitationResponse200 = {
+  data: OneTimeTokenResponse;
+  status: 200;
+};
+
+export type createAdminInvitationResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type createAdminInvitationResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type createAdminInvitationResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type createAdminInvitationResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type createAdminInvitationResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type createAdminInvitationResponseSuccess =
+  createAdminInvitationResponse200 & {
+    headers: Headers;
+  };
+export type createAdminInvitationResponseError = (
+  | createAdminInvitationResponse401
+  | createAdminInvitationResponse403
+  | createAdminInvitationResponse409
+  | createAdminInvitationResponse422
+  | createAdminInvitationResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAdminInvitationResponse =
+  createAdminInvitationResponseSuccess | createAdminInvitationResponseError;
+
+export const getCreateAdminInvitationUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}/invitation`;
+};
+
+export const createAdminInvitation = async (
+  adminId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: CreateAdminInvitationHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<createAdminInvitationResponse> => {
+  return apiRequest<createAdminInvitationResponse>(
+    getCreateAdminInvitationUrl(adminId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(versionedActionRequest),
+    },
+  );
+};
+
+export type createAdminPasswordResetResponse200 = {
+  data: OneTimeTokenResponse;
+  status: 200;
+};
+
+export type createAdminPasswordResetResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type createAdminPasswordResetResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type createAdminPasswordResetResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type createAdminPasswordResetResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type createAdminPasswordResetResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type createAdminPasswordResetResponseSuccess =
+  createAdminPasswordResetResponse200 & {
+    headers: Headers;
+  };
+export type createAdminPasswordResetResponseError = (
+  | createAdminPasswordResetResponse401
+  | createAdminPasswordResetResponse403
+  | createAdminPasswordResetResponse409
+  | createAdminPasswordResetResponse422
+  | createAdminPasswordResetResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAdminPasswordResetResponse =
+  | createAdminPasswordResetResponseSuccess
+  | createAdminPasswordResetResponseError;
+
+export const getCreateAdminPasswordResetUrl = (adminId: string) => {
+  return `/api/admin/v1/admins/${adminId}/password-reset`;
+};
+
+export const createAdminPasswordReset = async (
+  adminId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: CreateAdminPasswordResetHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<createAdminPasswordResetResponse> => {
+  return apiRequest<createAdminPasswordResetResponse>(
+    getCreateAdminPasswordResetUrl(adminId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(versionedActionRequest),
+    },
+  );
+};
+
+export type listPermissionsResponse200 = {
+  data: PermissionPage;
+  status: 200;
+};
+
+export type listPermissionsResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type listPermissionsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type listPermissionsResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type listPermissionsResponseSuccess = listPermissionsResponse200 & {
+  headers: Headers;
+};
+export type listPermissionsResponseError = (
+  | listPermissionsResponse401
+  | listPermissionsResponse403
+  | listPermissionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listPermissionsResponse =
+  listPermissionsResponseSuccess | listPermissionsResponseError;
+
+export const getListPermissionsUrl = (params?: ListPermissionsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/v1/permissions?${stringifiedParams}`
+    : `/api/admin/v1/permissions`;
+};
+
+export const listPermissions = async (
+  params?: ListPermissionsParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<listPermissionsResponse> => {
+  return apiRequest<listPermissionsResponse>(getListPermissionsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type listRolesResponse200 = {
+  data: RolePage;
+  status: 200;
+};
+
+export type listRolesResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type listRolesResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type listRolesResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type listRolesResponseSuccess = listRolesResponse200 & {
+  headers: Headers;
+};
+export type listRolesResponseError = (
+  listRolesResponse401 | listRolesResponse403 | listRolesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listRolesResponse =
+  listRolesResponseSuccess | listRolesResponseError;
+
+export const getListRolesUrl = (params?: ListRolesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/v1/roles?${stringifiedParams}`
+    : `/api/admin/v1/roles`;
+};
+
+export const listRoles = async (
+  params?: ListRolesParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<listRolesResponse> => {
+  return apiRequest<listRolesResponse>(getListRolesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type createRoleResponse201 = {
+  data: Role;
+  status: 201;
+};
+
+export type createRoleResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type createRoleResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type createRoleResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type createRoleResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type createRoleResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type createRoleResponseSuccess = createRoleResponse201 & {
+  headers: Headers;
+};
+export type createRoleResponseError = (
+  | createRoleResponse401
+  | createRoleResponse403
+  | createRoleResponse409
+  | createRoleResponse422
+  | createRoleResponse503
+) & {
+  headers: Headers;
+};
+
+export type createRoleResponse =
+  createRoleResponseSuccess | createRoleResponseError;
+
+export const getCreateRoleUrl = () => {
+  return `/api/admin/v1/roles`;
+};
+
+export const createRole = async (
+  createRoleRequest: CreateRoleRequest,
+  headers: CreateRoleHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<createRoleResponse> => {
+  return apiRequest<createRoleResponse>(getCreateRoleUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(createRoleRequest),
+  });
+};
+
+export type getRoleResponse200 = {
+  data: Role;
+  status: 200;
+};
+
+export type getRoleResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type getRoleResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type getRoleResponse404 = {
+  data: ApiErrorResponse;
+  status: 404;
+};
+
+export type getRoleResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type getRoleResponseSuccess = getRoleResponse200 & {
+  headers: Headers;
+};
+export type getRoleResponseError = (
+  | getRoleResponse401
+  | getRoleResponse403
+  | getRoleResponse404
+  | getRoleResponse503
+) & {
+  headers: Headers;
+};
+
+export type getRoleResponse = getRoleResponseSuccess | getRoleResponseError;
+
+export const getGetRoleUrl = (roleId: string) => {
+  return `/api/admin/v1/roles/${roleId}`;
+};
+
+export const getRole = async (
+  roleId: string,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<getRoleResponse> => {
+  return apiRequest<getRoleResponse>(getGetRoleUrl(roleId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export type updateRoleResponse200 = {
+  data: Role;
+  status: 200;
+};
+
+export type updateRoleResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type updateRoleResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type updateRoleResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type updateRoleResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type updateRoleResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type updateRoleResponseSuccess = updateRoleResponse200 & {
+  headers: Headers;
+};
+export type updateRoleResponseError = (
+  | updateRoleResponse401
+  | updateRoleResponse403
+  | updateRoleResponse409
+  | updateRoleResponse422
+  | updateRoleResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateRoleResponse =
+  updateRoleResponseSuccess | updateRoleResponseError;
+
+export const getUpdateRoleUrl = (roleId: string) => {
+  return `/api/admin/v1/roles/${roleId}`;
+};
+
+export const updateRole = async (
+  roleId: string,
+  updateRoleRequest: UpdateRoleRequest,
+  headers: UpdateRoleHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<updateRoleResponse> => {
+  return apiRequest<updateRoleResponse>(getUpdateRoleUrl(roleId), {
+    ...options,
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(updateRoleRequest),
+  });
+};
+
+export type replaceRolePermissionsResponse200 = {
+  data: Role;
+  status: 200;
+};
+
+export type replaceRolePermissionsResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type replaceRolePermissionsResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type replaceRolePermissionsResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type replaceRolePermissionsResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type replaceRolePermissionsResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type replaceRolePermissionsResponseSuccess =
+  replaceRolePermissionsResponse200 & {
+    headers: Headers;
+  };
+export type replaceRolePermissionsResponseError = (
+  | replaceRolePermissionsResponse401
+  | replaceRolePermissionsResponse403
+  | replaceRolePermissionsResponse409
+  | replaceRolePermissionsResponse422
+  | replaceRolePermissionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type replaceRolePermissionsResponse =
+  replaceRolePermissionsResponseSuccess | replaceRolePermissionsResponseError;
+
+export const getReplaceRolePermissionsUrl = (roleId: string) => {
+  return `/api/admin/v1/roles/${roleId}/permissions`;
+};
+
+export const replaceRolePermissions = async (
+  roleId: string,
+  replaceRolePermissionsRequest: ReplaceRolePermissionsRequest,
+  headers: ReplaceRolePermissionsHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<replaceRolePermissionsResponse> => {
+  return apiRequest<replaceRolePermissionsResponse>(
+    getReplaceRolePermissionsUrl(roleId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+        ...options?.headers,
+      },
+      body: JSON.stringify(replaceRolePermissionsRequest),
+    },
+  );
+};
+
+export type disableRoleResponse200 = {
+  data: Role;
+  status: 200;
+};
+
+export type disableRoleResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type disableRoleResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type disableRoleResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type disableRoleResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type disableRoleResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type disableRoleResponseSuccess = disableRoleResponse200 & {
+  headers: Headers;
+};
+export type disableRoleResponseError = (
+  | disableRoleResponse401
+  | disableRoleResponse403
+  | disableRoleResponse409
+  | disableRoleResponse422
+  | disableRoleResponse503
+) & {
+  headers: Headers;
+};
+
+export type disableRoleResponse =
+  disableRoleResponseSuccess | disableRoleResponseError;
+
+export const getDisableRoleUrl = (roleId: string) => {
+  return `/api/admin/v1/roles/${roleId}/disable`;
+};
+
+export const disableRole = async (
+  roleId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: DisableRoleHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<disableRoleResponse> => {
+  return apiRequest<disableRoleResponse>(getDisableRoleUrl(roleId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(versionedActionRequest),
+  });
+};
+
+export type enableRoleResponse200 = {
+  data: Role;
+  status: 200;
+};
+
+export type enableRoleResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type enableRoleResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type enableRoleResponse409 = {
+  data: ApiErrorResponse;
+  status: 409;
+};
+
+export type enableRoleResponse422 = {
+  data: ApiErrorResponse;
+  status: 422;
+};
+
+export type enableRoleResponse503 = {
+  data: ApiErrorResponse;
+  status: 503;
+};
+
+export type enableRoleResponseSuccess = enableRoleResponse200 & {
+  headers: Headers;
+};
+export type enableRoleResponseError = (
+  | enableRoleResponse401
+  | enableRoleResponse403
+  | enableRoleResponse409
+  | enableRoleResponse422
+  | enableRoleResponse503
+) & {
+  headers: Headers;
+};
+
+export type enableRoleResponse =
+  enableRoleResponseSuccess | enableRoleResponseError;
+
+export const getEnableRoleUrl = (roleId: string) => {
+  return `/api/admin/v1/roles/${roleId}/enable`;
+};
+
+export const enableRole = async (
+  roleId: string,
+  versionedActionRequest: VersionedActionRequest,
+  headers: EnableRoleHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<enableRoleResponse> => {
+  return apiRequest<enableRoleResponse>(getEnableRoleUrl(roleId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...options?.headers,
+    },
+    body: JSON.stringify(versionedActionRequest),
+  });
 };

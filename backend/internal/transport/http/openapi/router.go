@@ -23,8 +23,8 @@ const maxAdminImportRequestBytes int64 = 33 << 20
 
 type requestContextKey struct{}
 
-// AdminAuthorizer is a replaceable identity seam. It intentionally does not
-// prescribe session parsing, identity storage, or roles before those exist.
+// AdminAuthorizer is retained as a compatibility adapter for existing POI
+// callers. New identity wiring should use AdminSecurity.
 type AdminAuthorizer interface {
 	AuthorizeAdmin(context.Context, *http.Request) error
 }
@@ -33,6 +33,34 @@ type AdminAuthorizerFunc func(context.Context, *http.Request) error
 
 func (f AdminAuthorizerFunc) AuthorizeAdmin(ctx context.Context, request *http.Request) error {
 	return f(ctx, request)
+}
+
+type AdminOperation struct {
+	ID        string
+	Anonymous bool
+}
+
+// AdminSecurity receives every recognized operation. Its operation metadata is
+// derived from the loaded OpenAPI document, not from an HTTP path allowlist.
+type AdminSecurity interface {
+	AuthorizeAdmin(context.Context, *http.Request, AdminOperation) error
+}
+
+type AdminSecurityFunc func(context.Context, *http.Request, AdminOperation) error
+
+func (f AdminSecurityFunc) AuthorizeAdmin(ctx context.Context, request *http.Request, operation AdminOperation) error {
+	return f(ctx, request, operation)
+}
+
+// DenyProtectedSecurity is the fail-closed default. Only an explicit
+// operation-level security: [] reaches its strict handler.
+type DenyProtectedSecurity struct{}
+
+func (DenyProtectedSecurity) AuthorizeAdmin(_ context.Context, _ *http.Request, operation AdminOperation) error {
+	if operation.Anonymous {
+		return nil
+	}
+	return ErrUnauthorized
 }
 
 // ErrorReporter receives unexpected application failures before the transport
@@ -55,9 +83,10 @@ func (reporter slogErrorReporter) ReportUnexpected(ctx context.Context, operatio
 	reporter.logger.ErrorContext(ctx, "unexpected admin API error", "request_id", requestID, "operation", operation, "error", err)
 }
 
-// NewAdminRouter mounts the generated Admin strict router behind a default-deny
-// authorization seam and kin-openapi request validation.
-func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, authorizer AdminAuthorizer, reporter ErrorReporter) (http.Handler, error) {
+// NewAdminRouter mounts the generated Admin strict router behind OpenAPI-derived
+// authorization and kin-openapi request validation. security accepts either
+// AdminSecurity or the legacy AdminAuthorizer adapter.
+func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, security any, reporter ErrorReporter) (http.Handler, error) {
 	responseError := func(writer http.ResponseWriter, request *http.Request, err error) {
 		if reporter != nil {
 			reporter.ReportUnexpected(request.Context(), requestOperation(request), err)
@@ -77,7 +106,11 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, aut
 		return nil, err
 	}
 	isolatedRouter := isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter))
-	return requireAdmin(authorizer, capAdminImportRequestBody(isolatedRouter)), nil
+	operationRouter, err := legacyrouter.NewRouter(doc)
+	if err != nil {
+		return nil, err
+	}
+	return requireAdminSecurity(doc, operationRouter, normalizeAdminSecurity(security), capAdminImportRequestBody(isolatedRouter)), nil
 }
 
 func capAdminImportRequestBody(next http.Handler) http.Handler {
@@ -127,12 +160,34 @@ func NewPublicRouter(doc *openapi3.T, handler publicapi.StrictServerInterface) (
 	return isolateChiRouteContext(middleware.CaptureRoutePattern(validatedRouter)), nil
 }
 
-func requireAdmin(authorizer AdminAuthorizer, next http.Handler) http.Handler {
-	if authorizer == nil {
-		authorizer = AdminAuthorizerFunc(func(context.Context, *http.Request) error { return ErrUnauthorized })
+func normalizeAdminSecurity(value any) AdminSecurity {
+	switch security := value.(type) {
+	case nil:
+		return DenyProtectedSecurity{}
+	case AdminSecurity:
+		return security
+	case AdminAuthorizer:
+		return AdminSecurityFunc(func(ctx context.Context, request *http.Request, _ AdminOperation) error {
+			return security.AuthorizeAdmin(ctx, request)
+		})
+	default:
+		return DenyProtectedSecurity{}
 	}
+}
+
+func requireAdminSecurity(doc *openapi3.T, router routers.Router, security AdminSecurity, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if err := authorizer.AuthorizeAdmin(request.Context(), request); err != nil {
+		route, _, err := router.FindRoute(request)
+		if err != nil || route == nil || route.Operation == nil {
+			next.ServeHTTP(writer, request)
+			return
+		}
+		securityRequirements := route.Operation.Security
+		if securityRequirements == nil {
+			securityRequirements = &doc.Security
+		}
+		operation := AdminOperation{ID: route.Operation.OperationID, Anonymous: securityRequirements != nil && len(*securityRequirements) == 0}
+		if err := security.AuthorizeAdmin(request.Context(), request, operation); err != nil {
 			middleware.ErrorWriter(writer, request, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 			return
 		}

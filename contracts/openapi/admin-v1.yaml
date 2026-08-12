@@ -6,6 +6,8 @@ servers:
   - url: /
 security:
   - adminSession: []
+  # Every pre-IAM POI operation is protected and must advertise the common
+  # authorization outcomes. Unsafe POI operations additionally require CSRF.
 paths:
   /api/admin/v1/pois:
     get:
@@ -31,11 +33,13 @@ paths:
                 { $ref: "./common.yaml#/components/schemas/PoiSummaryPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
     post:
       operationId: createPoi
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -49,6 +53,7 @@ paths:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -64,12 +69,14 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
     put:
       operationId: updatePoi
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -83,6 +90,7 @@ paths:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -92,9 +100,11 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Version"
+        - $ref: "#/components/parameters/CsrfToken"
       responses:
         "204": { description: POI soft deleted. }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -105,6 +115,7 @@ paths:
       operationId: replacePoiTranslations
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -117,6 +128,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -128,6 +140,7 @@ paths:
       operationId: replacePoiMedia
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -140,6 +153,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -151,6 +165,7 @@ paths:
       operationId: replacePoiFacilities
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -163,6 +178,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -184,6 +200,7 @@ paths:
                 { $ref: "./common.yaml#/components/schemas/PoiStatusLogPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-dictionaries:
@@ -204,6 +221,7 @@ paths:
               schema: { $ref: "#/components/schemas/PoiDictionaryPage" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
@@ -212,6 +230,7 @@ paths:
       operationId: publishPoi
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -224,6 +243,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
@@ -235,6 +255,7 @@ paths:
       operationId: offlinePoi
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -247,6 +268,7 @@ paths:
             application/json:
               schema: { $ref: "./common.yaml#/components/schemas/PoiDetail" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -255,6 +277,7 @@ paths:
       operationId: createPoiImport
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -269,6 +292,7 @@ paths:
                 { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
         "400": { $ref: "#/components/responses/ApiError" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
@@ -285,6 +309,7 @@ paths:
               schema:
                 { $ref: "./common.yaml#/components/schemas/ImportBatchSummary" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-imports/{batchId}/records:
@@ -307,6 +332,7 @@ paths:
               schema:
                 { $ref: "./common.yaml#/components/schemas/ImportRecordPage" }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/poi-import-records/{recordId}/resolve:
@@ -316,6 +342,7 @@ paths:
       operationId: resolvePoiImportRecord
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
       requestBody:
         required: true
         content:
@@ -332,16 +359,196 @@ paths:
                   $ref: "./common.yaml#/components/schemas/ImportRecordSummary",
                 }
         "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
         "404": { $ref: "#/components/responses/ApiError" }
         "409": { $ref: "#/components/responses/ApiError" }
         "422": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/login:
+    post:
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } }
+      responses:
+        "200":
+          description: Authenticated administrator session.
+          headers: { Set-Cookie: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/activate:
+    post:
+      operationId: activate
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/ActivateRequest" } }
+      responses:
+        "200":
+          description: Administrator account activated.
+          headers: { Set-Cookie: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/reset-password:
+    post:
+      operationId: resetPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } }
+      responses:
+        "200":
+          description: Password reset completed.
+          headers: { Set-Cookie: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/session:
+    get:
+      operationId: getAdminSession
+      responses:
+        "200": { description: Current session, content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionView" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/sessions:
+    get:
+      operationId: listAdminSessions
+      parameters: [ { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" } ]
+      responses:
+        "200": { description: Current administrator sessions, content: { application/json: { schema: { $ref: "#/components/schemas/AdminSessionPage" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+    delete:
+      operationId: revokeAllAdminSessions
+      parameters: [ { $ref: "#/components/parameters/CsrfToken" } ]
+      responses:
+        "200": { description: All sessions revoked, headers: { Set-Cookie: { schema: { type: string } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeAdminSession
+      parameters: [ { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/CsrfToken" } ]
+      responses:
+        "200": { description: Session revoked, headers: { Set-Cookie: { schema: { type: string } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/auth/change-password:
+    post:
+      operationId: changeAdminPassword
+      parameters: [ { $ref: "#/components/parameters/CsrfToken" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ChangePasswordRequest" } } }
+      responses:
+        "200": { description: Password changed, headers: { Set-Cookie: { schema: { type: string } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/admins:
+    get:
+      operationId: listAdmins
+      parameters: [ { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" } ]
+      responses:
+        "200": { description: Administrator page, content: { application/json: { schema: { $ref: "#/components/schemas/AdminPage" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+    post:
+      operationId: createAdmin
+      parameters: [ { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreateAdminRequest" } } }
+      responses:
+        "201": { description: Administrator and one-time activation token, content: { application/json: { schema: { $ref: "#/components/schemas/AdminWithOneTimeToken" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/admins/{adminId}:
+    get:
+      operationId: getAdmin
+      parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: Administrator, content: { application/json: { schema: { $ref: "#/components/schemas/AdminProfile" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+    put:
+      operationId: updateAdmin
+      parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UpdateAdminRequest" } } }
+      responses:
+        "200": { description: Administrator updated, content: { application/json: { schema: { $ref: "#/components/schemas/AdminProfile" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/admins/{adminId}/roles:
+    put:
+      operationId: replaceAdminRoles
+      parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ReplaceAdminRolesRequest" } } }
+      responses:
+        "200": { description: Administrator roles replaced, content: { application/json: { schema: { $ref: "#/components/schemas/AdminProfile" } } } }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "404": { $ref: "#/components/responses/ApiError" }
+        "409": { $ref: "#/components/responses/ApiError" }
+        "422": { $ref: "#/components/responses/ApiError" }
+        "503": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/admins/{adminId}/disable:
+    post: { operationId: disableAdmin, parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: Administrator disabled, content: { application/json: { schema: { $ref: "#/components/schemas/AdminProfile" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/admins/{adminId}/enable:
+    post: { operationId: enableAdmin, parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: Administrator enabled, content: { application/json: { schema: { $ref: "#/components/schemas/AdminProfile" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/admins/{adminId}/invitation:
+    post: { operationId: createAdminInvitation, parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: One-time activation token, content: { application/json: { schema: { $ref: "#/components/schemas/OneTimeTokenResponse" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/admins/{adminId}/password-reset:
+    post: { operationId: createAdminPasswordReset, parameters: [ { name: adminId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: One-time reset token, content: { application/json: { schema: { $ref: "#/components/schemas/OneTimeTokenResponse" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/permissions:
+    get: { operationId: listPermissions, parameters: [ { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" } ], responses: { "200": { description: Registered permissions, content: { application/json: { schema: { $ref: "#/components/schemas/PermissionPage" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/roles:
+    get: { operationId: listRoles, parameters: [ { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" } ], responses: { "200": { description: Role page, content: { application/json: { schema: { $ref: "#/components/schemas/RolePage" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+    post: { operationId: createRole, parameters: [ { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CreateRoleRequest" } } } }, responses: { "201": { description: Role created, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/roles/{roleId}:
+    get: { operationId: getRole, parameters: [ { name: roleId, in: path, required: true, schema: { type: string, format: uuid } } ], responses: { "200": { description: Role, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "404": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+    put: { operationId: updateRole, parameters: [ { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UpdateRoleRequest" } } } }, responses: { "200": { description: Role updated, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/roles/{roleId}/permissions:
+    put: { operationId: replaceRolePermissions, parameters: [ { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReplaceRolePermissionsRequest" } } } }, responses: { "200": { description: Role permissions replaced, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/roles/{roleId}/disable:
+    post: { operationId: disableRole, parameters: [ { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: Role disabled, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
+  /api/admin/v1/roles/{roleId}/enable:
+    post: { operationId: enableRole, parameters: [ { name: roleId, in: path, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/IdempotencyKey" }, { $ref: "#/components/parameters/CsrfToken" } ], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VersionedActionRequest" } } } }, responses: { "200": { description: Role enabled, content: { application/json: { schema: { $ref: "#/components/schemas/Role" } } } }, "401": { $ref: "#/components/responses/ApiError" }, "403": { $ref: "#/components/responses/ApiError" }, "409": { $ref: "#/components/responses/ApiError" }, "422": { $ref: "#/components/responses/ApiError" }, "503": { $ref: "#/components/responses/ApiError" } } }
 components:
   securitySchemes:
     adminSession:
       type: apiKey
       in: cookie
-      name: travel_china_admin_session
+      name: __Host-travel_china_admin_session
+      description: Production cookie name; development and tests may use a non-__Host-prefixed name.
   parameters:
     PoiId:
       name: poiId
@@ -378,6 +585,11 @@ components:
       in: header
       required: true
       schema: { type: string, minLength: 1, maxLength: 200 }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 256 }
   responses:
     ApiError:
       description: Stable machine-readable error response.
@@ -385,6 +597,131 @@ components:
         application/problem+json:
           schema: { $ref: "./common.yaml#/components/schemas/ErrorResponse" }
   schemas:
+    Password:
+      type: string
+      writeOnly: true
+      minLength: 15
+      maxLength: 128
+    CurrentPassword:
+      type: string
+      writeOnly: true
+      minLength: 15
+      maxLength: 128
+    NewPassword:
+      type: string
+      writeOnly: true
+      minLength: 15
+      maxLength: 128
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { $ref: "#/components/schemas/Password" } }
+    ActivateRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties: { token: { type: string, writeOnly: true, minLength: 1 }, password: { $ref: "#/components/schemas/Password" } }
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties: { token: { type: string, writeOnly: true, minLength: 1 }, password: { $ref: "#/components/schemas/Password" } }
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties: { currentPassword: { $ref: "#/components/schemas/CurrentPassword" }, newPassword: { $ref: "#/components/schemas/NewPassword" } }
+    AdminCredential:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties: { email: { type: string, format: email } }
+    AdminProfile:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, version, roles]
+      properties: { id: { type: string, format: uuid }, email: { type: string, format: email }, displayName: { type: string }, version: { type: integer, format: int64 }, roles: { type: array, items: { $ref: "#/components/schemas/Role" } } }
+    AdminSessionView:
+      type: object
+      additionalProperties: false
+      required: [admin, sessionId, idleExpiresAt, absoluteExpiresAt, csrfToken, permissions]
+      properties: { admin: { $ref: "#/components/schemas/AdminProfile" }, sessionId: { type: string, format: uuid }, idleExpiresAt: { type: string, format: date-time }, absoluteExpiresAt: { type: string, format: date-time }, csrfToken: { type: string }, permissions: { type: array, items: { type: string } } }
+    AdminSession:
+      type: object
+      additionalProperties: false
+      required: [id, current, idleExpiresAt, absoluteExpiresAt]
+      properties: { id: { type: string, format: uuid }, current: { type: boolean }, idleExpiresAt: { type: string, format: date-time }, absoluteExpiresAt: { type: string, format: date-time } }
+    AdminSessionPage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties: { nextCursor: { type: string }, limit: { type: integer }, items: { type: array, items: { $ref: "#/components/schemas/AdminSession" } } }
+    AdminPage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties: { nextCursor: { type: string }, limit: { type: integer }, items: { type: array, items: { $ref: "#/components/schemas/AdminProfile" } } }
+    OneTimeTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, expiresAt]
+      properties: { token: { type: string, writeOnly: true }, expiresAt: { type: string, format: date-time } }
+    AdminWithOneTimeToken:
+      type: object
+      additionalProperties: false
+      required: [admin, activation]
+      properties: { admin: { $ref: "#/components/schemas/AdminProfile" }, activation: { $ref: "#/components/schemas/OneTimeTokenResponse" } }
+    CreateAdminRequest:
+      type: object
+      additionalProperties: false
+      required: [email, displayName, roleIds]
+      properties: { email: { type: string, format: email }, displayName: { type: string }, roleIds: { type: array, items: { type: string, format: uuid } } }
+    UpdateAdminRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, version]
+      properties: { displayName: { type: string }, version: { type: integer, format: int64, minimum: 1 } }
+    ReplaceAdminRolesRequest:
+      type: object
+      additionalProperties: false
+      required: [roleIds, version]
+      properties: { roleIds: { type: array, items: { type: string, format: uuid } }, version: { type: integer, format: int64, minimum: 1 } }
+    Permission:
+      type: object
+      additionalProperties: false
+      required: [code, description, active, assignable]
+      properties: { code: { type: string }, description: { type: string }, active: { type: boolean }, assignable: { type: boolean } }
+    PermissionPage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties: { nextCursor: { type: string }, limit: { type: integer }, items: { type: array, items: { $ref: "#/components/schemas/Permission" } } }
+    Role:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, version, active, permissions]
+      properties: { id: { type: string, format: uuid }, code: { type: string }, name: { type: string }, version: { type: integer, format: int64 }, active: { type: boolean }, permissions: { type: array, items: { type: string } } }
+    RolePage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties: { nextCursor: { type: string }, limit: { type: integer }, items: { type: array, items: { $ref: "#/components/schemas/Role" } } }
+    CreateRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, permissionCodes]
+      properties: { code: { type: string }, name: { type: string }, permissionCodes: { type: array, items: { type: string } } }
+    UpdateRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, version]
+      properties: { name: { type: string }, version: { type: integer, format: int64, minimum: 1 } }
+    ReplaceRolePermissionsRequest:
+      type: object
+      additionalProperties: false
+      required: [permissionCodes, version]
+      properties: { permissionCodes: { type: array, items: { type: string } }, version: { type: integer, format: int64, minimum: 1 } }
     CreatePoiRequest:
       type: object
       additionalProperties: false

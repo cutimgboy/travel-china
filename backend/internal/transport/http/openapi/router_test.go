@@ -34,6 +34,43 @@ func TestAdminRouterDefaultsToDenyWithoutHeaderBypass(t *testing.T) {
 	assertProblem(t, recorder, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
 }
 
+// This catches a nil security fallback that treats all routes as protected or
+// lets a forged header turn a protected route into an anonymous one.
+func TestAdminRouterUsesOperationSecurityForNilDefault(t *testing.T) {
+	t.Parallel()
+
+	strict := &recordingAdminStrictHandler{}
+	handler := mustAdminRouterWithStrict(t, strict, nil)
+	login := httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(loginRecorder, login)
+	if loginRecorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("anonymous login status = %d, want strict handler response", loginRecorder.Code)
+	}
+
+	protected := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
+	protected.Header.Set("X-Admin-User", "forged")
+	protectedRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(protectedRecorder, protected)
+	assertProblem(t, protectedRecorder, http.StatusUnauthorized, "UNAUTHORIZED", "errors.unauthorized")
+}
+
+func TestAdminRouterPassesOpenAPIOperationToSecurity(t *testing.T) {
+	t.Parallel()
+
+	var got transportopenapi.AdminOperation
+	handler := mustAdminRouterWithStrict(t, &recordingAdminStrictHandler{}, transportopenapi.AdminSecurityFunc(func(_ context.Context, _ *http.Request, operation transportopenapi.AdminOperation) error {
+		got = operation
+		return transportopenapi.ErrUnauthorized
+	}))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`)))
+	if got.ID != "login" || !got.Anonymous {
+		t.Fatalf("operation = %#v, want login anonymous", got)
+	}
+}
+
 func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
 	t.Parallel()
 	handler := mustAdminRouter(t, nil)
@@ -234,9 +271,9 @@ func mustAdminRouter(t *testing.T, authorizer transportopenapi.AdminAuthorizer) 
 	return mustAdminRouterWithStrict(t, nil, authorizer)
 }
 
-func mustAdminRouterWithStrict(t *testing.T, strict adminapi.StrictServerInterface, authorizer transportopenapi.AdminAuthorizer) http.Handler {
+func mustAdminRouterWithStrict(t *testing.T, strict adminapi.StrictServerInterface, security any) http.Handler {
 	t.Helper()
-	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), strict, authorizer, nil)
+	handler, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), strict, security, nil)
 	if err != nil {
 		t.Fatalf("NewAdminRouter: %v", err)
 	}
@@ -253,6 +290,10 @@ type recordingAdminStrictHandler struct {
 func (h *recordingAdminStrictHandler) CreatePoiImport(context.Context, adminapi.CreatePoiImportRequestObject) (adminapi.CreatePoiImportResponseObject, error) {
 	h.importCalled = true
 	return adminapi.CreatePoiImport202JSONResponse{}, nil
+}
+
+func (h *recordingAdminStrictHandler) Login(context.Context, adminapi.LoginRequestObject) (adminapi.LoginResponseObject, error) {
+	return adminapi.Login503ApplicationProblemPlusJSONResponse{Code: "IDENTITY_UNAVAILABLE", FieldErrors: []adminapi.FieldError{}, MessageKey: "errors.identityUnavailable", Retryable: true}, nil
 }
 
 func (h *recordingAdminStrictHandler) CreatePoi(context.Context, adminapi.CreatePoiRequestObject) (adminapi.CreatePoiResponseObject, error) {

@@ -40,6 +40,31 @@ func TestDenyAllAdminAuthorizerRejectsWithoutHeaders(t *testing.T) {
 	}
 }
 
+// This catches a fallback that accidentally returns success or calls POI
+// application code before the real identity implementation is wired.
+func TestUnavailableIdentityHandlersReturnDeclaredServiceUnavailable(t *testing.T) {
+	t.Parallel()
+
+	h := NewHandler(failingApplication{err: errors.New("POI application must not be called")}, nil)
+	response, err := h.Login(context.Background(), generated.LoginRequestObject{})
+	if err != nil {
+		t.Fatalf("Login error = %v", err)
+	}
+	problem, ok := response.(generated.Login503ApplicationProblemPlusJSONResponse)
+	if !ok || problem.Code != "IDENTITY_UNAVAILABLE" || problem.MessageKey != "errors.identityUnavailable" {
+		t.Fatalf("Login response = %#v, want IDENTITY_UNAVAILABLE 503", response)
+	}
+
+	response, err = h.ListAdmins(context.Background(), generated.ListAdminsRequestObject{})
+	if err != nil {
+		t.Fatalf("ListAdmins error = %v", err)
+	}
+	problem, ok = response.(generated.ListAdmins503ApplicationProblemPlusJSONResponse)
+	if !ok || problem.Code != "IDENTITY_UNAVAILABLE" {
+		t.Fatalf("ListAdmins response = %#v, want IDENTITY_UNAVAILABLE 503", response)
+	}
+}
+
 func TestUnknownDomainErrorIsReportedAsUnexpected(t *testing.T) {
 	t.Parallel()
 

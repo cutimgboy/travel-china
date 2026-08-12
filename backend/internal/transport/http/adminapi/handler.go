@@ -24,6 +24,8 @@ type Application interface {
 	ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error)
 }
 type Handler struct {
+	IdentityAuthStrictHandler
+	IdentityManagementStrictHandler
 	app        Application
 	imports    ImportApplication
 	authorizer AdminAuthorizer
@@ -37,7 +39,13 @@ func NewHandler(app Application, authorizer AdminAuthorizer, imports ...ImportAp
 	if len(imports) != 0 {
 		importApplication = imports[0]
 	}
-	return &Handler{app: app, imports: importApplication, authorizer: authorizer}
+	return &Handler{
+		IdentityAuthStrictHandler:       unavailableIdentityAuth{},
+		IdentityManagementStrictHandler: unavailableIdentityManagement{},
+		app:                             app,
+		imports:                         importApplication,
+		authorizer:                      authorizer,
+	}
 }
 
 var _ generated.StrictServerInterface = (*Handler)(nil)

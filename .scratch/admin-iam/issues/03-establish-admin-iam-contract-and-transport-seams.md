@@ -1,6 +1,6 @@
 # 建立 Admin IAM 契约与默认拒绝传输 seam
 
-Status: ready-for-agent
+Status: claimed
 
 Type: api
 

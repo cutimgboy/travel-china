@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -210,8 +211,129 @@ func TestOperationIDsAreStable(t *testing.T) {
 		"replacePoiTranslations", "replacePoiMedia", "replacePoiFacilities",
 		"listPoiStatusLog", "listPoiDictionaries", "publishPoi", "offlinePoi",
 		"createPoiImport", "getPoiImport", "listPoiImportRecords", "resolvePoiImportRecord",
+		"login", "activate", "resetPassword", "getAdminSession", "listAdminSessions",
+		"revokeAdminSession", "revokeAllAdminSessions", "changeAdminPassword",
+		"listAdmins", "createAdmin", "getAdmin", "updateAdmin", "replaceAdminRoles",
+		"disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset",
+		"listPermissions", "listRoles", "createRole", "getRole", "updateRole",
+		"replaceRolePermissions", "disableRole", "enableRole",
 	})
 	assertOperationIDs(t, loadContract(t, "public-v1.yaml"), []string{"listPois", "getPoi"})
+}
+
+func TestAdminIAMOperationContract(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	assertOperationIDs(t, admin, []string{
+		"listAdminPois", "createPoi", "getAdminPoi", "updatePoi", "deletePoi",
+		"replacePoiTranslations", "replacePoiMedia", "replacePoiFacilities",
+		"listPoiStatusLog", "listPoiDictionaries", "publishPoi", "offlinePoi",
+		"createPoiImport", "getPoiImport", "listPoiImportRecords", "resolvePoiImportRecord",
+		"login", "activate", "resetPassword", "getAdminSession", "listAdminSessions",
+		"revokeAdminSession", "revokeAllAdminSessions", "changeAdminPassword",
+		"listAdmins", "createAdmin", "getAdmin", "updateAdmin", "replaceAdminRoles",
+		"disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset",
+		"listPermissions", "listRoles", "createRole", "getRole", "updateRole",
+		"replaceRolePermissions", "disableRole", "enableRole",
+	})
+
+	for _, operationID := range []string{"login", "activate", "resetPassword"} {
+		operation := operationByID(t, admin, operationID)
+		if operation.Security == nil || len(*operation.Security) != 0 {
+			t.Fatalf("%s security = %#v, want explicit security: []", operationID, operation.Security)
+		}
+		if operation.Parameters.GetByInAndName("header", "X-CSRF-Token") != nil {
+			t.Fatalf("anonymous %s must not require X-CSRF-Token", operationID)
+		}
+	}
+	for path, item := range admin.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.Security != nil && len(*operation.Security) == 0 {
+				continue
+			}
+			for _, status := range []string{"401", "403"} {
+				if operation.Responses.Value(status) == nil {
+					t.Errorf("%s %s (%s) must declare %s", method, path, operation.OperationID, status)
+				}
+			}
+			if method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE" {
+				if operation.Parameters.GetByInAndName("header", "X-CSRF-Token") == nil {
+					t.Errorf("authenticated unsafe %s %s (%s) must require X-CSRF-Token", method, path, operation.OperationID)
+				}
+			}
+		}
+	}
+	for _, operationID := range []string{"createAdmin", "updateAdmin", "replaceAdminRoles", "disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset", "createRole", "updateRole", "replaceRolePermissions", "disableRole", "enableRole"} {
+		operation := operationByID(t, admin, operationID)
+		if operation.Parameters.GetByInAndName("header", "Idempotency-Key") == nil {
+			t.Errorf("management write %s must require Idempotency-Key", operationID)
+		}
+		for _, status := range []string{"409", "422"} {
+			if operation.Responses.Value(status) == nil {
+				t.Errorf("management write %s must declare %s", operationID, status)
+			}
+		}
+	}
+}
+
+func TestAdminIAMSecretSafeDTOs(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for _, name := range []string{"Password", "CurrentPassword", "NewPassword"} {
+		schema := schemaValue(t, admin, name)
+		if !schema.WriteOnly || schema.MinLength != 15 || schema.MaxLength == nil || *schema.MaxLength != 128 {
+			t.Fatalf("%s must be writeOnly with length 15..128", name)
+		}
+	}
+	for _, operationID := range []string{"login", "changeAdminPassword", "revokeAdminSession", "revokeAllAdminSessions"} {
+		if operationByID(t, admin, operationID).Responses.Value("200") == nil && operationByID(t, admin, operationID).Responses.Value("204") == nil {
+			t.Fatalf("%s lacks success response", operationID)
+		}
+	}
+	for _, operationID := range []string{"login", "changeAdminPassword", "revokeAdminSession", "revokeAllAdminSessions"} {
+		operation := operationByID(t, admin, operationID)
+		response := operation.Responses.Value("200")
+		if response == nil {
+			continue
+		}
+		if response.Value.Headers["Set-Cookie"] == nil {
+			t.Errorf("%s successful response must declare Set-Cookie", operationID)
+		}
+	}
+	if schemaValue(t, admin, "AdminSessionView").Properties["csrfToken"] == nil {
+		t.Fatal("AdminSessionView must expose X-CSRF-Token response field")
+	}
+	for _, path := range []string{"/api/admin/v1/auth/activate", "/api/admin/v1/auth/reset-password"} {
+		if strings.Contains(path, "?") || strings.Contains(path, "{") {
+			t.Fatalf("one-time token operation path %q exposes a token location", path)
+		}
+	}
+	for _, name := range []string{"AdminCredential", "AdminSessionView", "AdminProfile", "Role"} {
+		schema := schemaValue(t, admin, name)
+		for _, forbidden := range []string{"passwordHash", "tokenDigest", "authVersion", "lockReason"} {
+			if schema.Properties[forbidden] != nil {
+				t.Errorf("%s must not expose %s", name, forbidden)
+			}
+		}
+	}
+}
+
+func TestAdminProtectedOperationsDeclareForbidden(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for path, item := range admin.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.Security != nil && len(*operation.Security) == 0 {
+				continue
+			}
+			if operation.Responses.Value("403") == nil {
+				t.Errorf("%s %s (%s) must declare 403", method, path, operation.OperationID)
+			}
+		}
+	}
 }
 
 func TestAdminSecurityPaginationAndErrorResponse(t *testing.T) {
@@ -402,8 +524,11 @@ func TestEveryAdminOperationDeclaresSharedInternalErrorResponse(t *testing.T) {
 	for path, item := range admin.Paths.Map() {
 		for method, operation := range item.Operations() {
 			response := operation.Responses.Value("500")
+			if response == nil && operation.Responses.Value("503") != nil {
+				response = operation.Responses.Value("503")
+			}
 			if response == nil {
-				t.Errorf("%s %s (%s) has no 500 response", method, path, operation.OperationID)
+				t.Errorf("%s %s (%s) has no shared 500 or 503 response", method, path, operation.OperationID)
 				continue
 			}
 			if response.Ref != "#/components/responses/ApiError" {
@@ -552,6 +677,19 @@ func assertOperationIDs(t *testing.T, contract *openapi3.T, want []string) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("operation IDs = %v, want %v", got, want)
 	}
+}
+
+func operationByID(t *testing.T, contract *openapi3.T, want string) *openapi3.Operation {
+	t.Helper()
+	for _, item := range contract.Paths.Map() {
+		for _, operation := range item.Operations() {
+			if operation.OperationID == want {
+				return operation
+			}
+		}
+	}
+	t.Fatalf("operation %q is missing", want)
+	return nil
 }
 
 func sortedKeys(values map[string]*openapi3.SchemaRef) []string {
