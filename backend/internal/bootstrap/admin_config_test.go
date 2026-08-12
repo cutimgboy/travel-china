@@ -133,13 +133,38 @@ func TestParseAdminOriginRejectsNonCanonicalHostAndPort(t *testing.T) {
 	}
 }
 
-func TestParseAdminOriginAcceptsBrowserCanonicalHostsAcrossEnvironments(t *testing.T) {
+func TestParseAdminOriginRejectsWHATWGIPv4LikeAliasesAcrossEnvironments(t *testing.T) {
+	t.Parallel()
+	for _, environment := range []string{"production", "development"} {
+		for _, host := range []string{
+			"0x7f.0.0.1",
+			"0177.0.0.1",
+			"127.1",
+			"127.0.1",
+			"2130706433",
+		} {
+			origin := "https://" + host
+			if environment == "development" {
+				origin = "http://" + host
+			}
+			t.Run(environment+"/"+origin, func(t *testing.T) {
+				t.Parallel()
+				if _, err := parseAdminOrigin(environment, origin); err == nil {
+					t.Fatalf("parseAdminOrigin accepted WHATWG IPv4-like alias %q", origin)
+				}
+			})
+		}
+	}
+}
+
+func TestParseAdminOriginAcceptsReviewedCanonicalHostsAcrossEnvironments(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		environment string
 		origin      string
 	}{
 		{"production", "https://admin.example.test"},
+		{"production", "https://api0x7f.example.com"},
 		{"production", "https://admin.example.test:8443"},
 		{"production", "https://203.0.113.10"},
 		{"production", "https://[2001:db8::1]:8443"},

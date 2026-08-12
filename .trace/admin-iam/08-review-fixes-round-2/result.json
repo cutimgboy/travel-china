@@ -7,12 +7,12 @@
   "taskId": "08-review-fixes-round-2",
   "title": "Admin IAM 生产验收 Review Fix Round 2",
   "outcome": "completed",
-  "summary": "Round 2 closes the four accepted correctness/evidence gaps with scrape-time Session truth, browser-canonical origins, complete parameter scanning and real-network body evidence; final E2E diagnosis also makes both signed cursor codecs reject noncanonical encodings.",
+  "summary": "Round 2 closes its four accepted correctness/evidence gaps with scrape-time Session truth, tested canonical Origin classes, complete parameter scanning and real-network body evidence; final E2E diagnosis also makes both signed cursor codecs reject noncanonical encodings. Exotic WHATWG IPv4-like host classes were not covered until Round 3.",
   "contextCapsule": {
     "originalIntent": "Close the four accepted follow-up review gaps at the exact closed Round 1 base without adding identity features or infrastructure.",
     "deliveredBehavior": [
       "Every Session metrics scrape performs one global PostgreSQL effective-state snapshot with a 100ms deadline and fixed active/revoked labels; query failures suppress that scrape's samples without affecting business operations.",
-      "Admin configuration and SourceValidator share exact browser Origin serialization rules across canonical DNS, IPv4, IPv6, IPv4-mapped IPv6, localhost and default-port behavior.",
+      "Admin configuration and SourceValidator share exact normalization for the explicitly tested DNS casing, decimal IPv4, compressed IPv6, IPv4-mapped IPv6, localhost and default-port classes; this was not a complete WHATWG host parser.",
       "The OpenAPI one-time-bearer guard recursively inspects path-item and operation parameter schema/content shapes, including additionalProperties, while allowing X-CSRF-Token only as a parameter name.",
       "A real HTTP server/client boundary proves under-limit authentication JSON reaches the strict handler, both over-limit transfer forms are rejected, and exactly four authentication operations receive the body policy.",
       "Management and Session cursor decoders reject Base64URL aliases, padding and extra segments; deterministic fixtures and real E2E assert invalid cursors return 400.",
@@ -26,7 +26,7 @@
       },
       {
         "decision": "Require parsed origins and signed cursor components to round-trip to their exact canonical textual encoding.",
-        "reason": "Semantic parsing alone accepts browser-impossible origin spellings and Base64URL aliases whose unused tail bits decode to the same signature bytes.",
+        "reason": "For the explicitly tested default-port and IPv6 classes, parsing alone accepted alternate spellings; Base64URL aliases also used ignored tail bits to decode to the same signature bytes.",
         "alternativesConsidered": ["Normalize and accept alternate spellings", "Compare only decoded hosts and HMAC bytes"]
       },
       {
@@ -37,7 +37,7 @@
     ],
     "invariants": [
       "Session metric labels remain limited to active and revoked, every scrape query is deadline-bounded, and observation failures never become business failures.",
-      "Only exact browser-serializable configured origins pass before environment-specific HTTPS or loopback policy is applied.",
+      "The explicitly tested DNS, decimal IPv4, IPv6, mapped IPv6 and default-port canonical classes pass before environment-specific HTTPS or loopback policy; Round 3 adds reviewed exotic IPv4-like rejection.",
       "One-time bearer values remain confined to approved success response bodies and never appear in parameter schema/content shapes.",
       "Signed cursors have exactly two unpadded canonical Base64URL segments and generated canonical cursors remain backward-compatible.",
       "No database foreign keys, Redis, message broker, JWT, OAuth, MFA or new identity feature is introduced."
@@ -105,7 +105,7 @@
   },
   "risks": [
     {"id":"RISK-001","description":"Every Prometheus scrape now issues one aggregate Session query against PostgreSQL.","severity":"low","mitigation":"The collector uses a 100ms context deadline, fixed-cardinality output and emits no samples on query failure; monitor scrape and database latency."},
-    {"id":"RISK-002","description":"Exact Origin and cursor textual canonicality is stricter than decode-and-normalize behavior.","severity":"low","mitigation":"Service-generated canonical values are unchanged, browser-origin forms are exhaustively tested, and rejected alternatives were either browser-impossible or ambiguous aliases."}
+    {"id":"RISK-002","description":"Tested Origin and cursor textual canonicality is stricter than decode-and-normalize behavior.","severity":"low","mitigation":"Service-generated canonical values are unchanged; Round 2 verifies explicit DNS/decimal-IP/IPv6/default-port cases and Round 3 separately rejects the reviewed exotic IPv4-like forms rather than claiming exhaustive WHATWG coverage."}
   ],
   "followUps": [],
   "evidence": [

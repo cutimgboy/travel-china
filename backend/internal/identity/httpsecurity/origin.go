@@ -32,9 +32,9 @@ func NewSourceValidator(publicOrigin string) (SourceValidator, error) {
 	return SourceValidator{origin: canonicalOrigin, scheme: parsed.Scheme, hostPort: canonical}, nil
 }
 
-// CanonicalOrigin accepts only the serialization a browser uses for an Origin
-// header. In particular, default ports are absent and IP literals use their
-// canonical textual form.
+// CanonicalOrigin accepts the reviewed canonical Origin classes. In
+// particular, default ports are absent, IP literals use their canonical
+// textual form, and numeric/hexadecimal IPv4-like aliases are rejected.
 func CanonicalOrigin(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil || parsed.IsAbs() == false || parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Path != "" || parsed.RawPath != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
@@ -171,9 +171,33 @@ func numericIPv4Like(hostname string) bool {
 	if hostname == "" {
 		return false
 	}
+	decimalAndDots := true
 	for _, character := range hostname {
 		if (character < '0' || character > '9') && character != '.' {
+			decimalAndDots = false
+			break
+		}
+	}
+	if decimalAndDots {
+		return true
+	}
+	for _, part := range strings.Split(hostname, ".") {
+		if part == "" {
 			return false
+		}
+		digits := part
+		base := byte(10)
+		if len(part) > 2 && part[0] == '0' && (part[1] == 'x' || part[1] == 'X') {
+			digits = part[2:]
+			base = 16
+		}
+		for index := range digits {
+			character := digits[index]
+			decimal := character >= '0' && character <= '9'
+			hexadecimal := base == 16 && ((character >= 'a' && character <= 'f') || (character >= 'A' && character <= 'F'))
+			if !decimal && !hexadecimal {
+				return false
+			}
 		}
 	}
 	return true

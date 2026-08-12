@@ -56,10 +56,15 @@ func TestSourceValidatorEnforcesExactHostOriginRefererAndFetchMetadata(t *testin
 	}
 }
 
-func TestSourceValidatorRequiresBrowserCanonicalConfiguredOrigin(t *testing.T) {
+func TestSourceValidatorRequiresReviewedCanonicalConfiguredOrigin(t *testing.T) {
 	t.Parallel()
 	for _, origin := range []string{
 		"https://admin.example.com:443",
+		"https://0x7f.0.0.1",
+		"https://0177.0.0.1",
+		"https://127.1",
+		"https://127.0.1",
+		"https://2130706433",
 		"http://localhost:80",
 		"http://127.0.0.1:80",
 		"http://[::1]:80",
@@ -70,6 +75,42 @@ func TestSourceValidatorRequiresBrowserCanonicalConfiguredOrigin(t *testing.T) {
 			t.Parallel()
 			if _, err := NewSourceValidator(origin); err == nil {
 				t.Fatalf("NewSourceValidator accepted non-browser-canonical origin %q", origin)
+			}
+		})
+	}
+}
+
+func TestCanonicalOriginRejectsWHATWGIPv4LikeAliases(t *testing.T) {
+	t.Parallel()
+	for _, origin := range []string{
+		"https://0x7f.0.0.1",
+		"https://0177.0.0.1",
+		"https://127.1",
+		"https://127.0.1",
+		"https://2130706433",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+			if _, err := CanonicalOrigin(origin); err == nil {
+				t.Fatalf("CanonicalOrigin accepted WHATWG IPv4-like alias %q", origin)
+			}
+		})
+	}
+}
+
+func TestCanonicalOriginPreservesDNSAndCanonicalIPControls(t *testing.T) {
+	t.Parallel()
+	for _, origin := range []string{
+		"https://api0x7f.example.com",
+		"https://admin7.example.com",
+		"https://127.0.0.1",
+		"https://[2001:db8::1]",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+			got, err := CanonicalOrigin(origin)
+			if err != nil || got != origin {
+				t.Fatalf("CanonicalOrigin(%q) = %q, %v", origin, got, err)
 			}
 		})
 	}
