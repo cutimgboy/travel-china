@@ -86,7 +86,7 @@ test("real Admin POI lifecycle", async ({ context, page }) => {
   await page.getByRole("tab", { name: "English" }).click();
   await page.getByRole("textbox", { name: "名称" }).fill("Codex Smoke POI");
   await page.getByRole("button", { name: "基础信息" }).click();
-  await page.getByRole("combobox", { name: "POI 类型" }).click();
+  await page.getByRole("combobox", { name: "景点子类型" }).click();
   await page
     .getByRole("option", { exact: true, name: typeOption!.name })
     .click();

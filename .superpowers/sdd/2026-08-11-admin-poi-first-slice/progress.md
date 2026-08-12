@@ -1,0 +1,29 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-08-11-admin-poi-first-slice.md
+
+- Worktree: `/Users/zhengwei/code/travel-china/.worktrees/admin-poi`
+- Branch: `codex/admin-poi`
+- Start commit: `5a14da691b065cbc1be457a57a8f666bac7cb533`
+- Baseline: `pnpm test` passed on 2026-08-11 (UI 96, Admin 7, Web 5).
+- Pre-flight plan conflict scan: clean; Task 5 retains its explicit backend-contract approval gate.
+- Task 1: fix round 1/5 (3 addressed, 0 open — commits 1ebb980..81d97e3)
+- Task 1: complete (commits 5a14da6..81d97e3, review clean)
+- Task 1: minor (deferred): Tabs lacks Error/Description Story and Checkbox lacks Long Content Story; final review must triage.
+- Task 2: fix round 1/5 (1 addressed, 0 open — commits ac62c62..28726d9)
+- Task 2: complete (commits 81d97e3..28726d9, review clean)
+- Task 2: minor (deferred): fixture-isolation allowance recognizes `.test.*` but not feature/lib `.spec.*`.
+- Task 2: minor (deferred): screen tests import the in-memory Gateway but do not execute its `list` use case.
+- Task 3: fix round 1/5 — 6 addressed, 1 open: representative-brands edits must enter RHF and dirty/navigation state before blur.
+- Task 3: fix round 2/5 — 1 addressed, 0 open (commits `623a434..7bba013`).
+- Task 3: complete (commits `28726d9..7bba013`, review clean).
+- Task 3: minor (deferred): local preview test does not edit an unsaved field before asserting preview.
+- Task 3: minor (deferred): `emptyAltText` locale initialization is duplicated.
+- Task 4: fix round 1/5 — 4 addressed, 0 open (commits `68096c2..8302b95`).
+- Task 4: complete (commits `7bba013..8302b95`, review clean).
+- Task 5: contract readiness gate failed on committed `main@6cf17ca`: generated Admin list lacks `keyword`/`dictionaryId`/`facilityId`/stable `sort`; `PoiSummaryPage` lacks server totals/overview; Admin operations do not declare `403`. Production Adapter remains unstarted pending approval for the minimal OpenAPI/Go contract delta. Existing operations and version/idempotency types are present.
+- Task 5: review needs fixes — lifecycle Smoke is statically impossible; opening periods corrupt weekdays/validity; new creation lacks city/media and loses relations; production rewrite can compile out; Feature bypasses Gateway; load errors collapse; status history is fabricated; dictionary mapping loses category validity.
+- Task 5: minor (deferred): editor visual baselines use 1440-wide full-page heights instead of three uniform 1440×900 images.
+- Task 5: needs user decision — approve V1 manual Admin translations as `approved` plus narrow media/create/status-log/dictionary contract fixes, or change the first-slice publication/Smoke acceptance.
+- Task 5: resumed 2026-08-12 at `e39c425`; final `main` merged, manual Admin translations are now `approved`, and the user approved the single compatibility-closure batch captured in the refreshed Task 5 brief.
+- Task 5: fix round 1/5 implemented in `11ae9cb..ee95bc9`; cold generated-contract compile, PostgreSQL editor references, Gateway-only route seam, route/build state coverage, and complete lifecycle Smoke data were added. Identity-backed Smoke remains conditional on an explicit test session.
+- Task 5: fix round 2/5 — 2 addressed, 0 open: corrected the lifecycle Smoke's attraction-type accessible locator and explicitly withdrew the original cache-contaminated API/Go/PostGIS evidence in favor of fix round 1 cold-cache exact-HEAD results.
+- Task 6: pending

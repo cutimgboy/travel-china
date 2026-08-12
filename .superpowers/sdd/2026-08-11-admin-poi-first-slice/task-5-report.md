@@ -43,7 +43,9 @@ loads every editor-reference page and retains dictionary category applicability
   expected applicableCategories; received only disabled, label, and value
 ```
 
-## GREEN and focused validation
+## GREEN and focused validation — original record, partially withdrawn
+
+> **WITHDRAWN / SUPERSEDED:** the original `pnpm api:check`, focused Go, and PostGIS pass conclusions below are not valid evidence for commit `77e892b`. A warm Go cache concealed generated-consumer compile failures, so those API/Go/PostGIS conclusions were cache-contaminated and are retained only as historical text. Fix round 1 cold-cache and exact-HEAD evidence supersedes them.
 
 - `./scripts/generate-api.sh && make sqlc-generate` — passed; regenerated Go/OpenAPI and TypeScript clients.
 - `pnpm api:check` — passed; regenerated outputs match the contract.
@@ -89,4 +91,32 @@ pnpm api:check
 
 - The real identity-backed Playwright lifecycle Smoke was not run here; it remains conditional on the backend explicit test-session environment.
 - The three existing visual baselines were not refreshed or rerun in this compatibility-only batch; Task 6 retains the consolidated visual/Smoke closure responsibility.
-- Full PostGIS-backed validation passed in the focused Go suite on this worktree; no external deployment was performed.
+- **WITHDRAWN for the original implementation; superseded by fix round 1:** Full PostGIS-backed validation passed in the focused Go suite on this worktree; no external deployment was performed.
+
+## Fix round 1 — 2026-08-12
+
+Commits `11ae9cb` and `ee95bc9` address the independent review findings:
+
+- reconciled regenerated optional/required OpenAPI values with mappers, handlers, and test doubles;
+- made the generated drift gate perform a cold transport compile;
+- added PostgreSQL behavior coverage for editor-reference eligibility, locale fallback, pagination, and the city-to-media cursor boundary;
+- expanded `PoiAdminGateway` so page routes inject and depend on the interface for list/editor/options/status/create/action flows;
+- added route-level unauthorized, forbidden, and not-found tests;
+- added production-build manifest coverage for the API origin/rewrite behavior;
+- updated the lifecycle Smoke with coordinates, a cover relation, thirteen locale alt texts, category applicability checks, and an assertion scoped to the persisted status-log entry.
+
+Focused evidence reported by the implementer:
+
+- `pnpm api:check` — passed.
+- focused Go transport and PostgreSQL tests with the configured Colima socket — passed.
+- `pnpm --filter @travel-china/admin test` — passed, 100 tests.
+- Admin typecheck, lint, and production build — passed.
+- `git diff --check` — passed.
+
+The identity-backed Playwright lifecycle remains unexecuted because an explicit backend test-session environment was not available. The Smoke definition is retained and is no longer statically missing publish prerequisites.
+
+## Fix round 2 — 2026-08-12
+
+- Corrected the lifecycle Smoke's attraction-type combobox locator to the rendered accessible name, `景点子类型`.
+- Explicitly withdrew the original cache-contaminated API/Go/PostGIS pass conclusions above. The fix round 1 cold-cache and exact-HEAD results are the replacement evidence.
+- The identity-backed lifecycle remains conditional and was not executed without the explicit backend test session.
