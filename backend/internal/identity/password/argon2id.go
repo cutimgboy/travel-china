@@ -50,6 +50,8 @@ func Validate(value, normalizedEmail string) error {
 
 func IsPolicyViolation(err error) bool { return domain.IsCode(err, domain.CodePasswordPolicyViolation) }
 
+func (h *Hasher) ValidHash(encoded string) bool { _, _, _, err := parsePHC(encoded); return err == nil }
+
 type Params struct {
 	MemoryKiB   uint32
 	Iterations  uint32

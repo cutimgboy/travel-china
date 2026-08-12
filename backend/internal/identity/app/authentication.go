@@ -25,6 +25,7 @@ const (
 type PasswordHasher interface {
 	Verify(value, encoded string) (match, needsRehash bool, err error)
 	Hash(value string) (string, error)
+	ValidHash(encoded string) bool
 }
 
 type LoginRecord struct {
@@ -149,13 +150,18 @@ type Service struct {
 	newID          IDGenerator
 	random         io.Reader
 	fingerprintKey []byte
+	observer       UnexpectedObserver
 }
 
-func NewService(store Store, hasher PasswordHasher, virtualHash string, codec *secret.OneTimeTokenCodec, now Clock, newID IDGenerator, random io.Reader, fingerprintKey []byte) (*Service, error) {
+func NewService(store Store, hasher PasswordHasher, virtualHash string, codec *secret.OneTimeTokenCodec, now Clock, newID IDGenerator, random io.Reader, fingerprintKey []byte, observers ...UnexpectedObserver) (*Service, error) {
 	if store == nil || hasher == nil || virtualHash == "" || codec == nil || now == nil || newID == nil || random == nil || len(fingerprintKey) < 32 {
 		return nil, errors.New("invalid identity application dependency")
 	}
-	return &Service{store: store, hasher: hasher, virtualHash: virtualHash, codec: codec, now: now, newID: newID, random: random, fingerprintKey: append([]byte(nil), fingerprintKey...)}, nil
+	service := &Service{store: store, hasher: hasher, virtualHash: virtualHash, codec: codec, now: now, newID: newID, random: random, fingerprintKey: append([]byte(nil), fingerprintKey...)}
+	if len(observers) != 0 {
+		service.observer = observers[0]
+	}
+	return service, nil
 }
 
 type LoginCommand struct {
@@ -186,7 +192,11 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (SessionGrant
 		return SessionGrant{}, err
 	}
 	hash := s.virtualHash
-	eligible := valid && record != nil && record.Status == domain.AccountActive && (record.LockedUntil == nil || !s.now().Before(*record.LockedUntil))
+	credentialValid := record != nil && s.hasher.ValidHash(record.PasswordHash)
+	eligible := valid && record != nil && record.Status == domain.AccountActive && credentialValid && (record.LockedUntil == nil || !s.now().Before(*record.LockedUntil))
+	if record != nil && record.Status == domain.AccountActive && !credentialValid && s.observer != nil {
+		s.observer.ObserveUnexpected(context.Background(), UnexpectedCredentialData)
+	}
 	if eligible {
 		hash = record.PasswordHash
 	}
@@ -344,7 +354,7 @@ func (s *Service) consumePasswordToken(ctx context.Context, command ActivateComm
 		return &domain.Error{Code: domain.CodeOneTimeTokenInvalid}
 	}
 	now := s.now()
-	if record.Purpose != purpose || record.Status != domain.TokenIssued || !now.Before(record.ExpiresAt) || !s.codec.Verify(command.Token, string(purpose), record.AdminID.String()) {
+	if record.Purpose != purpose || record.Status != domain.TokenIssued || !now.Before(record.ExpiresAt) || record.KeyVersion != command.Token.KeyVersion() || !hmac.Equal(record.TokenID, command.Token.TokenID()) || !s.codec.Verify(command.Token, string(purpose), record.AdminID.String()) {
 		return &domain.Error{Code: domain.CodeOneTimeTokenInvalid}
 	}
 	if err := password.Validate(command.Password.Expose(), record.EmailNormalized); err != nil {
@@ -354,5 +364,5 @@ func (s *Service) consumePasswordToken(ctx context.Context, command ActivateComm
 	if err != nil {
 		return err
 	}
-	return s.store.ConsumePasswordToken(ctx, ConsumePasswordToken{AdminID: record.AdminID, Purpose: purpose, TokenDigest: command.Token.Digest(), TokenID: record.TokenID, KeyVersion: record.KeyVersion, PasswordHash: encoded, Now: now, Metadata: command.Metadata})
+	return s.store.ConsumePasswordToken(ctx, ConsumePasswordToken{AdminID: record.AdminID, Purpose: purpose, TokenDigest: command.Token.Digest(), TokenID: command.Token.TokenID(), KeyVersion: command.Token.KeyVersion(), PasswordHash: encoded, Now: now, Metadata: command.Metadata})
 }

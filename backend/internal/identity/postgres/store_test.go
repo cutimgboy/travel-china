@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
 	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -22,7 +24,7 @@ func TestAuthenticationConcurrentFailuresLockOnFifthAttempt(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "active@example.com", "phc")
 	var wait sync.WaitGroup
 	errs := make(chan error, 5)
@@ -54,7 +56,7 @@ func TestAuthenticationSixthSessionEvictsLeastRecentAndRollbackOnEventFailure(t 
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "sessions@example.com", "phc")
 	var oldest uuid.UUID
 	for i := 0; i < 5; i++ {
@@ -96,7 +98,7 @@ func TestAuthenticationResolveUsesCurrentRolesAndIgnoresIllegalOrphans(t *testin
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "rbac@example.com", "phc")
 	sessionID := uuid.New()
 	digest := [32]byte{8}
@@ -132,7 +134,7 @@ func TestAuthenticationPasswordTokenSingleConsumerAndRollback(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountInvited, "invite@example.com", "")
 	digest := [32]byte{4}
 	tokenID := make([]byte, 32)
@@ -163,7 +165,7 @@ func TestAuthenticationPasswordTokenRollsBackWhenSecurityEventFails(t *testing.T
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountInvited, "event-rollback@example.com", "")
 	digest := [32]byte{6}
 	tokenID := make([]byte, 32)
@@ -188,11 +190,81 @@ func TestAuthenticationPasswordTokenRollsBackWhenSecurityEventFails(t *testing.T
 	}
 }
 
+func TestAuthenticationPasswordResetSingleConsumerRevokesSessionsTokensAndRollsBackEventFailure(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "reset@example.com", "old-phc")
+	primary := [32]byte{40}
+	other := [32]byte{41}
+	primaryID := bytes.Repeat([]byte{3}, 32)
+	otherID := bytes.Repeat([]byte{4}, 32)
+	for index, item := range []struct {
+		digest  [32]byte
+		tokenID []byte
+	}{{primary, primaryID}, {other, otherID}} {
+		idem := [32]byte{byte(50 + index)}
+		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7)`, uuid.New(), adminID, item.tokenID, item.digest[:], idem[:], now, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		digest := [32]byte{byte(60 + i)}
+		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, uuid.New(), adminID, digest[:], now, now.Add(30*time.Minute), now.Add(8*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primary, TokenID: primaryID, KeyVersion: 1, PasswordHash: "new-phc", Now: now}
+	errs := make(chan error, 2)
+	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
+	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) {
+		t.Fatalf("reset errors=%v,%v", first, second)
+	}
+	var hash string
+	var authVersion int64
+	var activeSessions, activeOther int
+	_ = pool.QueryRow(ctx, `SELECT password_hash FROM identity.admin_password_credentials WHERE admin_id=$1`, adminID).Scan(&hash)
+	_ = pool.QueryRow(ctx, `SELECT auth_version FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&authVersion)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE admin_id=$1 AND revoked_at IS NULL`, adminID).Scan(&activeSessions)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_one_time_tokens WHERE token_digest=$1 AND used_at IS NULL AND revoked_at IS NULL`, other[:]).Scan(&activeOther)
+	if hash != "new-phc" || authVersion != 2 || activeSessions != 0 || activeOther != 0 {
+		t.Fatalf("reset state hash=%s auth=%d sessions=%d other=%d", hash, authVersion, activeSessions, activeOther)
+	}
+
+	rollbackID := seedAdmin(t, ctx, pool, domain.AccountActive, "reset-rollback@example.com", "old-phc")
+	rollbackDigest := [32]byte{70}
+	rollbackTokenID := bytes.Repeat([]byte{7}, 32)
+	idem := [32]byte{71}
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7)`, uuid.New(), rollbackID, rollbackTokenID, rollbackDigest[:], idem[:], now, now.Add(time.Hour))
+	sessionDigest := [32]byte{72}
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, uuid.New(), rollbackID, sessionDigest[:], now, now.Add(30*time.Minute), now.Add(8*time.Hour))
+	err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: rollbackID, Purpose: domain.TokenPasswordReset, TokenDigest: rollbackDigest, TokenID: rollbackTokenID, KeyVersion: 1, PasswordHash: "changed-phc", Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}})
+	if err == nil {
+		t.Fatal("reset event failure accepted")
+	}
+	var rollbackHash string
+	var rollbackAuth int64
+	var sessionRevoked bool
+	var used *time.Time
+	_ = pool.QueryRow(ctx, `SELECT password_hash FROM identity.admin_password_credentials WHERE admin_id=$1`, rollbackID).Scan(&rollbackHash)
+	_ = pool.QueryRow(ctx, `SELECT auth_version FROM identity.admin_accounts WHERE id=$1`, rollbackID).Scan(&rollbackAuth)
+	_ = pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM identity.admin_sessions WHERE admin_id=$1`, rollbackID).Scan(&sessionRevoked)
+	_ = pool.QueryRow(ctx, `SELECT used_at FROM identity.admin_one_time_tokens WHERE token_digest=$1`, rollbackDigest[:]).Scan(&used)
+	if rollbackHash != "old-phc" || rollbackAuth != 1 || sessionRevoked || used != nil {
+		t.Fatalf("reset rollback hash=%s auth=%d revoked=%v used=%v", rollbackHash, rollbackAuth, sessionRevoked, used)
+	}
+}
+
 func TestAuthenticationSessionExpiryVersionAndTouchSuppression(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
-	now := time.Date(2026, 8, 12, 11, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
 	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "touch@example.com", "phc")
 	sessionID := uuid.New()
 	digest := [32]byte{9}
@@ -216,6 +288,10 @@ func TestAuthenticationSessionExpiryVersionAndTouchSuppression(t *testing.T) {
 		t.Fatalf("touch=%v", resolved.LastSeenAt)
 	}
 	_, _ = pool.Exec(ctx, `UPDATE identity.admin_accounts SET auth_version=2 WHERE id=$1`, adminID)
+	views, err := store.ListOwnSessions(ctx, adminID, now.Add(6*time.Minute))
+	if err != nil || len(views) != 0 {
+		t.Fatalf("stale auth-version list=%v err=%v", views, err)
+	}
 	if _, err := store.Resolve(ctx, identityapp.ResolveSessionInput{TokenDigest: digest, Now: now.Add(6 * time.Minute)}); !domain.IsCode(err, domain.CodeSessionInvalid) {
 		t.Fatalf("auth version err=%v", err)
 	}
@@ -223,6 +299,104 @@ func TestAuthenticationSessionExpiryVersionAndTouchSuppression(t *testing.T) {
 	if _, err := store.Resolve(ctx, identityapp.ResolveSessionInput{TokenDigest: digest, Now: now.Add(8 * time.Minute)}); !domain.IsCode(err, domain.CodeSessionInvalid) {
 		t.Fatalf("revoked err=%v", err)
 	}
+}
+
+func TestAuthenticationResolveAndListRejectIdleAndAbsoluteExpiry(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "expiry@example.com", "phc")
+	for index, absoluteExpired := range []bool{false, true} {
+		id := uuid.New()
+		digest := [32]byte{byte(30 + index)}
+		created := now.Add(-9 * time.Hour)
+		lastSeen := now.Add(-time.Hour)
+		idle := now.Add(time.Hour)
+		absolute := now.Add(time.Hour)
+		if absoluteExpired {
+			idle = now.Add(-time.Minute)
+			absolute = now.Add(-time.Second)
+		} else {
+			created = now.Add(-time.Hour)
+			lastSeen = now.Add(-31 * time.Minute)
+			idle = now.Add(-time.Second)
+			absolute = now.Add(7 * time.Hour)
+		}
+		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$5,$6,$7)`, id, adminID, digest[:], created, lastSeen, idle, absolute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Resolve(ctx, identityapp.ResolveSessionInput{TokenDigest: digest, Now: now}); !domain.IsCode(err, domain.CodeSessionInvalid) {
+			t.Fatalf("expiry %d resolve err=%v", index, err)
+		}
+	}
+	views, err := store.ListOwnSessions(ctx, adminID, now)
+	if err != nil || len(views) != 0 {
+		t.Fatalf("expired list=%v err=%v", views, err)
+	}
+}
+
+func TestAuthenticationMissingAndMalformedCredentialUseVirtualPath(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "damaged@example.com", "")
+	observer := &pgObserver{}
+	hasher := &pgFakeHasher{}
+	key, _ := secret.NewKey(1, make([]byte, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &fixedReader{value: 8})
+	service, err := identityapp.NewService(store, hasher, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &fixedReader{value: 9}, []byte("01234567890123456789012345678901"), observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passwordValue, _ := secret.NewPassword("wrong password value")
+	for _, hash := range []string{"", "malformed-phc"} {
+		if hash != "" {
+			_, err = pool.Exec(ctx, `INSERT INTO identity.admin_password_credentials(id,admin_id,password_hash,password_changed_at)VALUES($1,$2,$3,now())`, uuid.New(), adminID, hash)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		hasher.hashes = nil
+		_, err = service.Login(ctx, identityapp.LoginCommand{Email: "damaged@example.com", Password: passwordValue})
+		if !domain.IsCode(err, domain.CodeInvalidCredentials) || len(hasher.hashes) != 1 || hasher.hashes[0] != "virtual-phc" {
+			t.Fatalf("hash %q err=%v verified=%v", hash, err, hasher.hashes)
+		}
+		if hash == "" {
+			_, _ = pool.Exec(ctx, `DELETE FROM identity.security_events; DELETE FROM identity.admin_password_credentials WHERE admin_id=$1`, adminID)
+		}
+	}
+	if len(observer.codes) != 2 {
+		t.Fatalf("observer=%v", observer.codes)
+	}
+}
+
+type pgFakeHasher struct{ hashes []string }
+
+func (h *pgFakeHasher) Verify(_ string, hash string) (bool, bool, error) {
+	h.hashes = append(h.hashes, hash)
+	return false, false, nil
+}
+func (*pgFakeHasher) Hash(string) (string, error) { return "", nil }
+func (*pgFakeHasher) ValidHash(encoded string) bool {
+	return encoded != "" && encoded != "malformed-phc"
+}
+
+type pgObserver struct{ codes []identityapp.UnexpectedCode }
+
+func (o *pgObserver) ObserveUnexpected(_ context.Context, code identityapp.UnexpectedCode) {
+	o.codes = append(o.codes, code)
+}
+
+type fixedReader struct{ value byte }
+
+func (r *fixedReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = r.value
+	}
+	return len(p), nil
 }
 
 func seedAdmin(t testing.TB, ctx context.Context, pool *pgxpool.Pool, status domain.AccountStatus, email, hash string) uuid.UUID {

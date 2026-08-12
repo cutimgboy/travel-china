@@ -1,12 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/password"
 	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/google/uuid"
 )
@@ -26,6 +28,30 @@ func TestAuthenticationUsesUniformFailureAndVirtualHash(t *testing.T) {
 	_, err = service.Login(context.Background(), LoginCommand{Email: "DISABLED@EXAMPLE.COM", Password: wrong})
 	if !domain.IsCode(err, domain.CodeInvalidCredentials) || hasher.verifiedHash != "virtual-phc" {
 		t.Fatalf("disabled login = err:%v hash:%q", err, hasher.verifiedHash)
+	}
+}
+
+func TestAuthenticationMissingOrMalformedCredentialUsesOneVirtualHashAndControlledObservation(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	observer := &recordingObserver{}
+	adminID := uuid.New()
+	store := &fakeStore{login: &LoginRecord{AdminID: adminID, DisplayName: "Operator", Status: domain.AccountActive, AuthVersion: 1}}
+	hasher := &fakeHasher{verifyErrByHash: map[string]error{"malformed-phc": password.ErrInvalidHash}}
+	service := newTestServiceWithObserver(t, store, hasher, now, observer)
+	value, _ := secret.NewPassword("wrong password value")
+	for _, credential := range []string{"", "malformed-phc"} {
+		store.login.PasswordHash = credential
+		hasher.verifiedHashes = nil
+		_, err := service.Login(context.Background(), LoginCommand{Email: "admin@example.com", Password: value})
+		if !domain.IsCode(err, domain.CodeInvalidCredentials) {
+			t.Fatalf("credential %q err=%v", credential, err)
+		}
+		if len(hasher.verifiedHashes) != 1 || hasher.verifiedHashes[0] != "virtual-phc" {
+			t.Fatalf("credential %q verified=%v", credential, hasher.verifiedHashes)
+		}
+	}
+	if len(observer.events) != 2 || observer.events[0] != UnexpectedCredentialData {
+		t.Fatalf("observer=%v", observer.events)
 	}
 }
 
@@ -146,6 +172,28 @@ func TestAuthenticationOwnSessionBoundaryAndResetPurpose(t *testing.T) {
 	}
 }
 
+func TestAuthenticationTokenConsumeUsesBearerSigningInputs(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	adminID := uuid.New()
+	key, _ := secret.NewKey(1, make([]byte, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 5})
+	token, _ := codec.Issue(string(domain.TokenActivation), adminID.String())
+	store := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenActivation, TokenID: bytes.Repeat([]byte{9}, 32), KeyVersion: 99, Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}}
+	service := newTestServiceWithCodec(t, store, &fakeHasher{hashResult: "phc"}, now, codec)
+	passwordValue, _ := secret.NewPassword("activation password value")
+	if err := service.Activate(context.Background(), ActivateCommand{Token: token, Password: passwordValue}); !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
+		t.Fatalf("mismatched activation err=%v", err)
+	}
+	if store.consumeCalls != 0 {
+		t.Fatalf("mismatched activation reached consume %d", store.consumeCalls)
+	}
+	reset, _ := codec.Issue(string(domain.TokenPasswordReset), adminID.String())
+	store.oneTime = &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenID: reset.TokenID(), KeyVersion: reset.KeyVersion() + 1, Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}
+	if err := service.ResetPassword(context.Background(), ResetPasswordCommand{Token: reset, Password: passwordValue}); !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
+		t.Fatalf("mismatched reset err=%v", err)
+	}
+}
+
 type repeatReader struct{ value byte }
 
 func (r *repeatReader) Read(p []byte) (int, error) {
@@ -159,13 +207,22 @@ type fakeHasher struct {
 	verifyMatch, needsRehash bool
 	hashResult, verifiedHash string
 	hashDuringStoreCall      bool
+	verifiedHashes           []string
+	verifyErrByHash          map[string]error
 }
 
 func (h *fakeHasher) Verify(_ string, encoded string) (bool, bool, error) {
 	h.verifiedHash = encoded
+	h.verifiedHashes = append(h.verifiedHashes, encoded)
+	if err := h.verifyErrByHash[encoded]; err != nil {
+		return false, false, err
+	}
 	return h.verifyMatch, h.needsRehash, nil
 }
 func (h *fakeHasher) Hash(string) (string, error) { return h.hashResult, nil }
+func (h *fakeHasher) ValidHash(encoded string) bool {
+	return encoded != "" && encoded != "malformed-phc"
+}
 
 type fakeStore struct {
 	login                        *LoginRecord
@@ -178,6 +235,7 @@ type fakeStore struct {
 	changePassword               CommitPasswordChange
 	deniedErr                    error
 	revokedAdmin, revokedSession uuid.UUID
+	consumeCalls                 int
 }
 
 func (s *fakeStore) FindLogin(context.Context, string) (*LoginRecord, error) { return s.login, nil }
@@ -209,6 +267,7 @@ func (s *fakeStore) FindOneTimeToken(context.Context, [32]byte) (*OneTimeTokenRe
 	return s.oneTime, nil
 }
 func (s *fakeStore) ConsumePasswordToken(_ context.Context, in ConsumePasswordToken) error {
+	s.consumeCalls++
 	s.activate = in
 	return nil
 }
@@ -227,8 +286,17 @@ func newTestService(t *testing.T, store Store, hasher PasswordHasher, now time.T
 	return newTestServiceWithCodec(t, store, hasher, now, codec)
 }
 func newTestServiceWithCodec(t *testing.T, store Store, hasher PasswordHasher, now time.Time, codec *secret.OneTimeTokenCodec) *Service {
+	return newTestServiceWithCodecAndObserver(t, store, hasher, now, codec, nil)
+}
+func newTestServiceWithObserver(t *testing.T, store Store, hasher PasswordHasher, now time.Time, observer UnexpectedObserver) *Service {
 	t.Helper()
-	service, err := NewService(store, hasher, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &repeatReader{value: 9}, []byte("01234567890123456789012345678901"))
+	key, _ := secret.NewKey(1, make([]byte, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 3})
+	return newTestServiceWithCodecAndObserver(t, store, hasher, now, codec, observer)
+}
+func newTestServiceWithCodecAndObserver(t *testing.T, store Store, hasher PasswordHasher, now time.Time, codec *secret.OneTimeTokenCodec, observer UnexpectedObserver) *Service {
+	t.Helper()
+	service, err := NewService(store, hasher, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &repeatReader{value: 9}, []byte("01234567890123456789012345678901"), observer)
 	if err != nil {
 		t.Fatal(err)
 	}
