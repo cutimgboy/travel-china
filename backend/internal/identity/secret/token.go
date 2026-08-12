@@ -12,6 +12,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 const TokenBytes = 32
@@ -71,7 +73,7 @@ func (Key) MarshalText() ([]byte, error)   { return nil, ErrSerialization }
 
 type OneTimeToken struct {
 	keyVersion uint32
-	tokenID    [TokenBytes]byte
+	tokenID    uuid.UUID
 	mac        [sha256.Size]byte
 }
 
@@ -103,11 +105,25 @@ func (c *OneTimeTokenCodec) Issue(purpose, context string) (OneTimeToken, error)
 	if purpose == "" || context == "" {
 		return OneTimeToken{}, ErrInvalidToken
 	}
-	token := OneTimeToken{keyVersion: c.current.version}
-	if _, err := io.ReadFull(c.random, token.tokenID[:]); err != nil {
+	var randomID [16]byte
+	if _, err := io.ReadFull(c.random, randomID[:]); err != nil {
 		return OneTimeToken{}, ErrRandom
 	}
-	token.mac = sign(c.current.value, c.current.version, token.tokenID, purpose, context)
+	randomID[6] = randomID[6]&0x0f | 0x40
+	randomID[8] = randomID[8]&0x3f | 0x80
+	return c.Reconstruct(uuid.UUID(randomID), c.current.version, purpose, context)
+}
+
+func (c *OneTimeTokenCodec) Reconstruct(tokenID uuid.UUID, keyVersion uint32, purpose, context string) (OneTimeToken, error) {
+	if tokenID == uuid.Nil || purpose == "" || context == "" {
+		return OneTimeToken{}, ErrInvalidToken
+	}
+	key, ok := c.key(keyVersion)
+	if !ok {
+		return OneTimeToken{}, ErrInvalidToken
+	}
+	token := OneTimeToken{keyVersion: keyVersion, tokenID: tokenID}
+	token.mac = sign(key, keyVersion, tokenID, purpose, context)
 	return token, nil
 }
 
@@ -133,7 +149,7 @@ func (c *OneTimeTokenCodec) key(version uint32) ([]byte, bool) {
 	return nil, false
 }
 
-func sign(key []byte, version uint32, tokenID [TokenBytes]byte, purpose, context string) [sha256.Size]byte {
+func sign(key []byte, version uint32, tokenID uuid.UUID, purpose, context string) [sha256.Size]byte {
 	mac := hmac.New(sha256.New, key)
 	_, _ = mac.Write([]byte("travel-china/admin-one-time-token/v1"))
 	var number [4]byte
@@ -166,8 +182,8 @@ func ParseOneTimeToken(value string) (OneTimeToken, error) {
 	if err != nil || version == 0 {
 		return OneTimeToken{}, ErrInvalidToken
 	}
-	tokenID, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || len(tokenID) != TokenBytes {
+	tokenIDBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || len(tokenIDBytes) != 16 {
 		return OneTimeToken{}, ErrInvalidToken
 	}
 	mac, err := base64.RawURLEncoding.DecodeString(parts[2])
@@ -175,7 +191,7 @@ func ParseOneTimeToken(value string) (OneTimeToken, error) {
 		return OneTimeToken{}, ErrInvalidToken
 	}
 	token := OneTimeToken{keyVersion: uint32(version)}
-	copy(token.tokenID[:], tokenID)
+	copy(token.tokenID[:], tokenIDBytes)
 	copy(token.mac[:], mac)
 	return token, nil
 }
@@ -183,6 +199,9 @@ func ParseOneTimeToken(value string) (OneTimeToken, error) {
 func (t OneTimeToken) Expose() string {
 	return strconv.FormatUint(uint64(t.keyVersion), 10) + "." + base64.RawURLEncoding.EncodeToString(t.tokenID[:]) + "." + base64.RawURLEncoding.EncodeToString(t.mac[:])
 }
+
+func (t OneTimeToken) ID() uuid.UUID      { return t.tokenID }
+func (t OneTimeToken) KeyVersion() uint32 { return t.keyVersion }
 
 func (t OneTimeToken) Digest() [sha256.Size]byte    { return sha256.Sum256([]byte(t.Expose())) }
 func (OneTimeToken) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, "[REDACTED]") }

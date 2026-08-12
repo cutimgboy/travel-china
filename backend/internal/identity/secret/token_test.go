@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestSessionTokenGenerationExposureAndDigest(t *testing.T) {
@@ -94,6 +96,63 @@ func TestOneTimeTokenBindsPurposeContextAndKeyVersion(t *testing.T) {
 	digest := token.Digest()
 	if digest == [32]byte{} {
 		t.Fatal("empty digest")
+	}
+}
+
+func TestOneTimeTokenReconstructsDeterministicallyFromPersistedState(t *testing.T) {
+	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	previous, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
+	codec, err := NewOneTimeTokenCodec(current, &previous, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowID := uuid.MustParse("12345678-1234-4234-8234-123456789abc")
+
+	first, err := codec.Reconstruct(rowID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := codec.Reconstruct(rowID, 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Expose() != replayed.Expose() || first.Digest() != replayed.Digest() {
+		t.Fatalf("same persisted state produced different token: %q != %q", first.Expose(), replayed.Expose())
+	}
+	if first.ID() != rowID || first.KeyVersion() != 2 {
+		t.Fatalf("reconstructed identity = %s/v%d", first.ID(), first.KeyVersion())
+	}
+
+	changedPurpose, _ := codec.Reconstruct(rowID, 2, "activation", "admin-1|2026-08-12T09:00:00Z")
+	changedContext, _ := codec.Reconstruct(rowID, 2, "password_reset", "admin-2|2026-08-12T09:00:00Z")
+	changedKey, _ := codec.Reconstruct(rowID, 1, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	changedID, _ := codec.Reconstruct(uuid.MustParse("12345678-1234-4234-8234-123456789abd"), 2, "password_reset", "admin-1|2026-08-12T09:00:00Z")
+	for name, changed := range map[string]OneTimeToken{"purpose": changedPurpose, "context": changedContext, "key": changedKey, "id": changedID} {
+		if changed.Expose() == first.Expose() {
+			t.Errorf("changed %s produced same token", name)
+		}
+	}
+	if _, err := codec.Reconstruct(rowID, 99, "password_reset", "admin-1|2026-08-12T09:00:00Z"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("unknown persisted key version error = %v", err)
+	}
+	if _, err := codec.Reconstruct(uuid.Nil, 2, "password_reset", "context"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("zero persisted row ID error = %v", err)
+	}
+}
+
+func TestIssuedOneTimeTokenUsesItsPersistableRowIDForReplay(t *testing.T) {
+	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	codec, _ := NewOneTimeTokenCodec(current, nil, bytes.NewReader(bytes.Repeat([]byte{0x44}, 16)))
+	issued, err := codec.Issue("activation", "admin-1|issued-at")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed, err := codec.Reconstruct(issued.ID(), issued.KeyVersion(), "activation", "admin-1|issued-at")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed.Expose() != issued.Expose() {
+		t.Fatalf("issued token cannot replay from row state: %q != %q", replayed.Expose(), issued.Expose())
 	}
 }
 

@@ -105,9 +105,70 @@ func TestConstructorsRejectInvalidIdentityState(t *testing.T) {
 	assertCode(t, err, CodeIdentityInvalid)
 	_, err = NewRole(uuid.New(), SystemAdministratorRoleCode, "Root", RoleSystemAdministrator, RoleDisabled, true, 1)
 	assertCode(t, err, CodeRoleProtected)
-	_, err = NewSession(uuid.New(), uuid.New(), 1, now, now, now.Add(30*time.Minute), now.Add(8*time.Hour), SessionRevoked)
+	_, err = RehydrateSession(uuid.New(), uuid.New(), 1, now, now, now.Add(30*time.Minute), now.Add(8*time.Hour), SessionRevoked, nil, "password_changed")
 	assertCode(t, err, CodeIdentityInvalid)
 	_, err = NewOneTimeToken(uuid.New(), uuid.New(), TokenPurpose("other"), now, now.Add(time.Hour), TokenIssued)
+	assertCode(t, err, CodeIdentityInvalid)
+}
+
+func TestRehydrateSessionAcceptsActiveAndRevokedPersistedStates(t *testing.T) {
+	now := time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)
+	active, err := RehydrateSession(uuid.New(), uuid.New(), 3, now, now.Add(time.Minute), now.Add(30*time.Minute), now.Add(8*time.Hour), SessionActive, nil, "")
+	if err != nil || active.Status != SessionActive || active.RevokedAt != nil {
+		t.Fatalf("active rehydrate = %+v, err = %v", active, err)
+	}
+	revokedAt := now.Add(10 * time.Minute)
+	revoked, err := RehydrateSession(uuid.New(), uuid.New(), 3, now, now.Add(time.Minute), now.Add(30*time.Minute), now.Add(8*time.Hour), SessionRevoked, &revokedAt, "password_changed")
+	if err != nil || revoked.Status != SessionRevoked || revoked.RevokedAt == nil || revoked.RevokedReason != "password_changed" {
+		t.Fatalf("revoked rehydrate = %+v, err = %v", revoked, err)
+	}
+	invalid := []struct {
+		status SessionStatus
+		at     *time.Time
+		reason string
+	}{
+		{SessionActive, &revokedAt, "password_changed"}, {SessionRevoked, nil, "password_changed"},
+		{SessionRevoked, &revokedAt, ""}, {SessionStatus("unknown"), nil, ""},
+	}
+	for _, value := range invalid {
+		_, err := RehydrateSession(uuid.New(), uuid.New(), 3, now, now, now.Add(30*time.Minute), now.Add(8*time.Hour), value.status, value.at, value.reason)
+		assertCode(t, err, CodeIdentityInvalid)
+	}
+	tooEarly := now.Add(-time.Minute)
+	_, err = RehydrateSession(uuid.New(), uuid.New(), 3, now, now, now.Add(30*time.Minute), now.Add(8*time.Hour), SessionRevoked, &tooEarly, "reason")
+	assertCode(t, err, CodeIdentityInvalid)
+}
+
+func TestRehydrateOneTimeTokenAcceptsEveryPersistedState(t *testing.T) {
+	now := time.Date(2026, 8, 12, 9, 0, 0, 0, time.UTC)
+	expires := now.Add(time.Hour)
+	usedAt := now.Add(10 * time.Minute)
+	revokedAt := now.Add(20 * time.Minute)
+	issued, err := RehydrateOneTimeToken(uuid.New(), uuid.New(), TokenActivation, now, expires, TokenIssued, nil, nil)
+	if err != nil || issued.Status != TokenIssued {
+		t.Fatalf("issued rehydrate = %+v, err = %v", issued, err)
+	}
+	used, err := RehydrateOneTimeToken(uuid.New(), uuid.New(), TokenPasswordReset, now, expires, TokenUsed, &usedAt, nil)
+	if err != nil || used.Status != TokenUsed || used.UsedAt == nil {
+		t.Fatalf("used rehydrate = %+v, err = %v", used, err)
+	}
+	revoked, err := RehydrateOneTimeToken(uuid.New(), uuid.New(), TokenActivation, now, expires, TokenRevoked, nil, &revokedAt)
+	if err != nil || revoked.Status != TokenRevoked || revoked.RevokedAt == nil {
+		t.Fatalf("revoked rehydrate = %+v, err = %v", revoked, err)
+	}
+	invalid := []struct {
+		status        TokenStatus
+		used, revoked *time.Time
+	}{
+		{TokenIssued, &usedAt, nil}, {TokenUsed, nil, nil}, {TokenUsed, &usedAt, &revokedAt},
+		{TokenRevoked, nil, nil}, {TokenRevoked, &usedAt, &revokedAt}, {TokenStatus("unknown"), nil, nil},
+	}
+	for _, value := range invalid {
+		_, err := RehydrateOneTimeToken(uuid.New(), uuid.New(), TokenActivation, now, expires, value.status, value.used, value.revoked)
+		assertCode(t, err, CodeIdentityInvalid)
+	}
+	tooLate := expires.Add(time.Minute)
+	_, err = RehydrateOneTimeToken(uuid.New(), uuid.New(), TokenActivation, now, expires, TokenUsed, &tooLate, nil)
 	assertCode(t, err, CodeIdentityInvalid)
 }
 

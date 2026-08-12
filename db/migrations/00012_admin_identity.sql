@@ -158,6 +158,7 @@ CREATE TABLE identity.admin_one_time_tokens (
     id uuid PRIMARY KEY,
     admin_id uuid NOT NULL,
     purpose text NOT NULL CHECK (purpose IN ('activation', 'password_reset')),
+    key_version integer NOT NULL CHECK (key_version > 0),
     token_digest bytea NOT NULL CHECK (octet_length(token_digest) = 32),
     idempotency_digest bytea NOT NULL CHECK (octet_length(idempotency_digest) = 32),
     issued_by_id uuid,
@@ -237,9 +238,24 @@ CREATE INDEX audit_log_session_id_idx ON platform.audit_log (session_id) WHERE s
 CREATE INDEX audit_log_module_occurred_at_idx ON platform.audit_log (module, occurred_at DESC, id);
 
 -- +goose Down
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM platform.audit_log
+        WHERE object_id IS NULL
+           OR (before_state IS NULL AND after_state IS NULL)
+    ) THEN
+        RAISE EXCEPTION 'cannot roll back identity audit expansion without losing audit data'
+            USING ERRCODE = '55000';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
 DROP INDEX platform.audit_log_module_occurred_at_idx;
 DROP INDEX platform.audit_log_session_id_idx;
-DELETE FROM platform.audit_log WHERE object_id IS NULL OR (before_state IS NULL AND after_state IS NULL);
 ALTER TABLE platform.audit_log
     DROP CONSTRAINT audit_log_result_failure_check,
     DROP CONSTRAINT audit_log_snapshot_or_query_check,

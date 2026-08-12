@@ -8,7 +8,7 @@
   "title": "建立 identity schema、权限目录与安全原语",
   "summary": "以无外键 migration、纯领域模型、代码权限目录、Argon2id 与不可泄漏 token 原语建立 Admin IAM 数据和安全基础。",
   "taskType": "database",
-  "status": "closed",
+  "status": "in-progress",
   "priority": "urgent",
   "labels": ["database", "identity", "rbac", "security"],
   "source": {
@@ -144,7 +144,7 @@
       {
         "id": "STEP-006", "title": "验证并封存", "description": "Run all specified checks, self-review, commit implementation, compact result, resolve the ticket and make a separate trace-close commit.", "dependsOn": ["STEP-005"], "parallelizable": false,
         "targetPaths": [".trace/admin-iam/04-create-identity-schema-and-security-primitives", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"],
-        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "in-progress"
       }
     ]
   },
@@ -159,5 +159,5 @@
   "dependencies": {"tasks": ["admin-iam/03-establish-admin-iam-contract-and-transport-seams"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The Ticket 04 source is ready-for-agent, Ticket 03 has a closed trace at HEAD, and this contract preserves the approved Ticket 04 scope and acceptance without expansion.", "approvedAt": "2026-08-12T08:57:15Z"},
   "execution": {"baseCommit": "0671b0368eae8f862c5fe70857b86d12ca2a153e", "branch": "codex/admin-iam-implementation"},
-  "timestamps": {"createdAt": "2026-08-12T08:57:15Z", "updatedAt": "2026-08-12T09:31:00Z", "startedAt": "2026-08-12T08:57:15Z", "closedAt": "2026-08-12T09:31:00Z"}
+  "timestamps": {"createdAt": "2026-08-12T08:57:15Z", "updatedAt": "2026-08-12T09:42:46Z", "startedAt": "2026-08-12T08:57:15Z", "closedAt": null}
 }

@@ -29,10 +29,22 @@ type OneTimeToken struct {
 }
 
 func NewOneTimeToken(id, adminID uuid.UUID, purpose TokenPurpose, issuedAt, expiresAt time.Time, status TokenStatus) (OneTimeToken, error) {
-	if id == uuid.Nil || adminID == uuid.Nil || (purpose != TokenActivation && purpose != TokenPasswordReset) || status != TokenIssued || !expiresAt.After(issuedAt) {
+	return RehydrateOneTimeToken(id, adminID, purpose, issuedAt, expiresAt, status, nil, nil)
+}
+
+func RehydrateOneTimeToken(id, adminID uuid.UUID, purpose TokenPurpose, issuedAt, expiresAt time.Time, status TokenStatus, usedAt, revokedAt *time.Time) (OneTimeToken, error) {
+	if id == uuid.Nil || adminID == uuid.Nil || (purpose != TokenActivation && purpose != TokenPasswordReset) || !expiresAt.After(issuedAt) {
 		return OneTimeToken{}, invalid()
 	}
-	return OneTimeToken{ID: id, AdminID: adminID, Purpose: purpose, IssuedAt: issuedAt, ExpiresAt: expiresAt, Status: status}, nil
+	validUsed := usedAt != nil && !usedAt.Before(issuedAt) && !usedAt.After(expiresAt)
+	validRevoked := revokedAt != nil && !revokedAt.Before(issuedAt)
+	if status == TokenIssued && (usedAt != nil || revokedAt != nil) ||
+		status == TokenUsed && (!validUsed || revokedAt != nil) ||
+		status == TokenRevoked && (!validRevoked || usedAt != nil) ||
+		status != TokenIssued && status != TokenUsed && status != TokenRevoked {
+		return OneTimeToken{}, invalid()
+	}
+	return OneTimeToken{ID: id, AdminID: adminID, Purpose: purpose, IssuedAt: issuedAt, ExpiresAt: expiresAt, Status: status, UsedAt: usedAt, RevokedAt: revokedAt}, nil
 }
 
 func (t *OneTimeToken) Use(at time.Time) error {

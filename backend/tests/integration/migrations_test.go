@@ -50,6 +50,7 @@ func TestMigrations(t *testing.T) {
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
 	assertCityTranslationSchema(t, ctx, db, postgres.Pool)
+	assertIdentityMigrationDownRejectsLossyAudit(t, ctx, db)
 
 	if err := goose.DownToContext(ctx, db, migrationDir(t), 11); err != nil {
 		t.Fatalf("migrate down to pre-identity version: %v", err)
@@ -85,6 +86,25 @@ func TestMigrations(t *testing.T) {
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertPOIPublicationIdempotencySchema(t, ctx, db)
 	assertJobReplayFunction(t, ctx, db)
+}
+
+func assertIdentityMigrationDownRejectsLossyAudit(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	err := goose.DownToContext(ctx, db, migrationDir(t), 11)
+	if err == nil || !strings.Contains(err.Error(), "cannot roll back identity audit expansion without losing audit data") {
+		t.Fatalf("identity migration Down error = %v, want explicit lossless rollback refusal", err)
+	}
+	assertMigrationVersion(t, ctx, db, 12)
+	var retained int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM platform.audit_log WHERE request_id='identity-read' AND object_id IS NULL AND query_summary='{}'::jsonb`).Scan(&retained); err != nil {
+		t.Fatalf("inspect identity read audit after rejected Down: %v", err)
+	}
+	if retained != 1 {
+		t.Fatalf("identity read audits retained after rejected Down = %d, want 1", retained)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM platform.audit_log WHERE request_id='identity-read'`); err != nil {
+		t.Fatalf("remove disposable unrepresentable audit before lossless rollback: %v", err)
+	}
 }
 
 func assertJobReplayFunction(t testing.TB, ctx context.Context, db *sql.DB) {
@@ -374,7 +394,7 @@ func assertAdminIdentitySchema(t testing.TB, ctx context.Context, db *sql.DB) {
 		"role_permissions":           {"role_id": "uuid", "permission_code": "text", "granted_by_id": "uuid", "granted_at": "timestamptz"},
 		"admin_role_assignments":     {"admin_id": "uuid", "role_id": "uuid", "assigned_by_id": "uuid", "assigned_at": "timestamptz"},
 		"admin_sessions":             {"id": "uuid", "admin_id": "uuid", "token_digest": "bytea", "issued_auth_version": "int8", "created_at": "timestamptz", "last_seen_at": "timestamptz", "idle_expires_at": "timestamptz", "absolute_expires_at": "timestamptz", "last_ip": "inet", "user_agent": "text", "revoked_at": "timestamptz", "revoked_reason": "text", "revoked_by_id": "uuid"},
-		"admin_one_time_tokens":      {"id": "uuid", "admin_id": "uuid", "purpose": "text", "token_digest": "bytea", "idempotency_digest": "bytea", "issued_by_id": "uuid", "issued_at": "timestamptz", "expires_at": "timestamptz", "used_at": "timestamptz", "revoked_at": "timestamptz"},
+		"admin_one_time_tokens":      {"id": "uuid", "admin_id": "uuid", "purpose": "text", "key_version": "int4", "token_digest": "bytea", "idempotency_digest": "bytea", "issued_by_id": "uuid", "issued_at": "timestamptz", "expires_at": "timestamptz", "used_at": "timestamptz", "revoked_at": "timestamptz"},
 		"security_events":            {"id": "uuid", "event_kind": "text", "occurred_at": "timestamptz", "result": "text", "reason_code": "text", "target_admin_id": "uuid", "actor_admin_id": "uuid", "session_id": "uuid", "request_id": "text", "client_ip": "inet", "user_agent": "text", "subject_fingerprint": "bytea", "metadata": "jsonb"},
 	}
 	for table, expected := range columns {

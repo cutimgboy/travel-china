@@ -27,10 +27,19 @@ type Session struct {
 }
 
 func NewSession(id, adminID uuid.UUID, authVersion int64, createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt time.Time, status SessionStatus) (Session, error) {
-	if id == uuid.Nil || adminID == uuid.Nil || authVersion <= 0 || status != SessionActive || lastSeenAt.Before(createdAt) || !idleExpiresAt.After(lastSeenAt) || !absoluteExpiresAt.After(createdAt) || idleExpiresAt.After(absoluteExpiresAt) {
+	return RehydrateSession(id, adminID, authVersion, createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt, status, nil, "")
+}
+
+func RehydrateSession(id, adminID uuid.UUID, authVersion int64, createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt time.Time, status SessionStatus, revokedAt *time.Time, revokedReason string) (Session, error) {
+	if id == uuid.Nil || adminID == uuid.Nil || authVersion <= 0 || lastSeenAt.Before(createdAt) || !idleExpiresAt.After(lastSeenAt) || !absoluteExpiresAt.After(createdAt) || idleExpiresAt.After(absoluteExpiresAt) {
 		return Session{}, invalid()
 	}
-	return Session{ID: id, AdminID: adminID, IssuedAuthVersion: authVersion, CreatedAt: createdAt, LastSeenAt: lastSeenAt, IdleExpiresAt: idleExpiresAt, AbsoluteExpiresAt: absoluteExpiresAt, Status: status}, nil
+	if status == SessionActive && (revokedAt != nil || revokedReason != "") ||
+		status == SessionRevoked && (revokedAt == nil || revokedAt.Before(createdAt) || revokedReason == "") ||
+		status != SessionActive && status != SessionRevoked {
+		return Session{}, invalid()
+	}
+	return Session{ID: id, AdminID: adminID, IssuedAuthVersion: authVersion, CreatedAt: createdAt, LastSeenAt: lastSeenAt, IdleExpiresAt: idleExpiresAt, AbsoluteExpiresAt: absoluteExpiresAt, Status: status, RevokedAt: revokedAt, RevokedReason: revokedReason}, nil
 }
 
 func (s Session) ValidAt(at time.Time, authVersion int64) bool {
