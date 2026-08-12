@@ -138,6 +138,6 @@
   ],
   "dependencies": {"tasks": ["admin-iam/05-implement-postgres-admin-authentication-and-sessions"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "Ticket 06 is ready-for-agent, Ticket 05 is closed at HEAD, and this contract exactly preserves the approved HTTP-security/auth-handler/POI-permission scope.", "approvedAt": "2026-08-12T11:43:49Z"},
-  "execution": {"baseCommit": "4fb55f2cfc5fc883b9da02f58e5d98b603c363ce", "branch": "codex/admin-iam-implementation"},
-  "timestamps": {"createdAt": "2026-08-12T11:43:49Z", "updatedAt": "2026-08-12T12:34:00Z", "startedAt": "2026-08-12T11:43:49Z", "closedAt": "2026-08-12T12:34:00Z"}
+  "execution": {"baseCommit": "337251c557c2c293a8d7f55ef089e014f06c0f49", "branch": "codex/admin-iam-implementation"},
+  "timestamps": {"createdAt": "2026-08-12T11:43:49Z", "updatedAt": "2026-08-12T13:45:00Z", "startedAt": "2026-08-12T11:43:49Z", "closedAt": "2026-08-12T13:45:00Z"}
 }
