@@ -1,6 +1,6 @@
 # 实现 PostgreSQL 管理员认证与 Session
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -34,4 +34,4 @@ Blocked by: 04
 
 ## Answer
 
-待实现、验证并封存后填写。
+已实现 HTTP 无关的 identity Authentication/Authorization Application、独立 identity sqlc 查询与生成包、PostgreSQL 认证/Session/一次性令牌/授权 store。真实 PostGIS 测试证明并发五次失败锁定、第六会话淘汰、Session 过期/撤销/`auth_version`/五分钟 touch、一次性令牌单消费、非法关系不授权、系统管理员即时获得新权限以及安全事件失败整笔回滚。原始密码与 bearer token 通过不可序列化 secret value 进入 Application，PostgreSQL 只接收哈希或摘要；HTTP Cookie/CSRF、管理写和生产装配仍由后续 Ticket 06–08 完成。
