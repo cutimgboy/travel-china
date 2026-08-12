@@ -92,6 +92,14 @@ func TestAdminImportHTTPImplementsUploadReadListAndResolve(t *testing.T) {
 	}
 }
 
+func TestImportRecordSummarySerializesEmptyQualityCodesAsAnArray(t *testing.T) {
+	summary := importRecordSummary(importing.Record{})
+
+	if summary.QualityCodes == nil {
+		t.Fatal("empty quality codes must serialize as [] instead of null")
+	}
+}
+
 func TestAdminImportHTTPRejectsMalformedMultipartCursorAndDecisionWithoutApplicationCalls(t *testing.T) {
 	imports := &recordingImportApplication{}
 	server := newImportHTTPServer(t, imports, &recordingImportAuthorizer{actor: poi.Actor{ID: uuid.New(), Name: "operator"}})

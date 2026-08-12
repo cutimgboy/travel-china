@@ -610,6 +610,9 @@ func (s *memoryStore) ListDrafts(_ context.Context, filter AdminListFilter) (POI
 func (s *memoryStore) ListDictionaries(context.Context, string, int, *DictionaryCursor) (DictionaryPage, error) {
 	return DictionaryPage{}, nil
 }
+func (s *memoryStore) ListEditorReferences(context.Context, string, int, *EditorReferenceCursor) (EditorReferencePage, error) {
+	return EditorReferencePage{}, nil
+}
 func (s *memoryStore) ListStatusLog(context.Context, uuid.UUID, int, *StatusLogCursor) (StatusLogPage, error) {
 	return StatusLogPage{Items: s.tx.statusLogs}, nil
 }

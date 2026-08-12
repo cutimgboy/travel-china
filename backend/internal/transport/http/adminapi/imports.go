@@ -277,7 +277,7 @@ func importBatchSummary(value importing.Batch) generated.ImportBatchSummary {
 }
 
 func importRecordSummary(value importing.Record) generated.ImportRecordSummary {
-	quality := append([]string(nil), value.QualityCodes...)
+	quality := append([]string{}, value.QualityCodes...)
 	result := generated.ImportRecordSummary{Id: value.ID, BatchId: value.BatchID, RowNumber: value.RowNumber, Status: generated.ImportRecordStatus(value.Status), Version: value.Version, QualityCodes: quality}
 	if len(value.Matches) != 0 {
 		candidates := make([]generated.ImportMatchCandidate, len(value.Matches))

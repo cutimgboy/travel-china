@@ -76,7 +76,8 @@ func TestAdminPOIManagementFiltersOverviewAndUpdatedAtCursor(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	pool := migratedPOIPool(t, ctx)
-	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+	fixtureNow := time.Date(2026, time.August, 11, 8, 0, 0, 0, time.UTC)
+	service := NewPOIService(pool, uuid.New, func() time.Time { return fixtureNow }, func(context.Context) poi.RequestMetadata {
 		return poi.RequestMetadata{RequestID: "admin-management-query"}
 	})
 	actor := poi.Actor{ID: uuid.New(), Name: "admin"}
@@ -102,10 +103,10 @@ func TestAdminPOIManagementFiltersOverviewAndUpdatedAtCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE content.pois SET status='offline', updated_at='2026-08-11T10:00:00Z' WHERE id=$1`, missing.ID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET status='offline', updated_at=$2 WHERE id=$1`, missing.ID, fixtureNow.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE content.pois SET updated_at='2026-08-11T09:00:00Z' WHERE id=$1`, complete.ID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET updated_at=$2 WHERE id=$1`, complete.ID, fixtureNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
