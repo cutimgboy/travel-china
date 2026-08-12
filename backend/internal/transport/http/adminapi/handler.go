@@ -46,6 +46,16 @@ func NewHandlerWithIdentityAuth(app Application, authorizer AdminAuthorizer, aut
 	return newHandler(app, authorizer, authentication, imports...)
 }
 
+// NewHandlerWithIdentity enables explicit identity injection while production
+// composition remains fail-closed until Ticket 08.
+func NewHandlerWithIdentity(app Application, authorizer AdminAuthorizer, authentication IdentityAuthStrictHandler, management IdentityManagementStrictHandler, imports ...ImportApplication) *Handler {
+	handler := NewHandlerWithIdentityAuth(app, authorizer, authentication, imports...)
+	if management != nil {
+		handler.IdentityManagementStrictHandler = management
+	}
+	return handler
+}
+
 func newHandler(app Application, authorizer AdminAuthorizer, authentication IdentityAuthStrictHandler, imports ...ImportApplication) *Handler {
 	if authorizer == nil {
 		authorizer = DenyAllAdminAuthorizer{}

@@ -14,10 +14,17 @@ import (
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
 	"github.com/google/uuid"
 )
+
+type reconciliationStoreStub struct{}
+
+func (reconciliationStoreStub) FindingCounts(context.Context) (map[identityapp.FindingKind]int64, error) {
+	return map[identityapp.FindingKind]int64{}, nil
+}
 
 func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -524,7 +531,9 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 	referenceStore := &workerReferenceStoreStub{}
 	reconciler := poi.NewReferenceReconciler(referenceStore, 5)
 	registry := jobs.NewRegistry()
-	if err := registerWorkerHandlers(registry, processor, reconciler, nil, nil, nil); err != nil {
+	identityReconciler, _ := identityapp.NewReconciliation(reconciliationStoreStub{})
+	identityHandler, _ := jobs.NewIdentityReconciliationHandler(identityReconciler, nil)
+	if err := registerWorkerHandlers(registry, processor, reconciler, identityHandler, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	batchID := uuid.New()

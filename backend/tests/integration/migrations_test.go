@@ -35,7 +35,7 @@ func TestMigrations(t *testing.T) {
 
 	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 12)
+	assertMigrationVersion(t, ctx, db, 13)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertAdminIdentitySchema(t, ctx, db)
 	assertAdminIdentitySeeds(t, ctx, db)
@@ -78,7 +78,7 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 12)
+	assertMigrationVersion(t, ctx, db, 13)
 	assertDatabaseArchitecture(t, ctx, db)
 	assertAdminIdentitySchema(t, ctx, db)
 	assertAdminIdentitySeeds(t, ctx, db)
@@ -598,7 +598,7 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 		"platform": {"audit_log", "jobs", "media_assets", "outbox_events"},
 		"identity": {
 			"admin_accounts", "admin_one_time_tokens", "admin_password_credentials",
-			"admin_role_assignments", "admin_sessions", "permissions", "role_permissions",
+			"admin_role_assignments", "admin_sessions", "management_idempotency", "permissions", "role_permissions",
 			"roles", "security_events",
 		},
 	}

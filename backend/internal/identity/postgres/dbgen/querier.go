@@ -11,12 +11,18 @@ import (
 )
 
 type Querier interface {
+	CountActiveAdminsWithoutCredentials(ctx context.Context) (int64, error)
+	CountOrphanAdminSessions(ctx context.Context) (int64, error)
 	FindAdminCredential(ctx context.Context, id pgtype.UUID) (FindAdminCredentialRow, error)
 	FindAdminLogin(ctx context.Context, emailNormalized pgtype.Text) (FindAdminLoginRow, error)
 	InsertSecurityEvent(ctx context.Context, arg InsertSecurityEventParams) error
 	ListActiveAdminSessions(ctx context.Context, arg ListActiveAdminSessionsParams) ([]ListActiveAdminSessionsRow, error)
 	ListActivePermissions(ctx context.Context) ([]ListActivePermissionsRow, error)
 	ListAdminRoleGrants(ctx context.Context, adminID pgtype.UUID) ([]ListAdminRoleGrantsRow, error)
+	ListManagementAdmins(ctx context.Context, arg ListManagementAdminsParams) ([]ListManagementAdminsRow, error)
+	ListManagementPermissions(ctx context.Context, arg ListManagementPermissionsParams) ([]ListManagementPermissionsRow, error)
+	ListManagementRolePermissions(ctx context.Context) ([]ListManagementRolePermissionsRow, error)
+	ListManagementRoles(ctx context.Context, arg ListManagementRolesParams) ([]ListManagementRolesRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -98,6 +98,13 @@ func (m *maintenanceLoop) RunOnce(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	_, err = m.enqueuer.Enqueue(ctx, jobs.Spec{
+		Kind: jobs.IdentityReconciliationJobKind, DedupeKey: jobs.IdentityReconciliationJobKind + ":" + window.Format(time.RFC3339),
+		Payload: json.RawMessage(`{}`), MaxAttempts: 3,
+	}, now.UTC())
+	if err != nil {
+		return err
+	}
 	counts, err := m.backlog.CountUndispatched(ctx)
 	if err != nil {
 		return err

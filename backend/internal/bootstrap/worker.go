@@ -13,6 +13,8 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	contentpostgres "github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
+	identitypostgres "github.com/cutimgboy/travel-china/backend/internal/identity/postgres"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	jobspostgres "github.com/cutimgboy/travel-china/backend/internal/platform/jobs/postgres"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
@@ -143,11 +145,19 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 		nil,
 	)
 	reconciler := poi.NewReferenceReconciler(contentpostgres.NewReferenceStore(pool), 10)
+	identityReconciler, err := identityapp.NewReconciliation(identitypostgres.NewStore(pool))
+	if err != nil {
+		return nil, err
+	}
+	identityHandler, err := jobs.NewIdentityReconciliationHandler(identityReconciler, nil)
+	if err != nil {
+		return nil, err
+	}
 	metrics := newWorkerMetrics(pool.Ping)
 	jobLogger := newSlogJobObserver(logger)
 	outcomeObservers := jobOutcomeObservers{metrics, jobLogger}
 	handlers := jobs.NewRegistry()
-	if err := registerWorkerHandlers(handlers, processor, reconciler, options.referenceObserver, jobLogger, outcomeObservers); err != nil {
+	if err := registerWorkerHandlers(handlers, processor, reconciler, identityHandler, options.referenceObserver, jobLogger, outcomeObservers); err != nil {
 		return nil, err
 	}
 	mappers := outbox.NewRegistry()
@@ -175,13 +185,14 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	}, nil
 }
 
-func registerWorkerHandlers(registry *jobs.Registry, processor importing.BatchProcessor, reconciler *poi.ReferenceReconciler, observer poi.ReferenceOrphanObserver, failure jobs.FailureObserver, outcome jobs.OutcomeObserver) error {
+func registerWorkerHandlers(registry *jobs.Registry, processor importing.BatchProcessor, reconciler *poi.ReferenceReconciler, identityHandler jobs.Handler, observer poi.ReferenceOrphanObserver, failure jobs.FailureObserver, outcome jobs.OutcomeObserver) error {
 	if registry == nil {
 		return errors.New("job registry is required")
 	}
 	return errors.Join(
 		registry.Register(importing.NewJobHandler(processor)),
 		registry.Register(poi.NewReferenceJobHandler(reconciler, observer)),
+		registry.Register(identityHandler),
 		registry.Register(jobs.NewDeadObservationHandler(failure, outcome)),
 	)
 }

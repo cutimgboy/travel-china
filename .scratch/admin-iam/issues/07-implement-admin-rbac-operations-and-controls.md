@@ -1,6 +1,6 @@
 # 实现管理员 RBAC 操作与安全控制
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 
