@@ -1,6 +1,7 @@
 package password
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -72,6 +74,18 @@ type Hasher struct {
 	semaphore chan struct{}
 	derive    deriveFunc
 	randomMu  sync.Mutex
+	observer  Observer
+}
+
+type Operation string
+
+const (
+	OperationHash   Operation = "hash"
+	OperationVerify Operation = "verify"
+)
+
+type Observer interface {
+	ObserveArgon2(context.Context, Operation, time.Duration, time.Duration)
 }
 
 type Option func(*Hasher) error
@@ -92,6 +106,15 @@ func WithConcurrency(limit int) Option {
 			return errors.New("password concurrency must be positive")
 		}
 		h.semaphore = make(chan struct{}, limit)
+		return nil
+	}
+}
+func WithObserver(observer Observer) Option {
+	return func(h *Hasher) error {
+		if observer == nil {
+			return errors.New("nil password observer")
+		}
+		h.observer = observer
 		return nil
 	}
 }
@@ -131,7 +154,7 @@ func (h *Hasher) Hash(password string) (string, error) {
 	if randomErr != nil {
 		return "", fmt.Errorf("%w", ErrRandom)
 	}
-	key := h.deriveBounded([]byte(password), salt, h.params)
+	key := h.deriveBounded(OperationHash, []byte(password), salt, h.params)
 	return encodePHC(h.params, salt, key), nil
 }
 
@@ -142,15 +165,21 @@ func (h *Hasher) Verify(password, encoded string) (match, needsRehash bool, err 
 	if err != nil {
 		return false, false, err
 	}
-	actual := h.deriveBounded([]byte(password), salt, params)
+	actual := h.deriveBounded(OperationVerify, []byte(password), salt, params)
 	match = subtle.ConstantTimeCompare(actual, expected) == 1
 	return match, match && params != h.params, nil
 }
 
-func (h *Hasher) deriveBounded(password, salt []byte, params Params) []byte {
+func (h *Hasher) deriveBounded(operation Operation, password, salt []byte, params Params) []byte {
+	queuedAt := time.Now()
 	h.semaphore <- struct{}{}
 	defer func() { <-h.semaphore }()
-	return h.derive(password, salt, params.Iterations, params.MemoryKiB, params.Parallelism, params.KeyBytes)
+	workStartedAt := time.Now()
+	key := h.derive(password, salt, params.Iterations, params.MemoryKiB, params.Parallelism, params.KeyBytes)
+	if h.observer != nil {
+		h.observer.ObserveArgon2(context.Background(), operation, workStartedAt.Sub(queuedAt), time.Since(workStartedAt))
+	}
+	return key
 }
 
 func encodePHC(params Params, salt, key []byte) string {

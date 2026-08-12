@@ -1,6 +1,6 @@
 # 装配生产 Admin IAM 并完成端到端验收
 
-Status: ready-for-agent
+Status: claimed
 
 Type: deploy
 

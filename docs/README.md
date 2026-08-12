@@ -19,6 +19,7 @@ This directory contains the stable product and architecture sources used to buil
 | [System architecture](architecture/system-architecture.md) | Detailed frontend, backend, data, deployment, security, testing, and scaling design | Technical design |
 | [`CONTEXT.md`](../CONTEXT.md) | Canonical definitions of POI, 酒店, 交通枢纽, and 探索分类 | Domain language |
 | [POI backend local runbook](runbooks/poi-backend-local.md) | Local PostGIS/MinIO startup, migration, seed, API/Worker execution, verification, and scoped reset | Operations |
+| [Admin IAM runbook](runbooks/admin-iam.md) | Admin security configuration, bootstrap, Session/token operations, drift/reconciliation, rate limiting, rotation, and rollback | Operations |
 
 The complete target Monorepo tree is in [Project bootstrap specification — Target Monorepo directory](architecture/project-bootstrap.md#10-目标-monorepo-目录). The architecture rationale and module rules are in [System architecture — Application and deployment boundaries](architecture/system-architecture.md#4-应用和部署边界).
 

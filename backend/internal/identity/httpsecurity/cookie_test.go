@@ -51,13 +51,20 @@ func TestCookiePolicyRejectsMissingDuplicateMalformedAndNonCanonicalBearer(t *te
 	}
 	valid, _ := secret.GenerateSessionToken(strings.NewReader(strings.Repeat("v", secret.TokenBytes)))
 	cases := map[string][]string{
-		"missing":        nil,
-		"empty":          {policy.Name() + "="},
-		"malformed":      {policy.Name() + "=not_base64"},
-		"padded":         {policy.Name() + "=" + valid.Expose() + "="},
-		"duplicate line": {policy.Name() + "=" + valid.Expose(), policy.Name() + "=" + valid.Expose()},
-		"duplicate pair": {policy.Name() + "=" + valid.Expose() + "; " + policy.Name() + "=" + valid.Expose()},
-		"wrong name":     {"__Host-travel_china_admin_session=" + valid.Expose()},
+		"missing":                    nil,
+		"empty":                      {policy.Name() + "="},
+		"malformed":                  {policy.Name() + "=not_base64"},
+		"padded":                     {policy.Name() + "=" + valid.Expose() + "="},
+		"duplicate line":             {policy.Name() + "=" + valid.Expose(), policy.Name() + "=" + valid.Expose()},
+		"duplicate pair":             {policy.Name() + "=" + valid.Expose() + "; " + policy.Name() + "=" + valid.Expose()},
+		"wrong name":                 {"__Host-travel_china_admin_session=" + valid.Expose()},
+		"quoted":                     {policy.Name() + "=\"" + valid.Expose() + "\""},
+		"escaped":                    {policy.Name() + "=" + valid.Expose() + "\\"},
+		"control octet":              {policy.Name() + "=" + valid.Expose() + "\x01"},
+		"malformed before target":    {"broken; " + policy.Name() + "=" + valid.Expose()},
+		"empty unrelated value":      {"theme=; " + policy.Name() + "=" + valid.Expose()},
+		"target before malformed":    {policy.Name() + "=" + valid.Expose() + "; broken"},
+		"duplicate around malformed": {policy.Name() + "=" + valid.Expose() + "; broken; " + policy.Name() + "=" + valid.Expose()},
 	}
 	for name, headers := range cases {
 		t.Run(name, func(t *testing.T) {

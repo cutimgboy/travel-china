@@ -3,6 +3,7 @@ package httpsecurity
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
@@ -52,18 +53,66 @@ func (p CookiePolicy) ClearHeader() string {
 }
 
 func (p CookiePolicy) Read(request *http.Request) (secret.SessionToken, error) {
-	var values []string
-	for _, cookie := range request.Cookies() {
-		if cookie.Name == p.name {
-			values = append(values, cookie.Value)
+	const maxCookieHeaderBytes = 8 << 10
+	const maxCookieFragments = 64
+	var target string
+	targetCount, fragments, total := 0, 0, 0
+	valid := true
+	for _, line := range request.Header.Values("Cookie") {
+		total += len(line)
+		if total > maxCookieHeaderBytes {
+			valid = false
+		}
+		for _, raw := range strings.Split(line, ";") {
+			fragments++
+			fragment := strings.Trim(raw, " \t")
+			separator := strings.IndexByte(fragment, '=')
+			if fragments > maxCookieFragments || separator <= 0 {
+				valid = false
+				continue
+			}
+			name, value := fragment[:separator], fragment[separator+1:]
+			if !validCookieName(name) || !validCookieValue(value) {
+				valid = false
+			}
+			if name == p.name {
+				targetCount++
+				target = value
+			}
 		}
 	}
-	if len(values) != 1 || values[0] == "" {
+	if !valid || targetCount != 1 || target == "" {
 		return secret.SessionToken{}, ErrSessionCookie
 	}
-	token, err := secret.ParseSessionToken(values[0])
-	if err != nil || token.Expose() != values[0] {
+	token, err := secret.ParseSessionToken(target)
+	if err != nil || token.Expose() != target {
 		return secret.SessionToken{}, ErrSessionCookie
 	}
 	return token, nil
+}
+
+func validCookieName(value string) bool {
+	if value == "" {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		character := value[index]
+		if character <= 0x20 || character >= 0x7f || strings.ContainsRune("()<>@,;:\\\"/[]?={}\t", rune(character)) {
+			return false
+		}
+	}
+	return true
+}
+
+func validCookieValue(value string) bool {
+	if value == "" {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		character := value[index]
+		if character != 0x21 && (character < 0x23 || character > 0x2b) && (character < 0x2d || character > 0x3a) && (character < 0x3c || character > 0x5b) && (character < 0x5d || character > 0x7e) {
+			return false
+		}
+	}
+	return true
 }

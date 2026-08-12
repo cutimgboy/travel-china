@@ -2,6 +2,7 @@ package password
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -151,6 +152,34 @@ func TestHasherLimitsConcurrentArgon2WorkToTwo(t *testing.T) {
 	if peak.Load() != 2 {
 		t.Fatalf("peak concurrency = %d, want 2", peak.Load())
 	}
+}
+
+func TestHasherObservesBoundedQueueAndWorkWithoutPasswordData(t *testing.T) {
+	observer := &recordingArgonObserver{}
+	hasher, err := NewHasher(
+		WithRandom(bytes.NewReader(bytes.Repeat([]byte{1}, SaltBytes))),
+		WithObserver(observer),
+		withDeriver(func([]byte, []byte, uint32, uint32, uint8, uint32) []byte { return make([]byte, KeyBytes) }),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hasher.Hash("secret password absent from observer"); err != nil {
+		t.Fatal(err)
+	}
+	if observer.operation != OperationHash || observer.queue < 0 || observer.work < 0 {
+		t.Fatalf("observation = operation:%q queue:%v work:%v", observer.operation, observer.queue, observer.work)
+	}
+}
+
+type recordingArgonObserver struct {
+	operation Operation
+	queue     time.Duration
+	work      time.Duration
+}
+
+func (o *recordingArgonObserver) ObserveArgon2(_ context.Context, operation Operation, queue, work time.Duration) {
+	o.operation, o.queue, o.work = operation, queue, work
 }
 
 func TestHashPropagatesRandomFailureWithoutDeriving(t *testing.T) {

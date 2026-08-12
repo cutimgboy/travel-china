@@ -88,7 +88,7 @@ func TestPOIEndToEnd(t *testing.T) {
 	workbook := fixtures.POIWorkbook(fixtures.WorkbookOptions{})
 	uploadBody, contentType := e2eImportMultipart(t, workbook)
 	upload := e2eRequest(server, http.MethodPost, "/api/admin/v1/poi-imports", uploadBody, map[string]string{
-		"Content-Type": contentType, "Idempotency-Key": "synthetic-upload-v1",
+		"Content-Type": contentType, "Idempotency-Key": "synthetic-upload-v1", "X-CSRF-Token": "test-only-generated-contract-fixture",
 	})
 	if upload.Code != http.StatusAccepted {
 		t.Fatalf("upload = %d %s", upload.Code, upload.Body.String())
@@ -117,7 +117,7 @@ func TestPOIEndToEnd(t *testing.T) {
 		t.Fatalf("unmatched import record = %#v", unmatched)
 	}
 	resolve := e2eRequest(server, http.MethodPost, "/api/admin/v1/poi-import-records/"+unmatched.Id.String()+"/resolve", strings.NewReader(`{"version":1,"decision":"create_draft"}`), map[string]string{
-		"Content-Type": "application/json", "Idempotency-Key": "synthetic-create-draft",
+		"Content-Type": "application/json", "Idempotency-Key": "synthetic-create-draft", "X-CSRF-Token": "test-only-generated-contract-fixture",
 	})
 	if resolve.Code != http.StatusOK {
 		t.Fatalf("resolve = %d %s", resolve.Code, resolve.Body.String())
@@ -135,7 +135,7 @@ func TestPOIEndToEnd(t *testing.T) {
 			http.MethodPost,
 			"/api/admin/v1/poi-import-records/"+record.Id.String()+"/resolve",
 			strings.NewReader(fmt.Sprintf(`{"version":%d,"decision":"ignore"}`, record.Version)),
-			map[string]string{"Content-Type": "application/json", "Idempotency-Key": fmt.Sprintf("synthetic-ignore-row-%d", record.RowNumber)},
+			map[string]string{"Content-Type": "application/json", "Idempotency-Key": fmt.Sprintf("synthetic-ignore-row-%d", record.RowNumber), "X-CSRF-Token": "test-only-generated-contract-fixture"},
 		)
 		if ignored.Code != http.StatusOK {
 			t.Fatalf("ignore row %d = %d %s", record.RowNumber, ignored.Code, ignored.Body.String())
@@ -321,7 +321,7 @@ func e2eRequest(server http.Handler, method, target string, body interface{ Read
 }
 
 func e2eJSONHeaders(key string) map[string]string {
-	return map[string]string{"Content-Type": "application/json", "Idempotency-Key": key}
+	return map[string]string{"Content-Type": "application/json", "Idempotency-Key": key, "X-CSRF-Token": "test-only-generated-contract-fixture"}
 }
 
 func e2eDecode[T any](t *testing.T, response *httptest.ResponseRecorder) T {

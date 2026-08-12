@@ -324,7 +324,21 @@ func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
 		t.Fatal("OneTimeTokenResponse.token must be readOnly and response-only")
 	}
 	for path, item := range contract.Paths.Map() {
+		for _, parameter := range item.Parameters {
+			if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+				t.Errorf("path item %s exposes one-time token parameter %q", path, parameter.Value.Name)
+			}
+		}
 		for method, operation := range item.Operations() {
+			approved := operation.OperationID == "createAdmin" || operation.OperationID == "createAdminInvitation" || operation.OperationID == "createAdminPasswordReset"
+			foundApprovedSuccess := false
+			if operation.RequestBody != nil && operation.RequestBody.Value != nil {
+				for contentType, media := range operation.RequestBody.Value.Content {
+					if media != nil && containsOneTimeTokenSchema(media.Schema) {
+						t.Errorf("%s %s (%s) exposes OneTimeTokenResponse in request body %s", method, path, operation.OperationID, contentType)
+					}
+				}
+			}
 			for _, parameter := range operation.Parameters {
 				if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
 					t.Errorf("%s %s (%s) exposes one-time token parameter %q", method, path, operation.OperationID, parameter.Value.Name)
@@ -338,9 +352,19 @@ func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
 				if content == nil || content.Schema == nil || content.Schema.Value == nil {
 					continue
 				}
-				if containsOneTimeTokenSchema(content.Schema) && (status < "200" || status >= "300") {
+				contains := containsOneTimeTokenSchema(content.Schema)
+				if contains && (status < "200" || status >= "300") {
 					t.Errorf("%s %s (%s) exposes one-time token outside success response %s", method, path, operation.OperationID, status)
 				}
+				if contains && status >= "200" && status < "300" {
+					if !approved {
+						t.Errorf("%s %s (%s) exposes one-time token in unapproved success response %s", method, path, operation.OperationID, status)
+					}
+					foundApprovedSuccess = true
+				}
+			}
+			if approved && !foundApprovedSuccess {
+				t.Errorf("%s %s (%s) must expose OneTimeTokenResponse in a 2xx JSON body", method, path, operation.OperationID)
 			}
 		}
 	}

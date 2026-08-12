@@ -132,6 +132,20 @@ func runFixture(parent context.Context) error {
 	setDefaultEnvironment("AWS_SECRET_ACCESS_KEY", "web-poi-fixture")
 	setDefaultEnvironment("AWS_EC2_METADATA_DISABLED", "true")
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "web-poi-test-fixture")
+	adminConfig, err := bootstrap.LoadAdminConfig("test", func(key string) (string, bool) {
+		values := map[string]string{
+			"ADMIN_PUBLIC_ORIGIN":              "http://127.0.0.1:3000",
+			"ADMIN_CSRF_HMAC_KEY":              "ERERERERERERERERERERERERERERERERERERERERERE=",
+			"ADMIN_ONE_TIME_TOKEN_HMAC_KEY":    "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=",
+			"ADMIN_ONE_TIME_TOKEN_KEY_VERSION": "1",
+			"ADMIN_SECURITY_FINGERPRINT_KEY":   "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM=",
+		}
+		value, ok := values[key]
+		return value, ok
+	})
+	if err != nil {
+		return err
+	}
 	api, err := bootstrap.BuildAPI(runContext, bootstrap.Config{
 		APIAddr:            apiAddress,
 		InternalAddr:       internalAddress,
@@ -145,7 +159,7 @@ func runFixture(parent context.Context) error {
 		RequestTimeout:     30 * time.Second,
 		JobTimeout:         time.Minute,
 		Environment:        "test",
-	}, logger)
+	}, adminConfig, logger)
 	if err != nil {
 		return fmt.Errorf("build real API: %w", err)
 	}
