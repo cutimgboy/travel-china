@@ -8,7 +8,7 @@
   "title": "实现管理员 RBAC 操作与安全控制",
   "summary": "实现管理员与角色管理、首个系统管理员 bootstrap、耐久幂等、完整事务审计和只报告 identity 对账。",
   "taskType": "feature",
-  "status": "verified",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "rbac", "security", "database", "worker"],
   "source": {
@@ -66,7 +66,7 @@
     {"id":"STEP-003","title":"PostgreSQL 事务 RED/GREEN","description":"Prove concurrency, rollback, idempotency and no-FK behavior, then implement queries, migration and stores.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/postgres","backend/internal/identity/queries","backend/db/migrations"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-006"],"acceptanceIds":["AC-002"],"status":"completed"},
     {"id":"STEP-004","title":"HTTP 与 CLI RED/GREEN","description":"Test and implement the management strict handler and TTY-only adminctl command.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi","backend/cmd/adminctl","Makefile"],"requirementIds":["REQ-004","REQ-005"],"acceptanceIds":["AC-003","AC-004"],"status":"completed"},
     {"id":"STEP-005","title":"对账 Worker RED/GREEN","description":"Test and implement report-only reconciliation job registration and hourly maintenance enqueue.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/internal/platform/jobs","backend/internal/bootstrap"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-005"],"status":"completed"},
-    {"id":"STEP-006","title":"验证并封存","description":"Run fresh gates, commit implementation, compact result and close trace separately.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".trace/admin-iam/07-implement-admin-rbac-operations-and-controls",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006"],"status":"in-progress"}
+    {"id":"STEP-006","title":"验证并封存","description":"Run fresh gates, commit implementation, compact result and close trace separately.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".trace/admin-iam/07-implement-admin-rbac-operations-and-controls",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006"],"status":"completed"}
   ]},
   "constraints": [
     "No database foreign keys, cascade actions, production Admin API assembly, arbitrary permission creation, hard deletion or reconciliation repair.",
@@ -77,5 +77,5 @@
   "dependencies": {"tasks": ["admin-iam/06-enforce-admin-http-security-and-poi-permissions"]},
   "approval": {"mode":"auto","status":"approved","reason":"Ticket 07 is ready-for-agent, Ticket 06 is closed at HEAD, and this contract exactly preserves the approved administration/bootstrap/reconciliation scope.","approvedAt":"2026-08-12T14:30:00Z"},
   "execution": {"baseCommit":"1aa592dffc015f233c3797dfe462776de23ae60a","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-12T14:30:00Z","updatedAt":"2026-08-12T15:10:00Z","startedAt":"2026-08-12T14:30:00Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-12T14:30:00Z","updatedAt":"2026-08-12T15:20:00Z","startedAt":"2026-08-12T14:30:00Z","closedAt":"2026-08-12T15:20:00Z"}
 }

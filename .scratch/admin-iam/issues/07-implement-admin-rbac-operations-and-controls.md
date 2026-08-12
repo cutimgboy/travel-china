@@ -1,6 +1,6 @@
 # 实现管理员 RBAC 操作与安全控制
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -34,4 +34,4 @@ Blocked by: 06
 
 ## Answer
 
-待实现、验证并封存后填写。
+已实现 HTTP-independent Administration/Bootstrap/Reconciliation、无外键 PostgreSQL 管理事务、17 个 strict management operations、TTY-only `adminctl bootstrap` 和每小时 report-only `identity.reconcile`。固定 advisory transaction lock 保护并发 bootstrap 与最后系统管理员；耐久幂等只保存摘要、白名单快照和一次性 token 重建材料，不保存 bearer。生产 Admin API 依赖装配仍保留给 Ticket 08。
