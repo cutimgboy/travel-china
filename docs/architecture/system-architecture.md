@@ -384,6 +384,7 @@ sequenceDiagram
 - Web Session 使用带 `Secure`、`HttpOnly`、合适 `SameSite` 属性的 Cookie，服务端 Session 存入 PostgreSQL。
 - 匿名收藏或规则行程使用随机访客 ID；登录时由 `travel` 模块执行幂等合并并记录归属变化。
 - 管理员使用独立登录入口、独立 Cookie 名和更短 Session 生命周期；权限由 Go API 的 RBAC 在每个后台用例上检查。
+- 管理员账号、角色与权限分离；权限码及其可委派策略由代码定义，角色与多角色分配由 `identity` 数据维护。受保护的系统管理员角色隐式拥有全部当前和未来权限，完整理由见 [ADR-0002](../adr/0002-code-defined-permissions-data-defined-roles.md)。
 - 浏览器中的 UI 隐藏不是授权。Admin API 必须重新验证角色、对象状态和字段级规则。
 
 ## 8. 目标 Monorepo 目录
@@ -551,6 +552,7 @@ travel-china/
 
 - 密码使用经过评审的自适应哈希参数；重置令牌、验证码和 API 密钥只保存不可逆摘要或加密值。
 - Session 可撤销、可过期并记录最近活动；修改密码、禁用管理员或角色变更时使相关 Session 失效。
+- 角色权限、角色状态或账号角色关系发生变化时，受影响管理员的既有 Session 必须在同一事务撤销；系统管理员不变量通过并发安全的事务检查保护。
 - Cookie 鉴权的状态变更接口实施 CSRF 防护；同时验证 `Origin`/`Host`，后台使用更严格策略。
 - Nginx 提供 IP 级基础限流，Go 提供账户、操作和资源级限流。多 API 实例且需要全局准确限流时再启用共享 Redis。
 - 管理后台所有创建、修改、审核、发布、下线和权限操作写不可变审计日志，包含操作者、对象、前后版本、请求 ID、IP 和时间。

@@ -1,0 +1,213 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/01-design-admin-iam-and-rbac",
+  "effortId": "admin-iam",
+  "taskId": "01-design-admin-iam-and-rbac",
+  "title": "设计 Admin IAM 与可管理 RBAC",
+  "summary": "把管理员登录、PostgreSQL Session、邀请与重置流程以及可管理 RBAC 固化为稳定、可实施的设计。",
+  "taskType": "feature",
+  "status": "in-progress",
+  "priority": "urgent",
+  "labels": ["admin", "backend", "design", "identity", "security"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+    "references": [
+      "docs/product/product-requirements.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      "backend/internal/bootstrap/api.go",
+      "backend/internal/transport/http/adminapi/auth.go",
+      "backend/internal/transport/http/openapi/router.go"
+    ]
+  },
+  "intent": {
+    "problem": "生产 Admin API 仍由两层 deny-all 保护，且稳定需求中的固定角色模型不满足用户要求的可管理 RBAC。",
+    "objective": "形成用户批准、没有未决边界、可以直接拆分实施的 Admin IAM 与 RBAC 设计。",
+    "userValue": "系统管理员可以安全管理账号、角色和权限，后台业务能够在真实 Session 与最小权限基础上投入生产。"
+  },
+  "scope": {
+    "inScope": [
+      "记录管理员账号、密码凭据、服务端 Session、邀请、重置和安全事件设计",
+      "记录代码定义权限、数据定义角色、多角色分配和系统管理员保护设计",
+      "记录 Admin HTTP 契约、CSRF、来源校验、限流、审计和测试设计",
+      "同步稳定产品、架构、领域词汇、ADR 和文档索引"
+    ],
+    "outOfScope": [
+      "修改 Go 运行时、OpenAPI、数据库 migration、生成代码或 Admin 页面",
+      "实现游客或注册用户身份",
+      "实现 OAuth、验证码登录、MFA、邮件投递、JWT 或 Redis"
+    ],
+    "assumptions": [
+      "Admin 与 Web 继续同域部署并使用独立 Cookie",
+      "V1 通过线下安全渠道交付邀请和密码重置令牌",
+      "后端权限目录随代码和 migration 演进，角色及其权限组合由数据维护"
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "设计必须覆盖邮箱密码登录、Argon2id 凭据、PostgreSQL 不透明 Session、邀请、密码重置、会话撤销和安全事件。",
+      "acceptanceIds": ["AC-001"],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+        "docs/product/product-requirements.md"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "设计必须采用管理员账号、角色和权限分离的标准 RBAC，一个账号可拥有多个角色，权限取并集且默认拒绝。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+        "docs/architecture/system-architecture.md"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "权限码必须由后端注册，角色由系统管理员管理；受保护系统管理员角色隐式拥有全部当前与未来权限，并保护最后一个有效持有人。",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+        "docs/architecture/project-bootstrap.md"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "稳定产品和架构文档、领域词汇、ADR 与文档索引必须和最新 RBAC 决策一致。",
+      "acceptanceIds": ["AC-002", "AC-003"],
+      "sourceRefs": [
+        ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+        "docs/README.md"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "书面设计必须由用户复核后才能进入实施计划。",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": [".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "设计文档完整记录已确认的身份、Session、RBAC、安全、契约和验收决策，且不存在占位或矛盾。",
+      "required": true,
+      "verification": {
+        "method": "inspection",
+        "command": "rg -n 'TBD|TODO|待定|待确认' docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+        "expected": "命令无输出，人工自检确认章节一致。"
+      }
+    },
+    {
+      "id": "AC-002",
+      "statement": "稳定文档明确采用代码定义权限、数据定义角色和多角色分配，不再把 V1 后台限定为两个固定角色。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "rg -n 'V1 只启用以上四类角色|V1 后台只有系统管理员和普通管理员|现有两级角色' docs/product/product-requirements.md docs/architecture/project-bootstrap.md",
+        "expected": "命令无输出。"
+      }
+    },
+    {
+      "id": "AC-003",
+      "statement": "活动规格、地图、ticket、trace、设计、ADR 和文档索引互相可定位且 trace 校验通过。",
+      "required": true,
+      "verification": {
+        "method": "automated",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/01-design-admin-iam-and-rbac --repo-root .",
+        "expected": "trace validation passes."
+      }
+    },
+    {
+      "id": "AC-004",
+      "statement": "用户明确批准仓库中的书面设计。",
+      "required": true,
+      "verification": {
+        "method": "manual",
+        "command": null,
+        "expected": "用户复核设计文件并明确确认后方可关闭设计任务。"
+      }
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001",
+        "title": "编写 IAM 与 RBAC 设计",
+        "description": "把用户逐段批准的身份、Session、RBAC、安全、契约和验收决策写入正式设计。",
+        "dependsOn": [],
+        "parallelizable": false,
+        "targetPaths": [
+          "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+          ".scratch/admin-iam/spec.md"
+        ],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"],
+        "acceptanceIds": ["AC-001"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-002",
+        "title": "同步稳定来源与追踪",
+        "description": "修订产品和架构约束，补充领域词汇、ADR、索引、ticket 与机器 trace。",
+        "dependsOn": ["STEP-001"],
+        "parallelizable": false,
+        "targetPaths": [
+          "CONTEXT.md",
+          "docs/product/product-requirements.md",
+          "docs/architecture/project-bootstrap.md",
+          "docs/architecture/system-architecture.md",
+          "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+          "docs/README.md",
+          ".scratch/admin-iam/map.md",
+          ".scratch/admin-iam/issues/01-design-admin-iam-and-rbac.md",
+          ".trace/admin-iam/01-design-admin-iam-and-rbac/task.json"
+        ],
+        "requirementIds": ["REQ-002", "REQ-003", "REQ-004"],
+        "acceptanceIds": ["AC-002", "AC-003"],
+        "status": "completed"
+      },
+      {
+        "id": "STEP-003",
+        "title": "完成书面复核",
+        "description": "提交设计后等待用户复核仓库中的完整书面设计，获批后转入实施计划。",
+        "dependsOn": ["STEP-001", "STEP-002"],
+        "parallelizable": false,
+        "targetPaths": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"],
+        "requirementIds": ["REQ-005"],
+        "acceptanceIds": ["AC-004"],
+        "status": "pending"
+      }
+    ]
+  },
+  "constraints": [
+    "数据库不得使用外键、REFERENCES 或级联删除",
+    "OpenAPI 是唯一 HTTP 契约且生成目录不可手改",
+    "设计任务不得修改运行时行为",
+    "权限、Session、CSRF、邀请和重置秘密不得进入日志或审计快照",
+    "未通过用户书面复核不得进入实施计划"
+  ],
+  "dependencies": {
+    "tasks": []
+  },
+  "approval": {
+    "mode": "user",
+    "status": "approved",
+    "reason": "用户已逐段确认管理员登录、Session、邀请/重置、标准多角色 RBAC、权限目录和系统管理员保护设计，并批准落为正式设计。",
+    "approvedAt": "2026-08-12T05:54:08Z"
+  },
+  "execution": {
+    "baseCommit": "a67b040d16e5f14817a5779de33aec93d062c8c8",
+    "branch": "codex/admin-iam"
+  },
+  "timestamps": {
+    "createdAt": "2026-08-12T05:54:08Z",
+    "updatedAt": "2026-08-12T06:21:00Z",
+    "startedAt": "2026-08-12T05:54:08Z",
+    "closedAt": null
+  }
+}
