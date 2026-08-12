@@ -1,6 +1,6 @@
 # Admin IAM 生产验收 Review Fix Round 1
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -28,4 +28,4 @@ Blocked by: 08
 
 ## Answer
 
-待修复、验证并封存后填写。
+已关闭七项生产验收 review 缺口：Nginx 四个代理 location 保留原始 Host；readiness 仅对 active 权限做精确目录检查并容纳 retired 历史；previous one-time key 使用最多 30 分钟且重启不延长的绝对 UTC 截止；Session gauge 从 PostgreSQL 读取全局有效 active/累计 revoked snapshot 且观测失败不影响业务；真实生产 Router/PostgreSQL 安全矩阵覆盖 Host/Origin/Fetch/CSRF/Cookie/body/cursor/permission 与最后系统管理员并发；OpenAPI bearer 扫描递归覆盖组合 schema 和全部 response media；Admin origin 拒绝非规范 host/port round-trip。实现提交 `669f64e0b89abb0e9031ebb1f57e4aa335edc9e9`，全部 focused race、真实 E2E、生成/SQLC/migration/no-FK、全 backend、Nginx 语义/语法、diff 和 trace Git 门禁通过。

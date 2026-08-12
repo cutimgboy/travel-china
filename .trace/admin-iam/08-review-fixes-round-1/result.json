@@ -1,0 +1,105 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/08-review-fixes-round-1",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-1",
+  "title": "Admin IAM 生产验收 Review Fix Round 1",
+  "outcome": "completed",
+  "summary": "All seven accepted Ticket 08 review findings are closed with production-boundary evidence: proxy Host preservation, retired-history readiness, absolute previous-key cutoff, global Session snapshots, hostile Router/PostgreSQL coverage, recursive OpenAPI bearer scanning and canonical Admin origins.",
+  "contextCapsule": {
+    "originalIntent": "Close every accepted independent-review gap in the Ticket 08 production Admin IAM assembly without expanding identity features or infrastructure.",
+    "deliveredBehavior": [
+      "All four Nginx proxy locations forward the browser's original Host, and a controlled two-container proxy test verifies Host including its port.",
+      "Identity readiness compares the exact active permission catalog while retaining valid retired history and preserving built-in role invariants.",
+      "Previous one-time-token keys require a persisted absolute UTC acceptance deadline of at most 30 minutes; the cutoff survives restarts and never affects the current key.",
+      "Session gauges read global PostgreSQL active and revoked snapshots at controlled authentication collection points; observation failures do not change business results.",
+      "Real production Router/PostgreSQL tests cover hostile Host, Origin, Fetch Metadata, CSRF, Cookie, content type, declared and chunked body caps, cursor, permission and concurrent last-system-administrator behavior.",
+      "The OpenAPI one-time-bearer scanner recursively traverses refs, properties, items and composition schemas for every response media type, with negative mutation fixtures.",
+      "Admin origin configuration rejects empty, nonnumeric, out-of-range or noncanonical ports and any host/origin that does not round-trip exactly."
+    ],
+    "keyDecisions": [
+      {"decision":"Use an absolute ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL timestamp rather than a restart-relative duration.","reason":"A duration recomputed on every process start can silently extend previous-key acceptance beyond the approved rotation window.","alternativesConsidered":["Keep a relative duration and depend on operator removal","Persist a separate rotation-start record"]},
+      {"decision":"Refresh Session gauges from one PostgreSQL aggregate query at controlled mutation/read points.","reason":"Per-request local deltas cannot represent global state across processes or pre-existing Sessions and must not become a business dependency.","alternativesConsidered":["Increment local gauges","Add a background metrics service"]},
+      {"decision":"Case-normalize only the fixed authentication operation-ID classifier.","reason":"The generated embedded OpenAPI exposes PascalCase operation IDs while the source contract exposes camelCase; production body limits must classify both without path allowlists.","alternativesConsidered":["Classify by URL path","Modify generated artifacts by hand"]}
+    ],
+    "invariants": [
+      "No database foreign keys, fourth deployment secret, Redis, JWT, OAuth, MFA or fake primary-flow authorization is introduced.",
+      "Only active permission rows participate in exact readiness matching; retired rows are history and required active codes cannot be retired.",
+      "Previous-key acceptance ends when now is at or after the configured deadline and cannot be extended by restart.",
+      "Session metric failures remain nonblocking and metric dimensions remain bounded.",
+      "One-time bearer values appear only in approved 2xx application/json response bodies."
+    ],
+    "futureChangeGuidance": [
+      "When rotating one-time keys, set one absolute UTC deadline no more than 30 minutes ahead and reuse exactly that deadline across every API restart or replica.",
+      "When generated OpenAPI routing is upgraded, retain the embedded-contract metadata regression because generated operation IDs may differ in casing from source YAML.",
+      "If Session metric semantics change, update the PostgreSQL snapshot query and global multi-account fixture together rather than emitting request-local deltas.",
+      "Add new schema composition forms to the recursive bearer walker before using them in response contracts."
+    ],
+    "unresolved": ["Admin UI, ordinary-user identity, OAuth, MFA and automated invitation/reset delivery remain out of scope."]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Nginx preserves original Host for every proxy location and executable proxy semantics plus syntax checks pass.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Readiness accepts retired history and rejects required-active or built-in-role drift against real PostgreSQL.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Clocked codec/config and production composition tests prove a restart-stable absolute previous-key cutoff with current-key continuity.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"Global active/revoked Session snapshots use PostgreSQL and observation failures do not alter authentication results.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"Real Router/PostgreSQL tests cover the hostile security matrix and concurrent final-system-administrator HTTP mapping.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-006","status":"satisfied","summary":"Recursive all-media OpenAPI bearer scanning rejects nested, non-JSON and error-response mutations.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-007","status":"satisfied","summary":"Admin origin parsing enforces exact canonical host and port round trips.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Nginx controlled proxy semantics and container syntax gate passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Focused real PostgreSQL readiness race passed in 37.286s.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Focused configuration and one-time-token rotation race suites passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"Focused wrapper and real PostgreSQL global Session metric snapshot race suites passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"Exact production IAM E2E/security race passed in 65.673s.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-006","status":"passed","summary":"Recursive bearer mutations, contract tests and fresh generated API/client comparison passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-007","status":"passed","summary":"SQLC, no-FK, migrations, full backend race/vet/build, whitespace and trace validation passed.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":".env.example","changeType":"modified","purpose":"Document the absolute previous-key acceptance deadline.","symbols":[],"requirementIds":["REQ-003"]},
+      {"path":"Makefile","changeType":"modified","purpose":"Run both Nginx limiter scope and proxy Host semantics tests.","symbols":["nginx-check"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/bootstrap/admin_config.go","changeType":"modified","purpose":"Validate canonical origins and load an absolute bounded previous-key deadline with an injected clock seam.","symbols":["AdminConfig","LoadAdminConfig","loadAdminConfigAt","parseAdminOrigin","loadPreviousOneTimeKey"],"requirementIds":["REQ-003","REQ-007"]},
+      {"path":"backend/internal/bootstrap/admin_config_test.go","changeType":"modified","purpose":"Prove deadline bounds and noncanonical host/port rejection.","symbols":["TestLoadAdminConfigValidatesOriginIndependentKeysAndRotation","TestParseAdminOriginRejectsNonCanonicalHostAndPort"],"requirementIds":["REQ-003","REQ-007"]},
+      {"path":"backend/internal/bootstrap/api.go","changeType":"modified","purpose":"Wire the absolute previous-key cutoff and global Session snapshot observer into production composition.","symbols":["buildAdminRouter","identityAuthenticationMetrics","sessionMetricSnapshotter"],"requirementIds":["REQ-003","REQ-004"]},
+      {"path":"backend/internal/bootstrap/api_identity_metrics_test.go","changeType":"added","purpose":"Prove controlled global Session snapshots and nonblocking observation failures.","symbols":["TestIdentitySessionMetricSnapshotsUseGlobalCountsAtControlledPoints","TestIdentitySessionMetricSnapshotFailureDoesNotChangeBusinessResult"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/bootstrap/api_test.go","changeType":"modified","purpose":"Prove readiness permits retired history but rejects required active permission drift.","symbols":["TestIdentityReadinessAcceptsRetiredPermissionHistoryButRejectsActiveCatalogDrift"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/bootstrap/identity_readiness.go","changeType":"modified","purpose":"Compare only active permission rows exactly and make built-in role SQL precedence explicit.","symbols":["validateIdentityReadiness"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/postgres/session_store.go","changeType":"modified","purpose":"Aggregate global effective active and revoked Session counts in PostgreSQL.","symbols":["Store.SessionMetricSnapshot"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/postgres/store_test.go","changeType":"modified","purpose":"Verify global multi-account Session snapshots, expiration, auth-version and revocation semantics.","symbols":["TestAuthenticationSessionMetricSnapshotIsGlobalAndTracksRevocation"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/secret/token.go","changeType":"modified","purpose":"Enforce a clocked absolute previous-key deadline capped at 30 minutes.","symbols":["OneTimeTokenCodec","WithPreviousKeyAcceptanceUntil","NewOneTimeTokenCodec"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/secret/token_test.go","changeType":"modified","purpose":"Prove before/at/after cutoff behavior, restart stability and invalid rotation construction.","symbols":["TestOneTimeTokenCodecPreviousKeyHasAbsoluteHardDeadline","TestOneTimeTokenCodecRequiresDeadlineForPreviousKey"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/transport/http/openapi/router.go","changeType":"modified","purpose":"Classify source and generated embedded authentication operation IDs consistently for JSON body policy.","symbols":["authenticationJSONOperation"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"Prove embedded operation metadata and real network Content-Length/chunked authentication body caps.","symbols":["TestAdminRouterEmbeddedContractPassesLoginMetadataToSecurity","TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary"],"requirementIds":["REQ-005"]},
+      {"path":"backend/tests/contract/nginx_test.go","changeType":"modified","purpose":"Verify original Host including port across all production Nginx locations.","symbols":["TestAdminAPIProxyPreservesOriginalHostForEveryLocation"],"requirementIds":["REQ-001"]},
+      {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"Recursively scan all request/response schemas and media types with negative contract mutations.","symbols":["TestAdminIAMBearerScannerRejectsNestedAndNonJSONResponseMutations","oneTimeTokenContractViolations","containsOneTimeTokenSchema"],"requirementIds":["REQ-006"]},
+      {"path":"backend/tests/integration/admin_identity_end_to_end_test.go","changeType":"modified","purpose":"Exercise key cutoff composition, hostile security matrix, missing permission and concurrent last-system-administrator behavior through the real stack.","symbols":["TestAdminIdentityEndToEnd","TestAdminIdentitySecurity","TestAdminIdentitySecurityConcurrentLastSystemAdministrator"],"requirementIds":["REQ-003","REQ-005"]},
+      {"path":"deploy/nginx/admin-auth-rate-limit.conf","changeType":"modified","purpose":"Forward original HTTP Host for every Admin/API proxy location.","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"docs/runbooks/admin-iam.md","changeType":"modified","purpose":"Document absolute restart-stable previous-key rotation operations.","symbols":[],"requirementIds":["REQ-003"]}
+    ],
+    "commits": [{"sha":"669f64e0b89abb0e9031ebb1f57e4aa335edc9e9","subject":"fix(identity): close production IAM review gaps","role":"implementation"}]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Nginx proxy semantics and syntax","command":"make nginx-check","status":"passed","exitCode":0,"actual":"Controlled proxy assertions passed for four locations and nginx -t reported syntax successful.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Retired-history readiness race","command":"cd backend && go test -count=1 -race ./internal/bootstrap -run TestIdentityReadiness","status":"passed","exitCode":0,"actual":"Real PostgreSQL readiness suite passed in 37.286s.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Absolute one-time-key rotation race","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/secret -run 'Test.*(Rotation|Previous|OneTime)'","status":"passed","exitCode":0,"actual":"Bootstrap and secret rotation suites passed under race.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-004","name":"Global Session snapshot race","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/postgres -run 'Test.*Session.*(Metric|Snapshot)'","status":"passed","exitCode":0,"actual":"Wrapper failure-safe and real PostgreSQL global Session snapshot suites passed under race.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-005","name":"Exact production IAM E2E/security race","command":"cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity'","status":"passed","exitCode":0,"actual":"Production Router/PostgreSQL lifecycle, hostile matrix and concurrent final-system-administrator cases passed in 65.673s.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-006","name":"Fresh API generation and recursive contract checks","command":"make api-check","status":"passed","exitCode":0,"actual":"Contract tests and fresh Go/TypeScript generated output comparison passed without drift.","acceptanceIds":["AC-006"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-007","name":"Repository-wide quality gates","command":"make sqlc-check && make check-no-foreign-keys && make db-test && make backend-check && git diff --check","status":"passed","exitCode":0,"actual":"SQLC, 13 no-FK migrations, migration tests, format, vet, all-package race tests and all command builds passed; identity/postgres completed in 311.195s and integration in 148.269s.","acceptanceIds":["AC-007"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"Global Session snapshots add one aggregate PostgreSQL read at controlled successful authentication/session operations.","severity":"low","mitigation":"The query is indexed-table bounded by current Session volume and failures are explicitly nonblocking; monitor database latency before increasing collection frequency."},
+    {"id":"RISK-002","description":"Generated embedded operation IDs currently differ in casing from source YAML.","severity":"low","mitigation":"The fixed classifier is case-normalized and a regression test loads the generated embedded contract across a real network boundary."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:669f64e0b89abb0e9031ebb1f57e4aa335edc9e9","summary":"Ticket 08 review-fix implementation plus executable focused, production-boundary and repository-wide verification.","redacted":false}
+  ],
+  "provenance": {"baseCommit":"ecff13a6de2538494aabc59db4c7cbca43eb7c33","implementationHead":"669f64e0b89abb0e9031ebb1f57e4aa335edc9e9","generatedBy":"Codex","completedAt":"2026-08-13T04:35:00Z"}
+}

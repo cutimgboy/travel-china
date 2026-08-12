@@ -8,7 +8,7 @@
   "title": "Admin IAM 生产验收 Review Fix Round 1",
   "summary": "修复 Ticket 08 审查确认的代理 Host、readiness、key 截止、Session 指标、真实安全矩阵、OpenAPI 深层检查和 origin canonical 缺口。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "security", "review-fix", "deploy"],
   "source": {
@@ -62,7 +62,7 @@
     {"id":"STEP-002","title":"Nginx、readiness、origin RED/GREEN","description":"Add focused failing tests and minimal proxy/readiness/canonical fixes.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["deploy/nginx","backend/internal/bootstrap","backend/tests/contract"],"requirementIds":["REQ-001","REQ-002","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-007"],"status":"completed"},
     {"id":"STEP-003","title":"Rotation 与 Session metrics RED/GREEN","description":"Add deterministic cutoff and real global PostgreSQL metric snapshots.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/bootstrap","backend/internal/identity"],"requirementIds":["REQ-003","REQ-004"],"acceptanceIds":["AC-003","AC-004"],"status":"completed"},
     {"id":"STEP-004","title":"OpenAPI 与真实安全矩阵 RED/GREEN","description":"Harden recursive contract scanning and expand production Router/PostgreSQL acceptance.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/tests/contract","backend/tests/integration"],"requirementIds":["REQ-005","REQ-006"],"acceptanceIds":["AC-005","AC-006"],"status":"completed"},
-    {"id":"STEP-005","title":"完整验证、提交与封存","description":"Run exact gates, commit implementation, update report, validate Git and close trace separately.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-1",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"in-progress"}
+    {"id":"STEP-005","title":"完整验证、提交与封存","description":"Run exact gates, commit implementation, update report, validate Git and close trace separately.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-1",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"completed"}
   ]},
   "constraints": [
     "No production behavior change without a witnessed failing test first.",
@@ -72,5 +72,5 @@
   "dependencies": {"tasks": ["admin-iam/08-wire-production-admin-iam-and-verify-end-to-end"]},
   "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly accepted all seven review findings and authorized this bounded review-fix round at the closed Ticket 08 HEAD.","approvedAt":"2026-08-13T03:15:00Z"},
   "execution": {"baseCommit":"ecff13a6de2538494aabc59db4c7cbca43eb7c33","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-13T03:15:00Z","updatedAt":"2026-08-13T04:13:37Z","startedAt":"2026-08-13T03:15:00Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-13T03:15:00Z","updatedAt":"2026-08-13T04:35:00Z","startedAt":"2026-08-13T03:15:00Z","closedAt":"2026-08-13T04:35:00Z"}
 }

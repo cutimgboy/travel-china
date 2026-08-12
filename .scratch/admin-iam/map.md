@@ -10,6 +10,6 @@
 | 06 | [执行 Admin HTTP 安全与 POI 细权限](issues/06-enforce-admin-http-security-and-poi-permissions.md) | resolved | 05 |
 | 07 | [实现管理员 RBAC 操作与安全控制](issues/07-implement-admin-rbac-operations-and-controls.md) | resolved | 06 |
 | 08 | [装配生产 Admin IAM 并完成端到端验收](issues/08-wire-production-admin-iam-and-verify-end-to-end.md) | resolved | 07 |
-| 08-review-1 | [Admin IAM 生产验收 Review Fix Round 1](issues/08-review-fixes-round-1.md) | claimed | 08 |
+| 08-review-1 | [Admin IAM 生产验收 Review Fix Round 1](issues/08-review-fixes-round-1.md) | resolved | 08 |
 
 设计已经书面复核通过。Ticket 03–08 必须按依赖顺序执行；每个 ticket 在行为修改前创建并验证独立 trace，完成实现提交和验证后再用单独 close commit 封存。
