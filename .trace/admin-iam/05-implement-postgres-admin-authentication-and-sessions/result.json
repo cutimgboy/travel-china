@@ -7,7 +7,7 @@
   "taskId": "05-implement-postgres-admin-authentication-and-sessions",
   "title": "实现 PostgreSQL 管理员认证与 Session",
   "outcome": "completed",
-  "summary": "Delivered and independently hardened HTTP-independent administrator authentication, digest-only PostgreSQL Sessions, atomic invitation/reset/change-password transitions, current-state authorization and controlled security events with real concurrency and rollback proof.",
+  "summary": "Delivered and independently reverified HTTP-independent administrator authentication, digest-only PostgreSQL Sessions, atomic invitation/reset/change-password transitions, current-state authorization and controlled security events with real concurrency and rollback proof.",
   "contextCapsule": {
     "originalIntent": "Implement the identity Application and PostgreSQL adapters needed by later Admin HTTP security without adding transport, management-write or production assembly behavior.",
     "deliveredBehavior": [
@@ -17,7 +17,8 @@
       "Authorization rereads active account, Session, catalog, roles and role relationships on every resolve; illegal/orphan/system_only relationships do not grant authority while system administrators receive every current active catalog permission.",
       "Application password commands use non-formatting, non-JSON/text-serializable secret.Password values; observers receive only fixed controlled codes.",
       "Active accounts with missing or malformed PHC credentials take exactly one virtual verification path, return INVALID_CREDENTIALS and emit only a fixed data-integrity observation.",
-      "One-time token bearer token ID and key version are cross-checked against both the loaded record and locked transaction row; active Session lists require current active account and matching auth_version."
+      "One-time token bearer token ID and key version are cross-checked against both the loaded record and locked transaction row; active Session lists require current active account and matching auth_version.",
+      "Expiry acceptance isolates idle expiry from absolute expiry; the absolute defensive path is proven against a deliberately corrupted row in a disposable database because production constraints forbid that shape."
     ],
     "keyDecisions": [
       {
@@ -67,8 +68,7 @@
       "status": "satisfied",
       "summary": "Uniform failures, virtual hash, row-locked rolling lockout, success reset and pre-transaction rehash are implemented and tested.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -76,8 +76,7 @@
       "status": "satisfied",
       "summary": "Digest-only Sessions and all lifetime/cap/touch/version/own-session rules pass unit and real PostgreSQL tests.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -85,8 +84,7 @@
       "status": "satisfied",
       "summary": "Activation, reset and change-password transitions are single-transaction and rollback-tested.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -94,8 +92,7 @@
       "status": "satisfied",
       "summary": "Current-state authorization, implicit system-admin authority, illegal-relation rejection and fixed-code observers are implemented.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -103,8 +100,7 @@
       "status": "satisfied",
       "summary": "Independent sqlc generation, race, no-FK, secret scan and trace validation passed.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     }
   ],
@@ -114,8 +110,7 @@
       "status": "passed",
       "summary": "Fake-port Application tests passed under race.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -123,17 +118,15 @@
       "status": "passed",
       "summary": "Authorization current-state/default-deny/observer tests passed.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
       "acceptanceId": "AC-003",
       "status": "passed",
-      "summary": "Real PostGIS concurrency, Session, RBAC, reset rollback and expiry tests passed under race in 109.807s.",
+      "summary": "Focused isolated expiry test and full real PostGIS race suite passed; full suite completed in 108.437s.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -141,8 +134,7 @@
       "status": "passed",
       "summary": "Focused token/rollback and leak-resistance tests passed.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     },
     {
@@ -150,280 +142,29 @@
       "status": "passed",
       "summary": "sqlc generation/check, no-FK, vet, race and whitespace gates passed.",
       "evidenceRefs": [
-        "EVID-001",
-        "EVID-002"
+        "EVID-001"
       ]
     }
   ],
   "changes": {
     "files": [
       {
-        "path": "backend/internal/identity/app/authentication.go",
-        "changeType": "added",
-        "purpose": "Authentication, Session and credential Application state machines and ports.",
-        "symbols": [
-          "Service",
-          "Store"
-        ],
-        "requirementIds": [
-          "REQ-001",
-          "REQ-002",
-          "REQ-003"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/app/authentication_test.go",
-        "changeType": "added",
-        "purpose": "Fake-port authentication, Session, token, own-session and authorization tests.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-001",
-          "REQ-002",
-          "REQ-003",
-          "REQ-004"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/app/authorization.go",
-        "changeType": "added",
-        "purpose": "Authentication and Authorization public interfaces and controlled denied-event observer.",
-        "symbols": [
-          "Authentication",
-          "Authorization"
-        ],
-        "requirementIds": [
-          "REQ-004"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/app/metadata.go",
-        "changeType": "added",
-        "purpose": "Bounded request metadata and fixed unexpected codes.",
-        "symbols": [
-          "RequestMetadata",
-          "UnexpectedCode"
-        ],
-        "requirementIds": [
-          "REQ-004"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/authentication_store.go",
-        "changeType": "added",
-        "purpose": "Row-locked login, password and one-time-token transactions.",
-        "symbols": [
-          "Store.FindLogin",
-          "Store.CommitSuccessfulLogin",
-          "Store.ConsumePasswordToken"
-        ],
-        "requirementIds": [
-          "REQ-001",
-          "REQ-003"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/authorization_store.go",
-        "changeType": "added",
-        "purpose": "Controlled denied-security-event persistence.",
-        "symbols": [
-          "Store.RecordDenied"
-        ],
-        "requirementIds": [
-          "REQ-004"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/session_store.go",
-        "changeType": "added",
-        "purpose": "Current-state Session, role and permission resolution plus own-session revocation.",
-        "symbols": [
-          "Store.Resolve",
-          "Store.ListOwnSessions"
-        ],
-        "requirementIds": [
-          "REQ-002",
-          "REQ-004"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/store.go",
-        "changeType": "added",
-        "purpose": "Shared PostgreSQL transaction and controlled-event helpers.",
-        "symbols": [
-          "Store",
-          "NewStore"
-        ],
-        "requirementIds": [
-          "REQ-001",
-          "REQ-002",
-          "REQ-003",
-          "REQ-004"
-        ]
-      },
-      {
         "path": "backend/internal/identity/postgres/store_test.go",
-        "changeType": "added",
-        "purpose": "Real PostGIS concurrency, Session, authorization and rollback tests.",
-        "symbols": [],
+        "changeType": "modified",
+        "purpose": "Isolate idle and absolute expiry fixtures with explicit mutually-exclusive assertions and prove fail-closed reads for a corrupted absolute-expired row.",
+        "symbols": [
+          "TestAuthenticationResolveAndListRejectIdleAndAbsoluteExpiry"
+        ],
         "requirementIds": [
-          "REQ-001",
           "REQ-002",
-          "REQ-003",
-          "REQ-004",
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/authentication.sql.go",
-        "changeType": "added",
-        "purpose": "Generated authentication queries.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/authorization.sql.go",
-        "changeType": "added",
-        "purpose": "Generated authorization queries.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/db.go",
-        "changeType": "added",
-        "purpose": "Generated identity query executor.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/models.go",
-        "changeType": "added",
-        "purpose": "Generated identity model package anchor.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/querier.go",
-        "changeType": "added",
-        "purpose": "Generated identity Querier interface.",
-        "symbols": [
-          "Querier"
-        ],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/security_events.sql.go",
-        "changeType": "added",
-        "purpose": "Generated security-event query.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/postgres/dbgen/sessions.sql.go",
-        "changeType": "added",
-        "purpose": "Generated Session-list query.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/queries/authentication.sql",
-        "changeType": "added",
-        "purpose": "sqlc authentication reads.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/queries/authorization.sql",
-        "changeType": "added",
-        "purpose": "sqlc active catalog and role-grant reads.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/queries/security_events.sql",
-        "changeType": "added",
-        "purpose": "sqlc controlled security-event insert.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/queries/sessions.sql",
-        "changeType": "added",
-        "purpose": "sqlc own active Session list.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/sqlc.yaml",
-        "changeType": "modified",
-        "purpose": "Register independent identity sqlc stanza.",
-        "symbols": [],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/secret/token.go",
-        "changeType": "modified",
-        "purpose": "Add leak-resistant Application password value.",
-        "symbols": [
-          "Password",
-          "NewPassword"
-        ],
-        "requirementIds": [
-          "REQ-003",
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/secret/token_test.go",
-        "changeType": "modified",
-        "purpose": "Prove password formatting and serialization cannot expose the value.",
-        "symbols": [
-          "TestPasswordFormattingAndSerializationNeverExposeRawValue"
-        ],
-        "requirementIds": [
-          "REQ-005"
-        ]
-      },
-      {
-        "path": "backend/internal/identity/password/argon2id.go",
-        "changeType": "modified",
-        "purpose": "Expose bounded PHC validity classification through the password hasher seam.",
-        "symbols": [
-          "Hasher.ValidHash"
-        ],
-        "requirementIds": [
-          "REQ-001",
           "REQ-005"
         ]
       }
     ],
     "commits": [
       {
-        "sha": "3e58ff7dd5578888b3577e1b2fe6f0c00f7b61d2",
-        "subject": "fix(identity): harden authentication integrity",
+        "sha": "03c434815c1316d8bd66e18087fcb04e6ae660bf",
+        "subject": "test(identity): isolate absolute session expiry",
         "role": "implementation"
       }
     ]
@@ -442,8 +183,7 @@
           "AC-001"
         ],
         "evidenceRefs": [
-          "EVID-001",
-          "EVID-002"
+          "EVID-001"
         ]
       },
       {
@@ -457,8 +197,7 @@
           "AC-002"
         ],
         "evidenceRefs": [
-          "EVID-001",
-          "EVID-002"
+          "EVID-001"
         ]
       },
       {
@@ -467,13 +206,12 @@
         "command": "cd backend && go test -count=1 -race ./internal/identity/postgres",
         "status": "passed",
         "exitCode": 0,
-        "actual": "All real PostGIS identity tests, including reset concurrency/rollback and expiry/list boundaries, passed in 109.807s.",
+        "actual": "All real PostGIS tests, including mutually-exclusive idle and absolute expiry evidence, passed in 108.437s.",
         "acceptanceIds": [
           "AC-003"
         ],
         "evidenceRefs": [
-          "EVID-001",
-          "EVID-002"
+          "EVID-001"
         ]
       },
       {
@@ -487,8 +225,7 @@
           "AC-004"
         ],
         "evidenceRefs": [
-          "EVID-001",
-          "EVID-002"
+          "EVID-001"
         ]
       },
       {
@@ -502,8 +239,7 @@
           "AC-005"
         ],
         "evidenceRefs": [
-          "EVID-001",
-          "EVID-002"
+          "EVID-001"
         ]
       }
     ]
@@ -534,22 +270,15 @@
     {
       "id": "EVID-001",
       "type": "git-commit",
-      "ref": "git:2cca5515648496e4d1ba7b976e5901cb90f2b92c",
-      "summary": "Ticket 05 implementation, tests, queries and generated identity sqlc package.",
-      "redacted": false
-    },
-    {
-      "id": "EVID-002",
-      "type": "git-commit",
-      "ref": "git:3e58ff7dd5578888b3577e1b2fe6f0c00f7b61d2",
-      "summary": "Independent-review fix for credential integrity, token row binding, Session listing and reset/expiry coverage.",
+      "ref": "git:03c434815c1316d8bd66e18087fcb04e6ae660bf",
+      "summary": "Review fix round 2 isolates absolute-expiry acceptance from idle expiry.",
       "redacted": false
     }
   ],
   "provenance": {
-    "baseCommit": "82fac415646c194d804fb9006e02a736264f4e3f",
-    "implementationHead": "3e58ff7dd5578888b3577e1b2fe6f0c00f7b61d2",
+    "baseCommit": "01cd36b5f17cd116625ea2a267506f4d04f39129",
+    "implementationHead": "03c434815c1316d8bd66e18087fcb04e6ae660bf",
     "generatedBy": "Codex",
-    "completedAt": "2026-08-12T11:20:00Z"
+    "completedAt": "2026-08-12T11:33:00Z"
   }
 }
