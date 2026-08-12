@@ -1,6 +1,6 @@
 # 建立 Admin IAM 契约与默认拒绝传输 seam
 
-Status: claimed
+Status: resolved
 
 Type: api
 
@@ -33,4 +33,4 @@ Blocked by: 02
 
 ## Answer
 
-待实现、验证并封存后填写。
+已补齐 Admin IAM OpenAPI、生成 Go/TypeScript 契约、分类 503 identity fallback 和按 OpenAPI operation security 的默认拒绝 Router seam。真实身份、Session、CSRF/Origin 与 RBAC 业务仍由后续 ticket 实现。

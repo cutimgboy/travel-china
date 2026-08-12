@@ -8,7 +8,7 @@
   "title": "建立 Admin IAM OpenAPI 与默认拒绝传输 seam",
   "summary": "扩展 Admin OpenAPI 的 IAM 契约并建立按 operation security 默认拒绝、匿名操作 503 的可编译 transport seam。",
   "taskType": "api",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["admin", "api", "identity", "security", "transport"],
   "source": {
@@ -109,10 +109,10 @@
   "plan": {
     "steps": [
       {"id": "STEP-001", "title": "建立并批准 trace", "description": "Create and validate the trace against the ready-for-agent ticket, then claim only lifecycle fields.", "dependsOn": [], "parallelizable": false, "targetPaths": [".trace/admin-iam/03-establish-admin-iam-contract-and-transport-seams/task.json", ".scratch/admin-iam/issues/03-establish-admin-iam-contract-and-transport-seams.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-005"], "status": "completed"},
-      {"id": "STEP-002", "title": "契约 RED/GREEN", "description": "Write and observe focused failing contract tests, add the approved OpenAPI contract, regenerate artifacts, and observe passing tests.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/tests/contract/openapi_test.go", "contracts/openapi/admin-v1.yaml", "backend/gen/adminapi", "packages/api-client/src/generated/admin"], "requirementIds": ["REQ-001", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002"], "status": "in-progress"},
-      {"id": "STEP-003", "title": "严格 handler RED/GREEN", "description": "Write failing unavailable handler behavior tests, then compose classified strict fallback interfaces and problem mappings.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi/identity_handler.go", "backend/internal/transport/http/adminapi/identity_unavailable.go", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/transport/http/adminapi/errors.go"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "pending"},
-      {"id": "STEP-004", "title": "Router RED/GREEN", "description": "Write failing operation-security router tests, then replace the global authorizer with OpenAPI-derived AdminSecurity and deny-protected fallback.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi/router.go", "backend/internal/transport/http/openapi/router_test.go"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-004"], "status": "pending"},
-      {"id": "STEP-005", "title": "验证并封存", "description": "Run all required checks, commit implementation, write result, resolve ticket and make a separate trace-close commit.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/admin-iam/03-establish-admin-iam-contract-and-transport-seams", ".scratch/admin-iam/issues/03-establish-admin-iam-contract-and-transport-seams.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "pending"}
+      {"id": "STEP-002", "title": "契约 RED/GREEN", "description": "Write and observe focused failing contract tests, add the approved OpenAPI contract, regenerate artifacts, and observe passing tests.", "dependsOn": ["STEP-001"], "parallelizable": false, "targetPaths": ["backend/tests/contract/openapi_test.go", "contracts/openapi/admin-v1.yaml", "backend/gen/adminapi", "packages/api-client/src/generated/admin"], "requirementIds": ["REQ-001", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"},
+      {"id": "STEP-003", "title": "严格 handler RED/GREEN", "description": "Write failing unavailable handler behavior tests, then compose classified strict fallback interfaces and problem mappings.", "dependsOn": ["STEP-002"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/adminapi/identity_handler.go", "backend/internal/transport/http/adminapi/identity_unavailable.go", "backend/internal/transport/http/adminapi/handler.go", "backend/internal/transport/http/adminapi/errors.go"], "requirementIds": ["REQ-002"], "acceptanceIds": ["AC-003"], "status": "completed"},
+      {"id": "STEP-004", "title": "Router RED/GREEN", "description": "Write failing operation-security router tests, then replace the global authorizer with OpenAPI-derived AdminSecurity and deny-protected fallback.", "dependsOn": ["STEP-003"], "parallelizable": false, "targetPaths": ["backend/internal/transport/http/openapi/router.go", "backend/internal/transport/http/openapi/router_test.go"], "requirementIds": ["REQ-003", "REQ-004"], "acceptanceIds": ["AC-003", "AC-004"], "status": "completed"},
+      {"id": "STEP-005", "title": "验证并封存", "description": "Run all required checks, commit implementation, write result, resolve ticket and make a separate trace-close commit.", "dependsOn": ["STEP-004"], "parallelizable": false, "targetPaths": [".trace/admin-iam/03-establish-admin-iam-contract-and-transport-seams", ".scratch/admin-iam/issues/03-establish-admin-iam-contract-and-transport-seams.md"], "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005"], "status": "completed"}
     ]
   },
   "constraints": [
@@ -125,5 +125,5 @@
   "dependencies": {"tasks": ["admin-iam/02-plan-admin-iam-and-rbac"]},
   "approval": {"mode": "auto", "status": "approved", "reason": "The source ticket was ready-for-agent and this trace exactly preserves its approved scope and acceptance criteria.", "approvedAt": "2026-08-12T07:59:24Z"},
   "execution": {"baseCommit": "d738559a9f349417fedcfed47f549f059f6bd1d1", "branch": "codex/admin-iam-implementation"},
-  "timestamps": {"createdAt": "2026-08-12T07:59:24Z", "updatedAt": "2026-08-12T07:59:24Z", "startedAt": "2026-08-12T07:59:24Z", "closedAt": null}
+  "timestamps": {"createdAt": "2026-08-12T07:59:24Z", "updatedAt": "2026-08-12T08:23:00Z", "startedAt": "2026-08-12T07:59:24Z", "closedAt": "2026-08-12T08:23:00Z"}
 }
