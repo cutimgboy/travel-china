@@ -159,7 +159,7 @@ func (s *Store) CommitPasswordChange(ctx context.Context, in identityapp.CommitP
 func (s *Store) FindOneTimeToken(ctx context.Context, digest [sha256.Size]byte) (*identityapp.OneTimeTokenRecord, error) {
 	var record identityapp.OneTimeTokenRecord
 	var purpose, status string
-	err := s.pool.QueryRow(ctx, `SELECT admin_id,purpose,token_id,key_version,CASE WHEN used_at IS NOT NULL THEN 'used' WHEN revoked_at IS NOT NULL THEN 'revoked' ELSE 'issued' END,expires_at,COALESCE((SELECT email_normalized FROM identity.admin_accounts WHERE id=t.admin_id),'') FROM identity.admin_one_time_tokens t WHERE token_digest=$1`, digest[:]).Scan(&record.AdminID, &purpose, &record.TokenID, &record.KeyVersion, &status, &record.ExpiresAt, &record.EmailNormalized)
+	err := s.pool.QueryRow(ctx, `SELECT admin_id,purpose,token_id,key_version,COALESCE(issuance_context,''),CASE WHEN used_at IS NOT NULL THEN 'used' WHEN revoked_at IS NOT NULL THEN 'revoked' ELSE 'issued' END,expires_at,COALESCE((SELECT email_normalized FROM identity.admin_accounts WHERE id=t.admin_id),'') FROM identity.admin_one_time_tokens t WHERE token_digest=$1`, digest[:]).Scan(&record.AdminID, &purpose, &record.TokenID, &record.KeyVersion, &record.IssuanceContext, &status, &record.ExpiresAt, &record.EmailNormalized)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -178,16 +178,17 @@ func (s *Store) ConsumePasswordToken(ctx context.Context, in identityapp.Consume
 		var purpose string
 		var tokenID []byte
 		var keyVersion int
+		var issuanceContext *string
 		var used, revoked *time.Time
 		var expires time.Time
-		err := tx.QueryRow(ctx, `SELECT admin_id,purpose,token_id,key_version,used_at,revoked_at,expires_at FROM identity.admin_one_time_tokens WHERE token_digest=$1 FOR UPDATE`, in.TokenDigest[:]).Scan(&adminID, &purpose, &tokenID, &keyVersion, &used, &revoked, &expires)
+		err := tx.QueryRow(ctx, `SELECT admin_id,purpose,token_id,key_version,issuance_context,used_at,revoked_at,expires_at FROM identity.admin_one_time_tokens WHERE token_digest=$1 FOR UPDATE`, in.TokenDigest[:]).Scan(&adminID, &purpose, &tokenID, &keyVersion, &issuanceContext, &used, &revoked, &expires)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return tokenInvalid()
 		}
 		if err != nil {
 			return err
 		}
-		if adminID != in.AdminID || purpose != string(in.Purpose) || keyVersion != int(in.KeyVersion) || !bytes.Equal(tokenID, in.TokenID) || used != nil || revoked != nil || !in.Now.Before(expires) {
+		if adminID != in.AdminID || purpose != string(in.Purpose) || keyVersion != int(in.KeyVersion) || issuanceContext == nil || *issuanceContext != in.IssuanceContext || !bytes.Equal(tokenID, in.TokenID) || used != nil || revoked != nil || !in.Now.Before(expires) {
 			return tokenInvalid()
 		}
 		var status string

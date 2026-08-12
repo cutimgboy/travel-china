@@ -149,7 +149,7 @@ func NewWorker(pool *pgxpool.Pool, objects importing.ObjectStore, jobTimeout, sh
 	if err != nil {
 		return nil, err
 	}
-	identityHandler, err := jobs.NewIdentityReconciliationHandler(identityReconciler, nil)
+	identityHandler, err := jobs.NewIdentityReconciliationHandler(identityReconciler, newSlogIdentityFindingObserver(logger))
 	if err != nil {
 		return nil, err
 	}
@@ -428,6 +428,21 @@ func (o slogReferenceObserver) ObserveReferenceOrphans(ctx context.Context, obse
 }
 
 var _ poi.ReferenceOrphanObserver = slogReferenceObserver{}
+
+type slogIdentityFindingObserver struct{ logger *slog.Logger }
+
+func newSlogIdentityFindingObserver(logger *slog.Logger) jobs.IdentityFindingObserver {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return slogIdentityFindingObserver{logger: logger}
+}
+
+func (o slogIdentityFindingObserver) ObserveIdentityFinding(ctx context.Context, finding identityapp.Finding) {
+	o.logger.WarnContext(ctx, "identity reconciliation finding detected", "finding_kind", string(finding.Kind), "finding_count", finding.Count)
+}
+
+var _ jobs.IdentityFindingObserver = slogIdentityFindingObserver{}
 
 type slogOutboxFailureObserver struct{ logger *slog.Logger }
 

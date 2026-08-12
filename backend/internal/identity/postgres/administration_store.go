@@ -53,7 +53,7 @@ func (s *Store) CreateAdmin(ctx context.Context, in identityapp.CreateAdminInput
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_by_id,issued_at,expires_at)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, uuid.New(), in.AdminID, string(in.Token.Purpose), int(in.Token.KeyVersion), in.Token.TokenID, in.TokenDigest[:], in.IdempotencyDigest[:], in.Actor, in.Now, in.Token.ExpiresAt)
+		_, err = tx.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_by_id,issued_at,expires_at,issuance_context)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, uuid.New(), in.AdminID, string(in.Token.Purpose), int(in.Token.KeyVersion), in.Token.TokenID, in.TokenDigest[:], in.IdempotencyDigest[:], in.Actor, in.Now, in.Token.ExpiresAt, in.Token.Context)
 		if err != nil {
 			return err
 		}
@@ -234,7 +234,7 @@ func (s *Store) IssueAdminToken(ctx context.Context, in identityapp.IssueAdminTo
 			return err
 		}
 		out = in.Candidate
-		if _, err = tx.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_by_id,issued_at,expires_at)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, uuid.New(), in.AdminID, string(in.Purpose), int(out.KeyVersion), out.TokenID, in.TokenDigest[:], in.IdempotencyDigest[:], in.Actor.Principal.AdminID, in.Now, out.ExpiresAt); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_by_id,issued_at,expires_at,issuance_context)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, uuid.New(), in.AdminID, string(in.Purpose), int(out.KeyVersion), out.TokenID, in.TokenDigest[:], in.IdempotencyDigest[:], in.Actor.Principal.AdminID, in.Now, out.ExpiresAt, out.Context); err != nil {
 			return err
 		}
 		if err = insertSecurityEvent(ctx, dbgen.New(tx), securityEvent{Kind: "identity." + string(in.Purpose) + ".issued", Result: "succeeded", At: in.Now, Target: in.AdminID, Actor: in.Actor.Principal.AdminID, Session: in.Actor.Principal.SessionID, Metadata: in.Actor.Metadata}); err != nil {
@@ -308,12 +308,18 @@ func (s *Store) MutateRole(ctx context.Context, in identityapp.RoleMutationInput
 			out, err = decodeRoleSnapshot(existing.Snapshot)
 			return err
 		}
+		var lockedVersion int64
+		if err = tx.QueryRow(ctx, `SELECT version FROM identity.roles WHERE id=$1 FOR UPDATE`, in.RoleID).Scan(&lockedVersion); errors.Is(err, pgx.ErrNoRows) {
+			return &domain.Error{Code: domain.CodeNotFound}
+		} else if err != nil {
+			return err
+		}
+		if lockedVersion != in.ExpectedVersion {
+			return &domain.Error{Code: domain.CodeVersionConflict}
+		}
 		before, err := loadRoleView(ctx, tx, in.RoleID)
 		if err != nil {
 			return err
-		}
-		if before.Version != in.ExpectedVersion {
-			return &domain.Error{Code: domain.CodeVersionConflict}
 		}
 		if before.Kind == domain.RoleSystemAdministrator || in.Operation != identityapp.RoleReplacePermissions && before.Protected {
 			return &domain.Error{Code: domain.CodeRoleProtected}
@@ -410,8 +416,10 @@ func revokeAssignedRoleSessions(ctx context.Context, tx pgx.Tx, roleID, actor uu
 func validateReplayToken(ctx context.Context, tx pgx.Tx, token identityapp.IssuedToken, now time.Time) error {
 	var used, revoked *time.Time
 	var expires time.Time
-	err := tx.QueryRow(ctx, `SELECT used_at,revoked_at,expires_at FROM identity.admin_one_time_tokens WHERE token_id=$1`, token.TokenID).Scan(&used, &revoked, &expires)
-	if err != nil || used != nil || revoked != nil || !now.Before(expires) {
+	var purpose, issuanceContext string
+	var keyVersion int
+	err := tx.QueryRow(ctx, `SELECT purpose,key_version,COALESCE(issuance_context,''),used_at,revoked_at,expires_at FROM identity.admin_one_time_tokens WHERE token_id=$1 FOR UPDATE`, token.TokenID).Scan(&purpose, &keyVersion, &issuanceContext, &used, &revoked, &expires)
+	if err != nil || purpose != string(token.Purpose) || keyVersion != int(token.KeyVersion) || issuanceContext != token.Context || !expires.Equal(token.ExpiresAt) || used != nil || revoked != nil || !now.Before(expires) {
 		return &domain.Error{Code: domain.CodeOneTimeTokenInvalid}
 	}
 	return nil

@@ -16,9 +16,14 @@ const (
 	CodeRoleProtected           ErrorCode = "ROLE_PROTECTED"
 	CodeLastSystemAdminRequired ErrorCode = "LAST_SYSTEM_ADMIN_REQUIRED"
 	CodeVersionConflict         ErrorCode = "VERSION_CONFLICT"
+	CodeCursorInvalid           ErrorCode = "CURSOR_INVALID"
+	CodeNotFound                ErrorCode = "IDENTITY_NOT_FOUND"
 )
 
-type Error struct{ Code ErrorCode }
+type Error struct {
+	Code  ErrorCode
+	Field string
+}
 
 func (e *Error) Error() string { return string(e.Code) }
 

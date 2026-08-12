@@ -8,8 +8,112 @@ import (
 
 	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
 	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/google/uuid"
 )
+
+func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "issuer@example.com", "issuer-phc")
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &incrementReader{value: 41})
+	administration, err := identityapp.NewAdministration(store, codec, []byte("idempotency-key-32-bytes-long!!!"), func() time.Time { return now }, uuid.New)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Issuer", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "issue-invitation"}}
+	grant, err := administration.CreateAdmin(ctx, actor, identityapp.CreateAdminCommand{Email: "invited@example.com", DisplayName: "Invited", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, IdempotencyKey: "create-invited", Metadata: identityapp.RequestMetadata{RequestID: "create-invited"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := secret.ParseOneTimeToken(grant.Token.Expose())
+	if err != nil {
+		t.Fatal(err)
+	}
+	authentication, err := identityapp.NewService(store, &managementHasher{}, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &fixedReader{value: 42}, []byte("fingerprint-key-32-bytes-long!!!!"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	passwordValue, _ := secret.NewPassword("A strong activation password 42!")
+	if err := authentication.Activate(ctx, identityapp.ActivateCommand{Token: parsed, Password: passwordValue}); err != nil {
+		t.Fatal(err)
+	}
+	var status, passwordHash string
+	if err := pool.QueryRow(ctx, `SELECT a.status,c.password_hash FROM identity.admin_accounts a JOIN identity.admin_password_credentials c ON c.admin_id=a.id WHERE a.id=$1`, grant.Admin.ID).Scan(&status, &passwordHash); err != nil {
+		t.Fatal(err)
+	}
+	if status != "active" || passwordHash != "managed-phc" {
+		t.Fatalf("status=%s hash=%s", status, passwordHash)
+	}
+	reset, err := administration.IssuePasswordReset(ctx, actor, grant.Admin.ID, 2, "reset-invited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedReset, err := secret.ParseOneTimeToken(reset.Token.Expose())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := authentication.ResetPassword(ctx, identityapp.ResetPasswordCommand{Token: parsedReset, Password: passwordValue}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAdministrationTamperedIssuanceContextCannotActivate(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "tamper-issuer@example.com", "issuer-phc")
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &fixedReader{value: 43})
+	administration, _ := identityapp.NewAdministration(store, codec, []byte("idempotency-key-32-bytes-long!!!"), func() time.Time { return now }, uuid.New)
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Issuer", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "tamper-invitation"}}
+	command := identityapp.CreateAdminCommand{Email: "tampered@example.com", DisplayName: "Tampered", IdempotencyKey: "create-tampered", Metadata: identityapp.RequestMetadata{RequestID: "create-tampered"}}
+	grant, err := administration.CreateAdmin(ctx, actor, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `UPDATE identity.admin_one_time_tokens SET issuance_context='changed-after-issuance' WHERE admin_id=$1`, grant.Admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = administration.CreateAdmin(ctx, actor, command); !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
+		t.Fatalf("tampered exact replay err=%v", err)
+	}
+	authentication, _ := identityapp.NewService(store, &managementHasher{}, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &fixedReader{value: 44}, []byte("fingerprint-key-32-bytes-long!!!!"))
+	passwordValue, _ := secret.NewPassword("A strong activation password 42!")
+	err = authentication.Activate(ctx, identityapp.ActivateCommand{Token: grant.Token, Password: passwordValue})
+	if !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
+		t.Fatalf("tampered context err=%v", err)
+	}
+	var status string
+	var credentials int
+	var used bool
+	_ = pool.QueryRow(ctx, `SELECT status FROM identity.admin_accounts WHERE id=$1`, grant.Admin.ID).Scan(&status)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_password_credentials WHERE admin_id=$1`, grant.Admin.ID).Scan(&credentials)
+	_ = pool.QueryRow(ctx, `SELECT used_at IS NOT NULL FROM identity.admin_one_time_tokens WHERE admin_id=$1`, grant.Admin.ID).Scan(&used)
+	if status != "invited" || credentials != 0 || used {
+		t.Fatalf("status=%s credentials=%d used=%v", status, credentials, used)
+	}
+}
+
+type managementHasher struct{}
+
+func (*managementHasher) Verify(string, string) (bool, bool, error) { return true, false, nil }
+func (*managementHasher) Hash(string) (string, error)               { return "managed-phc", nil }
+func (*managementHasher) ValidHash(string) bool                     { return true }
+
+type incrementReader struct{ value byte }
+
+func (r *incrementReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = r.value
+	}
+	r.value++
+	return len(p), nil
+}
 
 func TestAdministrationCreateAdminDurableReplayAndMismatch(t *testing.T) {
 	ctx := context.Background()
@@ -73,6 +177,39 @@ func TestAdministrationConcurrentDisablePreservesLastSystemAdministrator(t *test
 	}
 }
 
+func TestAdministrationConcurrentRoleMutationAllowsOneExpectedVersion(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "role-actor@example.com", "phc")
+	roleID := uuid.New()
+	now := time.Now().UTC().Add(time.Second).Truncate(time.Microsecond)
+	_, err := pool.Exec(ctx, `INSERT INTO identity.roles(id,code,display_name,kind,status,protected,version) VALUES($1,'concurrent_role','Concurrent','custom','active',false,1)`, roleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Actor", SessionID: uuid.New(), RoleCodes: []string{"role_operator"}}, Metadata: identityapp.RequestMetadata{RequestID: "concurrent-role"}}
+	errs := make(chan error, 2)
+	for i, name := range []string{"First", "Second"} {
+		go func(i int, name string) {
+			_, err := store.MutateRole(ctx, identityapp.RoleMutationInput{Actor: actor, Operation: identityapp.RoleUpdateProfile, RoleID: roleID, ExpectedVersion: 1, DisplayName: name, IdempotencyDigest: sha256.Sum256([]byte{byte(i + 81)}), RequestDigest: sha256.Sum256([]byte{byte(i + 91)}), Now: now})
+			errs <- err
+		}(i, name)
+	}
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) {
+		t.Fatalf("role mutation errors=%v,%v", first, second)
+	}
+	if !domain.IsCode(first, domain.CodeVersionConflict) && !domain.IsCode(second, domain.CodeVersionConflict) {
+		t.Fatalf("missing version conflict errors=%v,%v", first, second)
+	}
+	var version int64
+	_ = pool.QueryRow(ctx, `SELECT version FROM identity.roles WHERE id=$1`, roleID).Scan(&version)
+	if version != 2 {
+		t.Fatalf("version=%d", version)
+	}
+}
+
 func TestAdministrationCreateRollsBackAllEffectsWhenAuditFails(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
@@ -96,6 +233,106 @@ func TestAdministrationCreateRollsBackAllEffectsWhenAuditFails(t *testing.T) {
 	var idempotency int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM identity.management_idempotency WHERE actor_admin_id=$1`, actorID).Scan(&idempotency); err != nil || idempotency != 0 {
 		t.Fatalf("idempotency=%d err=%v", idempotency, err)
+	}
+}
+
+func TestAdministrationReadAuditIsFailClosedAndWhitelisted(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-reader@example.com", "phc")
+	targetID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-target@example.com", "phc")
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Reader", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "read-request"}}
+	if _, err := store.GetAdmin(ctx, targetID, actor); err != nil {
+		t.Fatal(err)
+	}
+	var summary []byte
+	if err := pool.QueryRow(ctx, `SELECT query_summary FROM platform.audit_log WHERE action='identity.admin.viewed' AND object_id=$1`, targetID).Scan(&summary); err != nil {
+		t.Fatal(err)
+	}
+	if string(summary) != `{"count": 1, "limit": 0}` && string(summary) != `{"limit": 0, "count": 1}` {
+		t.Fatalf("query summary=%s", summary)
+	}
+	_, _ = pool.Exec(ctx, `CREATE FUNCTION pg_temp.reject_identity_read_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='identity.admin.viewed' THEN RAISE EXCEPTION 'audit unavailable'; END IF; RETURN NEW; END $$`)
+	_, _ = pool.Exec(ctx, `CREATE TRIGGER reject_identity_read_audit BEFORE INSERT ON platform.audit_log FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_identity_read_audit()`)
+	if _, err := store.GetAdmin(ctx, targetID, actor); err == nil {
+		t.Fatal("sensitive read succeeded without durable access audit")
+	}
+}
+
+func TestAdministrationRolePermissionChangeFansOutAuthVersionAndSessionRevocationOnce(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Second).Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "fanout-actor@example.com", "phc")
+	roleID := uuid.New()
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.roles(id,code,display_name,kind,status,protected,version)VALUES($1,'fanout_role','Fanout','custom','active',false,1)`, roleID)
+	adminIDs := []uuid.UUID{seedAdmin(t, ctx, pool, domain.AccountActive, "fanout-one@example.com", "phc"), seedAdmin(t, ctx, pool, domain.AccountActive, "fanout-two@example.com", "phc")}
+	for i, adminID := range adminIDs {
+		_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id)VALUES($1,$2,$3)`, adminID, roleID, actorID)
+		digest := sha256.Sum256([]byte{byte(120 + i)})
+		_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, uuid.New(), adminID, digest[:], now, now.Add(time.Hour), now.Add(2*time.Hour))
+	}
+	input := identityapp.RoleMutationInput{Actor: identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Actor", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "fanout-role"}}, Operation: identityapp.RoleReplacePermissions, RoleID: roleID, ExpectedVersion: 1, PermissionCodes: []domain.PermissionCode{domain.PermissionPOIRead}, IdempotencyDigest: sha256.Sum256([]byte("fanout-idem")), RequestDigest: sha256.Sum256([]byte("fanout-request")), Now: now}
+	first, err := store.MutateRole(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := store.MutateRole(ctx, input)
+	if err != nil || first.Version != second.Version {
+		t.Fatalf("replay first=%#v second=%#v err=%v", first, second, err)
+	}
+	for _, adminID := range adminIDs {
+		var authVersion int64
+		var activeSessions int
+		_ = pool.QueryRow(ctx, `SELECT auth_version FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&authVersion)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE admin_id=$1 AND revoked_at IS NULL`, adminID).Scan(&activeSessions)
+		if authVersion != 2 || activeSessions != 0 {
+			t.Fatalf("admin=%s auth=%d active_sessions=%d", adminID, authVersion, activeSessions)
+		}
+	}
+	var events, audits, idempotency int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE event_kind='identity.role.replace_permissions'`).Scan(&events)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log WHERE action='identity.role.replace_permissions' AND object_id=$1`, roleID).Scan(&audits)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.management_idempotency WHERE operation='role.replace_permissions' AND key_digest=$1`, input.IdempotencyDigest[:]).Scan(&idempotency)
+	if events != 1 || audits != 1 || idempotency != 1 {
+		t.Fatalf("events=%d audits=%d idempotency=%d", events, audits, idempotency)
+	}
+}
+
+func TestAdministrationDisableRollsBackAllSecurityStateWhenAuditFails(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Second).Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-failure-actor@example.com", "phc")
+	targetID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-failure-target@example.com", "phc")
+	sessionDigest := sha256.Sum256([]byte("audit-failure-session"))
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, uuid.New(), targetID, sessionDigest[:], now, now.Add(time.Hour), now.Add(2*time.Hour))
+	tokenDigest := sha256.Sum256([]byte("audit-failure-token"))
+	idem := sha256.Sum256([]byte("audit-failure-token-idem"))
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,'audit-failure-context')`, uuid.New(), targetID, bytesOf(55), tokenDigest[:], idem[:], now, now.Add(time.Hour))
+	_, _ = pool.Exec(ctx, `CREATE FUNCTION identity.reject_management_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='identity.admin.disable' THEN RAISE EXCEPTION 'audit unavailable'; END IF; RETURN NEW; END $$`)
+	_, _ = pool.Exec(ctx, `CREATE TRIGGER reject_management_audit BEFORE INSERT ON platform.audit_log FOR EACH ROW EXECUTE FUNCTION identity.reject_management_audit()`)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_management_audit ON platform.audit_log; DROP FUNCTION IF EXISTS identity.reject_management_audit()`)
+	})
+	input := identityapp.AdminMutationInput{Actor: identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Actor", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "audit-failure"}}, Operation: identityapp.AdminDisable, AdminID: targetID, ExpectedVersion: 1, IdempotencyDigest: sha256.Sum256([]byte("disable-idem")), RequestDigest: sha256.Sum256([]byte("disable-request")), Now: now}
+	if _, err := store.MutateAdmin(ctx, input); err == nil {
+		t.Fatal("audit failure accepted")
+	}
+	var status string
+	var version, authVersion int64
+	var activeSessions, activeTokens, events, audits, idempotency int
+	_ = pool.QueryRow(ctx, `SELECT status,version,auth_version FROM identity.admin_accounts WHERE id=$1`, targetID).Scan(&status, &version, &authVersion)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE admin_id=$1 AND revoked_at IS NULL`, targetID).Scan(&activeSessions)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_one_time_tokens WHERE admin_id=$1 AND revoked_at IS NULL`, targetID).Scan(&activeTokens)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1 AND event_kind='identity.admin.disable'`, targetID).Scan(&events)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log WHERE object_id=$1 AND action='identity.admin.disable'`, targetID).Scan(&audits)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.management_idempotency WHERE operation='admin.disable' AND key_digest=$1`, input.IdempotencyDigest[:]).Scan(&idempotency)
+	if status != "active" || version != 1 || authVersion != 1 || activeSessions != 1 || activeTokens != 1 || events != 0 || audits != 0 || idempotency != 0 {
+		t.Fatalf("status=%s version=%d auth=%d sessions=%d tokens=%d events=%d audits=%d idem=%d", status, version, authVersion, activeSessions, activeTokens, events, audits, idempotency)
 	}
 }
 

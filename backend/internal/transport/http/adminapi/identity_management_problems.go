@@ -9,8 +9,10 @@ import (
 func managementListAdminsProblem(ctx context.Context, e error) generated.ListAdminsResponseObject {
 	s, b := managementProblem(ctx, e)
 	switch s {
+	case 400:
+		return generated.ListAdmins400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 401:
-		return generated.ListAdmins401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
+		return generated.ListAdmins401ApplicationProblemPlusJSONResponse(b)
 	case 403:
 		return generated.ListAdmins403ApplicationProblemPlusJSONResponse(b)
 	default:
@@ -138,8 +140,10 @@ func managementReplaceAdminRolesProblem(ctx context.Context, e error) generated.
 func managementListPermissionsProblem(ctx context.Context, e error) generated.ListPermissionsResponseObject {
 	s, b := managementProblem(ctx, e)
 	switch s {
+	case 400:
+		return generated.ListPermissions400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 401:
-		return generated.ListPermissions401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
+		return generated.ListPermissions401ApplicationProblemPlusJSONResponse(b)
 	case 403:
 		return generated.ListPermissions403ApplicationProblemPlusJSONResponse(b)
 	default:
@@ -149,8 +153,10 @@ func managementListPermissionsProblem(ctx context.Context, e error) generated.Li
 func managementListRolesProblem(ctx context.Context, e error) generated.ListRolesResponseObject {
 	s, b := managementProblem(ctx, e)
 	switch s {
+	case 400:
+		return generated.ListRoles400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
 	case 401:
-		return generated.ListRoles401ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(b)}
+		return generated.ListRoles401ApplicationProblemPlusJSONResponse(b)
 	case 403:
 		return generated.ListRoles403ApplicationProblemPlusJSONResponse(b)
 	default:

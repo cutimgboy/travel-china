@@ -3673,9 +3673,23 @@ func (response ListAdmins200JSONResponse) VisitListAdminsResponse(w http.Respons
 	return err
 }
 
-type ListAdmins401ApplicationProblemPlusJSONResponse struct {
+type ListAdmins400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListAdmins400ApplicationProblemPlusJSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdmins401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListAdmins401ApplicationProblemPlusJSONResponse) VisitListAdminsResponse(w http.ResponseWriter) error {
 
@@ -5104,9 +5118,23 @@ func (response ListPermissions200JSONResponse) VisitListPermissionsResponse(w ht
 	return err
 }
 
-type ListPermissions401ApplicationProblemPlusJSONResponse struct {
+type ListPermissions400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListPermissions400ApplicationProblemPlusJSONResponse) VisitListPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPermissions401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListPermissions401ApplicationProblemPlusJSONResponse) VisitListPermissionsResponse(w http.ResponseWriter) error {
 
@@ -6743,9 +6771,23 @@ func (response ListRoles200JSONResponse) VisitListRolesResponse(w http.ResponseW
 	return err
 }
 
-type ListRoles401ApplicationProblemPlusJSONResponse struct {
+type ListRoles400ApplicationProblemPlusJSONResponse struct {
 	ApiErrorApplicationProblemPlusJSONResponse
 }
+
+func (response ListRoles400ApplicationProblemPlusJSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoles401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListRoles401ApplicationProblemPlusJSONResponse) VisitListRolesResponse(w http.ResponseWriter) error {
 

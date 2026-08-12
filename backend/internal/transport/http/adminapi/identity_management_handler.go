@@ -44,11 +44,11 @@ func (h *identityManagementHandler) listInput(ctx context.Context, actor identit
 	if cursor != nil && *cursor != "" {
 		value, err := h.cursors.Decode(*cursor, actor.Principal.AdminID, collection)
 		if err != nil {
-			return in, &domain.Error{Code: domain.CodeIdentityInvalid}
+			return in, &domain.Error{Code: domain.CodeCursorInvalid, Field: "cursor"}
 		}
 		id, err := uuid.Parse(value)
 		if err != nil {
-			return in, &domain.Error{Code: domain.CodeIdentityInvalid}
+			return in, &domain.Error{Code: domain.CodeCursorInvalid, Field: "cursor"}
 		}
 		in.AfterID = id
 	}
@@ -211,7 +211,7 @@ func (h *identityManagementHandler) ListPermissions(ctx context.Context, r gener
 	if r.Params.Cursor != nil && *r.Params.Cursor != "" {
 		value, err := h.cursors.Decode(*r.Params.Cursor, a.Principal.AdminID, "permissions")
 		if err != nil {
-			return managementListPermissionsProblem(ctx, &domain.Error{Code: domain.CodeIdentityInvalid}), nil
+			return managementListPermissionsProblem(ctx, &domain.Error{Code: domain.CodeCursorInvalid, Field: "cursor"}), nil
 		}
 		in.AfterCode = domain.PermissionCode(value)
 	}
@@ -368,7 +368,14 @@ func managementProblem(ctx context.Context, err error) (int, generated.ErrorResp
 	if errors.As(err, &d) {
 		response.Code = string(d.Code)
 		response.MessageKey = "errors." + string(d.Code)
+		if d.Field != "" {
+			response.FieldErrors = []generated.FieldError{{Field: d.Field, Code: string(d.Code)}}
+		}
 		switch d.Code {
+		case domain.CodeCursorInvalid:
+			return 400, response
+		case domain.CodeNotFound:
+			return 404, response
 		case domain.CodeVersionConflict, domain.CodeAdminEmailExists, domain.CodeLastSystemAdminRequired, domain.CodeOneTimeTokenInvalid:
 			return 409, response
 		case domain.CodeIdentityInvalid, domain.CodeRolePermissionInvalid, domain.CodeRoleProtected:

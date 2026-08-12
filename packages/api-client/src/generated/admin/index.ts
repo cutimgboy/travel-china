@@ -1690,6 +1690,11 @@ export type listAdminsResponse200 = {
   status: 200;
 };
 
+export type listAdminsResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listAdminsResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -1709,7 +1714,10 @@ export type listAdminsResponseSuccess = listAdminsResponse200 & {
   headers: Headers;
 };
 export type listAdminsResponseError = (
-  listAdminsResponse401 | listAdminsResponse403 | listAdminsResponse503
+  | listAdminsResponse400
+  | listAdminsResponse401
+  | listAdminsResponse403
+  | listAdminsResponse503
 ) & {
   headers: Headers;
 };
@@ -2300,6 +2308,11 @@ export type listPermissionsResponse200 = {
   status: 200;
 };
 
+export type listPermissionsResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listPermissionsResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -2319,6 +2332,7 @@ export type listPermissionsResponseSuccess = listPermissionsResponse200 & {
   headers: Headers;
 };
 export type listPermissionsResponseError = (
+  | listPermissionsResponse400
   | listPermissionsResponse401
   | listPermissionsResponse403
   | listPermissionsResponse503
@@ -2360,6 +2374,11 @@ export type listRolesResponse200 = {
   status: 200;
 };
 
+export type listRolesResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
 export type listRolesResponse401 = {
   data: ApiErrorResponse;
   status: 401;
@@ -2379,7 +2398,10 @@ export type listRolesResponseSuccess = listRolesResponse200 & {
   headers: Headers;
 };
 export type listRolesResponseError = (
-  listRolesResponse401 | listRolesResponse403 | listRolesResponse503
+  | listRolesResponse400
+  | listRolesResponse401
+  | listRolesResponse403
+  | listRolesResponse503
 ) & {
   headers: Headers;
 };

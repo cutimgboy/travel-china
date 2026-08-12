@@ -105,7 +105,7 @@ func loadAdminView(ctx context.Context, q interface {
 	var status string
 	err := q.QueryRow(ctx, `SELECT id,email,display_name,status,version FROM identity.admin_accounts WHERE id=$1 AND status<>'anonymized'`, id).Scan(&out.ID, &out.Email, &out.DisplayName, &status, &out.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return out, &domain.Error{Code: domain.CodeIdentityInvalid}
+		return out, &domain.Error{Code: domain.CodeNotFound}
 	}
 	if err != nil {
 		return out, err
@@ -147,7 +147,7 @@ func loadRoleView(ctx context.Context, q interface {
 	var kind, status string
 	err := q.QueryRow(ctx, `SELECT id,code,display_name,description,kind,status,protected,version FROM identity.roles WHERE id=$1`, id).Scan(&out.ID, &out.Code, &out.DisplayName, &out.Description, &kind, &status, &out.Protected, &out.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return out, &domain.Error{Code: domain.CodeIdentityInvalid}
+		return out, &domain.Error{Code: domain.CodeNotFound}
 	}
 	if err != nil {
 		return out, err

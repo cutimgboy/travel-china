@@ -2,12 +2,17 @@ package adminapi
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
 	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/httpsecurity"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	"github.com/google/uuid"
 )
 
@@ -58,20 +63,176 @@ func TestIdentityManagementHandlerExactPermissionMatrix(t *testing.T) {
 		call func()
 	}{
 		{"admin list", domain.PermissionAdminRead, func() { _, _ = handler.ListAdmins(context.Background(), generated.ListAdminsRequestObject{}) }},
+		{"admin get", domain.PermissionAdminRead, func() { _, _ = handler.GetAdmin(context.Background(), generated.GetAdminRequestObject{}) }},
 		{"admin create", domain.PermissionAdminManage, func() { _, _ = handler.CreateAdmin(context.Background(), generated.CreateAdminRequestObject{}) }},
+		{"admin update", domain.PermissionAdminManage, func() { _, _ = handler.UpdateAdmin(context.Background(), generated.UpdateAdminRequestObject{}) }},
 		{"admin roles", domain.PermissionRBACManage, func() {
 			_, _ = handler.ReplaceAdminRoles(context.Background(), generated.ReplaceAdminRolesRequestObject{})
 		}},
+		{"admin disable", domain.PermissionAdminManage, func() { _, _ = handler.DisableAdmin(context.Background(), generated.DisableAdminRequestObject{}) }},
+		{"admin enable", domain.PermissionAdminManage, func() { _, _ = handler.EnableAdmin(context.Background(), generated.EnableAdminRequestObject{}) }},
+		{"admin invitation", domain.PermissionAdminManage, func() {
+			_, _ = handler.CreateAdminInvitation(context.Background(), generated.CreateAdminInvitationRequestObject{})
+		}},
+		{"admin password reset", domain.PermissionAdminManage, func() {
+			_, _ = handler.CreateAdminPasswordReset(context.Background(), generated.CreateAdminPasswordResetRequestObject{})
+		}},
 		{"permission list", domain.PermissionRBACRead, func() { _, _ = handler.ListPermissions(context.Background(), generated.ListPermissionsRequestObject{}) }},
+		{"role list", domain.PermissionRBACRead, func() { _, _ = handler.ListRoles(context.Background(), generated.ListRolesRequestObject{}) }},
+		{"role get", domain.PermissionRBACRead, func() { _, _ = handler.GetRole(context.Background(), generated.GetRoleRequestObject{}) }},
 		{"role create", domain.PermissionRBACManage, func() { _, _ = handler.CreateRole(context.Background(), generated.CreateRoleRequestObject{}) }},
+		{"role update", domain.PermissionRBACManage, func() { _, _ = handler.UpdateRole(context.Background(), generated.UpdateRoleRequestObject{}) }},
+		{"role permissions", domain.PermissionRBACManage, func() {
+			_, _ = handler.ReplaceRolePermissions(context.Background(), generated.ReplaceRolePermissionsRequestObject{})
+		}},
+		{"role disable", domain.PermissionRBACManage, func() { _, _ = handler.DisableRole(context.Background(), generated.DisableRoleRequestObject{}) }},
+		{"role enable", domain.PermissionRBACManage, func() { _, _ = handler.EnableRole(context.Background(), generated.EnableRoleRequestObject{}) }},
 	}
 	for _, tc := range cases {
 		authorizer.last = ""
+		beforeCalls := app.calls
 		tc.call()
 		if authorizer.last != tc.want {
 			t.Fatalf("%s permission=%s want=%s", tc.name, authorizer.last, tc.want)
 		}
+		if app.calls != beforeCalls {
+			t.Fatalf("%s reached application without permission: calls=%d want=%d", tc.name, app.calls, beforeCalls)
+		}
 	}
+}
+
+func TestIdentityManagementProblemMapsCursorAndMissingResources(t *testing.T) {
+	status, body := managementProblem(context.Background(), &domain.Error{Code: domain.CodeCursorInvalid, Field: "cursor"})
+	if status != 400 || len(body.FieldErrors) != 1 || body.FieldErrors[0].Field != "cursor" {
+		t.Fatalf("cursor status=%d body=%#v", status, body)
+	}
+	status, body = managementProblem(context.Background(), &domain.Error{Code: domain.CodeNotFound})
+	if status != 404 || body.Code != string(domain.CodeNotFound) {
+		t.Fatalf("not found status=%d body=%#v", status, body)
+	}
+}
+
+func TestIdentityManagementProblemMapsRepresentativeDomainStatuses(t *testing.T) {
+	for _, tc := range []struct {
+		code domain.ErrorCode
+		want int
+	}{
+		{domain.CodeVersionConflict, 409},
+		{domain.CodeLastSystemAdminRequired, 409},
+		{domain.CodeRolePermissionInvalid, 422},
+		{domain.CodeRoleProtected, 422},
+		{domain.CodeIdentityInvalid, 422},
+	} {
+		status, body := managementProblem(context.Background(), &domain.Error{Code: tc.code})
+		if status != tc.want || body.Code != string(tc.code) {
+			t.Fatalf("code=%s status=%d body=%#v", tc.code, status, body)
+		}
+	}
+}
+
+func TestIdentityManagementListHandlersRejectInvalidCursorAsFieldBadRequest(t *testing.T) {
+	cursor := generated.Cursor("tampered")
+	for _, tc := range []struct {
+		name       string
+		permission domain.PermissionCode
+		visit      func(IdentityManagementStrictHandler, context.Context, http.ResponseWriter) error
+	}{
+		{name: "admins", permission: domain.PermissionAdminRead, visit: func(h IdentityManagementStrictHandler, ctx context.Context, w http.ResponseWriter) error {
+			response, err := h.ListAdmins(ctx, generated.ListAdminsRequestObject{Params: generated.ListAdminsParams{Cursor: &cursor}})
+			if err != nil {
+				return err
+			}
+			return response.VisitListAdminsResponse(w)
+		}},
+		{name: "permissions", permission: domain.PermissionRBACRead, visit: func(h IdentityManagementStrictHandler, ctx context.Context, w http.ResponseWriter) error {
+			response, err := h.ListPermissions(ctx, generated.ListPermissionsRequestObject{Params: generated.ListPermissionsParams{Cursor: &cursor}})
+			if err != nil {
+				return err
+			}
+			return response.VisitListPermissionsResponse(w)
+		}},
+		{name: "roles", permission: domain.PermissionRBACRead, visit: func(h IdentityManagementStrictHandler, ctx context.Context, w http.ResponseWriter) error {
+			response, err := h.ListRoles(ctx, generated.ListRolesRequestObject{Params: generated.ListRolesParams{Cursor: &cursor}})
+			if err != nil {
+				return err
+			}
+			return response.VisitListRolesResponse(w)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := managementPermissionFixture(t)
+			app := &managementAppStub{}
+			handler, _ := NewIdentityManagementHandler(app, fixture.authorizer, mustManagementCursor(t))
+			recorder := httptest.NewRecorder()
+			if err := tc.visit(handler, fixture.ctx, recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), `"field":"cursor"`) || !strings.Contains(recorder.Body.String(), `"code":"CURSOR_INVALID"`) {
+				t.Fatalf("response=%d %s", recorder.Code, recorder.Body.String())
+			}
+			if app.calls != 0 {
+				t.Fatalf("application calls=%d", app.calls)
+			}
+		})
+	}
+}
+
+func TestIdentityManagementGetHandlersMapAbsentResourcesToNotFound(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		permission domain.PermissionCode
+		visit      func(IdentityManagementStrictHandler, context.Context, http.ResponseWriter) error
+	}{
+		{name: "admin", permission: domain.PermissionAdminRead, visit: func(h IdentityManagementStrictHandler, ctx context.Context, w http.ResponseWriter) error {
+			response, err := h.GetAdmin(ctx, generated.GetAdminRequestObject{AdminId: uuid.New()})
+			if err != nil {
+				return err
+			}
+			return response.VisitGetAdminResponse(w)
+		}},
+		{name: "role", permission: domain.PermissionRBACRead, visit: func(h IdentityManagementStrictHandler, ctx context.Context, w http.ResponseWriter) error {
+			response, err := h.GetRole(ctx, generated.GetRoleRequestObject{RoleId: uuid.New()})
+			if err != nil {
+				return err
+			}
+			return response.VisitGetRoleResponse(w)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := managementPermissionFixture(t)
+			app := &managementAppStub{err: &domain.Error{Code: domain.CodeNotFound}}
+			handler, _ := NewIdentityManagementHandler(app, fixture.authorizer, mustManagementCursor(t))
+			recorder := httptest.NewRecorder()
+			if err := tc.visit(handler, fixture.ctx, recorder); err != nil {
+				t.Fatal(err)
+			}
+			if recorder.Code != http.StatusNotFound || !strings.Contains(recorder.Body.String(), `"code":"IDENTITY_NOT_FOUND"`) {
+				t.Fatalf("response=%d %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}
+
+func managementPermissionFixture(t *testing.T) permissionAuthorizerFixture {
+	t.Helper()
+	catalog, _ := domain.DefaultPermissionCatalog()
+	principal, err := domain.NewAdminPrincipal(uuid.New(), "System", uuid.New(), 1, []domain.RoleGrant{{ID: uuid.New(), Code: "system_administrator", Kind: domain.RoleSystemAdministrator, Status: domain.RoleActive}}, catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorization := &permissionAuthorization{}
+	authorizer, _ := NewPrincipalAuthorizer(authorization, nil)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	csrf, _ := httpsecurity.NewCSRF([]byte("management-context-key-32-bytes!!"))
+	token, _ := secret.GenerateSessionToken(&repeatReader{value: 'm'})
+	boundary, _ := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: staticAuthorization{principal: principal}})
+	request := httptest.NewRequest(http.MethodGet, "http://admin.test/api/admin/v1/admins", nil)
+	request.Host = "admin.test"
+	request.Header.Set("Cookie", policy.Name()+"="+token.Expose())
+	if err := boundary.Secure(request, httpsecurity.Operation{ID: "listAdmins"}); err != nil {
+		t.Fatal(err)
+	}
+	return permissionAuthorizerFixture{authorizer: authorizer, authorization: authorization, principal: principal, ctx: request.Context()}
 }
 
 type recordingAuthorizer struct{ last domain.PermissionCode }
@@ -90,7 +251,10 @@ func mustManagementCursor(t *testing.T) *ManagementCursorCodec {
 	return codec
 }
 
-type managementAppStub struct{ calls int }
+type managementAppStub struct {
+	calls int
+	err   error
+}
 
 func (s *managementAppStub) ListAdmins(context.Context, identityapp.ManagementActor, identityapp.ListInput) (identityapp.AdminPage, error) {
 	s.calls++
@@ -98,7 +262,7 @@ func (s *managementAppStub) ListAdmins(context.Context, identityapp.ManagementAc
 }
 func (s *managementAppStub) GetAdmin(context.Context, identityapp.ManagementActor, uuid.UUID) (identityapp.AdminView, error) {
 	s.calls++
-	return identityapp.AdminView{}, nil
+	return identityapp.AdminView{}, s.err
 }
 func (s *managementAppStub) CreateAdmin(context.Context, identityapp.ManagementActor, identityapp.CreateAdminCommand) (identityapp.AdminGrant, error) {
 	s.calls++
@@ -138,7 +302,7 @@ func (s *managementAppStub) ListRoles(context.Context, identityapp.ManagementAct
 }
 func (s *managementAppStub) GetRole(context.Context, identityapp.ManagementActor, uuid.UUID) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 func (s *managementAppStub) CreateRole(context.Context, identityapp.ManagementActor, identityapp.CreateRoleCommand) (identityapp.RoleView, error) {
 	s.calls++

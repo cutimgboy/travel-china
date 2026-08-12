@@ -112,7 +112,7 @@ func TestAuthenticationTokenAndPasswordActionsDelegateAtomicTransitions(t *testi
 	key, _ := secret.NewKey(1, make([]byte, 32))
 	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 3})
 	token, _ := codec.Issue(string(domain.TokenActivation), adminID.String())
-	store := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenActivation, TokenID: token.TokenID(), KeyVersion: token.KeyVersion(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}, credential: &CredentialRecord{AdminID: adminID, PasswordHash: "current-phc"}}
+	store := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenActivation, TokenID: token.TokenID(), KeyVersion: token.KeyVersion(), IssuanceContext: adminID.String(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}, credential: &CredentialRecord{AdminID: adminID, PasswordHash: "current-phc"}}
 	hasher := &fakeHasher{verifyMatch: true, hashResult: "next-phc"}
 	service := newTestServiceWithCodec(t, store, hasher, now, codec)
 
@@ -161,7 +161,7 @@ func TestAuthenticationOwnSessionBoundaryAndResetPurpose(t *testing.T) {
 	key, _ := secret.NewKey(1, make([]byte, 32))
 	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 4})
 	token, _ := codec.Issue(string(domain.TokenPasswordReset), adminID.String())
-	resetStore := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenID: token.TokenID(), KeyVersion: token.KeyVersion(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour), EmailNormalized: "admin@example.com"}}
+	resetStore := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenID: token.TokenID(), KeyVersion: token.KeyVersion(), IssuanceContext: adminID.String(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour), EmailNormalized: "admin@example.com"}}
 	resetService := newTestServiceWithCodec(t, resetStore, &fakeHasher{hashResult: "reset-phc"}, now, codec)
 	newPassword, _ := secret.NewPassword("reset password value")
 	if err := resetService.ResetPassword(context.Background(), ResetPasswordCommand{Token: token, Password: newPassword}); err != nil {
@@ -178,7 +178,7 @@ func TestAuthenticationTokenConsumeUsesBearerSigningInputs(t *testing.T) {
 	key, _ := secret.NewKey(1, make([]byte, 32))
 	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 5})
 	token, _ := codec.Issue(string(domain.TokenActivation), adminID.String())
-	store := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenActivation, TokenID: bytes.Repeat([]byte{9}, 32), KeyVersion: 99, Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}}
+	store := &fakeStore{oneTime: &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenActivation, TokenID: bytes.Repeat([]byte{9}, 32), KeyVersion: 99, IssuanceContext: adminID.String(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}}
 	service := newTestServiceWithCodec(t, store, &fakeHasher{hashResult: "phc"}, now, codec)
 	passwordValue, _ := secret.NewPassword("activation password value")
 	if err := service.Activate(context.Background(), ActivateCommand{Token: token, Password: passwordValue}); !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
@@ -188,9 +188,31 @@ func TestAuthenticationTokenConsumeUsesBearerSigningInputs(t *testing.T) {
 		t.Fatalf("mismatched activation reached consume %d", store.consumeCalls)
 	}
 	reset, _ := codec.Issue(string(domain.TokenPasswordReset), adminID.String())
-	store.oneTime = &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenID: reset.TokenID(), KeyVersion: reset.KeyVersion() + 1, Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}
+	store.oneTime = &OneTimeTokenRecord{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenID: reset.TokenID(), KeyVersion: reset.KeyVersion() + 1, IssuanceContext: adminID.String(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour)}
 	if err := service.ResetPassword(context.Background(), ResetPasswordCommand{Token: reset, Password: passwordValue}); !domain.IsCode(err, domain.CodeOneTimeTokenInvalid) {
 		t.Fatalf("mismatched reset err=%v", err)
+	}
+}
+
+func TestAuthenticationTokenConsumeUsesPersistedIssuanceContext(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	adminID := uuid.New()
+	key, _ := secret.NewKey(1, make([]byte, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &repeatReader{value: 6})
+	issuanceContext := "activation|actor|target|admin.create|idempotency-digest|request-digest"
+	token, _ := codec.Issue(string(domain.TokenActivation), issuanceContext)
+	store := &fakeStore{oneTime: &OneTimeTokenRecord{
+		AdminID: adminID, Purpose: domain.TokenActivation, TokenID: token.TokenID(),
+		KeyVersion: token.KeyVersion(), Status: domain.TokenIssued, ExpiresAt: now.Add(time.Hour),
+		EmailNormalized: "admin@example.com", IssuanceContext: issuanceContext,
+	}}
+	service := newTestServiceWithCodec(t, store, &fakeHasher{hashResult: "phc"}, now, codec)
+	passwordValue, _ := secret.NewPassword("activation password value")
+	if err := service.Activate(context.Background(), ActivateCommand{Token: token, Password: passwordValue}); err != nil {
+		t.Fatal(err)
+	}
+	if store.activate.IssuanceContext != issuanceContext {
+		t.Fatalf("consume context=%q", store.activate.IssuanceContext)
 	}
 }
 

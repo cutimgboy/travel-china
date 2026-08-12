@@ -140,11 +140,11 @@ func TestAuthenticationPasswordTokenSingleConsumerAndRollback(t *testing.T) {
 	tokenID := make([]byte, 32)
 	tokenID[0] = 1
 	idempotency := [32]byte{5}
-	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at) VALUES($1,$2,'activation',1,$3,$4,$5,$6,$7)`, uuid.New(), adminID, tokenID, digest[:], idempotency[:], now, now.Add(time.Hour))
+	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context) VALUES($1,$2,'activation',1,$3,$4,$5,$6,$7,$8)`, uuid.New(), adminID, tokenID, digest[:], idempotency[:], now, now.Add(time.Hour), "test-context")
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, PasswordHash: "new-phc", Now: now}
+	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, IssuanceContext: "test-context", PasswordHash: "new-phc", Now: now}
 	errCh := make(chan error, 2)
 	go func() { errCh <- store.ConsumePasswordToken(ctx, in) }()
 	go func() { errCh <- store.ConsumePasswordToken(ctx, in) }()
@@ -171,11 +171,11 @@ func TestAuthenticationPasswordTokenRollsBackWhenSecurityEventFails(t *testing.T
 	tokenID := make([]byte, 32)
 	tokenID[0] = 2
 	idempotency := [32]byte{7}
-	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at)VALUES($1,$2,'activation',1,$3,$4,$5,$6,$7)`, uuid.New(), adminID, tokenID, digest[:], idempotency[:], now, now.Add(time.Hour))
+	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'activation',1,$3,$4,$5,$6,$7,$8)`, uuid.New(), adminID, tokenID, digest[:], idempotency[:], now, now.Add(time.Hour), "rollback-context")
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, PasswordHash: "new-phc", Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}})
+	err = store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, IssuanceContext: "rollback-context", PasswordHash: "new-phc", Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}})
 	if err == nil {
 		t.Fatal("event failure accepted")
 	}
@@ -205,7 +205,7 @@ func TestAuthenticationPasswordResetSingleConsumerRevokesSessionsTokensAndRollsB
 		tokenID []byte
 	}{{primary, primaryID}, {other, otherID}} {
 		idem := [32]byte{byte(50 + index)}
-		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7)`, uuid.New(), adminID, item.tokenID, item.digest[:], idem[:], now, now.Add(time.Hour))
+		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,$8)`, uuid.New(), adminID, item.tokenID, item.digest[:], idem[:], now, now.Add(time.Hour), "reset-context")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestAuthenticationPasswordResetSingleConsumerRevokesSessionsTokensAndRollsB
 			t.Fatal(err)
 		}
 	}
-	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primary, TokenID: primaryID, KeyVersion: 1, PasswordHash: "new-phc", Now: now}
+	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primary, TokenID: primaryID, KeyVersion: 1, IssuanceContext: "reset-context", PasswordHash: "new-phc", Now: now}
 	errs := make(chan error, 2)
 	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
 	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
@@ -240,10 +240,10 @@ func TestAuthenticationPasswordResetSingleConsumerRevokesSessionsTokensAndRollsB
 	rollbackDigest := [32]byte{70}
 	rollbackTokenID := bytes.Repeat([]byte{7}, 32)
 	idem := [32]byte{71}
-	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7)`, uuid.New(), rollbackID, rollbackTokenID, rollbackDigest[:], idem[:], now, now.Add(time.Hour))
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,$8)`, uuid.New(), rollbackID, rollbackTokenID, rollbackDigest[:], idem[:], now, now.Add(time.Hour), "reset-rollback-context")
 	sessionDigest := [32]byte{72}
 	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, uuid.New(), rollbackID, sessionDigest[:], now, now.Add(30*time.Minute), now.Add(8*time.Hour))
-	err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: rollbackID, Purpose: domain.TokenPasswordReset, TokenDigest: rollbackDigest, TokenID: rollbackTokenID, KeyVersion: 1, PasswordHash: "changed-phc", Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}})
+	err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: rollbackID, Purpose: domain.TokenPasswordReset, TokenDigest: rollbackDigest, TokenID: rollbackTokenID, KeyVersion: 1, IssuanceContext: "reset-rollback-context", PasswordHash: "changed-phc", Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}})
 	if err == nil {
 		t.Fatal("reset event failure accepted")
 	}

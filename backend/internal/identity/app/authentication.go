@@ -99,20 +99,22 @@ type OneTimeTokenRecord struct {
 	Purpose         domain.TokenPurpose
 	TokenID         []byte
 	KeyVersion      uint32
+	IssuanceContext string
 	Status          domain.TokenStatus
 	ExpiresAt       time.Time
 	EmailNormalized string
 }
 
 type ConsumePasswordToken struct {
-	AdminID      uuid.UUID
-	Purpose      domain.TokenPurpose
-	TokenDigest  [sha256.Size]byte
-	TokenID      []byte
-	KeyVersion   uint32
-	PasswordHash string
-	Now          time.Time
-	Metadata     RequestMetadata
+	AdminID         uuid.UUID
+	Purpose         domain.TokenPurpose
+	TokenDigest     [sha256.Size]byte
+	TokenID         []byte
+	KeyVersion      uint32
+	IssuanceContext string
+	PasswordHash    string
+	Now             time.Time
+	Metadata        RequestMetadata
 }
 
 type DeniedEvent struct {
@@ -354,7 +356,7 @@ func (s *Service) consumePasswordToken(ctx context.Context, command ActivateComm
 		return &domain.Error{Code: domain.CodeOneTimeTokenInvalid}
 	}
 	now := s.now()
-	if record.Purpose != purpose || record.Status != domain.TokenIssued || !now.Before(record.ExpiresAt) || record.KeyVersion != command.Token.KeyVersion() || !hmac.Equal(record.TokenID, command.Token.TokenID()) || !s.codec.Verify(command.Token, string(purpose), record.AdminID.String()) {
+	if record.Purpose != purpose || record.Status != domain.TokenIssued || !now.Before(record.ExpiresAt) || record.KeyVersion != command.Token.KeyVersion() || !hmac.Equal(record.TokenID, command.Token.TokenID()) || record.IssuanceContext == "" || !s.codec.Verify(command.Token, string(purpose), record.IssuanceContext) {
 		return &domain.Error{Code: domain.CodeOneTimeTokenInvalid}
 	}
 	if err := password.Validate(command.Password.Expose(), record.EmailNormalized); err != nil {
@@ -364,5 +366,5 @@ func (s *Service) consumePasswordToken(ctx context.Context, command ActivateComm
 	if err != nil {
 		return err
 	}
-	return s.store.ConsumePasswordToken(ctx, ConsumePasswordToken{AdminID: record.AdminID, Purpose: purpose, TokenDigest: command.Token.Digest(), TokenID: command.Token.TokenID(), KeyVersion: command.Token.KeyVersion(), PasswordHash: encoded, Now: now, Metadata: command.Metadata})
+	return s.store.ConsumePasswordToken(ctx, ConsumePasswordToken{AdminID: record.AdminID, Purpose: purpose, TokenDigest: command.Token.Digest(), TokenID: command.Token.TokenID(), KeyVersion: command.Token.KeyVersion(), IssuanceContext: record.IssuanceContext, PasswordHash: encoded, Now: now, Metadata: command.Metadata})
 }

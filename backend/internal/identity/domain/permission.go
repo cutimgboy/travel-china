@@ -56,12 +56,12 @@ func DefaultPermissionCatalog() (PermissionCatalog, error) {
 	return NewPermissionCatalog([]Permission{
 		{PermissionPOIRead, "content", "Read POI content", DelegationAssignable, PermissionActive},
 		{PermissionPOIWrite, "content", "Create and edit POI content", DelegationAssignable, PermissionActive},
-		{PermissionPOIPublish, "content", "Publish POI content", DelegationAssignable, PermissionActive},
-		{PermissionPOIImport, "content", "Import POI content", DelegationAssignable, PermissionActive},
-		{PermissionAdminRead, "identity", "Read administrators", DelegationSystemOnly, PermissionActive},
-		{PermissionAdminManage, "identity", "Manage administrators", DelegationSystemOnly, PermissionActive},
-		{PermissionRBACRead, "identity", "Read roles", DelegationSystemOnly, PermissionActive},
-		{PermissionRBACManage, "identity", "Manage roles", DelegationSystemOnly, PermissionActive},
+		{PermissionPOIPublish, "content", "Publish and offline POI content", DelegationAssignable, PermissionActive},
+		{PermissionPOIImport, "content", "Import and reconcile POI content", DelegationAssignable, PermissionActive},
+		{PermissionAdminRead, "identity", "Read administrator accounts", DelegationSystemOnly, PermissionActive},
+		{PermissionAdminManage, "identity", "Manage administrator accounts", DelegationSystemOnly, PermissionActive},
+		{PermissionRBACRead, "identity", "Read roles and permissions", DelegationSystemOnly, PermissionActive},
+		{PermissionRBACManage, "identity", "Manage roles and assignments", DelegationSystemOnly, PermissionActive},
 	})
 }
 

@@ -1,4 +1,8 @@
 -- +goose Up
+ALTER TABLE identity.admin_one_time_tokens
+    ADD COLUMN issuance_context text
+    CHECK (issuance_context IS NULL OR char_length(issuance_context) BETWEEN 1 AND 1000);
+
 CREATE TABLE identity.management_idempotency (
     actor_admin_id uuid NOT NULL,
     operation text NOT NULL CHECK (operation ~ '^[a-z][a-z0-9_.]{0,199}$'),
@@ -24,3 +28,4 @@ CREATE INDEX management_idempotency_created_at_idx ON identity.management_idempo
 
 -- +goose Down
 DROP TABLE identity.management_idempotency;
+ALTER TABLE identity.admin_one_time_tokens DROP COLUMN issuance_context;
