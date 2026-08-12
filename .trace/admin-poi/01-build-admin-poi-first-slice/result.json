@@ -1,0 +1,1251 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-poi/01-build-admin-poi-first-slice",
+  "effortId": "admin-poi",
+  "taskId": "01-build-admin-poi-first-slice",
+  "title": "构建 Admin POI 首期纵向切片",
+  "outcome": "completed",
+  "summary": "Delivered and verified the component-library-based Admin POI list/editor slice, its OpenAPI-first compatibility read models, private same-origin runtime policy, three approved visual baselines, and a real Cookie-identity lifecycle Smoke against ephemeral PostGIS.",
+  "contextCapsule": {
+    "originalIntent": "Build the first production-oriented Admin POI vertical slice with UI language equivalent to the Travel China prototype, shared base controls, generated HTTP contracts, and no copied prototype runtime or fake production identity.",
+    "deliveredBehavior": [
+      "Admin Shell and POI routes provide a compact desktop list with six-category filtering, authoritative totals/overview, stable sorting/cursors, row edit/publish/offline/delete actions, and explicit loading, empty, service, unauthorized, forbidden, not-found, conflict, and validation states.",
+      "The POI editor covers category-specific fields, 13 locales, existing media, facilities, status history, dirty-navigation protection, and a read-only local draft preview.",
+      "PoiAdminGateway isolates generated DTO mapping and uses same-origin no-store requests; production builds require a validated API origin, while metadata and robots.txt prevent Admin indexing.",
+      "OpenAPI, generated Go/TypeScript clients, Go application services, HTTP transport, SQL and PostGIS implement editor references, category applicability, full create aggregation, status-log projection, and the approved Admin list contract.",
+      "Exactly three 1440×900 Admin POI baselines were accepted by the user, and the real browser lifecycle passes list, create, invalid publish, complete save, publish, offline, reload, and status-log verification."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Recreate the prototype's visual language with Next modules and shared component primitives.",
+        "reason": "The repository is a greenfield rewrite and the prototype is only a visual/interaction reference.",
+        "alternativesConsidered": [
+          "Copy the prototype runtime and domain fixtures",
+          "Create isolated business controls inside the shared UI package"
+        ]
+      },
+      {
+        "decision": "Keep application view/form models inside the POI feature and generated DTOs inside the API adapter.",
+        "reason": "This preserves a deep PoiAdminGateway seam while retaining the generated contract as the sole HTTP type owner.",
+        "alternativesConsidered": [
+          "Expose generated DTOs directly throughout React components",
+          "Duplicate transport DTOs as feature HTTP models"
+        ]
+      },
+      {
+        "decision": "Use a same-origin Next rewrite with no-store requests and a required production origin.",
+        "reason": "Browsers must not know backend topology or access PostgreSQL, and private Admin data must not enter public caches.",
+        "alternativesConsidered": [
+          "Embed localhost fallbacks in production",
+          "Call PostgreSQL or the backend origin directly from components"
+        ]
+      },
+      {
+        "decision": "Provide explicit test identity only in a loopback fixture with an exact Cookie.",
+        "reason": "A real lifecycle needed identity without weakening production deny-all authorization or adding a Header bypass.",
+        "alternativesConsidered": [
+          "Development authorization Header",
+          "Fake application login",
+          "Keep the required Smoke skipped"
+        ]
+      },
+      {
+        "decision": "Anchor compact Git provenance at e39c425, the final main-merge boundary before the approved compatibility closeout.",
+        "reason": "The original task start predates merged Web and backend work; using it as the Git validation base would falsely attribute unrelated upstream commits and files to this Admin result.",
+        "alternativesConsidered": [
+          "Record every unrelated upstream merge and file as Admin output",
+          "Disable Git provenance validation",
+          "Split the already approved single ticket into retrospective sub-tickets"
+        ]
+      }
+    ],
+    "invariants": [
+      "Production bootstrap keeps deny-all Admin authorization until a separately approved identity integration is delivered.",
+      "Admin routes use PoiAdminGateway and generated operations; App Router files do not own fixtures or HTTP response mapping.",
+      "Manual draft preview reads only local form state and never implies publication.",
+      "Public caches, search and Sitemap receive published content only; Admin requests remain no-store and non-indexable.",
+      "POI keeps six fixed main categories, while hotels and transport hubs remain independent objects.",
+      "Test identity remains loopback fixture infrastructure and cannot be enabled through a request Header."
+    ],
+    "futureChangeGuidance": [
+      "Add production Session/RBAC through both the outer HTTP authorizer and the Admin action authorizer without changing the fixture-only adapter.",
+      "Extend POI editor behavior first through the OpenAPI contract and regenerated clients, then map it explicitly at PoiAdminGateway.",
+      "When changing list sort/filter fields, update the sort-specific cursor, overview semantics, generated drift gate, and PostGIS-backed tests together.",
+      "Preserve exactly scoped visual evidence and rerun the real lifecycle Smoke after changes to create/save/publication mappings."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "The user-approved Shell, list and editor baselines match the requested compact gray/white and China-red visual language without prototype runtime reuse.",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-004"
+      ]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "Shared UI primitives, including the concentrated Tabs/Textarea/Checkbox additions, pass unit, accessibility and Storybook gates without POI domain leakage.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "The six-category list, URL filters, totals, stable sorting, pagination, row actions and page states are implemented and tested.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "The editor covers category fields, 13 locales, media, facilities, status log, dirty-state handling and local draft preview.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002"
+      ]
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "Generated DTOs are confined behind PoiAdminGateway with stable error mapping, no-store requests, private crawler policy and no production test data.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002",
+        "EVID-005"
+      ]
+    },
+    {
+      "requirementId": "REQ-006",
+      "status": "satisfied",
+      "summary": "No fake login or Header bypass was introduced; an exact-Cookie loopback fixture drove the passing real lifecycle while production deny-all remained unchanged.",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-005"
+      ]
+    },
+    {
+      "requirementId": "REQ-007",
+      "status": "satisfied",
+      "summary": "OpenAPI-first generated contracts and Go/PostgreSQL implement the approved list filters, totals/overview, translation missing counts, stable cursors and 403 semantics.",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-003"
+      ]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "The three Admin POI visual baselines pass at 1440×900 with the approved Shell proportions and brand treatment.",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-004"
+      ]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "UI tests, boundary checks, typecheck, lint and Storybook all pass.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Admin list behavior tests cover filters, sorting, pagination, actions and page states.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "Admin editor tests cover fields, locales, media, facilities, status history, draft preservation and preview.",
+      "evidenceRefs": [
+        "EVID-002"
+      ]
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "Gateway/error mapping and boundary tests pass; production paths contain no fixture identity or direct database access.",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-005"
+      ]
+    },
+    {
+      "acceptanceId": "AC-006",
+      "status": "passed",
+      "summary": "The user confirmed the current list, basic editor and translated-preview baselines as a single visual acceptance.",
+      "evidenceRefs": [
+        "EVID-004"
+      ]
+    },
+    {
+      "acceptanceId": "AC-007",
+      "status": "passed",
+      "summary": "All centralized frontend gates pass and the identity-backed POI lifecycle runs inside the 8/8 browser suite with no skip.",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-003"
+      ]
+    },
+    {
+      "acceptanceId": "AC-008",
+      "status": "passed",
+      "summary": "Generated drift, contract/generated-contract, POI domain, Admin HTTP and real PostGIS Admin query tests pass.",
+      "evidenceRefs": [
+        "EVID-003"
+      ]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": ".superpowers/sdd/2026-08-11-admin-poi-first-slice/progress.md",
+        "changeType": "added",
+        "purpose": "Records concentrated implementation, review, and verification evidence for the Admin POI slice.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": ".superpowers/sdd/2026-08-11-admin-poi-first-slice/task-5-report.md",
+        "changeType": "added",
+        "purpose": "Records concentrated implementation, review, and verification evidence for the Admin POI slice.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": ".superpowers/sdd/2026-08-11-admin-poi-first-slice/task-6-report.md",
+        "changeType": "added",
+        "purpose": "Records concentrated implementation, review, and verification evidence for the Admin POI slice.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/admin/pois/[poiId]/page.tsx",
+        "changeType": "modified",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/admin/pois/new/page.tsx",
+        "changeType": "modified",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/admin/pois/page.tsx",
+        "changeType": "modified",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/layout.tsx",
+        "changeType": "modified",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/metadata.test.ts",
+        "changeType": "added",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/app/robots.ts",
+        "changeType": "added",
+        "purpose": "Mounts the private Admin POI routes and crawler policy through the Next App Router.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/index.ts",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-admin-gateway.ts",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-admin-model.ts",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-editor-draft.ts",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-editor-schema.ts",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-editor-screen.test.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-editor-screen.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-list-screen.test.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-list-screen.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-route-entry.test.tsx",
+        "changeType": "added",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/poi-route-entry.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/sections/basic-fields.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/sections/media-panel.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/features/poi-management/sections/status-log-panel.tsx",
+        "changeType": "modified",
+        "purpose": "Implements and tests the POI list/editor feature models, actions, states, and draft preview.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/lib/api/generated-poi-admin-gateway.test.ts",
+        "changeType": "modified",
+        "purpose": "Maps the generated Admin client behind PoiAdminGateway with same-origin, no-store production routing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/lib/api/generated-poi-admin-gateway.ts",
+        "changeType": "modified",
+        "purpose": "Maps the generated Admin client behind PoiAdminGateway with same-origin, no-store production routing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/lib/api/production-build-config.test.ts",
+        "changeType": "added",
+        "purpose": "Maps the generated Admin client behind PoiAdminGateway with same-origin, no-store production routing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/lib/api/production-poi-route.tsx",
+        "changeType": "added",
+        "purpose": "Maps the generated Admin client behind PoiAdminGateway with same-origin, no-store production routing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/next.config.ts",
+        "changeType": "modified",
+        "purpose": "Compiles the validated same-origin Admin API rewrite into development and production builds.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/fixtures/poi-admin-gateway.fixture.ts",
+        "changeType": "modified",
+        "purpose": "Provides deterministic visual fixtures and the real identity-backed POI lifecycle Smoke.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/poi-smoke.spec.ts",
+        "changeType": "modified",
+        "purpose": "Provides deterministic visual fixtures and the real identity-backed POI lifecycle Smoke.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/poi-visual.spec.ts",
+        "changeType": "modified",
+        "purpose": "Provides deterministic visual fixtures and the real identity-backed POI lifecycle Smoke.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/poi-visual.spec.ts-snapshots/admin-poi-editor-basic.png",
+        "changeType": "modified",
+        "purpose": "Stores the user-approved 1440×900 Admin POI visual acceptance baseline.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/poi-visual.spec.ts-snapshots/admin-poi-editor-translations-preview.png",
+        "changeType": "modified",
+        "purpose": "Stores the user-approved 1440×900 Admin POI visual acceptance baseline.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/admin/tests/poi-visual.spec.ts-snapshots/admin-poi-list.png",
+        "changeType": "modified",
+        "purpose": "Stores the user-approved 1440×900 Admin POI visual acceptance baseline.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/cmd/web-poi-test-fixture/main.go",
+        "changeType": "modified",
+        "purpose": "Runs and tests the loopback-only Cookie-authorized Admin fixture against ephemeral PostGIS.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/cmd/web-poi-test-fixture/main_test.go",
+        "changeType": "modified",
+        "purpose": "Runs and tests the loopback-only Cookie-authorized Admin fixture against ephemeral PostGIS.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/admin.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerates Go HTTP types from the approved OpenAPI compatibility contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/common.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerates Go HTTP types from the approved OpenAPI compatibility contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/adminapi/spec.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerates Go HTTP types from the approved OpenAPI compatibility contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/common.gen.go",
+        "changeType": "modified",
+        "purpose": "Regenerates Go HTTP types from the approved OpenAPI compatibility contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/model.go",
+        "changeType": "modified",
+        "purpose": "Extends and verifies the POI application/domain seams required by Admin editing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/service.go",
+        "changeType": "modified",
+        "purpose": "Extends and verifies the POI application/domain seams required by Admin editing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/service_test.go",
+        "changeType": "modified",
+        "purpose": "Extends and verifies the POI application/domain seams required by Admin editing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/store.go",
+        "changeType": "modified",
+        "purpose": "Extends and verifies the POI application/domain seams required by Admin editing.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/admin_queries_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies PostgreSQL editor references and authoritative Admin POI read models.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/poi_references.sql.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies PostgreSQL editor references and authoritative Admin POI read models.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/querier.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies PostgreSQL editor references and authoritative Admin POI read models.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/poi_repository.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies PostgreSQL editor references and authoritative Admin POI read models.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/queries/poi_references.sql",
+        "changeType": "modified",
+        "purpose": "Implements and verifies PostgreSQL editor references and authoritative Admin POI read models.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/cursor.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/errors.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/handler.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/handler_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/import_integration_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/imports.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/mapper.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/mapper_test.go",
+        "changeType": "modified",
+        "purpose": "Implements and verifies Admin HTTP mapping, pagination, errors, and contract-safe arrays.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/tests/contract/openapi_test.go",
+        "changeType": "modified",
+        "purpose": "Pins the Admin POI OpenAPI compatibility contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "contracts/openapi/admin-v1.yaml",
+        "changeType": "modified",
+        "purpose": "Defines the versioned Admin POI editor-reference, dictionary, status-log, and create aggregation contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "contracts/openapi/common.yaml",
+        "changeType": "modified",
+        "purpose": "Defines the versioned Admin POI editor-reference, dictionary, status-log, and create aggregation contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "docs/superpowers/plans/2026-08-11-admin-poi-first-slice.md",
+        "changeType": "modified",
+        "purpose": "Records the approved concentrated compatibility and verification plan.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/createPoiRequest.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/index.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/listPoiEditorReferencesParams.ts",
+        "changeType": "added",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiDictionaryEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiEditorReference.ts",
+        "changeType": "added",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiEditorReferenceKind.ts",
+        "changeType": "added",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiEditorReferencePage.ts",
+        "changeType": "added",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/admin/model/poiStatusLogEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/poiStatusLogEntry.ts",
+        "changeType": "modified",
+        "purpose": "Regenerates TypeScript DTOs and operations from the approved OpenAPI contract.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "playwright.config.ts",
+        "changeType": "modified",
+        "purpose": "Wires deterministic test identity, seeded references, and the isolated Admin fixture into browser verification.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/verify-generated.sh",
+        "changeType": "modified",
+        "purpose": "Adds a cold-cache Go consumer compile to generated API drift verification.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "turbo.json",
+        "changeType": "modified",
+        "purpose": "Passes the Admin API origin through strict build and typecheck task environments.",
+        "symbols": [],
+        "requirementIds": [
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "77e892b6a6ba58c710b3417d3c683958a44512f3",
+        "subject": "feat(admin): close POI compatibility gaps",
+        "role": "implementation"
+      },
+      {
+        "sha": "56d7b2550caf3a167a83a043f7ba380d4bafb540",
+        "subject": "docs(admin): record POI compatibility evidence",
+        "role": "implementation"
+      },
+      {
+        "sha": "11ae9cbbe211a96857e8c965c85e2bce699f7fe3",
+        "subject": "fix(admin): reconcile generated POI consumers",
+        "role": "implementation"
+      },
+      {
+        "sha": "ee95bc9e754a3b29993a5cac69c774f2371aac77",
+        "subject": "fix(admin): enforce POI gateway route seam",
+        "role": "implementation"
+      },
+      {
+        "sha": "34c5072edee56387a8795f329827dcfccd72fdc5",
+        "subject": "fix(admin): close POI review round two",
+        "role": "implementation"
+      },
+      {
+        "sha": "4200ea2414bce5b3d3f6d4b8440b9862f8e95a27",
+        "subject": "test(admin): normalize POI visual evidence",
+        "role": "implementation"
+      },
+      {
+        "sha": "2f353888456dad77319542660a31a46d584cfd73",
+        "subject": "fix(admin): complete POI list action policy",
+        "role": "implementation"
+      },
+      {
+        "sha": "50cf8f6e689b02d7d739fe1deb36863c77ba9109",
+        "subject": "test(admin): refresh POI list evidence",
+        "role": "implementation"
+      },
+      {
+        "sha": "f1e7801bca6f79a50a560804f036669a0359264b",
+        "subject": "test(admin): enable real POI lifecycle smoke",
+        "role": "implementation"
+      },
+      {
+        "sha": "4d946205b9350c16edec502cca356f5cd7d1569e",
+        "subject": "fix(backend): close Admin POI verification gaps",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Admin visual baselines",
+        "command": "pnpm test:visual",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Playwright completed 8/8 tests with no skip, including all three 1440×900 Admin POI baselines.",
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "evidenceRefs": [
+          "EVID-002",
+          "EVID-004"
+        ]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Shared UI quality gate",
+        "command": "pnpm --filter @travel-china/ui test && pnpm --filter @travel-china/ui typecheck && pnpm --filter @travel-china/ui lint && pnpm --filter @travel-china/ui build-storybook",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "The shared UI package passed 106 tests, typecheck, lint and Storybook build.",
+        "acceptanceIds": [
+          "AC-002"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "Admin module behavior",
+        "command": "pnpm --filter @travel-china/admin test",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "The Admin package passed 106 tests covering list states, URL filtering, sorting, pagination, actions, editor sections, draft preservation and preview.",
+        "acceptanceIds": [
+          "AC-003",
+          "AC-004"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "Gateway and boundary verification",
+        "command": "pnpm --filter @travel-china/admin test && pnpm check:boundaries",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Admin gateway/error mapping tests and all 34 application boundary/policy checks passed.",
+        "acceptanceIds": [
+          "AC-005"
+        ],
+        "evidenceRefs": [
+          "EVID-002",
+          "EVID-005"
+        ]
+      },
+      {
+        "id": "CHECK-005",
+        "name": "User visual acceptance",
+        "command": null,
+        "status": "passed",
+        "exitCode": null,
+        "actual": "The user confirmed the three current 1440×900 Admin POI baselines together on 2026-08-12.",
+        "acceptanceIds": [
+          "AC-006"
+        ],
+        "evidenceRefs": [
+          "EVID-004"
+        ]
+      },
+      {
+        "id": "CHECK-006",
+        "name": "Central frontend and real lifecycle gate",
+        "command": "pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:visual && pnpm --filter @travel-china/testing exec playwright test ../../apps/admin/tests/poi-smoke.spec.ts --config=../../playwright.config.ts && git diff --check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "All centralized frontend gates passed; optimized production builds completed, Playwright finished 8/8, and the targeted identity-backed lifecycle Smoke passed with no skip.",
+        "acceptanceIds": [
+          "AC-007"
+        ],
+        "evidenceRefs": [
+          "EVID-002",
+          "EVID-003",
+          "EVID-005"
+        ]
+      },
+      {
+        "id": "CHECK-007",
+        "name": "Generated contract and Go acceptance",
+        "command": "pnpm api:check && cd backend && go test ./tests/contract ./tests/generatedcontract ./internal/content/poi ./internal/transport/http/adminapi && go test ./internal/content/postgres -run 'TestAdminPOI'",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Generated output had zero drift; contract, generated-contract, domain, Admin HTTP and real PostGIS-backed Admin query tests passed with the Colima testcontainers environment.",
+        "acceptanceIds": [
+          "AC-008"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "Production Admin remains intentionally unavailable until a real Session/RBAC integration replaces deny-all authorization.",
+      "severity": "medium",
+      "mitigation": "Create a separate approved identity task; preserve both HTTP and action-level authorization seams and keep the fixture loopback-only."
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "Implement production Admin Session/RBAC before deploying the Admin application to operators.",
+      "disposition": "recommended",
+      "sourceRef": "docs/architecture/project-bootstrap.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:4d946205b9350c16edec502cca356f5cd7d1569e",
+      "summary": "The final implementation head and preceding compatibility commits carry the exact Admin POI Task-ID trailer.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:fresh-admin-poi-central-gate-2026-08-12",
+      "summary": "Fresh formatting, boundaries, lint, typecheck, unit tests, Storybook, production builds and Playwright 8/8 completed on the implementation head.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "inspection",
+      "ref": "inspection:fresh-admin-poi-postgis-and-smoke-2026-08-12",
+      "summary": "Fresh generated drift, Go contract/domain/HTTP, fixture and real Colima PostGIS tests passed; the browser lifecycle ran without skip.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-004",
+      "type": "inspection",
+      "ref": "inspection:user-admin-poi-visual-acceptance",
+      "summary": "Exactly three versioned 1440×900 Admin POI baselines under apps/admin/tests/poi-visual.spec.ts-snapshots were presented together and accepted by the user.",
+      "redacted": false
+    },
+    {
+      "id": "EVID-005",
+      "type": "inspection",
+      "ref": "inspection:admin-poi-final-standards-and-spec-review",
+      "summary": "Final Standards and Spec reviewers found no Critical, Important or Minor findings in the identity fixture or final verification fixes.",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "e39c4253e93649645c469a874bd570f0da908bdd",
+    "implementationHead": "4d946205b9350c16edec502cca356f5cd7d1569e",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-12T12:10:23Z"
+  }
+}
