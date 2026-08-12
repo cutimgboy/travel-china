@@ -33,15 +33,16 @@ async function compiledUtility(candidate) {
 }
 
 test("reviewed semantic utilities compile to real CSS", async () => {
-  const [web, admin, select, dialog] = await Promise.all([
-    loadSource("apps/web/features/city/city-list.tsx"),
+  const [webShell, localeSwitcher, admin, select, dialog] = await Promise.all([
+    loadSource("apps/web/features/web-shell/web-shell.tsx"),
+    loadSource("apps/web/features/web-shell/locale-switcher.tsx"),
     loadSource(
       "apps/admin/features/city-management/city-management-screen.tsx",
     ),
     loadSource("packages/ui/src/components/select/select.styles.ts"),
     loadSource("packages/ui/src/components/dialog/dialog.styles.ts"),
   ]);
-  const combined = [web, admin, select, dialog].join("\n");
+  const combined = [webShell, localeSwitcher, admin, select, dialog].join("\n");
 
   for (const deadUtility of [
     "text-text-primary",
@@ -57,8 +58,9 @@ test("reviewed semantic utilities compile to real CSS", async () => {
     );
   }
 
-  assert.match(web, /\btext-text\b/);
-  assert.match(web, /text-\[var\(--color-text-secondary\)\]/);
+  assert.match(webShell, /bg-\[var\(--color-surface-raised\)\]/);
+  assert.match(webShell, /shadow-\[var\(--shadow-raised\)\]/);
+  assert.match(localeSwitcher, /text-\[var\(--color-text-secondary\)\]/);
   assert.match(admin, /\btext-text\b/);
   assert.match(admin, /text-\[var\(--color-text-secondary\)\]/);
   assert.match(select, /rounded-\[var\(--radius-container\)\]/);

@@ -33,8 +33,12 @@ export async function apiRequest<T>(
   const fetch = apiRequestContext.fetch ?? globalThis.fetch;
   const response = await fetch(joinURL(apiRequestContext.baseURL, path), {
     ...requestInit,
-    credentials: requestInit.credentials ?? apiRequestContext.credentials,
     headers,
+    ...((requestInit.credentials ?? apiRequestContext.credentials) === undefined
+      ? {}
+      : {
+          credentials: requestInit.credentials ?? apiRequestContext.credentials,
+        }),
   });
 
   if (!response.ok) {

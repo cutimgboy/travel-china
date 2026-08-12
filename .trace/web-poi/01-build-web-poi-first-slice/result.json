@@ -1,0 +1,2387 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "web-poi/01-build-web-poi-first-slice",
+  "effortId": "web-poi",
+  "taskId": "01-build-web-poi-first-slice",
+  "title": "构建 Web POI 首期纵向切片",
+  "outcome": "completed",
+  "summary": "交付与既有视觉原型一致的 13 locale Web POI 列表和详情纵向切片，以 OpenAPI 生成客户端连接只读已发布内容的 Go Public API，并通过契约、数据库、后端、前端、视觉、无障碍和真实发布 Smoke 门禁。",
+  "contextCapsule": {
+    "originalIntent": "在真实爬虫数据尚未到达时先启动 Web 开发，使前后端通过 packages/api-client 的生成协议与数据库发布模型对齐，并让 Web UI 与 /Users/zhengwei/Downloads/旅迹中国 原型图一致。",
+    "deliveredBehavior": [
+      "Public API 以专用 POI Summary/Detail DTO 返回已发布、按 locale 解析、带城市摘要和受控媒体 URL 的内容。",
+      "Web 支持 13 种 locale、zh-CN 到 zh 映射、slug-UUID 稳定定位、Canonical 重定向、Metadata 与 300 秒时间型重新验证。",
+      "POI 列表提供六种固定类型、URL 筛选与游标、完整页面状态；详情提供图库、地址、营业信息、设施和六类专属字段。",
+      "生产 HTTP Adapter 仅使用生成客户端；测试内存 Adapter 共享同一接口，生产失败不回退 fixture。",
+      "两张视觉基线、1024px 键盘/焦点/交互检查和真实 Go/PostGIS 发布—下线 Smoke 均已通过。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "由版本化 OpenAPI 生成 Go server types 与 TypeScript client，packages/api-client 作为前后端 HTTP 协议边界。",
+        "reason": "让 Web 页面模型、Public API 和生成代码在同一契约门禁下演进，避免手写 DTO 漂移。",
+        "alternativesConsidered": [
+          "Web 直接访问数据库",
+          "手写前端 DTO",
+          "Next.js 业务 Route Handler"
+        ]
+      },
+      {
+        "decision": "真实数据到达前使用仅限开发/测试的 13 语种合成发布数据，生产路径不含 fixture 回退。",
+        "reason": "不阻塞 UI、契约与发布读取开发，同时保证爬虫数据未来仍经导入、发布和同一 Public API 接入。",
+        "alternativesConsidered": [
+          "等待爬虫完成后再开发",
+          "在生产 Web 内长期保留 fixture"
+        ]
+      },
+      {
+        "decision": "首期仅承诺 300 秒时间型重新验证，不伪造发布事件缓存失效。",
+        "reason": "发布事件消费者不属于本切片，时间型策略可验证且符合已确认范围。",
+        "alternativesConsidered": [
+          "本切片新增 Redis",
+          "伪造事件失效",
+          "完全禁用缓存"
+        ]
+      },
+      {
+        "decision": "详情不展示评分。",
+        "reason": "当前公开契约没有可靠来源评分，产品约束禁止合成评分。",
+        "alternativesConsidered": [
+          "展示静态评分",
+          "由 Web 生成随机评分"
+        ]
+      }
+    ],
+    "invariants": [
+      "浏览器和 Next.js 不直接访问 PostgreSQL。",
+      "公开读取只使用当前已发布内容；草稿、全部翻译和对象存储内部键不进入响应、缓存或页面。",
+      "POI 只有六种固定主类型；酒店和交通枢纽保持独立对象。",
+      "生产页面不得回退到 fixture，OpenAPI 生成目录不得手工编辑。",
+      "旧 React/Vite 原型仅作为视觉、交互与静态资产参考，不作为运行时代码基线。"
+    ],
+    "futureChangeGuidance": [
+      "真实爬虫内容到达后继续通过 Worker 导入、发布和现有 Public API 接入，不为 Web 新增爬虫专用协议。",
+      "若需要发布后即时缓存失效，应单独批准发布事件消费者并更新架构，不改变当前 300 秒基础语义。",
+      "新增公开字段应先修改 OpenAPI，再生成 Go 与 TypeScript 代码，并在 POI Module Adapter 中归一化。",
+      "只有获得可靠来源和产品字段定义后才加入评分展示。"
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "专用公开 DTO、发布态隔离、locale/城市/媒体映射和内部键隔离均已实现并覆盖。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-002",
+        "EVID-008"
+      ]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "13 locale、zh-CN→zh、Unicode slug、UUID 定位和 Canonical 行为均已实现并验证。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-003",
+        "EVID-007"
+      ]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "深 POI Module 通过共享接口隔离正式 HTTP Adapter 与测试内存 Adapter，页面不直接依赖生成 DTO。",
+      "evidenceRefs": [
+        "EVID-001",
+        "EVID-003",
+        "EVID-004",
+        "EVID-008"
+      ]
+    },
+    {
+      "requirementId": "REQ-004",
+      "status": "satisfied",
+      "summary": "六类 POI 列表、查询/游标和 Ready/Loading/Empty/Error/媒体状态完整交付。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-005",
+        "EVID-007"
+      ]
+    },
+    {
+      "requirementId": "REQ-005",
+      "status": "satisfied",
+      "summary": "详情图库、内容、营业信息、设施、六类专属字段、404 和外链边界完整交付。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-006",
+        "EVID-007"
+      ]
+    },
+    {
+      "requirementId": "REQ-006",
+      "status": "satisfied",
+      "summary": "Server Components、Metadata、Canonical、300 秒重验证及无生产 fixture 回退均已验证。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-004",
+        "EVID-007",
+        "EVID-008"
+      ]
+    },
+    {
+      "requirementId": "REQ-007",
+      "status": "satisfied",
+      "summary": "契约、Go、数据库、前端、构建、视觉、无障碍、Smoke 与整体审查全部通过。",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-003",
+        "EVID-004",
+        "EVID-007",
+        "EVID-008"
+      ]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "生成契约无漂移，公开 handler/repository/mapper 与六类边界测试通过。",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-008"
+      ]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "正式 locale、slug-UUID 与 Canonical 自动化覆盖通过。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-007"
+      ]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "Adapter、错误、缓存测试及前端边界检查通过。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-004",
+        "EVID-008"
+      ]
+    },
+    {
+      "acceptanceId": "AC-004",
+      "status": "passed",
+      "summary": "列表内容、筛选/游标和所有状态测试通过。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-005",
+        "EVID-007"
+      ]
+    },
+    {
+      "acceptanceId": "AC-005",
+      "status": "passed",
+      "summary": "详情 Canonical、404、图库、条件区块、六类字段和无虚假动作测试通过。",
+      "evidenceRefs": [
+        "EVID-003",
+        "EVID-006",
+        "EVID-007"
+      ]
+    },
+    {
+      "acceptanceId": "AC-006",
+      "status": "passed",
+      "summary": "1440×900 两张视觉基线及 1024px 交互、键盘、焦点和溢出检查通过。",
+      "evidenceRefs": [
+        "EVID-005",
+        "EVID-006",
+        "EVID-007"
+      ]
+    },
+    {
+      "acceptanceId": "AC-007",
+      "status": "passed",
+      "summary": "集中质量门和真实 Go/PostGIS 发布—下线 Smoke 全部退出 0。",
+      "evidenceRefs": [
+        "EVID-002",
+        "EVID-003",
+        "EVID-004",
+        "EVID-007",
+        "EVID-008"
+      ]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": ".env.example",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          ".env.example"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": ".github/workflows/ui.yml",
+        "changeType": "modified",
+        "purpose": "补强集中质量门、边界检查和确定性浏览器测试",
+        "symbols": [
+          "ui.yml"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": ".superpowers/sdd/2026-08-11-web-poi-first-slice/task-4-report.md",
+        "changeType": "added",
+        "purpose": "记录已确认设计、实施计划与阶段验证",
+        "symbols": [
+          "task-4-report.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/cities/page.tsx",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "page.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/layout.test.ts",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "layout.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/layout.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "layout.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/error.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "error.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/loading.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "loading.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/not-found.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "not-found.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/page.test.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "page.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/page.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "page.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/[poi]/states.test.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "states.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/error.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "error.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/loading.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "loading.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/[locale]/pois/page.tsx",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "page.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/globals.css",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          "globals.css"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/layout.tsx",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "layout.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/app/page.tsx",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "page.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/city/cities.fixture.ts",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "cities.fixture.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/city/city-list.test.tsx",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "city-list.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/city/city-list.tsx",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "city-list.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/detail-route.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "detail-route.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/detail-route.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "detail-route.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/http-adapter.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "http-adapter.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/http-adapter.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "http-adapter.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/model.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "model.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/poi-detail.test.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "poi-detail.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/poi-detail.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "poi-detail.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/poi-list.test.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "poi-list.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/poi-list.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "poi-list.tsx"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/query.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "query.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/query.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "query.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/server.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "server.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/server.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "server.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/slug.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "slug.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/slug.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "slug.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/testing/in-memory-adapter.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "in-memory-adapter.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/poi/testing/in-memory-adapter.ts",
+        "changeType": "added",
+        "purpose": "实现并测试深 POI Module、Adapter、列表、详情、URL 与缓存语义",
+        "symbols": [
+          "in-memory-adapter.ts"
+        ],
+        "requirementIds": [
+          "REQ-003",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/web-shell/locale-switcher.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "locale-switcher.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/web-shell/web-shell.test.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "web-shell.test.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/features/web-shell/web-shell.tsx",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "web-shell.tsx"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/lib/i18n/locales.test.ts",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "locales.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/lib/i18n/locales.ts",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "locales.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/lib/i18n/request.ts",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "request.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/lib/i18n/routing.ts",
+        "changeType": "added",
+        "purpose": "实现并测试 13 locale 路由与公共 Web Shell",
+        "symbols": [
+          "routing.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/en.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "en.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/fr.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "fr.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/id.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "id.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/it.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "it.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/ja.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "ja.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/ko.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "ko.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/ms.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "ms.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/pt.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "pt.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/ru.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "ru.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/th.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "th.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/vi.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "vi.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/zh-CN.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "zh-CN.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/messages/zh-TW.json",
+        "changeType": "added",
+        "purpose": "提供正式 Web locale 的 POI 与 Shell 文案",
+        "symbols": [
+          "zh-TW.json"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/next-config.test.ts",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "next-config.test.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/next.config.ts",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          "next.config.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/package.json",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          "package.json"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/playwright-environment.ts",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "playwright-environment.ts"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/proxy.ts",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "proxy.ts"
+        ],
+        "requirementIds": [
+          "REQ-002",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/public/icons/logo-white.svg",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "logo-white.svg"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/public/icons/logo.svg",
+        "changeType": "added",
+        "purpose": "新增 Web POI 纵向切片所需实现、测试或文档",
+        "symbols": [
+          "logo.svg"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/public/images/cities/beijing.jpg",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "beijing.jpg"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/public/images/cities/chongqing.jpg",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "chongqing.jpg"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/public/images/cities/shanghai.jpg",
+        "changeType": "deleted",
+        "purpose": "移除旧原型实现或资产，保持绿色重写边界",
+        "symbols": [
+          "shanghai.jpg"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/city-visual.spec.ts",
+        "changeType": "deleted",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "city-visual.spec.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/city-visual.spec.ts-snapshots/web-cities-default.png",
+        "changeType": "deleted",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "web-cities-default.png"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/poi-smoke.spec.ts",
+        "changeType": "added",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "poi-smoke.spec.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/poi-visual.spec.ts",
+        "changeType": "added",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "poi-visual.spec.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/poi-visual.spec.ts-snapshots/web-pois-detail.png",
+        "changeType": "added",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "web-pois-detail.png"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tests/poi-visual.spec.ts-snapshots/web-pois-list.png",
+        "changeType": "added",
+        "purpose": "验证 POI 视觉一致性、响应式操作性与真实发布读取 Smoke",
+        "symbols": [
+          "web-pois-list.png"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "apps/web/tsconfig.json",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          "tsconfig.json"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/cmd/web-poi-test-fixture/main.go",
+        "changeType": "added",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "main.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/cmd/web-poi-test-fixture/main_test.go",
+        "changeType": "added",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "main_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/public.gen.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "public.gen.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/gen/publicapi/spec.gen.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "spec.gen.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/api.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "api.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/api_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "api_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/config.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "config.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/bootstrap/config_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "config_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/poi/model.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "model.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/dbgen/poi_public_read.sql.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "poi_public_read.sql.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/public_read_repository.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "public_read_repository.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/postgres/public_read_repository_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "public_read_repository_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/content/queries/poi_public_read.sql",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "poi_public_read.sql"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/adminapi/publication_http_integration_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "publication_http_integration_test.go"
+        ],
+        "requirementIds": [
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/cursor_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "cursor_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/errors_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "errors_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/handler.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "handler.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/handler_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "handler_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/mapper.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "mapper.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/mapper_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "mapper_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/media_url.go",
+        "changeType": "added",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "media_url.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/media_url_test.go",
+        "changeType": "added",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "media_url_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/internal/transport/http/publicapi/test_helpers_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "test_helpers_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/tests/contract/openapi_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "openapi_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "backend/tests/integration/migrations_test.go",
+        "changeType": "modified",
+        "purpose": "实现或验证只读已发布 POI 的 Go API、数据访问与真实 Smoke 基础",
+        "symbols": [
+          "migrations_test.go"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "contracts/openapi/public-v1.yaml",
+        "changeType": "modified",
+        "purpose": "定义版本化 Public POI OpenAPI 交付契约",
+        "symbols": [
+          "public-v1.yaml"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "db/migrations/00010_city_translations.sql",
+        "changeType": "added",
+        "purpose": "提供城市翻译结构及限定开发环境的多语种合成数据",
+        "symbols": [
+          "00010_city_translations.sql"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "db/seeds/dev/00001_shenzhen_and_media.sql",
+        "changeType": "modified",
+        "purpose": "提供城市翻译结构及限定开发环境的多语种合成数据",
+        "symbols": [
+          "00001_shenzhen_and_media.sql"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "docs/README.md",
+        "changeType": "modified",
+        "purpose": "记录已确认设计、实施计划与阶段验证",
+        "symbols": [
+          "README.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "docs/superpowers/plans/2026-08-11-web-poi-first-slice.md",
+        "changeType": "added",
+        "purpose": "记录已确认设计、实施计划与阶段验证",
+        "symbols": [
+          "2026-08-11-web-poi-first-slice.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "docs/superpowers/specs/2026-08-11-web-poi-first-slice-design.md",
+        "changeType": "added",
+        "purpose": "记录已确认设计、实施计划与阶段验证",
+        "symbols": [
+          "2026-08-11-web-poi-first-slice-design.md"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-002",
+          "REQ-003",
+          "REQ-004",
+          "REQ-005",
+          "REQ-006",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/browser-client.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "browser-client.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/index.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "index.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/index.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "index.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicAttractionPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicAttractionPoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicAttractionPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicAttractionPoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicCityReference.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicCityReference.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicEmbassyPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicEmbassyPoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicEmbassyPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicEmbassyPoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicExperiencePoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicExperiencePoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicExperiencePoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicExperiencePoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicMuseumPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicMuseumPoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicMuseumPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicMuseumPoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicNamedReference.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicNamedReference.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiCategoryDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiCategoryDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiDetail.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiDetail.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiDetailObjectKind.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiDetailObjectKind.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiMedia.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiMedia.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiMediaPurpose.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiMediaPurpose.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiSummary.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiSummary.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiSummaryObjectKind.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiSummaryObjectKind.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicPoiSummaryPage.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicPoiSummaryPage.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicRestaurantPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicRestaurantPoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicRestaurantPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicRestaurantPoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicShoppingPoiDetails.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicShoppingPoiDetails.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/generated/public/model/publicShoppingPoiDetailsCategory.ts",
+        "changeType": "added",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "publicShoppingPoiDetailsCategory.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/index.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "index.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/request-adapter.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "request-adapter.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "packages/api-client/src/server-client.ts",
+        "changeType": "modified",
+        "purpose": "生成并导出与 OpenAPI 对齐的 TypeScript Public API 客户端",
+        "symbols": [
+          "server-client.ts"
+        ],
+        "requirementIds": [
+          "REQ-001",
+          "REQ-003",
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "playwright.config.ts",
+        "changeType": "modified",
+        "purpose": "补强集中质量门、边界检查和确定性浏览器测试",
+        "symbols": [
+          "playwright.config.ts"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "pnpm-lock.yaml",
+        "changeType": "modified",
+        "purpose": "调整现有契约、实现、配置或质量门以支持 Web POI 切片",
+        "symbols": [
+          "pnpm-lock.yaml"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/check-frontend-boundaries.mjs",
+        "changeType": "modified",
+        "purpose": "补强集中质量门、边界检查和确定性浏览器测试",
+        "symbols": [
+          "check-frontend-boundaries.mjs"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/ui-compiled-css.test.mjs",
+        "changeType": "modified",
+        "purpose": "补强集中质量门、边界检查和确定性浏览器测试",
+        "symbols": [
+          "ui-compiled-css.test.mjs"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      },
+      {
+        "path": "scripts/ui-quality-config.test.mjs",
+        "changeType": "modified",
+        "purpose": "补强集中质量门、边界检查和确定性浏览器测试",
+        "symbols": [
+          "ui-quality-config.test.mjs"
+        ],
+        "requirementIds": [
+          "REQ-007"
+        ]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "e4caff2815a9ed70702eaff0e9bbde7c9d0b7a43",
+        "subject": "docs(web): design POI first slice",
+        "role": "implementation"
+      },
+      {
+        "sha": "6cf17ca039e631d4d94be45c71105d9826ba4c54",
+        "subject": "docs(web): add POI implementation plan",
+        "role": "implementation"
+      },
+      {
+        "sha": "420e1b359226f6957727afe3ad6f6230474252c4",
+        "subject": "docs(web): align POI UI plan with prototype",
+        "role": "implementation"
+      },
+      {
+        "sha": "641933a76112cd15d9f2937439f1be8c1b685185",
+        "subject": "chore(trace): start web POI implementation",
+        "role": "implementation"
+      },
+      {
+        "sha": "63ea25f27ceb969fde3c2580217b021186ad164d",
+        "subject": "feat(api): define public POI delivery contract",
+        "role": "implementation"
+      },
+      {
+        "sha": "a84f935bfcd7eeaec1bfbc2fa0c7fd05f38dd73c",
+        "subject": "fix(api): disambiguate public media enum constants",
+        "role": "implementation"
+      },
+      {
+        "sha": "302f7b3c00ce7e7b45a180f2b30d1d9118d51bf4",
+        "subject": "feat(content): enrich public POI read facts",
+        "role": "implementation"
+      },
+      {
+        "sha": "310ac6bd61b33b96177ae3627518675386f68226",
+        "subject": "fix(content): reject nil public publication IDs",
+        "role": "implementation"
+      },
+      {
+        "sha": "6df607b796ebbb35c02aab844f3373ec0decee92",
+        "subject": "feat(api): deliver localized public POIs",
+        "role": "implementation"
+      },
+      {
+        "sha": "a51baa67859680101e6b9f5f87be4d1820121355",
+        "subject": "test(api): update public publication integration",
+        "role": "implementation"
+      },
+      {
+        "sha": "e4df726dcce486d0fd504c7a750665ba20f6a14d",
+        "subject": "fix(api): preserve public POI response integrity",
+        "role": "implementation"
+      },
+      {
+        "sha": "c62b7cb7caec20b88613da6722c23e5a19dc410f",
+        "subject": "chore(trace): start web POI module work",
+        "role": "implementation"
+      },
+      {
+        "sha": "93216b97142432f7dcfb3c4ed43ceeb0c18a397c",
+        "subject": "feat(web): establish localized public shell",
+        "role": "implementation"
+      },
+      {
+        "sha": "c53a8f89a513b5f3ce1f351f8ba1ac1cc15d8f6a",
+        "subject": "docs(web): record locale shell verification",
+        "role": "implementation"
+      },
+      {
+        "sha": "7f11851bc02d22263679833ff79c5376bb14480b",
+        "subject": "fix(web): preserve localized shell state",
+        "role": "implementation"
+      },
+      {
+        "sha": "9114ad184805eed78330a0c9f5ef7d3cb11d4a58",
+        "subject": "docs(web): record shell review fixes",
+        "role": "implementation"
+      },
+      {
+        "sha": "7e98827ade01428630ef361cd50b7116a74df77f",
+        "subject": "fix(web): bound query-aware locale switcher",
+        "role": "implementation"
+      },
+      {
+        "sha": "d636bf77963c28d524e25eb5a92e823a33c6d509",
+        "subject": "docs(web): record locale suspense boundary",
+        "role": "implementation"
+      },
+      {
+        "sha": "fefd080e498d00d655bcc7dfeebda679520b7061",
+        "subject": "feat(web): add deep POI read module",
+        "role": "implementation"
+      },
+      {
+        "sha": "1c521c4c2adbcbfba39b0e369cdcfae87aa2073b",
+        "subject": "test(web): cover all public POI detail variants",
+        "role": "implementation"
+      },
+      {
+        "sha": "429452e3f5ee968a722e30c1c76be301f6f69f1c",
+        "subject": "feat(web): render published POI list",
+        "role": "implementation"
+      },
+      {
+        "sha": "bd4b6490dd3cf086b7a91ac10d60961e0c3782c4",
+        "subject": "fix(web): harden POI list filtering",
+        "role": "implementation"
+      },
+      {
+        "sha": "9bc7f28bae1d5f6b5dbb6d9fc8891b6b6e6f0ef9",
+        "subject": "feat(web): render canonical POI details",
+        "role": "implementation"
+      },
+      {
+        "sha": "3462e66d7fd64c41053a9d2c23c062928d05e40b",
+        "subject": "fix(web): localize canonical POI details",
+        "role": "implementation"
+      },
+      {
+        "sha": "c9fba9b294c971e9d08e183a4431bc9d85017e8f",
+        "subject": "fix(web): preserve responsive POI gallery mosaic",
+        "role": "implementation"
+      },
+      {
+        "sha": "2324b7e2417bb0013fce5c88b57c635e0a2bd04c",
+        "subject": "test(web): cover POI visuals and public smoke",
+        "role": "implementation"
+      },
+      {
+        "sha": "511a180b4b76893eea4550c83b59a61fe3c21a93",
+        "subject": "fix(test): make Web POI smoke deterministic",
+        "role": "implementation"
+      },
+      {
+        "sha": "50c7f3db6de260926af310094348782d0bf0dfe5",
+        "subject": "fix(api): format public POI contract",
+        "role": "implementation"
+      },
+      {
+        "sha": "4732d6e7a849a841aa68af7aa437c4910bab6ce5",
+        "subject": "fix(test): correct POI Playwright filters",
+        "role": "implementation"
+      },
+      {
+        "sha": "ddb65311e5e1c4350d7a7775484a7c60ebc74b56",
+        "subject": "fix(web): address POI slice review",
+        "role": "implementation"
+      },
+      {
+        "sha": "d90acf05f24bc5da51adbb96200396753cf2c546",
+        "subject": "fix(web): align filter accessible name",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "Public POI contract and Go acceptance",
+        "command": "make api-check && cd backend && go test ./internal/transport/http/publicapi ./tests/contract",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Generated contracts had no drift and the Public API handler and contract packages passed.",
+        "acceptanceIds": [
+          "AC-001"
+        ],
+        "evidenceRefs": [
+          "EVID-002"
+        ]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "Web locale, list, and detail acceptance",
+        "command": "pnpm --filter @travel-china/web test",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "14 Web test files and 99 tests passed after the final accessibility correction.",
+        "acceptanceIds": [
+          "AC-002",
+          "AC-004",
+          "AC-005"
+        ],
+        "evidenceRefs": [
+          "EVID-003"
+        ]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "POI Adapter and boundary acceptance",
+        "command": "pnpm --filter @travel-china/web test && pnpm check:boundaries",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "The Web suite passed and all 31 architecture, lifecycle, and UI workflow checks passed.",
+        "acceptanceIds": [
+          "AC-003"
+        ],
+        "evidenceRefs": [
+          "EVID-003",
+          "EVID-004"
+        ]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "Visual and responsive acceptance",
+        "command": "pnpm test:visual",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "5/5 Playwright tests passed, including two POI baselines, 1024px interaction coverage, and real publication Smoke.",
+        "acceptanceIds": [
+          "AC-006"
+        ],
+        "evidenceRefs": [
+          "EVID-005",
+          "EVID-006",
+          "EVID-007"
+        ]
+      },
+      {
+        "id": "CHECK-005",
+        "name": "Consolidated repository acceptance",
+        "command": "make backend-check && make api-check && make db-test && pnpm format:check && pnpm check:boundaries && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:visual && pnpm --filter @travel-china/testing exec playwright test web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts && git diff --check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Backend race/build, API generation, database migrations, repository frontend gates, visual suite, fixed publication Smoke, and diff integrity all exited 0.",
+        "acceptanceIds": [
+          "AC-007"
+        ],
+        "evidenceRefs": [
+          "EVID-001",
+          "EVID-002",
+          "EVID-003",
+          "EVID-004",
+          "EVID-007",
+          "EVID-008"
+        ]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "本地 arm64 Colima 通过模拟运行 amd64 PostGIS 镜像时曾出现一次容器启动 SIGSEGV（退出码 139），与业务测试代码无关。",
+      "severity": "low",
+      "mitigation": "随后目标包、make backend-check 和 Playwright 均从全新容器通过；CI 在原生 Linux 环境执行相同后端/API/数据库门禁。"
+    }
+  ],
+  "followUps": [],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:d90acf05f24bc5da51adbb96200396753cf2c546",
+      "summary": "31 个带 Task-ID 的实现提交，完整覆盖设计、契约、后端、Web、测试与审查修正。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "test-output",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/backend-gates.md",
+      "summary": "后端 race/build、OpenAPI 生成漂移和数据库迁移门禁退出 0。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-003",
+      "type": "test-output",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/frontend-gates.md",
+      "summary": "工作区格式、lint、类型、测试和构建门禁退出 0；Web 为 14 files / 99 tests。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-004",
+      "type": "test-output",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/frontend-gates.md",
+      "summary": "31/31 架构、生命周期和 UI CI 配置回归测试通过。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-005",
+      "type": "document",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/visual-baselines.md",
+      "summary": "1440×900 POI 列表视觉基线，与已确认公网原型构图一致。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-006",
+      "type": "document",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/visual-baselines.md",
+      "summary": "1440×900 POI 详情视觉基线，图库和信息面板不含开发工具栏。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-007",
+      "type": "test-output",
+      "ref": ".trace/web-poi/01-build-web-poi-first-slice/evidence/browser-gates.md",
+      "summary": "最终 Playwright 5/5 通过，覆盖 Admin 基线、Web 两张视觉、1024px 操作性和真实发布读取 Smoke。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-008",
+      "type": "inspection",
+      "ref": "inspection:whole-slice-review",
+      "summary": "标准与规格双轴整体审查最终为 0 Critical、0 Important、0 Minor；全部修正经复审确认。",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "e5bb35dd96c513ff06d0347860494dc4fc5ae793",
+    "implementationHead": "d90acf05f24bc5da51adbb96200396753cf2c546",
+    "generatedBy": "Codex tracing-code-changes workflow",
+    "completedAt": "2026-08-11T19:10:34Z"
+  }
+}

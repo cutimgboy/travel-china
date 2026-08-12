@@ -8,14 +8,14 @@ import type {
   ApiErrorResponse,
   GetPoiParams,
   ListPoisParams,
-  PoiDetail,
-  PoiSummaryPage,
+  PublicPoiDetail,
+  PublicPoiSummaryPage,
 } from "./model";
 
 import { apiRequest } from "../../request-adapter.ts";
 
 export type listPoisResponse200 = {
-  data: PoiSummaryPage;
+  data: PublicPoiSummaryPage;
   status: 200;
 };
 
@@ -67,7 +67,7 @@ export const listPois = async (
 };
 
 export type getPoiResponse200 = {
-  data: PoiDetail;
+  data: PublicPoiDetail;
   status: 200;
 };
 

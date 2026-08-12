@@ -51,7 +51,7 @@ export function browserRequestOptions(
       baseURL: options.baseURL ?? "",
       credentials: "include",
       headers: requestHeaders(options),
-      fetch: options.fetch,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     },
   };
 }

@@ -113,6 +113,83 @@ func TestPublicPOIStoreKeepsWorkingDataIsolatedAndExcludesEveryNonPublicState(t 
 	assertPublicationHistoryCount(t, ctx, pool, deletedDraft.ID, 1)
 }
 
+func TestPublicPOIStoreReturnsOnlyPublishedReferenceAndDeliverableMediaFacts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	store := NewPublicPOIStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "Public facts operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-public-facts"}
+	})
+	draft := createCompletePublicationDraft(t, ctx, service, actor, "Public facts")
+	if _, err := service.Publish(ctx, actor, poi.PublishCommand{
+		POIID: draft.ID, ExpectedVersion: draft.Version, IdempotencyKey: "public-facts",
+	}); err != nil {
+		t.Fatalf("publish complete public fixture: %v", err)
+	}
+
+	record := mustGetPublicPOI(t, ctx, store, draft.ID)
+	if record.City.ID != testShenzhenID || record.City.Names["zh"] != "深圳" {
+		t.Fatalf("public city = %#v, want Shenzhen with zh name", record.City)
+	}
+	if record.CategoryReference == nil || record.CategoryReference.ID != testCuisineID || record.CategoryReference.Names["zh"] != "合成菜系夹具 [zh]" {
+		t.Fatalf("public category reference = %#v, want localized cuisine", record.CategoryReference)
+	}
+	if len(record.Facilities) != 1 || record.Facilities[0].ID != testFacilityID || record.Facilities[0].Names["zh"] != "合成设施夹具 [zh]" {
+		t.Fatalf("public facilities = %#v, want localized fixture", record.Facilities)
+	}
+	asset, ok := record.MediaAssets[testMediaID]
+	if !ok || asset.StorageKey != "dev/synthetic/shenzhen-placeholder.svg" || asset.MIMEType != "image/svg+xml" || asset.Width == nil || *asset.Width != 1200 || asset.Height == nil || *asset.Height != 800 {
+		t.Fatalf("public media asset = %#v, want governed source metadata", asset)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE content.cities SET status='offline' WHERE id=$1`, testShenzhenID); err != nil {
+		t.Fatalf("offline fixture city: %v", err)
+	}
+	assertPublicPOINotFound(t, ctx, store, draft.ID)
+	if _, err := pool.Exec(ctx, `UPDATE content.cities SET status='online' WHERE id=$1`, testShenzhenID); err != nil {
+		t.Fatalf("restore fixture city: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.city_translations SET publication_status='draft' WHERE city_id=$1`, testShenzhenID); err != nil {
+		t.Fatalf("hide city names: %v", err)
+	}
+	assertPublicPOINotFound(t, ctx, store, draft.ID)
+	if _, err := pool.Exec(ctx, `UPDATE content.city_translations SET publication_status='published' WHERE city_id=$1`, testShenzhenID); err != nil {
+		t.Fatalf("restore city names: %v", err)
+	}
+
+	for _, test := range []struct {
+		name   string
+		mutate string
+	}{
+		{name: "rights pending", mutate: `UPDATE platform.media_assets SET rights_status='pending', publication_status='private' WHERE id=$1`},
+		{name: "rights restricted", mutate: `UPDATE platform.media_assets SET rights_status='restricted', publication_status='private' WHERE id=$1`},
+		{name: "private", mutate: `UPDATE platform.media_assets SET publication_status='private' WHERE id=$1`},
+		{name: "blocked", mutate: `UPDATE platform.media_assets SET publication_status='blocked' WHERE id=$1`},
+		{name: "pending", mutate: `UPDATE platform.media_assets SET publication_status='private', processing_status='pending' WHERE id=$1`},
+		{name: "failed", mutate: `UPDATE platform.media_assets SET publication_status='private', processing_status='failed' WHERE id=$1`},
+		{name: "deleted", mutate: `UPDATE platform.media_assets SET publication_status='private', deleted_at=now(), deleted_by_id=$2 WHERE id=$1`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			args := []any{testMediaID}
+			if test.name == "deleted" {
+				args = append(args, actor.ID)
+			}
+			if _, err := pool.Exec(ctx, test.mutate, args...); err != nil {
+				t.Fatalf("make media %s: %v", test.name, err)
+			}
+			value := mustGetPublicPOI(t, ctx, store, draft.ID)
+			if _, ok := value.MediaAssets[testMediaID]; ok {
+				t.Fatalf("%s media remained in public facts: %#v", test.name, value.MediaAssets[testMediaID])
+			}
+			if _, err := pool.Exec(ctx, `UPDATE platform.media_assets SET rights_status='cleared', publication_status='public', processing_status='ready', deleted_at=NULL, deleted_by_id=NULL WHERE id=$1`, testMediaID); err != nil {
+				t.Fatalf("restore governed media: %v", err)
+			}
+		})
+	}
+}
+
 func TestPublicPOIStoreAppliesEveryDeclaredDatabaseFilter(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -246,6 +323,38 @@ func TestPublicPOIStoreRejectsUnsupportedSnapshotSchema(t *testing.T) {
 	}
 	if _, err := store.List(ctx, poi.PublicPOIFilter{Limit: 20}); err == nil {
 		t.Fatal("list decoded unsupported public snapshot schema successfully")
+	}
+}
+
+func TestPublicPOIStoreRejectsNilPublicationID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	allowPublicationSnapshotCorruption(t, ctx, pool)
+	store := NewPublicPOIStore(pool)
+	actor := poi.Actor{ID: uuid.New(), Name: "Nil publication operator"}
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "req-nil-publication"}
+	})
+	draft := createCompletePublicationDraft(t, ctx, service, actor, "Nil publication")
+	publication, err := service.Publish(ctx, actor, poi.PublishCommand{
+		POIID: draft.ID, ExpectedVersion: draft.Version, IdempotencyKey: "nil-publication",
+	})
+	if err != nil {
+		t.Fatalf("publish fixture: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.poi_publication_versions SET id=$2 WHERE id=$1`, publication.ID, uuid.Nil); err != nil {
+		t.Fatalf("corrupt publication identity: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.pois SET current_publication_id=$2 WHERE id=$1`, draft.ID, uuid.Nil); err != nil {
+		t.Fatalf("point POI at nil publication: %v", err)
+	}
+
+	if _, err := store.Get(ctx, draft.ID); err == nil {
+		t.Fatal("Get returned a public record with a nil publication ID")
+	}
+	if _, err := store.List(ctx, poi.PublicPOIFilter{Limit: 20}); err == nil {
+		t.Fatal("List returned a public record with a nil publication ID")
 	}
 }
 

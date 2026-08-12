@@ -62,7 +62,7 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
-	public, err := buildPublicRouter(pool, logger)
+	public, err := buildPublicRouter(pool, logger, cfg.PublicMediaBaseURL)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -123,13 +123,17 @@ func requestMetadata(ctx context.Context) poi.RequestMetadata {
 	return poi.RequestMetadata{RequestID: requestID, ClientIP: clientIP}
 }
 
-func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+func buildPublicRouter(pool *pgxpool.Pool, logger *slog.Logger, publicMediaBaseURL string) (http.Handler, error) {
 	document, err := generatedpublic.GetSwagger()
 	if err != nil {
 		return nil, err
 	}
 	store := postgres.NewPublicPOIStore(pool)
-	handler := publictransport.NewHandler(store, slogLocaleFallbackObserver{logger: logger})
+	resolver, err := publictransport.NewBaseURLMediaResolver(publicMediaBaseURL)
+	if err != nil {
+		return nil, err
+	}
+	handler := publictransport.NewHandler(store, resolver, slogLocaleFallbackObserver{logger: logger})
 	return transportopenapi.NewPublicRouter(document, handler)
 }
 

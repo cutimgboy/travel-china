@@ -34,7 +34,7 @@
 - `contracts/openapi/public-v1.yaml`: owns dedicated Public POI delivery schemas and public operations.
 - `contracts/openapi/common.yaml`: retains shared primitives and Admin POI schemas; do not turn the dedicated public DTOs into shared Admin types.
 - `backend/tests/contract/openapi_test.go`: proves the public operations expose the dedicated closed DTOs and six-category discriminated union.
-- `db/migrations/00010_city_translations.sql`: owns the minimal city-name translation structure.
+- `db/migrations/00011_city_translations.sql`: owns the minimal city-name translation structure after integration with the Worker replay migration.
 - `db/seeds/dev/00001_shenzhen_and_media.sql`: owns approved 13-locale Shenzhen names and the existing synthetic public media record.
 - `backend/internal/content/poi/model.go`: owns enriched public-read facts independent of HTTP types.
 - `backend/internal/content/queries/poi_public_read.sql`: selects the immutable POI publication plus public city, dictionary, facility, and media facts.
@@ -182,7 +182,7 @@ git commit -m "feat(api): define public POI delivery contract" -m "Task-ID: web-
 ### Task 2: Add Public City Names and Enrich the PostgreSQL Read Record
 
 **Files:**
-- Create: `db/migrations/00010_city_translations.sql`
+- Create: `db/migrations/00011_city_translations.sql`
 - Modify: `db/seeds/dev/00001_shenzhen_and_media.sql`
 - Modify: `backend/tests/integration/migrations_test.go`
 - Modify: `backend/internal/content/poi/model.go`
@@ -222,7 +222,7 @@ Expected: FAIL because `content.city_translations` does not exist.
 
 - [ ] **Step 3: Create the minimal forward-compatible city translation migration**
 
-Create `00010_city_translations.sql` with this shape and no foreign key:
+Create `00011_city_translations.sql` with this shape and no foreign key:
 
 ```sql
 -- +goose Up
@@ -329,7 +329,7 @@ Expected: PASS, including migration, publication isolation, filters, cursor, cor
 - [ ] **Step 10: Commit the database/read-record slice**
 
 ```bash
-git add db/migrations/00010_city_translations.sql db/seeds/dev/00001_shenzhen_and_media.sql backend/tests/integration/migrations_test.go backend/internal/content/poi/model.go backend/internal/content/queries/poi_public_read.sql backend/internal/content/postgres
+git add db/migrations/00011_city_translations.sql db/seeds/dev/00001_shenzhen_and_media.sql backend/tests/integration/migrations_test.go backend/internal/content/poi/model.go backend/internal/content/queries/poi_public_read.sql backend/internal/content/postgres
 git commit -m "feat(content): enrich public POI read facts" -m "Task-ID: web-poi/01-build-web-poi-first-slice"
 ```
 
@@ -854,7 +854,7 @@ Add the Go fixture as the first `webServer`, wait for `http://127.0.0.1:18081/he
 
 Before capturing baselines, inspect the approved prototype at `1440x900` and `1024px` using `/cities`, `/poi/attraction/a1`, `Header.tsx`, `Cities.tsx`, `PoiCard.tsx`, and `POIDetail.tsx` as the visual oracle. At `1440x900`, reset the fixture, open `/zh-CN/pois`, disable animation, and capture `web-pois-list.png`; open the first canonical detail and capture `web-pois-detail.png`. At width `1024`, assert navigation, category selector, next/detail links, gallery, and back link remain visible/operable with no horizontal document overflow. The visual review must explicitly compare palette, header height/container, banner, grid/card geometry, gallery geometry, panel radius/shadow, typography hierarchy, hover/focus states, and responsive collapse; content and omitted out-of-scope controls may differ.
 
-Run: `pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-visual.spec.ts --config=../../playwright.config.ts --update-snapshots`
+Run: `pnpm --filter @travel-china/testing exec playwright test web/tests/poi-visual.spec.ts --config=../../playwright.config.ts --update-snapshots`
 
 Expected: two deterministic approved PNG baselines and passing 1024px checks.
 
@@ -862,7 +862,7 @@ Expected: two deterministic approved PNG baselines and passing 1024px checks.
 
 The smoke must reset, browse the Web list, open a detail, request a stale slug and assert the final canonical URL, then call the test-only offline control. Assert both direct Public API list and detail exclude the offlined ID immediately; the Web cache is allowed its documented 300-second window and is separately proven to use that value in Task 5.
 
-Run: `pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts`
+Run: `pnpm --filter @travel-china/testing exec playwright test web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts`
 
 Expected: PASS through the real Go handler and ephemeral PostgreSQL publication records.
 
@@ -897,7 +897,7 @@ pnpm --filter @travel-china/web test
 pnpm --filter @travel-china/web typecheck
 pnpm --filter @travel-china/web lint
 pnpm --filter @travel-china/web build
-pnpm --filter @travel-china/testing exec playwright test ../../apps/web/tests/poi-visual.spec.ts ../../apps/web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts
+pnpm --filter @travel-china/testing exec playwright test web/tests/poi-visual.spec.ts web/tests/poi-smoke.spec.ts --config=../../playwright.config.ts
 ```
 
 Expected: every command exits 0.

@@ -3,6 +3,7 @@ package publicapi
 import (
 	"context"
 	"math"
+	"strings"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/publicapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -25,14 +26,15 @@ func (noopLocaleFallbackObserver) ObserveLocaleFallback(context.Context, LocaleF
 
 type Handler struct {
 	store    poi.PublicPOIStore
+	resolver PublicMediaURLResolver
 	observer LocaleFallbackObserver
 }
 
-func NewHandler(store poi.PublicPOIStore, observer LocaleFallbackObserver) *Handler {
+func NewHandler(store poi.PublicPOIStore, resolver PublicMediaURLResolver, observer LocaleFallbackObserver) *Handler {
 	if observer == nil {
 		observer = noopLocaleFallbackObserver{}
 	}
-	return &Handler{store: store, observer: observer}
+	return &Handler{store: store, resolver: resolver, observer: observer}
 }
 
 var _ generated.StrictServerInterface = (*Handler)(nil)
@@ -46,20 +48,25 @@ func (h *Handler) ListPois(ctx context.Context, request generated.ListPoisReques
 	if err != nil {
 		return listProblem(ctx, err), nil
 	}
-	items := make([]generated.PoiSummary, 0, len(page.Items))
+	items := make([]generated.PublicPoiSummary, 0, len(page.Items))
+	actualLocales := make([]poi.Locale, 0, len(page.Items))
 	for _, value := range page.Items {
-		item, actual, err := summaryFromPublicPOI(value, locale)
+		item, actual, err := summaryFromPublicPOI(value, locale, h.resolver)
 		if err != nil {
 			return listProblem(ctx, err), nil
 		}
 		h.observeFallback(ctx, value.POIID, locale, actual)
 		items = append(items, item)
+		actualLocales = append(actualLocales, actual)
 	}
-	response := generated.PoiSummaryPage{Items: items, Limit: filter.Limit}
+	response := generated.PublicPoiSummaryPage{Items: items, Limit: filter.Limit}
 	if encoded := encodePublicPOICursor(page.Next); encoded != "" {
 		response.NextCursor = &encoded
 	}
-	return generated.ListPois200JSONResponse(response), nil
+	return generated.ListPois200JSONResponse{
+		Body:    response,
+		Headers: generated.ListPois200ResponseHeaders{ContentLanguage: listContentLanguage(actualLocales, locale)},
+	}, nil
 }
 
 func (h *Handler) GetPoi(ctx context.Context, request generated.GetPoiRequestObject) (generated.GetPoiResponseObject, error) {
@@ -71,12 +78,31 @@ func (h *Handler) GetPoi(ctx context.Context, request generated.GetPoiRequestObj
 		return getProblem(ctx, err), nil
 	}
 	requested := poi.Locale(request.Params.Locale)
-	detail, actual, err := detailFromPublicPOI(value, requested)
+	detail, actual, err := detailFromPublicPOI(value, requested, h.resolver)
 	if err != nil {
 		return getProblem(ctx, err), nil
 	}
 	h.observeFallback(ctx, value.POIID, requested, actual)
-	return generated.GetPoi200JSONResponse(detail), nil
+	return generated.GetPoi200JSONResponse{
+		Body:    detail,
+		Headers: generated.GetPoi200ResponseHeaders{ContentLanguage: generated.Locale(actual)},
+	}, nil
+}
+
+func listContentLanguage(actualLocales []poi.Locale, requested poi.Locale) string {
+	if len(actualLocales) == 0 {
+		return string(requested)
+	}
+	seen := make(map[poi.Locale]struct{}, len(actualLocales))
+	ordered := make([]string, 0, len(actualLocales))
+	for _, locale := range actualLocales {
+		if _, exists := seen[locale]; exists {
+			continue
+		}
+		seen[locale] = struct{}{}
+		ordered = append(ordered, string(locale))
+	}
+	return strings.Join(ordered, ", ")
 }
 
 func (h *Handler) observeFallback(ctx context.Context, id uuid.UUID, requested, actual poi.Locale) {

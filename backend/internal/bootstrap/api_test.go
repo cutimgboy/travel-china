@@ -186,7 +186,7 @@ func TestProductionBusinessRouterKeepsAdminDenyAllAndPublicUnauthenticatedValida
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := buildPublicRouter(nil, logger)
+	public, err := buildPublicRouter(nil, logger, completeConfig().PublicMediaBaseURL)
 	if err != nil {
 		t.Fatal(err)
 	}

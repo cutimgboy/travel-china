@@ -173,17 +173,26 @@ func TestPOIEndToEnd(t *testing.T) {
 	assertE2EStatus(t, located, http.StatusOK, "set location")
 	published := e2eRequest(server, http.MethodPost, "/api/admin/v1/pois/"+poiID.String()+"/publish", strings.NewReader(`{"version":4}`), e2eJSONHeaders("synthetic-publish"))
 	assertE2EStatus(t, published, http.StatusOK, "publish")
+	if _, err := contentpostgres.NewPublicPOIStore(info.Pool).Get(ctx, poiID); err != nil {
+		var facilityType, mediaType string
+		_ = info.Pool.QueryRow(ctx, `
+			SELECT COALESCE(jsonb_typeof(snapshot->'facilityIds'), 'missing'),
+			       COALESCE(jsonb_typeof(snapshot->'media'), 'missing')
+			FROM content.poi_publication_versions
+			WHERE poi_id = $1 AND publication_status = 'online'`, poiID).Scan(&facilityType, &mediaType)
+		t.Fatalf("read published POI through public store: %v (facilityIds=%s media=%s)", err, facilityType, mediaType)
+	}
 
 	publicBefore := e2eRequest(server, http.MethodGet, "/api/v1/pois/"+poiID.String()+"?locale=zh", nil, nil)
 	assertE2EStatus(t, publicBefore, http.StatusOK, "public get")
-	publicDetail := e2eDecode[generatedpublic.PoiDetail](t, publicBefore)
-	if publicDetail.Location == nil || publicDetail.Location.Longitude != 114.0579 || publicDetail.Translation.Name != "合成名称 zh" {
+	publicDetail := e2eDecode[generatedpublic.PublicPoiDetail](t, publicBefore)
+	if publicDetail.Location == nil || publicDetail.Location.Longitude != 114.0579 || publicDetail.Name != "合成名称 zh" || publicDetail.City.Name != "深圳" {
 		t.Fatalf("published detail = %#v", publicDetail)
 	}
 
 	mutated := e2eRequest(server, http.MethodPut, "/api/admin/v1/pois/"+poiID.String(), strings.NewReader(`{"version":5,"location":{"longitude":113.91,"latitude":22.41}}`), e2eJSONHeaders("synthetic-draft-mutation"))
 	assertE2EStatus(t, mutated, http.StatusOK, "mutate working draft")
-	publicUnchanged := e2eDecode[generatedpublic.PoiDetail](t, e2eRequest(server, http.MethodGet, "/api/v1/pois/"+poiID.String()+"?locale=zh", nil, nil))
+	publicUnchanged := e2eDecode[generatedpublic.PublicPoiDetail](t, e2eRequest(server, http.MethodGet, "/api/v1/pois/"+poiID.String()+"?locale=zh", nil, nil))
 	if publicUnchanged.Location == nil || publicUnchanged.Location.Longitude != 114.0579 {
 		t.Fatalf("working mutation leaked into public snapshot: %#v", publicUnchanged.Location)
 	}
@@ -195,7 +204,7 @@ func TestPOIEndToEnd(t *testing.T) {
 	}
 	listingResponse := e2eRequest(server, http.MethodGet, "/api/v1/pois?locale=zh&limit=100", nil, nil)
 	assertE2EStatus(t, listingResponse, http.StatusOK, "public list after offline")
-	listing := e2eDecode[generatedpublic.PoiSummaryPage](t, listingResponse)
+	listing := e2eDecode[generatedpublic.PublicPoiSummaryPage](t, listingResponse)
 	for _, item := range listing.Items {
 		if item.Id == poiID {
 			t.Fatalf("offlined POI remained in public listing: %s", poiID)
@@ -252,7 +261,11 @@ func newPOIE2EServer(t *testing.T, pool *pgxpool.Pool, poiService *poi.Service, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := transportopenapi.NewPublicRouter(publicDocument, publictransport.NewHandler(contentpostgres.NewPublicPOIStore(pool), nil))
+	mediaResolver, err := publictransport.NewBaseURLMediaResolver("https://media.example.test/public/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := transportopenapi.NewPublicRouter(publicDocument, publictransport.NewHandler(contentpostgres.NewPublicPOIStore(pool), mediaResolver, nil))
 	if err != nil {
 		t.Fatal(err)
 	}

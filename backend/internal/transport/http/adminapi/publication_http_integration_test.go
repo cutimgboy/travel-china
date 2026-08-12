@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -50,13 +51,28 @@ func TestPublicationHTTPVerticalSlice(t *testing.T) {
 	if publishedDetail.Status != generated.Online || publishedDetail.Version != 2 || publishedDetail.Translation.Name != "First publication en name" {
 		t.Fatalf("published Admin detail = %#v", publishedDetail)
 	}
+	publicFacts, err := postgres.NewPublicPOIStore(pool).Get(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("load published public facts: %v", err)
+	}
+	if publicFacts.City.Names["zh"] != "深圳" || publicFacts.CategoryReference == nil || publicFacts.CategoryReference.Names["zh"] == "" || len(publicFacts.Facilities) != 1 || publicFacts.Facilities[0].Names["zh"] == "" || len(publicFacts.MediaAssets) != 1 {
+		t.Fatalf("published public facts = %#v", publicFacts)
+	}
 
 	publicDetail := getPublicHTTPDetail(t, server, created.ID)
-	if publicDetail.Status != generatedpublic.Online || publicDetail.Translation.Name != "First publication zh name" || publicDetail.Location == nil || publicDetail.Location.Longitude != 114.0579 {
+	if publicDetail.Locale != generatedpublic.Zh || publicDetail.Name != "First publication zh name" || publicDetail.City.Name != "深圳" || publicDetail.Location == nil || publicDetail.Location.Longitude != 114.0579 || publicDetail.Cover == nil || publicDetail.Cover.Url != "https://media.example.test/dev/synthetic/shenzhen-placeholder.svg" {
 		t.Fatalf("first Public detail = %#v", publicDetail)
 	}
+	publicType, err := publicDetail.CategoryDetails.AsPublicAttractionPoiDetails()
+	if err != nil || publicType.Type.Name != "合成类型夹具 [zh]" {
+		t.Fatalf("first Public category details = %#v, err=%v", publicType, err)
+	}
+	publicJSON, err := json.Marshal(publicDetail)
+	if err != nil || strings.Contains(string(publicJSON), "storageKey") || strings.Contains(string(publicJSON), "translations") || strings.Contains(string(publicJSON), "status") {
+		t.Fatalf("public delivery leaked internal facts: %s, err=%v", publicJSON, err)
+	}
 	publicPage := getPublicHTTPPage(t, server)
-	if len(publicPage.Items) != 1 || publicPage.Items[0].Id != created.ID || publicPage.Items[0].Translation.Name != "First publication zh name" {
+	if len(publicPage.Items) != 1 || publicPage.Items[0].Id != created.ID || publicPage.Items[0].Locale != generatedpublic.Zh || publicPage.Items[0].Name != "First publication zh name" || publicPage.Items[0].City.Name != "深圳" {
 		t.Fatalf("first Public list = %#v", publicPage)
 	}
 
@@ -143,7 +159,8 @@ func createPublishableHTTPFixture(t *testing.T, ctx context.Context, service *po
 		CityID: uuid.MustParse(adminCityID), Category: poi.CategoryAttraction,
 		Location:  &poi.GeoPoint{Longitude: 114.0579, Latitude: 22.5431},
 		SubTypeID: &typeID, SortOrder: 7, Translations: translations,
-		Media: []poi.MediaInput{{MediaAssetID: uuid.MustParse(adminMediaID), Purpose: "cover", Translations: mediaTranslations}},
+		Media:       []poi.MediaInput{{MediaAssetID: uuid.MustParse(adminMediaID), Purpose: "cover", Translations: mediaTranslations}},
+		FacilityIDs: []uuid.UUID{uuid.MustParse("5f000000-0000-5000-8000-000000000001")},
 	})
 	if err != nil {
 		t.Fatalf("create publishable HTTP fixture: %v", err)
@@ -158,7 +175,7 @@ func newPublicationHTTPServer(t *testing.T, pool *pgxpool.Pool, service *poi.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := transportopenapi.NewPublicRouter(document, publictransport.NewHandler(postgres.NewPublicPOIStore(pool), nil))
+	public, err := transportopenapi.NewPublicRouter(document, publictransport.NewHandler(postgres.NewPublicPOIStore(pool), publicationPublicMediaURLResolver{}, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +190,12 @@ func newPublicationHTTPServer(t *testing.T, pool *pgxpool.Pool, service *poi.Ser
 			http.NotFound(writer, request)
 		}
 	})
+}
+
+type publicationPublicMediaURLResolver struct{}
+
+func (publicationPublicMediaURLResolver) Resolve(storageKey string) (string, error) {
+	return "https://media.example.test/" + storageKey, nil
 }
 
 func newDeniedPublicationAdminServer(t *testing.T, service *poi.Service) http.Handler {
@@ -198,22 +221,22 @@ func performPublicRequest(server http.Handler, target string) *httptest.Response
 	return response
 }
 
-func getPublicHTTPDetail(t *testing.T, server http.Handler, id uuid.UUID) generatedpublic.PoiDetail {
+func getPublicHTTPDetail(t *testing.T, server http.Handler, id uuid.UUID) generatedpublic.PublicPoiDetail {
 	t.Helper()
 	response := performPublicRequest(server, "/api/v1/pois/"+id.String()+"?locale=zh")
 	if response.Code != http.StatusOK {
 		t.Fatalf("Public get status=%d body=%s", response.Code, response.Body.String())
 	}
-	return decodeJSON[generatedpublic.PoiDetail](t, response)
+	return decodeJSON[generatedpublic.PublicPoiDetail](t, response)
 }
 
-func getPublicHTTPPage(t *testing.T, server http.Handler) generatedpublic.PoiSummaryPage {
+func getPublicHTTPPage(t *testing.T, server http.Handler) generatedpublic.PublicPoiSummaryPage {
 	t.Helper()
 	response := performPublicRequest(server, "/api/v1/pois?locale=zh&limit=20")
 	if response.Code != http.StatusOK {
 		t.Fatalf("Public list status=%d body=%s", response.Code, response.Body.String())
 	}
-	return decodeJSON[generatedpublic.PoiSummaryPage](t, response)
+	return decodeJSON[generatedpublic.PublicPoiSummaryPage](t, response)
 }
 
 func assertHTTPPublicationCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, want int) {

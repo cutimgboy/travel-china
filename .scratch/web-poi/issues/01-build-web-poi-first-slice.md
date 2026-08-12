@@ -1,6 +1,6 @@
 # 构建 Web POI 首期纵向切片
 
-Status: claimed
+Status: resolved
 
 Type: feature
 
@@ -34,3 +34,11 @@ Blocked by: none
 - 2026-08-11：用户确认契约优先方案；公开媒体、城市摘要和错误归一化留在公开读模型与 Adapter seam，不散落到页面。
 - 2026-08-11：实施计划发现现有数据模型没有城市多语言名称，等待确认是否在本切片新增最小 `city_translations` 支持。
 - 2026-08-11：用户确认采用建议方案：现在新增最小城市翻译结构和合成测试/开发数据；真实爬虫内容后续经导入、发布和同一 Public API 接入，Web 不直接适配爬虫数据。
+
+## Answer
+
+已交付 13 locale 下与已确认原型视觉一致的 Web POI 列表和详情。页面通过 `packages/api-client` 的 OpenAPI 生成客户端读取 Go Public API，只展示当前已发布内容，并覆盖六类 POI、城市摘要、公开媒体、Canonical、Metadata、300 秒重验证、完整页面状态和响应式无障碍交互。
+
+真实爬虫数据尚未到达不阻塞当前切片：开发与测试数据严格限于非生产环境；真实数据到达后继续经过 Worker 导入、发布和同一 Public API，无需改 Web 协议或直连数据库。
+
+契约、Go race/build、数据库迁移、前端格式/lint/type/test/build、31 项边界检查、两张视觉基线、1024px 操作性及真实 Go/PostGIS 发布—下线 Smoke 全部通过。最终整体审查为 0 Critical、0 Important、0 Minor；评分因缺少可靠来源而按已确认约束不展示。

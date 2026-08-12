@@ -28,6 +28,7 @@ type Config struct {
 	S3Endpoint         string
 	S3Region           string
 	S3Bucket           string
+	PublicMediaBaseURL string
 	TrustedProxyCIDRs  []netip.Prefix
 	ShutdownTimeout    time.Duration
 	RequestTimeout     time.Duration
@@ -45,6 +46,7 @@ func LoadConfig(lookup func(string) (string, bool)) (Config, error) {
 		S3Endpoint:         value(lookup, "S3_ENDPOINT"),
 		S3Region:           value(lookup, "S3_REGION"),
 		S3Bucket:           value(lookup, "S3_BUCKET"),
+		PublicMediaBaseURL: value(lookup, "PUBLIC_MEDIA_BASE_URL"),
 		ShutdownTimeout:    durationOrDefault(lookup, "SHUTDOWN_TIMEOUT", defaultShutdownTimeout),
 		RequestTimeout:     durationOrDefault(lookup, "REQUEST_TIMEOUT", defaultRequestTimeout),
 		JobTimeout:         durationOrDefault(lookup, "JOB_TIMEOUT", defaultJobTimeout),
@@ -86,6 +88,11 @@ func (c Config) Validate() error {
 	}
 	if c.S3Bucket == "" {
 		errs = append(errs, errors.New("S3_BUCKET is required"))
+	}
+	if c.PublicMediaBaseURL == "" {
+		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL is required"))
+	} else if base, err := url.Parse(c.PublicMediaBaseURL); err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		errs = append(errs, errors.New("PUBLIC_MEDIA_BASE_URL must be an http(s) URL without credentials, query, or fragment"))
 	}
 	if c.APIAddr == "" {
 		errs = append(errs, errors.New("API_ADDR is required"))

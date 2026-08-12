@@ -306,7 +306,7 @@ for (const [path] of workspacePackages.slice(1)) {
   const config = requiredFile(configPath);
   assert.match(
     config,
-    /transpilePackages\s*:\s*\[\s*["']@travel-china\/ui["']\s*\]/,
+    /transpilePackages\s*:\s*\[[^\]]*["']@travel-china\/ui["']/,
     `Missing @travel-china/ui transpilation in ${configPath}`,
   );
 }

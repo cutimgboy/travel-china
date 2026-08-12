@@ -137,6 +137,9 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
   );
   const requiredPaths = [
     "apps/**",
+    "backend/**",
+    "contracts/**",
+    "db/**",
     "packages/**",
     "patches/**",
     "scripts/**",
@@ -162,6 +165,45 @@ test("runs the UI workflow when any gate-owning root or script path changes", ()
     for (const path of requiredPaths) {
       assert.ok(paths.includes(path), `${event} paths omit ${path}`);
     }
+  }
+});
+
+test("installs the Go toolchain declared by the backend before the UI gate", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/ui.yml", import.meta.url),
+    "utf8",
+  );
+  const setupGoStep = workflow.match(
+    /^\s{6}- uses: actions\/setup-go@v6\n(?<withBlock>(?:\s{8,}.*\n)*)/m,
+  );
+
+  assert.ok(setupGoStep, "ui-check must install Go with actions/setup-go@v6");
+  assert.match(
+    setupGoStep.groups.withBlock,
+    /^\s{10}go-version-file: backend\/go\.mod$/m,
+  );
+  assert.match(
+    setupGoStep.groups.withBlock,
+    /^\s{10}cache-dependency-path: backend\/go\.sum$/m,
+  );
+});
+
+test("gates backend, generated API, and database changes before the UI gate", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/ui.yml", import.meta.url),
+    "utf8",
+  );
+  const uiGate = workflow.indexOf("      - run: pnpm ui:check\n");
+  assert.notEqual(uiGate, -1, "ui-check workflow step is missing");
+
+  for (const command of [
+    "make backend-check",
+    "make api-check",
+    "make db-test",
+  ]) {
+    const gate = workflow.indexOf(`      - run: ${command}\n`);
+    assert.notEqual(gate, -1, `${command} workflow step is missing`);
+    assert.ok(gate < uiGate, `${command} must run before pnpm ui:check`);
   }
 });
 

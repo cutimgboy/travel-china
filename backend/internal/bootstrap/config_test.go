@@ -43,6 +43,17 @@ func TestConfigValidateRejectsInvalidS3Endpoint(t *testing.T) {
 	}
 }
 
+func TestConfigValidateRequiresSafePublicMediaBaseURL(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"", "ftp://cdn.example.test/media/", "https://user:pass@cdn.example.test/media/", "https://cdn.example.test/media/?token=secret", "https://cdn.example.test/media/#fragment", "https://cdn.example.test/media/?"} {
+		cfg := completeConfig()
+		cfg.PublicMediaBaseURL = raw
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "PUBLIC_MEDIA_BASE_URL") {
+			t.Fatalf("Validate(%q) error = %v, want PUBLIC_MEDIA_BASE_URL error", raw, err)
+		}
+	}
+}
+
 func TestConfigValidateRejectsIdenticalAddresses(t *testing.T) {
 	t.Parallel()
 
@@ -121,6 +132,7 @@ func completeConfig() Config {
 		S3Endpoint:         "http://127.0.0.1:9000",
 		S3Region:           "us-east-1",
 		S3Bucket:           "private-imports",
+		PublicMediaBaseURL: "http://127.0.0.1:18082/media/",
 		ShutdownTimeout:    10 * time.Second,
 		RequestTimeout:     2 * time.Second,
 		JobTimeout:         30 * time.Second,
@@ -130,19 +142,20 @@ func completeConfig() Config {
 
 func completeEnvironment() map[string]string {
 	return map[string]string{
-		"API_ADDR":             ":8080",
-		"INTERNAL_ADDR":        ":8081",
-		"WORKER_INTERNAL_ADDR": ":8082",
-		"DATABASE_URL":         "postgres://travel:travel@127.0.0.1:5432/travel",
-		"MIGRATION_DIR":        "migrations",
-		"S3_ENDPOINT":          "http://127.0.0.1:9000",
-		"S3_REGION":            "us-east-1",
-		"S3_BUCKET":            "private-imports",
-		"TRUSTED_PROXY_CIDRS":  "127.0.0.0/8",
-		"SHUTDOWN_TIMEOUT":     "10s",
-		"REQUEST_TIMEOUT":      "2s",
-		"JOB_TIMEOUT":          "30s",
-		"ENVIRONMENT":          "test",
+		"API_ADDR":              ":8080",
+		"INTERNAL_ADDR":         ":8081",
+		"WORKER_INTERNAL_ADDR":  ":8082",
+		"DATABASE_URL":          "postgres://travel:travel@127.0.0.1:5432/travel",
+		"MIGRATION_DIR":         "migrations",
+		"S3_ENDPOINT":           "http://127.0.0.1:9000",
+		"S3_REGION":             "us-east-1",
+		"S3_BUCKET":             "private-imports",
+		"PUBLIC_MEDIA_BASE_URL": "http://127.0.0.1:18082/media/",
+		"TRUSTED_PROXY_CIDRS":   "127.0.0.0/8",
+		"SHUTDOWN_TIMEOUT":      "10s",
+		"REQUEST_TIMEOUT":       "2s",
+		"JOB_TIMEOUT":           "30s",
+		"ENVIRONMENT":           "test",
 	}
 }
 
