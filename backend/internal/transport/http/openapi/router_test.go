@@ -75,6 +75,29 @@ func TestAdminRouterPassesOpenAPIOperationToSecurity(t *testing.T) {
 	}
 }
 
+func TestAdminRouterEmbeddedContractPassesLoginMetadataToSecurity(t *testing.T) {
+	t.Parallel()
+
+	document, err := adminapi.GetSwagger()
+	if err != nil {
+		t.Fatalf("GetSwagger: %v", err)
+	}
+	var got transportopenapi.AdminOperation
+	handler, err := transportopenapi.NewAdminRouter(document, &recordingAdminStrictHandler{}, transportopenapi.AdminSecurityFunc(func(_ context.Context, _ *http.Request, operation transportopenapi.AdminOperation) error {
+		got = operation
+		return transportopenapi.ErrUnauthorized
+	}), nil)
+	if err != nil {
+		t.Fatalf("NewAdminRouter: %v", err)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`)))
+
+	if got.ID != "Login" || !got.Anonymous || !got.AuthenticationJSON {
+		t.Fatalf("embedded operation = %#v, want generated Login anonymous authentication JSON", got)
+	}
+}
+
 func TestAdminRouterMapsHTTPBoundaryFailuresWithoutExposingReason(t *testing.T) {
 	t.Parallel()
 	for name, testCase := range map[string]struct {
@@ -178,6 +201,61 @@ func TestAdminRouterAppliesAuthenticationStreamCapBeforeGeneratedDecode(t *testi
 	assertProblem(t, recorder, http.StatusBadRequest, "INVALID_REQUEST", "errors.invalidRequest")
 	if body.read > httpsecurity.AuthenticationJSONLimit+1 {
 		t.Fatalf("decoder read %d bytes, want at most 16 KiB + 1", body.read)
+	}
+}
+
+func TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary(t *testing.T) {
+	t.Parallel()
+
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
+	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := adminapi.GetSwagger()
+	if err != nil {
+		t.Fatalf("GetSwagger: %v", err)
+	}
+	handler, err := transportopenapi.NewAdminRouter(document, &recordingAdminStrictHandler{}, boundary, nil)
+	if err != nil {
+		t.Fatalf("NewAdminRouter: %v", err)
+	}
+	server := httptest.NewServer(middleware.RequestID(handler))
+	t.Cleanup(server.Close)
+
+	validLoginWithPadding := `{"email":"admin@example.test","password":"a-password-that-is-long-enough"}` + strings.Repeat(" ", int(httpsecurity.AuthenticationJSONLimit))
+	for _, testCase := range []struct {
+		name    string
+		body    io.Reader
+		chunked bool
+	}{
+		{name: "declared content length", body: strings.NewReader(validLoginWithPadding)},
+		{name: "chunked unknown length", body: io.NopCloser(strings.NewReader(validLoginWithPadding)), chunked: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodPost, server.URL+"/api/admin/v1/auth/login", testCase.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Host = "admin.test"
+			request.Header.Set("Origin", "http://admin.test")
+			request.Header.Set("Sec-Fetch-Site", "same-origin")
+			request.Header.Set("Content-Type", "application/json")
+			if testCase.chunked {
+				request.ContentLength = -1
+				request.TransferEncoding = []string{"chunked"}
+			}
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			responseBody, _ := io.ReadAll(response.Body)
+			if response.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", response.StatusCode, responseBody)
+			}
+		})
 	}
 }
 

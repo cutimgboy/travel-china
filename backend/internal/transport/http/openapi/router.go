@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	adminapi "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	publicapi "github.com/cutimgboy/travel-china/backend/gen/publicapi"
@@ -229,8 +230,8 @@ func requireAdminSecurity(doc *openapi3.T, router routers.Router, security norma
 }
 
 func authenticationJSONOperation(operationID string) bool {
-	switch operationID {
-	case "login", "activate", "resetPassword", "changeAdminPassword":
+	switch strings.ToLower(operationID) {
+	case "login", "activate", "resetpassword", "changeadminpassword":
 		return true
 	default:
 		return false

@@ -23,20 +23,22 @@ func validateIdentityReadiness(ctx context.Context, pool *pgxpool.Pool) error {
 		return errIdentityReadiness
 	}
 	defer rows.Close()
-	seen := make(map[domain.PermissionCode]domain.Permission)
+	active := make(map[domain.PermissionCode]domain.Permission)
 	for rows.Next() {
 		var permission domain.Permission
 		if err := rows.Scan(&permission.Code, &permission.Module, &permission.Description, &permission.DelegationPolicy, &permission.Status); err != nil {
 			return errIdentityReadiness
 		}
-		seen[permission.Code] = permission
+		if permission.Status == domain.PermissionActive {
+			active[permission.Code] = permission
+		}
 	}
-	if rows.Err() != nil || len(seen) != len(catalog.ActiveCodes()) {
+	if rows.Err() != nil || len(active) != len(catalog.ActiveCodes()) {
 		return errIdentityReadiness
 	}
 	for _, code := range catalog.ActiveCodes() {
 		want, _ := catalog.Lookup(code)
-		if got, ok := seen[code]; !ok || got != want {
+		if got, ok := active[code]; !ok || got != want {
 			return errIdentityReadiness
 		}
 	}
@@ -61,7 +63,7 @@ func validateIdentityReadiness(ctx context.Context, pool *pgxpool.Pool) error {
 		return errIdentityReadiness
 	}
 	var invalid int64
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM identity.role_permissions rp JOIN identity.roles r ON r.id=rp.role_id LEFT JOIN identity.permissions p ON p.code=rp.permission_code WHERE r.kind='system_administrator' OR r.kind='default_administrator' AND (p.code IS NULL OR p.status<>'active' OR p.delegation_policy<>'assignable')`).Scan(&invalid); err != nil || invalid != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM identity.role_permissions rp JOIN identity.roles r ON r.id=rp.role_id LEFT JOIN identity.permissions p ON p.code=rp.permission_code WHERE (r.kind='system_administrator') OR (r.kind='default_administrator' AND (p.code IS NULL OR p.status<>'active' OR p.delegation_policy<>'assignable'))`).Scan(&invalid); err != nil || invalid != 0 {
 		return errIdentityReadiness
 	}
 	return nil

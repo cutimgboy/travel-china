@@ -124,7 +124,11 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 	if err != nil {
 		return nil, errors.New("administrator CSRF configuration is invalid")
 	}
-	tokenCodec, err := secret.NewOneTimeTokenCodec(config.OneTimeTokenCurrent, config.OneTimeTokenPrevious, rand.Reader)
+	tokenOptions := []secret.OneTimeTokenCodecOption(nil)
+	if config.OneTimeTokenPrevious != nil {
+		tokenOptions = append(tokenOptions, secret.WithPreviousKeyAcceptanceUntil(config.OneTimeTokenPreviousAcceptUntil, func() time.Time { return time.Now().UTC() }))
+	}
+	tokenCodec, err := secret.NewOneTimeTokenCodec(config.OneTimeTokenCurrent, config.OneTimeTokenPrevious, rand.Reader, tokenOptions...)
 	if err != nil {
 		return nil, errors.New("administrator one-time token configuration is invalid")
 	}
@@ -159,7 +163,7 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 	if err != nil {
 		return nil, errors.New("administrator management cursor initialization failed")
 	}
-	observedAuthentication := &identityAuthenticationMetrics{Authentication: authentication, metrics: metrics}
+	observedAuthentication := &identityAuthenticationMetrics{Authentication: authentication, metrics: metrics, sessions: store, now: func() time.Time { return time.Now().UTC() }}
 	authHandler, err := admintransport.NewIdentityAuthHandler(observedAuthentication, config.Cookie, csrf, sessionCursor)
 	if err != nil {
 		return nil, errors.New("administrator authentication handler initialization failed")
@@ -183,7 +187,13 @@ func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfi
 
 type identityAuthenticationMetrics struct {
 	identityapp.Authentication
-	metrics *identityobservability.Metrics
+	metrics  *identityobservability.Metrics
+	sessions sessionMetricSnapshotter
+	now      func() time.Time
+}
+
+type sessionMetricSnapshotter interface {
+	SessionMetricSnapshot(context.Context, time.Time) (active, revoked int64, err error)
 }
 
 func (a *identityAuthenticationMetrics) Login(ctx context.Context, command identityapp.LoginCommand) (identityapp.SessionGrant, error) {
@@ -198,7 +208,7 @@ func (a *identityAuthenticationMetrics) Login(ctx context.Context, command ident
 	}
 	a.metrics.ObserveAuthentication(ctx, result, reason, time.Since(started))
 	if err == nil {
-		a.metrics.ObserveSessions(ctx, identityobservability.SessionActive, 1)
+		a.observeSessionSnapshot(ctx)
 	}
 	return grant, err
 }
@@ -206,7 +216,7 @@ func (a *identityAuthenticationMetrics) Login(ctx context.Context, command ident
 func (a *identityAuthenticationMetrics) ListOwnSessions(ctx context.Context, principal domain.AdminPrincipal) ([]identityapp.SessionView, error) {
 	views, err := a.Authentication.ListOwnSessions(ctx, principal)
 	if err == nil {
-		a.metrics.ObserveSessions(ctx, identityobservability.SessionActive, float64(len(views)))
+		a.observeSessionSnapshot(ctx)
 	}
 	return views, err
 }
@@ -214,7 +224,7 @@ func (a *identityAuthenticationMetrics) ListOwnSessions(ctx context.Context, pri
 func (a *identityAuthenticationMetrics) RevokeOwnSession(ctx context.Context, principal domain.AdminPrincipal, id uuid.UUID) (identityapp.RevokeResult, error) {
 	result, err := a.Authentication.RevokeOwnSession(ctx, principal, id)
 	if err == nil && result.Revoked {
-		a.metrics.ObserveSessions(ctx, identityobservability.SessionRevoked, 1)
+		a.observeSessionSnapshot(ctx)
 	}
 	return result, err
 }
@@ -222,10 +232,21 @@ func (a *identityAuthenticationMetrics) RevokeOwnSession(ctx context.Context, pr
 func (a *identityAuthenticationMetrics) RevokeAllOwnSessions(ctx context.Context, principal domain.AdminPrincipal) error {
 	err := a.Authentication.RevokeAllOwnSessions(ctx, principal)
 	if err == nil {
-		a.metrics.ObserveSessions(ctx, identityobservability.SessionActive, 0)
-		a.metrics.ObserveSessions(ctx, identityobservability.SessionRevoked, 1)
+		a.observeSessionSnapshot(ctx)
 	}
 	return err
+}
+
+func (a *identityAuthenticationMetrics) observeSessionSnapshot(ctx context.Context) {
+	if a == nil || a.metrics == nil || a.sessions == nil || a.now == nil {
+		return
+	}
+	active, revoked, err := a.sessions.SessionMetricSnapshot(ctx, a.now())
+	if err != nil {
+		return
+	}
+	a.metrics.ObserveSessions(ctx, identityobservability.SessionActive, float64(active))
+	a.metrics.ObserveSessions(ctx, identityobservability.SessionRevoked, float64(revoked))
 }
 
 type slogIdentityUnexpectedObserver struct{ logger *slog.Logger }

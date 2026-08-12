@@ -12,9 +12,12 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const TokenBytes = 32
+
+const maxPreviousKeyAcceptanceWindow = 30 * time.Minute
 
 var (
 	ErrRandom        = errors.New("secret random source failed")
@@ -89,14 +92,45 @@ type OneTimeToken struct {
 }
 
 type OneTimeTokenCodec struct {
-	current  Key
-	previous *Key
-	random   io.Reader
+	current                    Key
+	previous                   *Key
+	previousKeyAcceptanceUntil time.Time
+	now                        func() time.Time
+	random                     io.Reader
 }
 
-func NewOneTimeTokenCodec(current Key, previous *Key, random io.Reader) (*OneTimeTokenCodec, error) {
+type oneTimeTokenCodecOptions struct {
+	previousKeyAcceptanceUntil time.Time
+	now                        func() time.Time
+}
+
+type OneTimeTokenCodecOption func(*oneTimeTokenCodecOptions)
+
+func WithPreviousKeyAcceptanceUntil(deadline time.Time, now func() time.Time) OneTimeTokenCodecOption {
+	return func(options *oneTimeTokenCodecOptions) {
+		options.previousKeyAcceptanceUntil = deadline
+		options.now = now
+	}
+}
+
+func NewOneTimeTokenCodec(current Key, previous *Key, random io.Reader, optionValues ...OneTimeTokenCodecOption) (*OneTimeTokenCodec, error) {
 	if !validKey(current) || previous != nil && (!validKey(*previous) || previous.version == current.version) {
 		return nil, errors.New("one-time token keys must have distinct positive versions and at least 32 bytes")
+	}
+	options := oneTimeTokenCodecOptions{}
+	for _, option := range optionValues {
+		if option != nil {
+			option(&options)
+		}
+	}
+	if previous != nil && (options.previousKeyAcceptanceUntil.IsZero() || options.now == nil) {
+		return nil, errors.New("previous one-time token key requires an absolute acceptance deadline and clock")
+	}
+	if previous == nil && (!options.previousKeyAcceptanceUntil.IsZero() || options.now != nil) {
+		return nil, errors.New("previous one-time token deadline requires a previous key")
+	}
+	if previous != nil && options.previousKeyAcceptanceUntil.After(options.now().Add(maxPreviousKeyAcceptanceWindow)) {
+		return nil, errors.New("previous one-time token key acceptance deadline cannot exceed 30 minutes")
 	}
 	if random == nil {
 		random = rand.Reader
@@ -107,7 +141,7 @@ func NewOneTimeTokenCodec(current Key, previous *Key, random io.Reader) (*OneTim
 		value := Key{version: previous.version, value: append([]byte(nil), previous.value...)}
 		previousCopy = &value
 	}
-	return &OneTimeTokenCodec{current: current, previous: previousCopy, random: random}, nil
+	return &OneTimeTokenCodec{current: current, previous: previousCopy, previousKeyAcceptanceUntil: options.previousKeyAcceptanceUntil, now: options.now, random: random}, nil
 }
 
 func validKey(key Key) bool { return key.version > 0 && len(key.value) >= 32 }
@@ -154,6 +188,9 @@ func (c *OneTimeTokenCodec) key(version uint32) ([]byte, bool) {
 		return c.current.value, true
 	}
 	if c.previous != nil && version == c.previous.version {
+		if !c.now().Before(c.previousKeyAcceptanceUntil) {
+			return nil, false
+		}
 		return c.previous.value, true
 	}
 	return nil, false

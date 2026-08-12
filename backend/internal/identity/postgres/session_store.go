@@ -12,6 +12,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func (s *Store) SessionMetricSnapshot(ctx context.Context, now time.Time) (active, revoked int64, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE revoked_at IS NULL AND idle_expires_at > $1 AND absolute_expires_at > $1 AND issued_auth_version=a.auth_version AND a.status='active'),
+			count(*) FILTER (WHERE revoked_at IS NOT NULL)
+		FROM identity.admin_sessions s
+		JOIN identity.admin_accounts a ON a.id=s.admin_id`, now).Scan(&active, &revoked)
+	return active, revoked, err
+}
+
 func (s *Store) Resolve(ctx context.Context, in identityapp.ResolveSessionInput) (*identityapp.ResolvedSession, error) {
 	var out *identityapp.ResolvedSession
 	err := s.tx(ctx, func(tx pgx.Tx) error {

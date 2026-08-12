@@ -25,7 +25,7 @@ backend-build:
 backend-check: check-no-foreign-keys api-check sqlc-check generated-check-tests db-test backend-format-check backend-vet backend-test backend-build
 
 nginx-check:
-	cd backend && go test ./tests/contract -run TestAdminAuthLimiterScopesOnlyAuthenticationEndpoints
+	cd backend && go test ./tests/contract -run 'TestAdmin(AuthLimiter|APIProxy)'
 	docker run --rm -v "$(CURDIR)/deploy/nginx:/etc/nginx/conf.d:ro" nginx:stable-alpine nginx -t
 
 backend-format:

@@ -42,6 +42,24 @@ func TestIdentityReadinessAcceptsSeededCatalogAndRejectsDrift(t *testing.T) {
 	}
 }
 
+func TestIdentityReadinessAcceptsRetiredPermissionHistoryButRejectsActiveCatalogDrift(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedWorkerPool(t, ctx)
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.permissions(code,module,description,delegation_policy,status,retired_at) VALUES('historic.poi.read','content','Retired history','assignable','retired',now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIdentityReadiness(ctx, pool); err != nil {
+		t.Fatalf("readiness rejected valid retired history: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity.permissions SET status='retired',retired_at=now() WHERE code='content.poi.read'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIdentityReadiness(ctx, pool); err == nil {
+		t.Fatal("readiness accepted a retired required active permission")
+	}
+}
+
 func TestIdentityReadinessRejectsBuiltInRoleShapeAndSystemRows(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()

@@ -8,7 +8,7 @@
 
 分别运行 `openssl rand -base64 32` 生成 CSRF、一次性令牌和身份指纹三把不同的密钥；不要把输出写进终端记录、工单或仓库。production/staging 的 `ADMIN_PUBLIC_ORIGIN` 必须是精确 HTTPS origin；Cookie 使用 `__Host-travel_china_admin_session`。development/test 只允许 localhost/loopback HTTP(S)。Argon2 并发默认 2，并按实例内存谨慎调整。
 
-CSRF key 轮换会立即使现有 CSRF token 失效，但不会撤销 Session。指纹 key 轮换改变不存在账号登录事件的不可逆聚合值。一次性令牌轮换时先部署 current key/version，同时完整配置 previous key/version 与不超过 30 分钟的窗口；窗口结束后移除 previous 三项。Session/管理 cursor key 由 CSRF master 派生，不另设第四把部署 Secret。
+CSRF key 轮换会立即使现有 CSRF token 失效，但不会撤销 Session。指纹 key 轮换改变不存在账号登录事件的不可逆聚合值。一次性令牌轮换时先计算一个不超过当前 UTC 时间 30 分钟的绝对截止时间，以 RFC3339 `Z` 格式同时完整配置 `ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY`、`ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION` 和 `ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL`，再部署新的 current key/version。该截止时间不会因 API 重启而顺延；到点后 previous key 会立即失效，应移除 previous 三项。Session/管理 cursor key 由 CSRF master 派生，不另设第四把部署 Secret。
 
 ## 首个系统管理员
 

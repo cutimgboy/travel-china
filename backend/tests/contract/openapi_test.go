@@ -323,10 +323,46 @@ func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
 	if token == nil || token.Value == nil || !token.Value.ReadOnly || token.Value.WriteOnly {
 		t.Fatal("OneTimeTokenResponse.token must be readOnly and response-only")
 	}
+	for _, violation := range oneTimeTokenContractViolations(contract) {
+		t.Error(violation)
+	}
+}
+
+func TestAdminIAMBearerScannerRejectsNestedAndNonJSONResponseMutations(t *testing.T) {
+	for _, mutation := range []struct {
+		name   string
+		mutate func(*openapi3.T)
+	}{
+		{"nested unapproved response", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Responses.Value("200").Value.Content["application/json"].Schema = &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{AnyOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{OneOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{Properties: openapi3.Schemas{"items": {Value: &openapi3.Schema{Items: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}}}}}}}}}}}
+		}},
+		{"approved non-json response", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "createAdminPasswordReset")
+			operation.Responses.Value("200").Value.Content["text/plain"] = &openapi3.MediaType{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}
+		}},
+		{"error response media", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "createAdminPasswordReset")
+			operation.Responses.Value("422").Value.Content["application/problem+json"] = &openapi3.MediaType{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}
+		}},
+	} {
+		t.Run(mutation.name, func(t *testing.T) {
+			contract := loadContract(t, "admin-v1.yaml")
+			mutation.mutate(contract)
+			if violations := oneTimeTokenContractViolations(contract); len(violations) == 0 {
+				t.Fatal("mutated contract escaped one-time bearer scanner")
+			}
+		})
+	}
+}
+
+func oneTimeTokenContractViolations(contract *openapi3.T) []string {
+	var violations []string
+	tokenSchema := contract.Components.Schemas["OneTimeTokenResponse"].Value
 	for path, item := range contract.Paths.Map() {
 		for _, parameter := range item.Parameters {
 			if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
-				t.Errorf("path item %s exposes one-time token parameter %q", path, parameter.Value.Name)
+				violations = append(violations, "path item "+path+" exposes one-time token parameter "+parameter.Value.Name)
 			}
 		}
 		for method, operation := range item.Operations() {
@@ -334,47 +370,73 @@ func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
 			foundApprovedSuccess := false
 			if operation.RequestBody != nil && operation.RequestBody.Value != nil {
 				for contentType, media := range operation.RequestBody.Value.Content {
-					if media != nil && containsOneTimeTokenSchema(media.Schema) {
-						t.Errorf("%s %s (%s) exposes OneTimeTokenResponse in request body %s", method, path, operation.OperationID, contentType)
+					if media != nil && containsOneTimeTokenSchema(media.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+						violations = append(violations, method+" "+path+" exposes OneTimeTokenResponse in request body "+contentType)
 					}
 				}
 			}
 			for _, parameter := range operation.Parameters {
 				if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
-					t.Errorf("%s %s (%s) exposes one-time token parameter %q", method, path, operation.OperationID, parameter.Value.Name)
+					violations = append(violations, method+" "+path+" exposes one-time token parameter "+parameter.Value.Name)
 				}
 			}
 			for status, response := range operation.Responses.Map() {
 				if response == nil || response.Value == nil {
 					continue
 				}
-				content := response.Value.Content.Get("application/json")
-				if content == nil || content.Schema == nil || content.Schema.Value == nil {
-					continue
-				}
-				contains := containsOneTimeTokenSchema(content.Schema)
-				if contains && (status < "200" || status >= "300") {
-					t.Errorf("%s %s (%s) exposes one-time token outside success response %s", method, path, operation.OperationID, status)
-				}
-				if contains && status >= "200" && status < "300" {
-					if !approved {
-						t.Errorf("%s %s (%s) exposes one-time token in unapproved success response %s", method, path, operation.OperationID, status)
+				for contentType, content := range response.Value.Content {
+					if content == nil || !containsOneTimeTokenSchema(content.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+						continue
 					}
-					foundApprovedSuccess = true
+					allowed := approved && status >= "200" && status < "300" && contentType == "application/json"
+					if !allowed {
+						violations = append(violations, method+" "+path+" exposes one-time token in forbidden "+status+" "+contentType+" response")
+					}
+					if allowed {
+						foundApprovedSuccess = true
+					}
 				}
 			}
 			if approved && !foundApprovedSuccess {
-				t.Errorf("%s %s (%s) must expose OneTimeTokenResponse in a 2xx JSON body", method, path, operation.OperationID)
+				violations = append(violations, method+" "+path+" must expose OneTimeTokenResponse in a 2xx JSON body")
 			}
 		}
 	}
+	return violations
 }
 
-func containsOneTimeTokenSchema(schema *openapi3.SchemaRef) bool {
+func containsOneTimeTokenSchema(schema *openapi3.SchemaRef, tokenSchema *openapi3.Schema, visited map[*openapi3.Schema]bool) bool {
 	if schema == nil {
 		return false
 	}
-	return schema.Ref == "#/components/schemas/OneTimeTokenResponse" || (schema.Value != nil && schema.Value.Properties["activation"] != nil)
+	if schema.Ref == "#/components/schemas/OneTimeTokenResponse" {
+		return true
+	}
+	value := schema.Value
+	if value == nil || visited[value] {
+		return false
+	}
+	if value == tokenSchema {
+		return true
+	}
+	visited[value] = true
+	defer delete(visited, value)
+	for _, nested := range []openapi3.SchemaRefs{value.AllOf, value.OneOf, value.AnyOf} {
+		for _, child := range nested {
+			if containsOneTimeTokenSchema(child, tokenSchema, visited) {
+				return true
+			}
+		}
+	}
+	if containsOneTimeTokenSchema(value.Items, tokenSchema, visited) {
+		return true
+	}
+	for _, child := range value.Properties {
+		if containsOneTimeTokenSchema(child, tokenSchema, visited) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestAdminProtectedOperationsDeclareForbidden(t *testing.T) {

@@ -94,6 +94,41 @@ func TestAuthenticationSixthSessionEvictsLeastRecentAndRollbackOnEventFailure(t 
 	}
 }
 
+func TestAuthenticationSessionMetricSnapshotIsGlobalAndTracksRevocation(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	firstAdmin := seedAdmin(t, ctx, pool, domain.AccountActive, "metrics-first@example.com", "phc")
+	secondAdmin := seedAdmin(t, ctx, pool, domain.AccountActive, "metrics-second@example.com", "phc")
+	ids := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
+	for index, fixture := range []struct {
+		adminID           uuid.UUID
+		idle              time.Time
+		issuedAuthVersion int
+		revoked           *time.Time
+	}{{firstAdmin, now.Add(time.Hour), 1, nil}, {secondAdmin, now.Add(time.Hour), 1, nil}, {secondAdmin, now.Add(-time.Second), 1, nil}, {firstAdmin, now.Add(time.Hour), 2, nil}} {
+		digest := [32]byte{byte(index + 80)}
+		created := now.Add(-time.Hour)
+		lastSeen := now.Add(-time.Minute)
+		absolute := now.Add(7 * time.Hour)
+		if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at,revoked_at,revoked_reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $9::timestamptz IS NULL THEN NULL ELSE 'test_revoked' END)`, ids[index], fixture.adminID, digest[:], fixture.issuedAuthVersion, created, lastSeen, fixture.idle, absolute, fixture.revoked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	active, revoked, err := store.SessionMetricSnapshot(ctx, now)
+	if err != nil || active != 2 || revoked != 0 {
+		t.Fatalf("initial snapshot active=%d revoked=%d err=%v", active, revoked, err)
+	}
+	if changed, err := store.RevokeOwnSession(ctx, secondAdmin, ids[1], now); err != nil || !changed {
+		t.Fatalf("revoke = %v/%v", changed, err)
+	}
+	active, revoked, err = store.SessionMetricSnapshot(ctx, now)
+	if err != nil || active != 1 || revoked != 1 {
+		t.Fatalf("revoked snapshot active=%d revoked=%d err=%v", active, revoked, err)
+	}
+}
+
 func TestAuthenticationResolveUsesCurrentRolesAndIgnoresIllegalOrphans(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)

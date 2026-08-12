@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSessionTokenGenerationExposureAndDigest(t *testing.T) {
@@ -92,7 +93,8 @@ func TestOneTimeTokenBindsPurposeContextAndKeyVersion(t *testing.T) {
 	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
 	previousValue, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
 	previous := &previousValue
-	codec, err := NewOneTimeTokenCodec(current, previous, bytes.NewReader(bytes.Repeat([]byte{0x44}, TokenBytes)))
+	codec, err := NewOneTimeTokenCodec(current, previous, bytes.NewReader(bytes.Repeat([]byte{0x44}, TokenBytes)),
+		WithPreviousKeyAcceptanceUntil(time.Unix(1, 0), func() time.Time { return time.Unix(0, 0) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +123,8 @@ func TestOneTimeTokenBindsPurposeContextAndKeyVersion(t *testing.T) {
 func TestOneTimeTokenReconstructsDeterministicallyFromPersistedState(t *testing.T) {
 	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
 	previous, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
-	codec, err := NewOneTimeTokenCodec(current, &previous, nil)
+	codec, err := NewOneTimeTokenCodec(current, &previous, nil,
+		WithPreviousKeyAcceptanceUntil(time.Unix(1, 0), func() time.Time { return time.Unix(0, 0) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +201,8 @@ func TestOneTimeTokenCodecAcceptsPreviousKeyAndRejectsUnknownOrTampered(t *testi
 	oldCodec, _ := NewOneTimeTokenCodec(oldKey, nil, bytes.NewReader(bytes.Repeat([]byte{0x33}, TokenBytes)))
 	oldToken, _ := oldCodec.Issue("activation", "admin-1")
 	newKey, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
-	rotated, _ := NewOneTimeTokenCodec(newKey, &oldKey, bytes.NewReader(bytes.Repeat([]byte{0x55}, TokenBytes)))
+	rotated, _ := NewOneTimeTokenCodec(newKey, &oldKey, bytes.NewReader(bytes.Repeat([]byte{0x55}, TokenBytes)),
+		WithPreviousKeyAcceptanceUntil(time.Unix(1, 0), func() time.Time { return time.Unix(0, 0) }))
 	if !rotated.Verify(oldToken, "activation", "admin-1") {
 		t.Fatal("previous-key token rejected")
 	}
@@ -214,6 +218,52 @@ func TestOneTimeTokenCodecAcceptsPreviousKeyAndRejectsUnknownOrTampered(t *testi
 	}
 	if rotated.Verify(tampered, "activation", "admin-1") {
 		t.Fatal("tampered MAC accepted")
+	}
+}
+
+func TestOneTimeTokenCodecPreviousKeyHasAbsoluteHardDeadline(t *testing.T) {
+	currentKey, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	previousKey, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
+	oldCodec, _ := NewOneTimeTokenCodec(previousKey, nil, bytes.NewReader(bytes.Repeat([]byte{0x33}, TokenBytes)))
+	previousToken, _ := oldCodec.Issue("activation", "admin-1")
+	deadline := time.Date(2026, 8, 13, 4, 0, 0, 0, time.UTC)
+	now := deadline.Add(-time.Nanosecond)
+	codec, err := NewOneTimeTokenCodec(currentKey, &previousKey, bytes.NewReader(bytes.Repeat([]byte{0x44}, TokenBytes)),
+		WithPreviousKeyAcceptanceUntil(deadline, func() time.Time { return now }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentToken, _ := codec.Issue("activation", "admin-1")
+	if !codec.Verify(previousToken, "activation", "admin-1") || !codec.Verify(currentToken, "activation", "admin-1") {
+		t.Fatal("valid current or previous token rejected before cutoff")
+	}
+	now = deadline
+	if codec.Verify(previousToken, "activation", "admin-1") {
+		t.Fatal("previous token accepted at the absolute cutoff")
+	}
+	if !codec.Verify(currentToken, "activation", "admin-1") {
+		t.Fatal("current token rejected after previous-key cutoff")
+	}
+	restarted, err := NewOneTimeTokenCodec(currentKey, &previousKey, nil,
+		WithPreviousKeyAcceptanceUntil(deadline, func() time.Time { return deadline.Add(time.Minute) }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restarted.Verify(previousToken, "activation", "admin-1") {
+		t.Fatal("restart extended the previous-key acceptance deadline")
+	}
+}
+
+func TestOneTimeTokenCodecRequiresDeadlineForPreviousKey(t *testing.T) {
+	currentKey, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	previousKey, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
+	if _, err := NewOneTimeTokenCodec(currentKey, &previousKey, nil); err == nil {
+		t.Fatal("codec accepted a previous key without a hard deadline")
+	}
+	now := time.Date(2026, 8, 13, 4, 0, 0, 0, time.UTC)
+	if _, err := NewOneTimeTokenCodec(currentKey, &previousKey, nil,
+		WithPreviousKeyAcceptanceUntil(now.Add(30*time.Minute+time.Nanosecond), func() time.Time { return now })); err == nil {
+		t.Fatal("codec accepted a previous-key window longer than 30 minutes")
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,6 +46,9 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	if _, err := bootstrapApplication.Run(ctx, identityapp.BootstrapCommand{Email: "system@example.test", DisplayName: "System Operator", Password: initialPassword, Metadata: identityapp.RequestMetadata{RequestID: "bootstrap-system"}}); err != nil {
 		t.Fatal(err)
 	}
+	previousBearer := adminE2ESeedActivation(t, ctx, info.Pool, "previous@example.test", 1, 4, 'p')
+	expiredPreviousBearer := adminE2ESeedActivation(t, ctx, info.Pool, "expired-previous@example.test", 1, 4, 'q')
+	currentAfterCutoffBearer := adminE2ESeedActivation(t, ctx, info.Pool, "current-after-cutoff@example.test", 2, 2, 'r')
 
 	var applicationLogs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&applicationLogs, nil))
@@ -54,6 +58,24 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = api.Close(context.Background()) })
 	server := middleware.RequestID(api.Business.Handler)
+	previousActivation := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/activate", `{"token":`+adminE2EJSON(previousBearer)+`,"password":"Previous key password 2026!"}`, nil)
+	if previousActivation.Code != http.StatusOK {
+		t.Fatalf("previous-key production activation=%d %s", previousActivation.Code, previousActivation.Body.String())
+	}
+	expiredAPI, err := bootstrap.BuildAPI(ctx, adminE2EBaseConfig(info.DSN), adminE2EConfigWithPreviousDeadline(t, time.Now().UTC().Add(-time.Minute)), logger)
+	if err != nil {
+		t.Fatalf("BuildAPI with expired previous deadline: %v", err)
+	}
+	expiredServer := middleware.RequestID(expiredAPI.Business.Handler)
+	expiredActivation := adminE2ERequest(expiredServer, http.MethodPost, "/api/admin/v1/auth/activate", `{"token":`+adminE2EJSON(expiredPreviousBearer)+`,"password":"Expired previous password 2026!"}`, nil)
+	if expiredActivation.Code != http.StatusUnauthorized || adminE2EProblemCode(t, expiredActivation) != "ONE_TIME_TOKEN_INVALID" {
+		t.Fatalf("expired previous-key activation=%d %s", expiredActivation.Code, expiredActivation.Body.String())
+	}
+	currentAfterCutoff := adminE2ERequest(expiredServer, http.MethodPost, "/api/admin/v1/auth/activate", `{"token":`+adminE2EJSON(currentAfterCutoffBearer)+`,"password":"Current after cutoff 2026!"}`, nil)
+	_ = expiredAPI.Close(context.Background())
+	if currentAfterCutoff.Code != http.StatusOK {
+		t.Fatalf("current-key activation after previous cutoff=%d %s", currentAfterCutoff.Code, currentAfterCutoff.Body.String())
+	}
 
 	login := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"system@example.test","password":"Bootstrap password 2026!"}`, nil)
 	if login.Code != http.StatusOK {
@@ -211,12 +233,15 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	databaseObservables := adminE2EDatabaseObservables(t, ctx, info.Pool)
 	observableCorpus := applicationLogs.String() + metrics.Body.String() + databaseObservables
 	for label, sensitive := range map[string]string{
-		"bootstrap password":   "Bootstrap password 2026!",
-		"activation token":     *grant.Activation.Token,
-		"reader password":      "Reader password 2026!",
-		"reset token":          *resetGrant.Token,
-		"replacement password": resetPassword,
-		"session bearer":       strings.TrimPrefix(readerCookie, "admin_session="),
+		"bootstrap password":     "Bootstrap password 2026!",
+		"activation token":       *grant.Activation.Token,
+		"previous token":         previousBearer,
+		"expired previous token": expiredPreviousBearer,
+		"current cutoff token":   currentAfterCutoffBearer,
+		"reader password":        "Reader password 2026!",
+		"reset token":            *resetGrant.Token,
+		"replacement password":   resetPassword,
+		"session bearer":         strings.TrimPrefix(readerCookie, "admin_session="),
 	} {
 		if sensitive != "" && strings.Contains(observableCorpus, sensitive) {
 			t.Fatalf("%s leaked into persistent/log/metric observables", label)
@@ -298,32 +323,190 @@ func TestAdminIdentitySecurity(t *testing.T) {
 	var session generated.AdminSessionView
 	adminE2EDecode(t, login, &session)
 	cookie := adminE2ECookiePair(login.Header().Get("Set-Cookie"))
-	for name, headers := range map[string]map[string]string{
-		"wrong origin":  {"Cookie": cookie, "Origin": "http://evil.test", "X-CSRF-Token": session.CsrfToken, "Content-Type": "application/json", "Idempotency-Key": "security-wrong-origin"},
-		"missing csrf":  {"Cookie": cookie, "Content-Type": "application/json", "Idempotency-Key": "security-no-csrf"},
-		"quoted cookie": {"Cookie": strings.Replace(cookie, "=", "=\"", 1) + "\""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			response := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"no_effect","name":"No Effect","permissionCodes":[]}`, headers)
-			if response.Code != http.StatusForbidden && response.Code != http.StatusUnauthorized {
-				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	roleBody := `{"code":"no_effect","name":"No Effect","permissionCodes":[]}`
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		body        string
+		headers     map[string]string
+		mutate      func(*http.Request)
+		status      int
+		code        string
+		clearCookie bool
+	}{
+		{"host mismatch", http.MethodGet, "/api/admin/v1/permissions", "", map[string]string{"Cookie": cookie}, func(r *http.Request) { r.Host = "evil.test" }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"wrong origin", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-origin"), func(r *http.Request) { r.Header.Set("Origin", "http://evil.test") }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"duplicate origin", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-origin-duplicate"), func(r *http.Request) { r.Header.Add("Origin", adminOrigin) }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"origin trailing slash", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-origin-slash"), func(r *http.Request) { r.Header.Set("Origin", adminOrigin+"/") }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"source absent", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-source-absent"), func(r *http.Request) { r.Header.Del("Origin") }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"fetch cross site", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-fetch-cross"), func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"fetch duplicate", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, session.CsrfToken, "security-fetch-duplicate"), func(r *http.Request) { r.Header.Add("Sec-Fetch-Site", "same-origin") }, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"missing csrf", http.MethodPost, "/api/admin/v1/roles", roleBody, map[string]string{"Cookie": cookie, "Idempotency-Key": "security-no-csrf"}, nil, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"wrong csrf", http.MethodPost, "/api/admin/v1/roles", roleBody, adminE2EHeaders(cookie, "v1.invalid", "security-wrong-csrf"), nil, 403, "REQUEST_ORIGIN_REJECTED", false},
+		{"malformed cookie", http.MethodGet, "/api/admin/v1/permissions", "", map[string]string{"Cookie": "travel_china_admin_session=not_base64"}, nil, 401, "SESSION_INVALID", true},
+		{"duplicate cookie", http.MethodGet, "/api/admin/v1/permissions", "", map[string]string{"Cookie": cookie + "; " + cookie}, nil, 401, "SESSION_INVALID", true},
+		{"quoted cookie", http.MethodGet, "/api/admin/v1/permissions", "", map[string]string{"Cookie": strings.Replace(cookie, "=", "=\"", 1) + "\""}, nil, 401, "SESSION_INVALID", true},
+		{"login missing content type", http.MethodPost, "/api/admin/v1/auth/login", `{"email":"security@example.test","password":"Security password 2026!"}`, nil, func(r *http.Request) { r.Header.Del("Content-Type") }, 400, "INVALID_REQUEST", false},
+		{"login wrong content type", http.MethodPost, "/api/admin/v1/auth/login", `{"email":"security@example.test","password":"Security password 2026!"}`, nil, func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }, 400, "INVALID_REQUEST", false},
+		{"login declared body over cap", http.MethodPost, "/api/admin/v1/auth/login", `{"email":"security@example.test","password":"Security password 2026!"}`, nil, func(r *http.Request) { r.ContentLength = 16<<10 + 1 }, 400, "INVALID_REQUEST", false},
+		{"login streamed body over cap", http.MethodPost, "/api/admin/v1/auth/login", `{"email":"security@example.test","password":"Security password 2026!"}` + strings.Repeat(" ", 16<<10), nil, func(r *http.Request) { r.ContentLength = -1 }, 400, "INVALID_REQUEST", false},
+		{"malformed management cursor", http.MethodGet, "/api/admin/v1/permissions?cursor=not-a-cursor", "", map[string]string{"Cookie": cookie}, nil, 400, "CURSOR_INVALID", false},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			response := adminE2EMutatedRequest(server, testCase.method, testCase.path, testCase.body, testCase.headers, testCase.mutate)
+			if response.Code != testCase.status || adminE2EProblemCode(t, response) != testCase.code {
+				t.Fatalf("response=%d code=%s body=%s", response.Code, adminE2EProblemCode(t, response), response.Body.String())
+			}
+			cleared := strings.Contains(response.Header().Get("Set-Cookie"), "Max-Age=0")
+			if cleared != testCase.clearCookie {
+				t.Fatalf("Set-Cookie=%q clear=%v", response.Header().Get("Set-Cookie"), testCase.clearCookie)
 			}
 		})
 	}
+
+	permissionRole := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"security_reader","name":"Security Reader","permissionCodes":["content.poi.read"]}`, adminE2EHeaders(cookie, session.CsrfToken, "security-role-reader"))
+	if permissionRole.Code != http.StatusCreated {
+		t.Fatalf("permission fixture role=%d %s", permissionRole.Code, permissionRole.Body.String())
+	}
+	var permissionRoleBody generated.Role
+	adminE2EDecode(t, permissionRole, &permissionRoleBody)
+	readerGrant := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/admins", `{"email":"security-reader@example.test","displayName":"Security Reader","roleIds":["`+permissionRoleBody.Id.String()+`"]}`, adminE2EHeaders(cookie, session.CsrfToken, "security-reader-create"))
+	if readerGrant.Code != http.StatusCreated {
+		t.Fatalf("reader grant=%d %s", readerGrant.Code, readerGrant.Body.String())
+	}
+	var reader generated.AdminWithOneTimeToken
+	adminE2EDecode(t, readerGrant, &reader)
+	if reader.Activation.Token == nil {
+		t.Fatal("reader activation token missing")
+	}
+	activation := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/activate", `{"token":`+adminE2EJSON(*reader.Activation.Token)+`,"password":"Security reader 2026!"}`, nil)
+	if activation.Code != http.StatusOK {
+		t.Fatalf("reader activate=%d %s", activation.Code, activation.Body.String())
+	}
+	readerLogin := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"security-reader@example.test","password":"Security reader 2026!"}`, nil)
+	if readerLogin.Code != http.StatusOK {
+		t.Fatalf("reader login=%d %s", readerLogin.Code, readerLogin.Body.String())
+	}
+	var readerSession generated.AdminSessionView
+	adminE2EDecode(t, readerLogin, &readerSession)
+	readerCookie := adminE2ECookiePair(readerLogin.Header().Get("Set-Cookie"))
+	denied := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"permission_no_effect","name":"Permission No Effect","permissionCodes":[]}`, adminE2EHeaders(readerCookie, readerSession.CsrfToken, "security-permission-denied"))
+	if denied.Code != http.StatusForbidden || adminE2EProblemCode(t, denied) != "PERMISSION_DENIED" {
+		t.Fatalf("missing permission=%d %s", denied.Code, denied.Body.String())
+	}
 	var count int
-	if err := info.Pool.QueryRow(ctx, `SELECT count(*) FROM identity.roles WHERE code='no_effect'`).Scan(&count); err != nil || count != 0 {
+	if err := info.Pool.QueryRow(ctx, `SELECT count(*) FROM identity.roles WHERE code IN ('no_effect','permission_no_effect')`).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("rejected request side effect count=%d err=%v", count, err)
+	}
+}
+
+func TestAdminIdentitySecurityConcurrentLastSystemAdministrator(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	info := migratedAndSeededPOIPool(t, ctx)
+	hasher, _ := password.NewHasher(password.WithConcurrency(1))
+	store := identitypostgres.NewStore(info.Pool)
+	bootstrapApp, _ := identityapp.NewBootstrap(store, hasher, time.Now, uuid.New)
+	firstPassword := "First system password 2026!"
+	firstSecret, _ := secret.NewPassword(firstPassword)
+	first, err := bootstrapApp.Run(ctx, identityapp.BootstrapCommand{Email: "first-system@example.test", DisplayName: "First System", Password: firstSecret, Metadata: identityapp.RequestMetadata{RequestID: "bootstrap-first-system"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondID := uuid.New()
+	secondPassword := "Second system password 2026!"
+	secondHash, _ := hasher.Hash(secondPassword)
+	now := time.Now().UTC()
+	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,activated_at,created_at,updated_at) VALUES($1,'second-system@example.test','second-system@example.test','Second System','active',$2,$2,$2)`, secondID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_password_credentials(id,admin_id,password_hash,password_changed_at,created_at,updated_at) VALUES($1,$2,$3,$4,$4,$4)`, uuid.New(), secondID, secondHash, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id,assigned_at) VALUES($1,'10000000-0000-4000-8000-000000000001',$1,$2)`, secondID, now); err != nil {
+		t.Fatal(err)
+	}
+	api, err := bootstrap.BuildAPI(ctx, adminE2EBaseConfig(info.DSN), adminE2EConfig(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = api.Close(context.Background()) })
+	server := middleware.RequestID(api.Business.Handler)
+	actors := []struct {
+		id       uuid.UUID
+		email    string
+		password string
+	}{{first.ID, "first-system@example.test", firstPassword}, {secondID, "second-system@example.test", secondPassword}}
+	responses := make(chan *httptest.ResponseRecorder, len(actors))
+	var wait sync.WaitGroup
+	for index, actor := range actors {
+		login := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":`+adminE2EJSON(actor.email)+`,"password":`+adminE2EJSON(actor.password)+`}`, nil)
+		var view generated.AdminSessionView
+		adminE2EDecode(t, login, &view)
+		cookie := adminE2ECookiePair(login.Header().Get("Set-Cookie"))
+		wait.Add(1)
+		go func(index int, actor struct {
+			id              uuid.UUID
+			email, password string
+		}, cookie, csrf string) {
+			defer wait.Done()
+			responses <- adminE2ERequest(server, http.MethodPost, "/api/admin/v1/admins/"+actor.id.String()+"/disable", `{"version":1}`, adminE2EHeaders(cookie, csrf, "concurrent-disable-"+adminE2EJSON(index)))
+		}(index, actor, cookie, view.CsrfToken)
+	}
+	wait.Wait()
+	close(responses)
+	statuses := map[int]int{}
+	for response := range responses {
+		statuses[response.Code]++
+		if response.Code == http.StatusConflict && adminE2EProblemCode(t, response) != "LAST_SYSTEM_ADMIN_REQUIRED" {
+			t.Fatalf("conflict mapping=%s", response.Body.String())
+		}
+	}
+	if statuses[http.StatusOK] != 1 || statuses[http.StatusConflict] != 1 {
+		t.Fatalf("concurrent statuses=%v", statuses)
+	}
+	var holders int
+	if err := info.Pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_accounts a JOIN identity.admin_role_assignments ar ON ar.admin_id=a.id JOIN identity.roles r ON r.id=ar.role_id WHERE a.status='active' AND r.kind='system_administrator' AND r.status='active'`).Scan(&holders); err != nil || holders != 1 {
+		t.Fatalf("effective holders=%d err=%v", holders, err)
 	}
 }
 
 func adminE2EConfig(t *testing.T) bootstrap.AdminConfig {
 	t.Helper()
-	values := map[string]string{"ADMIN_PUBLIC_ORIGIN": adminOrigin, "ADMIN_CSRF_HMAC_KEY": adminE2EKey(1), "ADMIN_ONE_TIME_TOKEN_HMAC_KEY": adminE2EKey(2), "ADMIN_ONE_TIME_TOKEN_KEY_VERSION": "1", "ADMIN_SECURITY_FINGERPRINT_KEY": adminE2EKey(3), "ADMIN_PASSWORD_HASH_CONCURRENCY": "1"}
+	return adminE2EConfigWithPreviousDeadline(t, time.Now().UTC().Add(20*time.Minute))
+}
+func adminE2EConfigWithPreviousDeadline(t *testing.T, deadline time.Time) bootstrap.AdminConfig {
+	t.Helper()
+	values := map[string]string{"ADMIN_PUBLIC_ORIGIN": adminOrigin, "ADMIN_CSRF_HMAC_KEY": adminE2EKey(1), "ADMIN_ONE_TIME_TOKEN_HMAC_KEY": adminE2EKey(2), "ADMIN_ONE_TIME_TOKEN_KEY_VERSION": "2", "ADMIN_SECURITY_FINGERPRINT_KEY": adminE2EKey(3), "ADMIN_PASSWORD_HASH_CONCURRENCY": "1", "ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY": adminE2EKey(4), "ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION": "1", "ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL": deadline.UTC().Format(time.RFC3339Nano)}
 	cfg, err := bootstrap.LoadAdminConfig("test", func(k string) (string, bool) { v, ok := values[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
 	return cfg
+}
+
+func adminE2ESeedActivation(t *testing.T, ctx context.Context, pool *pgxpool.Pool, email string, keyVersion uint32, keyByte, random byte) string {
+	t.Helper()
+	adminID := uuid.New()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	key, _ := secret.NewKey(keyVersion, bytes.Repeat([]byte{keyByte}, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, strings.NewReader(strings.Repeat(string(random), secret.TokenBytes)))
+	issuanceContext := adminID.String() + "|previous-key-composition"
+	token, err := codec.Issue("activation", issuanceContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idempotency := [32]byte{random}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,created_at,updated_at) VALUES($1,$2,$2,'Previous Key Operator','invited',$3,$3)`, adminID, email, now); err != nil {
+		t.Fatal(err)
+	}
+	digest := token.Digest()
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context) VALUES($1,$2,'activation',$3,$4,$5,$6,$7,$8,$9)`, uuid.New(), adminID, keyVersion, token.TokenID(), digest[:], idempotency[:], now, now.Add(30*time.Minute), issuanceContext); err != nil {
+		t.Fatal(err)
+	}
+	return token.Expose()
 }
 func adminE2EKey(value byte) string {
 	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{value}, 32))
@@ -339,6 +522,9 @@ func adminE2EHeaders(cookie, csrf, idempotency string) map[string]string {
 	return headers
 }
 func adminE2ERequest(handler http.Handler, method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
+	return adminE2EMutatedRequest(handler, method, path, body, headers, nil)
+}
+func adminE2EMutatedRequest(handler http.Handler, method, path, body string, headers map[string]string, mutate func(*http.Request)) *httptest.ResponseRecorder {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
@@ -353,9 +539,22 @@ func adminE2ERequest(handler http.Handler, method, path, body string, headers ma
 	for k, v := range headers {
 		request.Header.Set(k, v)
 	}
+	if mutate != nil {
+		mutate(request)
+	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
+}
+func adminE2EProblemCode(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	var problem struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("decode problem: %v body=%s", err, response.Body.String())
+	}
+	return problem.Code
 }
 func adminE2EDecode(t *testing.T, response *httptest.ResponseRecorder, target any) {
 	t.Helper()

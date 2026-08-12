@@ -27,17 +27,22 @@ const (
 // AdminConfig is loaded only by cmd/api. Its key material remains private and
 // each consumer receives a purpose-specific copy or derived subkey.
 type AdminConfig struct {
-	PublicOrigin            string
-	Cookie                  httpsecurity.CookiePolicy
-	PasswordHashConcurrency int
-	OneTimeTokenCurrent     secret.Key
-	OneTimeTokenPrevious    *secret.Key
+	PublicOrigin                    string
+	Cookie                          httpsecurity.CookiePolicy
+	PasswordHashConcurrency         int
+	OneTimeTokenCurrent             secret.Key
+	OneTimeTokenPrevious            *secret.Key
+	OneTimeTokenPreviousAcceptUntil time.Time
 
 	csrfKey        [adminKeyBytes]byte
 	fingerprintKey [adminKeyBytes]byte
 }
 
 func LoadAdminConfig(environment string, lookup func(string) (string, bool)) (AdminConfig, error) {
+	return loadAdminConfigAt(environment, lookup, time.Now().UTC())
+}
+
+func loadAdminConfigAt(environment string, lookup func(string) (string, bool), now time.Time) (AdminConfig, error) {
 	var config AdminConfig
 	origin, err := parseAdminOrigin(environment, adminValue(lookup, "ADMIN_PUBLIC_ORIGIN"))
 	if err != nil {
@@ -70,7 +75,7 @@ func LoadAdminConfig(environment string, lookup func(string) (string, bool)) (Ad
 	if err != nil {
 		return config, errors.New("ADMIN_ONE_TIME_TOKEN_HMAC_KEY is invalid")
 	}
-	previous, err := loadPreviousOneTimeKey(lookup, version)
+	previous, previousAcceptUntil, err := loadPreviousOneTimeKey(lookup, version, now)
 	if err != nil {
 		return config, err
 	}
@@ -87,6 +92,7 @@ func LoadAdminConfig(environment string, lookup func(string) (string, bool)) (Ad
 	config.PasswordHashConcurrency = concurrency
 	config.OneTimeTokenCurrent = current
 	config.OneTimeTokenPrevious = previous
+	config.OneTimeTokenPreviousAcceptUntil = previousAcceptUntil
 	config.csrfKey = csrf
 	config.fingerprintKey = fingerprint
 	return config, nil
@@ -100,13 +106,30 @@ func parseAdminOrigin(environment, raw string) (string, error) {
 	if err != nil || parsed.IsAbs() == false || parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Path != "" || parsed.RawPath != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.Contains(parsed.Hostname(), "*") {
 		return "", errors.New("ADMIN_PUBLIC_ORIGIN must be an exact http(s) origin without userinfo, path, query, fragment, or wildcard")
 	}
+	hostname := parsed.Hostname()
+	port := parsed.Port()
+	canonicalHost := hostname
+	if strings.Contains(hostname, ":") {
+		canonicalHost = "[" + hostname + "]"
+	}
+	if port != "" {
+		numericPort, parseErr := strconv.Atoi(port)
+		if parseErr != nil || numericPort < 1 || numericPort > 65535 || strconv.Itoa(numericPort) != port {
+			return "", errors.New("ADMIN_PUBLIC_ORIGIN host or port is not canonical")
+		}
+		canonicalHost = net.JoinHostPort(hostname, port)
+	}
+	canonical := parsed.Scheme + "://" + canonicalHost
+	if hostname != strings.ToLower(hostname) || raw != canonical {
+		return "", errors.New("ADMIN_PUBLIC_ORIGIN host or port is not canonical")
+	}
 	switch environment {
 	case "production", "staging":
 		if parsed.Scheme != "https" {
 			return "", errors.New("ADMIN_PUBLIC_ORIGIN must use HTTPS in staging and production")
 		}
 	case "development", "test":
-		host := parsed.Hostname()
+		host := hostname
 		ip := net.ParseIP(host)
 		if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 			return "", errors.New("ADMIN_PUBLIC_ORIGIN must use localhost or a loopback address in development and test")
@@ -128,39 +151,39 @@ func decodeAdminKey(lookup func(string) (string, bool), name string) ([adminKeyB
 	return key, nil
 }
 
-func loadPreviousOneTimeKey(lookup func(string) (string, bool), currentVersion uint32) (*secret.Key, error) {
+func loadPreviousOneTimeKey(lookup func(string) (string, bool), currentVersion uint32, now time.Time) (*secret.Key, time.Time, error) {
 	rawKey := adminValue(lookup, "ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY")
 	rawVersion := adminValue(lookup, "ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION")
-	rawWindow := adminValue(lookup, "ADMIN_ONE_TIME_TOKEN_ROTATION_WINDOW")
+	rawDeadline := adminValue(lookup, "ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL")
 	count := 0
-	for _, value := range []string{rawKey, rawVersion, rawWindow} {
+	for _, value := range []string{rawKey, rawVersion, rawDeadline} {
 		if value != "" {
 			count++
 		}
 	}
 	if count == 0 {
-		return nil, nil
+		return nil, time.Time{}, nil
 	}
 	if count != 3 {
-		return nil, errors.New("ADMIN one-time-token previous key, version, and rotation window must be configured together")
+		return nil, time.Time{}, errors.New("ADMIN one-time-token previous key, version, and absolute acceptance deadline must be configured together")
 	}
 	previousBytes, err := decodeAdminKey(lookup, "ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY")
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	version64, parseErr := strconv.ParseUint(rawVersion, 10, 32)
 	if parseErr != nil || version64 == 0 || uint32(version64) == currentVersion {
-		return nil, errors.New("ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION must be positive and differ from current version")
+		return nil, time.Time{}, errors.New("ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION must be positive and differ from current version")
 	}
-	window, parseErr := time.ParseDuration(rawWindow)
-	if parseErr != nil || window <= 0 || window > maxOneTimeRotationWindow {
-		return nil, errors.New("ADMIN_ONE_TIME_TOKEN_ROTATION_WINDOW must be positive and no more than 30m")
+	deadline, parseErr := time.Parse(time.RFC3339Nano, rawDeadline)
+	if parseErr != nil || deadline.Location() != time.UTC || deadline.After(now.Add(maxOneTimeRotationWindow)) {
+		return nil, time.Time{}, errors.New("ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL must be an absolute UTC timestamp no more than 30m in the future")
 	}
 	previous, err := secret.NewKey(uint32(version64), previousBytes[:])
 	if err != nil {
-		return nil, errors.New("ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY is invalid")
+		return nil, time.Time{}, errors.New("ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY is invalid")
 	}
-	return &previous, nil
+	return &previous, deadline, nil
 }
 
 func positiveAdminVersion(lookup func(string) (string, bool), name string) (uint32, error) {

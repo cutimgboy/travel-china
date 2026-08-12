@@ -5,22 +5,24 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadAdminConfigValidatesOriginIndependentKeysAndRotation(t *testing.T) {
 	t.Parallel()
+	now := time.Date(2026, 8, 13, 4, 0, 0, 0, time.UTC)
 	base := map[string]string{
-		"ADMIN_PUBLIC_ORIGIN":                   "https://admin.example.test",
-		"ADMIN_CSRF_HMAC_KEY":                   encodedAdminKey(1),
-		"ADMIN_ONE_TIME_TOKEN_HMAC_KEY":         encodedAdminKey(2),
-		"ADMIN_ONE_TIME_TOKEN_KEY_VERSION":      "2",
-		"ADMIN_SECURITY_FINGERPRINT_KEY":        encodedAdminKey(3),
-		"ADMIN_PASSWORD_HASH_CONCURRENCY":       "4",
-		"ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY":     encodedAdminKey(4),
-		"ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION": "1",
-		"ADMIN_ONE_TIME_TOKEN_ROTATION_WINDOW":  "30m",
+		"ADMIN_PUBLIC_ORIGIN":                        "https://admin.example.test",
+		"ADMIN_CSRF_HMAC_KEY":                        encodedAdminKey(1),
+		"ADMIN_ONE_TIME_TOKEN_HMAC_KEY":              encodedAdminKey(2),
+		"ADMIN_ONE_TIME_TOKEN_KEY_VERSION":           "2",
+		"ADMIN_SECURITY_FINGERPRINT_KEY":             encodedAdminKey(3),
+		"ADMIN_PASSWORD_HASH_CONCURRENCY":            "4",
+		"ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY":          encodedAdminKey(4),
+		"ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION":      "1",
+		"ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL": now.Add(30 * time.Minute).Format(time.RFC3339),
 	}
-	config, err := LoadAdminConfig("production", mapLookup(base))
+	config, err := loadAdminConfigAt("production", mapLookup(base), now)
 	if err != nil {
 		t.Fatalf("LoadAdminConfig: %v", err)
 	}
@@ -32,6 +34,9 @@ func TestLoadAdminConfigValidatesOriginIndependentKeysAndRotation(t *testing.T) 
 	}
 	if config.OneTimeTokenPrevious == nil || config.OneTimeTokenPrevious.Version() != 1 || config.OneTimeTokenCurrent.Version() != 2 {
 		t.Fatal("one-time token rotation keys were not retained")
+	}
+	if !config.OneTimeTokenPreviousAcceptUntil.Equal(now.Add(30 * time.Minute)) {
+		t.Fatalf("previous-key deadline = %v", config.OneTimeTokenPreviousAcceptUntil)
 	}
 	session, management := config.CursorKeys()
 	againSession, againManagement := config.CursorKeys()
@@ -66,7 +71,8 @@ func TestLoadAdminConfigRejectsUnsafeInputsWithoutEchoingSecrets(t *testing.T) {
 		"wildcard":         func(env map[string]string) { env["ADMIN_PUBLIC_ORIGIN"] = "https://*.example.test" },
 		"partial rotation": func(env map[string]string) { env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY"] = encodedAdminKey(4) },
 		"long rotation": func(env map[string]string) {
-			env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY"], env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION"], env["ADMIN_ONE_TIME_TOKEN_ROTATION_WINDOW"] = encodedAdminKey(4), "2", "31m"
+			now := time.Now().UTC()
+			env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_KEY"], env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_VERSION"], env["ADMIN_ONE_TIME_TOKEN_PREVIOUS_ACCEPT_UNTIL"] = encodedAdminKey(4), "2", now.Add(31*time.Minute).Format(time.RFC3339Nano)
 		},
 		"zero concurrency": func(env map[string]string) { env["ADMIN_PASSWORD_HASH_CONCURRENCY"] = "0" },
 		"huge concurrency": func(env map[string]string) { env["ADMIN_PASSWORD_HASH_CONCURRENCY"] = "17" },
@@ -104,6 +110,22 @@ func TestLoadAdminConfigDevelopmentRequiresLocalHTTPOrigin(t *testing.T) {
 	env["ADMIN_PUBLIC_ORIGIN"] = "http://admin.example.test"
 	if _, err := LoadAdminConfig("development", mapLookup(env)); err == nil {
 		t.Fatal("development accepted non-local HTTP origin")
+	}
+}
+
+func TestParseAdminOriginRejectsNonCanonicalHostAndPort(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{
+		"https://admin.example.test:",
+		"https://ADMIN.example.test",
+		"https://admin.example.test:0443",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+			if _, err := parseAdminOrigin("production", raw); err == nil {
+				t.Fatalf("parseAdminOrigin accepted noncanonical origin %q", raw)
+			}
+		})
 	}
 }
 
