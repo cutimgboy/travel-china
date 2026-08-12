@@ -1,6 +1,6 @@
 # 装配生产 Admin IAM 并完成端到端验收
 
-Status: claimed
+Status: resolved
 
 Type: deploy
 
@@ -35,4 +35,4 @@ Blocked by: 07
 
 ## Answer
 
-待实现、验证并封存后填写。
+已完成生产 Admin IAM 装配：API 独立加载并严格校验 Admin 配置，真实 PostgreSQL authentication/authorization/administration、HTTP Security 与 POI 细权限已接入；启动和 `/readyz` 会验证权限目录及受保护内置角色。严格 Cookie、一次性 bearer OpenAPI 约束、有界 metrics、真实 HTTP/PostgreSQL bootstrap→登录→POI→RBAC→激活→Session 撤销→重置→登出流程、Nginx 三条认证路径限流和运行手册均已实现。完整生成、SQLC、migration up/down/up、无外键、race/vet/build、Nginx 与 trace Git 门禁通过。

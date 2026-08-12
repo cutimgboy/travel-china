@@ -8,7 +8,7 @@
   "title": "装配生产 Admin IAM 并完成端到端验收",
   "summary": "以显式 Admin 配置装配真实 PostgreSQL identity 栈，执行启动完整性检查、严格 HTTP 安全、受控指标、真实端到端和部署验收。",
   "taskType": "deploy",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "security", "bootstrap", "integration", "deploy"],
   "source": {
@@ -68,7 +68,7 @@
     {"id":"STEP-004","title":"指标 RED/GREEN","description":"Test and implement bounded identity observability without arbitrary labels.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/identity/observability"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-003"],"status":"completed"},
     {"id":"STEP-005","title":"真实端到端 RED/GREEN","description":"Exercise real migration, stores, applications, Router/HTTP and PostgreSQL through the approved identity/POI/security flow.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/tests/integration"],"requirementIds":["REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-002","AC-003","AC-004","AC-005"],"status":"completed"},
     {"id":"STEP-006","title":"部署与运行手册","description":"Add exact Nginx limiting, local configuration examples and the linked operations runbook.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":["deploy/nginx","deploy/compose/backend.yaml",".env.example","docs/runbooks/admin-iam.md","docs/README.md"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-006","AC-007"],"status":"completed"},
-    {"id":"STEP-007","title":"验证并封存","description":"Run all fresh gates and security scans, commit implementation, compact the result and close trace separately.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-wire-production-admin-iam-and-verify-end-to-end",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"in-progress"}
+    {"id":"STEP-007","title":"验证并封存","description":"Run all fresh gates and security scans, commit implementation, compact the result and close trace separately.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-wire-production-admin-iam-and-verify-end-to-end",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"completed"}
   ]},
   "constraints": [
     "No fourth deployment secret; Worker, migrate and shared LoadConfig stay independent of Admin secrets.",
@@ -80,5 +80,5 @@
   "dependencies": {"tasks": ["admin-iam/07-implement-admin-rbac-operations-and-controls"]},
   "approval": {"mode":"auto","status":"approved","reason":"Ticket 08 is ready-for-agent, Ticket 07 is closed at HEAD, and this contract exactly preserves the approved final assembly and acceptance scope.","approvedAt":"2026-08-12T17:37:36Z"},
   "execution": {"baseCommit":"a1fdccb65dcae86b0de1b1717ec73bc778d46997","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-12T17:37:36Z","updatedAt":"2026-08-12T18:54:21Z","startedAt":"2026-08-12T17:37:36Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-12T17:37:36Z","updatedAt":"2026-08-12T19:04:00Z","startedAt":"2026-08-12T17:37:36Z","closedAt":"2026-08-12T19:04:00Z"}
 }
