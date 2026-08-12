@@ -342,6 +342,20 @@ func listDictionariesProblem(ctx context.Context, err error) generated.ListPoiDi
 	return generated.ListPoiDictionaries400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
 }
 
+func editorReferencesProblem(ctx context.Context, err error) generated.ListPoiEditorReferencesResponseObject {
+	status, p := problem(requestIDFromContext(ctx), err)
+	if errors.Is(err, ErrUnauthorized) {
+		return generated.ListPoiEditorReferences401ApplicationProblemPlusJSONResponse(p)
+	}
+	if status == http.StatusForbidden {
+		return generated.ListPoiEditorReferences403ApplicationProblemPlusJSONResponse(p)
+	}
+	if cursorDomainError(err) {
+		return generated.ListPoiEditorReferences400ApplicationProblemPlusJSONResponse{ApiErrorApplicationProblemPlusJSONResponse: generated.ApiErrorApplicationProblemPlusJSONResponse(p)}
+	}
+	return generated.ListPoiEditorReferences500ApplicationProblemPlusJSONResponse(p)
+}
+
 func cursorDomainError(err error) bool {
 	var domain *poi.DomainError
 	return errors.As(err, &domain) && domain.Code == poi.CodeFieldInvalid && domain.Field == "cursor"

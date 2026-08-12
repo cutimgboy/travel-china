@@ -44,3 +44,11 @@ if (( drift_detected )); then
   echo "generated API output drift detected; run ./scripts/generate-api.sh and commit the result" >&2
   exit 1
 fi
+
+# Regeneration must leave its handwritten consumers compilable from a cold Go
+# cache; otherwise a stale cache can hide an incompatible OpenAPI shape.
+(
+  cd backend
+  go clean -cache
+  go test -run '^$' ./internal/transport/http/adminapi
+)

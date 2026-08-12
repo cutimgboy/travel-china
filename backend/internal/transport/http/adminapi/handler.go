@@ -3,6 +3,7 @@ package adminapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,14 @@ func statusFromState(value json.RawMessage) *generated.PoiStatus {
 	}
 	status := generated.PoiStatus(state.Status)
 	return &status
+}
+
+func requiredStatusFromState(value json.RawMessage) (generated.PoiStatus, error) {
+	status := statusFromState(value)
+	if status == nil {
+		return "", fmt.Errorf("status log after state is missing a valid status")
+	}
+	return *status, nil
 }
 
 // Application is the narrow POI write boundary used by this transport.
@@ -402,7 +411,11 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	}
 	items := make([]generated.PoiStatusLogEntry, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = generated.PoiStatusLogEntry{Id: v.ID, PoiId: v.POIID, ActorName: v.ActorName, Action: string(v.Action), BeforeVersion: v.BeforeVersion, AfterVersion: v.AfterVersion, BeforeStatus: statusFromState(v.BeforeState), AfterStatus: statusFromState(v.AfterState), RequestId: v.RequestID, OccurredAt: v.OccurredAt}
+		afterStatus, err := requiredStatusFromState(v.AfterState)
+		if err != nil {
+			return nil, err
+		}
+		items[i] = generated.PoiStatusLogEntry{Id: v.ID, PoiId: v.POIID, ActorName: v.ActorName, Action: string(v.Action), BeforeVersion: v.BeforeVersion, AfterVersion: v.AfterVersion, BeforeStatus: statusFromState(v.BeforeState), AfterStatus: afterStatus, RequestId: v.RequestID, OccurredAt: v.OccurredAt}
 	}
 	response := generated.PoiStatusLogPage{Limit: limit(r.Params.Limit), Items: items}
 	if next := encodeStatusLogCursor(page.Next); next != "" {
@@ -414,18 +427,18 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 func (h *Handler) ListPoiEditorReferences(ctx context.Context, r generated.ListPoiEditorReferencesRequestObject) (generated.ListPoiEditorReferencesResponseObject, error) {
 	actor, err := h.actor(ctx, ActionRead)
 	if err != nil {
-		return listDictionariesProblem(ctx, err), nil
+		return editorReferencesProblem(ctx, err), nil
 	}
 	after, err := decodeEditorReferenceCursor(cursor(r.Params.Cursor))
 	if err != nil {
-		return listDictionariesProblem(ctx, err), nil
+		return editorReferencesProblem(ctx, err), nil
 	}
 	page, err := h.app.ListEditorReferences(ctx, actor, string(r.Params.Locale), limit(r.Params.Limit), after)
 	if err != nil {
 		if unexpected(err) {
 			return nil, err
 		}
-		return listDictionariesProblem(ctx, err), nil
+		return editorReferencesProblem(ctx, err), nil
 	}
 	items := make([]generated.PoiEditorReference, len(page.Items))
 	for i, value := range page.Items {

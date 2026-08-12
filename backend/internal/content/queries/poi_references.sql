@@ -84,7 +84,7 @@ SELECT id, kind, name
 FROM (
     SELECT c.id, 'city'::text AS kind, COALESCE(dt.name, c.code)::text AS name
     FROM content.cities c
-    LEFT JOIN content.city_translations dt ON dt.city_id=c.id AND dt.locale=sqlc.arg(locale)
+    LEFT JOIN content.city_translations dt ON dt.city_id=c.id AND dt.locale=sqlc.arg(locale) AND dt.publication_status='published'
     WHERE c.status='online' AND c.deleted_at IS NULL
     UNION ALL
     SELECT m.id, 'media_asset'::text, m.storage_key

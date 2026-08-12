@@ -107,6 +107,40 @@ func TestCreateCommandRejectsCategoryDetailsDiscriminatorMismatch(t *testing.T) 
 	assertAdminDomainError(t, err, poi.CodeFieldInvalid, "categoryDetails.category")
 }
 
+func TestCreateCommandMapsOptionalGeneratedRelations(t *testing.T) {
+	details := generated.PoiCategoryDetails{}
+	if err := details.FromAttractionPoiDetails(generated.AttractionPoiDetails{}); err != nil {
+		t.Fatal(err)
+	}
+	mediaID := uuid.New()
+	facilityID := uuid.New()
+	media := []generated.PoiMedia{{MediaAssetId: mediaID, Purpose: generated.Cover, SortOrder: 0}}
+	facilities := []uuid.UUID{facilityID}
+
+	command, err := createCommand(generated.CreatePoiRequest{
+		Category: generated.PoiCategoryAttraction, CategoryDetails: details,
+		CityId: uuid.New(), Translations: []generated.PoiTranslation{{Locale: generated.En, Name: "name"}},
+		Media: &media, FacilityIds: &facilities,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(command.Media) != 1 || command.Media[0].MediaAssetID != mediaID || len(command.FacilityIDs) != 1 || command.FacilityIDs[0] != facilityID {
+		t.Fatalf("mapped relations = media:%#v facilities:%#v", command.Media, command.FacilityIDs)
+	}
+
+	withoutRelations, err := createCommand(generated.CreatePoiRequest{
+		Category: generated.PoiCategoryAttraction, CategoryDetails: details,
+		CityId: uuid.New(), Translations: []generated.PoiTranslation{{Locale: generated.En, Name: "name"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withoutRelations.Media != nil || withoutRelations.FacilityIDs != nil {
+		t.Fatalf("absent optional relations = media:%#v facilities:%#v", withoutRelations.Media, withoutRelations.FacilityIDs)
+	}
+}
+
 func TestTranslationMapperRoundTripsLocalizedCategoryCopy(t *testing.T) {
 	for _, testCase := range []struct {
 		name        string

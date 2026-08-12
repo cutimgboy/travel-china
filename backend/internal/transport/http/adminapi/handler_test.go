@@ -119,6 +119,40 @@ func TestListAdminPoisMapsManagementFilterAndServerCounts(t *testing.T) {
 	}
 }
 
+func TestStatusProjectionRequiresAfterStatusAndKeepsBeforeOptional(t *testing.T) {
+	status, err := requiredStatusFromState([]byte(`{"status":"offline"}`))
+	if err != nil || status != generated.Offline {
+		t.Fatalf("required status/error = %q/%v", status, err)
+	}
+	if statusFromState(nil) != nil {
+		t.Fatal("missing before state projected a status")
+	}
+	if _, err := requiredStatusFromState([]byte(`{"version":2}`)); err == nil {
+		t.Fatal("missing required after status was accepted")
+	}
+}
+
+func TestEditorReferenceFailuresUseOperationSpecificGeneratedResponses(t *testing.T) {
+	unauthorized := NewHandler(failingApplication{}, DenyAllAdminAuthorizer{})
+	response, err := unauthorized.ListPoiEditorReferences(context.Background(), generated.ListPoiEditorReferencesRequestObject{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response.(generated.ListPoiEditorReferences401ApplicationProblemPlusJSONResponse); !ok {
+		t.Fatalf("unauthorized response = %T", response)
+	}
+
+	invalid := "not-a-cursor"
+	allowed := NewHandler(failingApplication{}, AllowAllAdminAuthorizer{Actor: poi.Actor{ID: uuid.New(), Name: "test"}})
+	response, err = allowed.ListPoiEditorReferences(context.Background(), generated.ListPoiEditorReferencesRequestObject{Params: generated.ListPoiEditorReferencesParams{Cursor: &invalid}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response.(generated.ListPoiEditorReferences400ApplicationProblemPlusJSONResponse); !ok {
+		t.Fatalf("invalid cursor response = %T", response)
+	}
+}
+
 type failingApplication struct{ err error }
 
 type managementListApplication struct {
@@ -158,6 +192,9 @@ func (f failingApplication) ListDrafts(context.Context, poi.Actor, poi.AdminList
 }
 func (f failingApplication) ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error) {
 	return poi.DictionaryPage{}, f.err
+}
+func (f failingApplication) ListEditorReferences(context.Context, poi.Actor, string, int, *poi.EditorReferenceCursor) (poi.EditorReferencePage, error) {
+	return poi.EditorReferencePage{}, f.err
 }
 func (f failingApplication) ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error) {
 	return poi.StatusLogPage{}, f.err
@@ -203,6 +240,9 @@ func (a *idempotencyRecordingApplication) ListDrafts(context.Context, poi.Actor,
 }
 func (a *idempotencyRecordingApplication) ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error) {
 	return poi.DictionaryPage{}, nil
+}
+func (a *idempotencyRecordingApplication) ListEditorReferences(context.Context, poi.Actor, string, int, *poi.EditorReferenceCursor) (poi.EditorReferencePage, error) {
+	return poi.EditorReferencePage{}, nil
 }
 func (a *idempotencyRecordingApplication) ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error) {
 	return poi.StatusLogPage{}, nil

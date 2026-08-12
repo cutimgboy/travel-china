@@ -216,3 +216,116 @@ func TestAdminDictionaryAndStatusLogQueriesPage(t *testing.T) {
 		t.Fatalf("older=%#v", older)
 	}
 }
+
+func TestAdminEditorReferencesEligibilityFallbackAndPagination(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedPOIPool(t, ctx)
+	service := NewPOIService(pool, uuid.New, time.Now, func(context.Context) poi.RequestMetadata {
+		return poi.RequestMetadata{RequestID: "editor-references"}
+	})
+	actor := poi.Actor{ID: uuid.New(), Name: "admin"}
+
+	publishedCity := insertCity(t, ctx, pool, "editor_ref_published")
+	draftNameCity := insertCity(t, ctx, pool, "editor_ref_fallback")
+	offlineCity := insertCity(t, ctx, pool, "editor_ref_offline")
+	deletedCity := insertCity(t, ctx, pool, "editor_ref_deleted")
+	if _, err := pool.Exec(ctx, `UPDATE content.cities SET status='online' WHERE id=ANY($1)`, []uuid.UUID{publishedCity, draftNameCity}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE content.cities SET status='offline', deleted_at=now(), deleted_by_id=$2 WHERE id=$1`, deletedCity, actor.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, translation := range []struct {
+		cityID uuid.UUID
+		name   string
+		status string
+	}{
+		{cityID: publishedCity, name: "Published editor city", status: "published"},
+		{cityID: draftNameCity, name: "Draft name must not leak", status: "draft"},
+	} {
+		if _, err := pool.Exec(ctx, `INSERT INTO content.city_translations (id,city_id,locale,name,publication_status) VALUES ($1,$2,'en',$3,$4)`, uuid.New(), translation.cityID, translation.name, translation.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	eligibleMedia := insertMedia(t, ctx, pool, "editor-reference-eligible")
+	rightsPendingMedia := insertMedia(t, ctx, pool, "editor-reference-rights-pending")
+	privateMedia := insertMedia(t, ctx, pool, "editor-reference-private")
+	processingMedia := insertMedia(t, ctx, pool, "editor-reference-processing")
+	deletedMedia := insertMedia(t, ctx, pool, "editor-reference-deleted")
+	if _, err := pool.Exec(ctx, `UPDATE platform.media_assets SET rights_status='cleared', rights_source='test', rights_confirmed_at=now(), publication_status='public', processing_status='ready' WHERE id=$1`, eligibleMedia); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.media_assets SET rights_status='cleared', rights_source='test', rights_confirmed_at=now() WHERE id=ANY($1)`, []uuid.UUID{privateMedia, processingMedia, deletedMedia}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.media_assets SET processing_status='pending' WHERE id=$1`, processingMedia); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE platform.media_assets SET deleted_at=now(), deleted_by_id=$2 WHERE id=$1`, deletedMedia, actor.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	all := make([]poi.EditorReference, 0)
+	seen := map[string]bool{}
+	var after *poi.EditorReferenceCursor
+	for {
+		page, err := service.ListEditorReferences(ctx, actor, "en", 2, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range page.Items {
+			key := string(item.Kind) + "/" + item.ID.String()
+			if seen[key] {
+				t.Fatalf("editor-reference cursor repeated %s", key)
+			}
+			seen[key] = true
+			all = append(all, item)
+		}
+		if page.Next == nil {
+			break
+		}
+		after = page.Next
+	}
+
+	byID := make(map[uuid.UUID]poi.EditorReference, len(all))
+	for _, item := range all {
+		byID[item.ID] = item
+	}
+	if byID[publishedCity].Name != "Published editor city" {
+		t.Fatalf("published locale name = %q", byID[publishedCity].Name)
+	}
+	if byID[draftNameCity].Name != "editor_ref_fallback" {
+		t.Fatalf("draft locale fallback = %q, want city code", byID[draftNameCity].Name)
+	}
+	if _, ok := byID[eligibleMedia]; !ok {
+		t.Fatal("eligible media missing from editor references")
+	}
+	for name, id := range map[string]uuid.UUID{
+		"offline city": offlineCity, "deleted city": deletedCity,
+		"rights-pending media": rightsPendingMedia, "private media": privateMedia,
+		"processing media": processingMedia, "deleted media": deletedMedia,
+	} {
+		if _, ok := byID[id]; ok {
+			t.Fatalf("ineligible %s appeared in editor references", name)
+		}
+	}
+
+	lastCity := -1
+	for index, item := range all {
+		if item.Kind == poi.EditorReferenceCity {
+			lastCity = index
+		}
+	}
+	if lastCity < 0 || lastCity+1 >= len(all) || all[lastCity+1].Kind != poi.EditorReferenceMediaAsset {
+		t.Fatalf("editor references do not cross city to media boundary: %#v", all)
+	}
+	boundary, err := service.ListEditorReferences(ctx, actor, "en", 1, &poi.EditorReferenceCursor{Kind: all[lastCity].Kind, ID: all[lastCity].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(boundary.Items) != 1 || boundary.Items[0] != all[lastCity+1] {
+		t.Fatalf("city-to-media cursor page = %#v, want %#v", boundary.Items, all[lastCity+1])
+	}
+}
