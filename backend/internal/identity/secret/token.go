@@ -22,6 +22,19 @@ var (
 	ErrSerialization = errors.New("secret serialization requires explicit Expose")
 )
 
+type Password struct{ raw string }
+
+func NewPassword(value string) (Password, error) {
+	if value == "" {
+		return Password{}, ErrInvalidToken
+	}
+	return Password{raw: value}, nil
+}
+func (p Password) Expose() string               { return p.raw }
+func (Password) Format(state fmt.State, _ rune) { _, _ = io.WriteString(state, "[REDACTED]") }
+func (Password) MarshalJSON() ([]byte, error)   { return nil, ErrSerialization }
+func (Password) MarshalText() ([]byte, error)   { return nil, ErrSerialization }
+
 type SessionToken struct{ raw [TokenBytes]byte }
 
 func GenerateSessionToken(random io.Reader) (SessionToken, error) {

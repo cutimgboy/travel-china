@@ -48,6 +48,27 @@ func TestSecretFormattingAndSerializationNeverExposeRawValue(t *testing.T) {
 	}
 }
 
+func TestPasswordFormattingAndSerializationNeverExposeRawValue(t *testing.T) {
+	password, err := NewPassword("application-password-fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if password.Expose() != "application-password-fixture" {
+		t.Fatal("explicit password exposure changed value")
+	}
+	for _, formatted := range []string{fmt.Sprint(password), fmt.Sprintf("%v", password), fmt.Sprintf("%+v", password), fmt.Sprintf("%#v", password)} {
+		if strings.Contains(formatted, "application-password-fixture") {
+			t.Fatalf("password formatting leaked: %q", formatted)
+		}
+	}
+	if encoded, err := json.Marshal(password); err == nil || strings.Contains(string(encoded), "application-password-fixture") {
+		t.Fatalf("password JSON=%q err=%v", encoded, err)
+	}
+	if text, err := password.MarshalText(); err == nil || strings.Contains(string(text), "application-password-fixture") {
+		t.Fatalf("password text=%q err=%v", text, err)
+	}
+}
+
 func TestHMACKeyCannotBeFormattedOrSerialized(t *testing.T) {
 	raw := bytes.Repeat([]byte{0x31}, 32)
 	key, err := NewKey(7, raw)

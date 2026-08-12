@@ -1,6 +1,6 @@
 # 实现 PostgreSQL 管理员认证与 Session
 
-Status: ready-for-agent
+Status: claimed
 
 Type: feature
 
