@@ -52,11 +52,12 @@ func TestSessionMetricCollectorScrapesImmediatelyAfterBypassMutations(t *testing
 	assertSessionCollectorSnapshot(t, registry, 3, 0)
 
 	resetDigest := sha256.Sum256([]byte("reset-token"))
-	resetTokenID := []byte("reset-token-id")
-	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,'metrics-reset')`, uuid.New(), resetID, resetTokenID, resetDigest[:], now.Add(-time.Minute), now.Add(time.Hour)); err != nil {
+	resetTokenID := sha256.Sum256([]byte("reset-token-id"))
+	resetIdempotency := sha256.Sum256([]byte("reset-idempotency"))
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,'metrics-reset')`, uuid.New(), resetID, resetTokenID[:], resetDigest[:], resetIdempotency[:], now.Add(-time.Minute), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: resetID, Purpose: domain.TokenPasswordReset, TokenDigest: resetDigest, TokenID: resetTokenID, KeyVersion: 1, IssuanceContext: "metrics-reset", PasswordHash: "new-phc", Now: now}); err != nil {
+	if err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: resetID, Purpose: domain.TokenPasswordReset, TokenDigest: resetDigest, TokenID: resetTokenID[:], KeyVersion: 1, IssuanceContext: "metrics-reset", PasswordHash: "new-phc", Now: now}); err != nil {
 		t.Fatal(err)
 	}
 	assertSessionCollectorSnapshot(t, registry, 2, 1)

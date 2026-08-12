@@ -345,6 +345,27 @@ func TestAdminIAMBearerScannerRejectsNestedAndNonJSONResponseMutations(t *testin
 			operation := operationByID(t, contract, "createAdminPasswordReset")
 			operation.Responses.Value("422").Value.Content["application/problem+json"] = &openapi3.MediaType{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}
 		}},
+		{"path item parameter schema", func(contract *openapi3.T) {
+			item := contract.Paths.Value("/api/admin/v1/permissions")
+			item.Parameters = append(item.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "payload", In: openapi3.ParameterInQuery,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{Properties: openapi3.Schemas{"value": {Value: &openapi3.Schema{Items: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}}}}},
+			}})
+		}},
+		{"operation parameter content", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "filter", In: openapi3.ParameterInQuery,
+				Content: openapi3.Content{"application/json": &openapi3.MediaType{Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AnyOf: openapi3.SchemaRefs{{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}},
+			}})
+		}},
+		{"csrf parameter schema", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "X-CSRF-Token", In: openapi3.ParameterInHeader,
+				Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value},
+			}})
+		}},
 	} {
 		t.Run(mutation.name, func(t *testing.T) {
 			contract := loadContract(t, "admin-v1.yaml")
@@ -361,8 +382,14 @@ func oneTimeTokenContractViolations(contract *openapi3.T) []string {
 	tokenSchema := contract.Components.Schemas["OneTimeTokenResponse"].Value
 	for path, item := range contract.Paths.Map() {
 		for _, parameter := range item.Parameters {
-			if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+			if parameter.Value == nil {
+				continue
+			}
+			if strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
 				violations = append(violations, "path item "+path+" exposes one-time token parameter "+parameter.Value.Name)
+			}
+			if parameterContainsOneTimeTokenSchema(parameter.Value, tokenSchema) {
+				violations = append(violations, "path item "+path+" parameter "+parameter.Value.Name+" exposes OneTimeTokenResponse schema")
 			}
 		}
 		for method, operation := range item.Operations() {
@@ -376,8 +403,14 @@ func oneTimeTokenContractViolations(contract *openapi3.T) []string {
 				}
 			}
 			for _, parameter := range operation.Parameters {
-				if parameter.Value != nil && strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+				if parameter.Value == nil {
+					continue
+				}
+				if strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
 					violations = append(violations, method+" "+path+" exposes one-time token parameter "+parameter.Value.Name)
+				}
+				if parameterContainsOneTimeTokenSchema(parameter.Value, tokenSchema) {
+					violations = append(violations, method+" "+path+" parameter "+parameter.Value.Name+" exposes OneTimeTokenResponse schema")
 				}
 			}
 			for status, response := range operation.Responses.Map() {
@@ -403,6 +436,21 @@ func oneTimeTokenContractViolations(contract *openapi3.T) []string {
 		}
 	}
 	return violations
+}
+
+func parameterContainsOneTimeTokenSchema(parameter *openapi3.Parameter, tokenSchema *openapi3.Schema) bool {
+	if parameter == nil {
+		return false
+	}
+	if containsOneTimeTokenSchema(parameter.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+		return true
+	}
+	for _, media := range parameter.Content {
+		if media != nil && containsOneTimeTokenSchema(media.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsOneTimeTokenSchema(schema *openapi3.SchemaRef, tokenSchema *openapi3.Schema, visited map[*openapi3.Schema]bool) bool {

@@ -119,11 +119,59 @@ func TestParseAdminOriginRejectsNonCanonicalHostAndPort(t *testing.T) {
 		"https://admin.example.test:",
 		"https://ADMIN.example.test",
 		"https://admin.example.test:0443",
+		"https://admin.example.test:443",
+		"https://203.0.113.10:443",
+		"https://[2001:db8::1]:443",
+		"https://[2001:0db8:0000:0000:0000:0000:0001]:8443",
 	} {
 		t.Run(raw, func(t *testing.T) {
 			t.Parallel()
 			if _, err := parseAdminOrigin("production", raw); err == nil {
 				t.Fatalf("parseAdminOrigin accepted noncanonical origin %q", raw)
+			}
+		})
+	}
+}
+
+func TestParseAdminOriginAcceptsBrowserCanonicalHostsAcrossEnvironments(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct {
+		environment string
+		origin      string
+	}{
+		{"production", "https://admin.example.test"},
+		{"production", "https://admin.example.test:8443"},
+		{"production", "https://203.0.113.10"},
+		{"production", "https://[2001:db8::1]:8443"},
+		{"development", "http://localhost"},
+		{"development", "http://localhost:3000"},
+		{"development", "http://127.0.0.1"},
+		{"development", "http://127.0.0.1:3000"},
+		{"development", "http://[::1]"},
+		{"development", "http://[::1]:3000"},
+	} {
+		t.Run(testCase.environment+"/"+testCase.origin, func(t *testing.T) {
+			t.Parallel()
+			got, err := parseAdminOrigin(testCase.environment, testCase.origin)
+			if err != nil || got != testCase.origin {
+				t.Fatalf("parseAdminOrigin(%q, %q) = %q, %v", testCase.environment, testCase.origin, got, err)
+			}
+		})
+	}
+}
+
+func TestParseAdminOriginRejectsDevelopmentDefaultPortsAndNoncanonicalIPv6(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{
+		"http://localhost:80",
+		"http://127.0.0.1:80",
+		"http://[::1]:80",
+		"http://[0:0:0:0:0:0:0:1]:3000",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			t.Parallel()
+			if _, err := parseAdminOrigin("development", raw); err == nil {
+				t.Fatalf("parseAdminOrigin accepted non-browser-canonical origin %q", raw)
 			}
 		})
 	}

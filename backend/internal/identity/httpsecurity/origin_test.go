@@ -55,3 +55,39 @@ func TestSourceValidatorEnforcesExactHostOriginRefererAndFetchMetadata(t *testin
 		})
 	}
 }
+
+func TestSourceValidatorRequiresBrowserCanonicalConfiguredOrigin(t *testing.T) {
+	t.Parallel()
+	for _, origin := range []string{
+		"https://admin.example.com:443",
+		"http://localhost:80",
+		"http://127.0.0.1:80",
+		"http://[::1]:80",
+		"http://[0:0:0:0:0:0:0:1]:3000",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			t.Parallel()
+			if _, err := NewSourceValidator(origin); err == nil {
+				t.Fatalf("NewSourceValidator accepted non-browser-canonical origin %q", origin)
+			}
+		})
+	}
+}
+
+func TestSourceValidatorAcceptsCanonicalCompressedIPv6AndComparesExactOrigin(t *testing.T) {
+	t.Parallel()
+	validator, err := NewSourceValidator("http://[::1]:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "http://[::1]:3000/api/admin/v1/auth/login", nil)
+	request.Host = "[::1]:3000"
+	request.Header.Set("Origin", "http://[::1]:3000")
+	if err := validator.Validate(request); err != nil {
+		t.Fatalf("canonical compressed IPv6 rejected: %v", err)
+	}
+	request.Header.Set("Origin", "http://[0:0:0:0:0:0:0:1]:3000")
+	if err := validator.Validate(request); err == nil {
+		t.Fatal("noncanonical IPv6 Origin header accepted")
+	}
+}

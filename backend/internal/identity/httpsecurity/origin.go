@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -19,15 +20,52 @@ type SourceValidator struct {
 func (v SourceValidator) Scheme() string { return v.scheme }
 
 func NewSourceValidator(publicOrigin string) (SourceValidator, error) {
-	parsed, err := url.Parse(publicOrigin)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+	canonicalOrigin, err := CanonicalOrigin(publicOrigin)
+	if err != nil {
 		return SourceValidator{}, errors.New("invalid admin public origin")
 	}
+	parsed, _ := url.Parse(canonicalOrigin)
 	canonical, err := canonicalHostPort(parsed.Host, parsed.Scheme)
 	if err != nil {
 		return SourceValidator{}, errors.New("invalid admin public origin")
 	}
-	return SourceValidator{origin: parsed.Scheme + "://" + parsed.Host, scheme: parsed.Scheme, hostPort: canonical}, nil
+	return SourceValidator{origin: canonicalOrigin, scheme: parsed.Scheme, hostPort: canonical}, nil
+}
+
+// CanonicalOrigin accepts only the serialization a browser uses for an Origin
+// header. In particular, default ports are absent and IP literals use their
+// canonical textual form.
+func CanonicalOrigin(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.IsAbs() == false || parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Path != "" || parsed.RawPath != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return "", errors.New("invalid origin")
+	}
+	hostname := parsed.Hostname()
+	if hostname == "" || strings.Contains(hostname, "*") {
+		return "", errors.New("invalid origin host")
+	}
+	canonicalHostname := strings.ToLower(hostname)
+	if ip := net.ParseIP(hostname); ip != nil {
+		canonicalHostname = ip.String()
+	} else if strings.Contains(hostname, ":") || numericIPv4Like(hostname) {
+		return "", errors.New("invalid IP origin host")
+	}
+	canonicalHost := canonicalHostname
+	if strings.Contains(canonicalHostname, ":") {
+		canonicalHost = "[" + canonicalHostname + "]"
+	}
+	if port := parsed.Port(); port != "" {
+		numericPort, err := parseCanonicalPort(port)
+		if err != nil || numericPort == defaultOriginPort(parsed.Scheme) {
+			return "", errors.New("invalid origin port")
+		}
+		canonicalHost = net.JoinHostPort(canonicalHostname, port)
+	}
+	canonical := parsed.Scheme + "://" + canonicalHost
+	if raw != canonical {
+		return "", errors.New("noncanonical origin")
+	}
+	return canonical, nil
 }
 
 func (v SourceValidator) Validate(request *http.Request) error {
@@ -100,4 +138,37 @@ func canonicalHostPort(value, scheme string) (string, error) {
 		}
 	}
 	return strings.ToLower(net.JoinHostPort(host, port)), nil
+}
+
+func parseCanonicalPort(port string) (int, error) {
+	value := 0
+	for _, digit := range port {
+		if digit < '0' || digit > '9' {
+			return 0, errors.New("invalid port")
+		}
+		value = value*10 + int(digit-'0')
+	}
+	if value < 1 || value > 65535 || port != strconv.Itoa(value) {
+		return 0, errors.New("invalid port")
+	}
+	return value, nil
+}
+
+func defaultOriginPort(scheme string) int {
+	if scheme == "https" {
+		return 443
+	}
+	return 80
+}
+
+func numericIPv4Like(hostname string) bool {
+	if hostname == "" {
+		return false
+	}
+	for _, character := range hostname {
+		if (character < '0' || character > '9') && character != '.' {
+			return false
+		}
+	}
+	return true
 }

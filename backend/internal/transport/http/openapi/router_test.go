@@ -259,6 +259,44 @@ func TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary(t *testing.T) {
 	}
 }
 
+func TestAdminRouterAllowsAuthenticationJSONUnderLimitAcrossNetworkBoundary(t *testing.T) {
+	t.Parallel()
+
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
+	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := adminapi.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := &recordingAdminStrictHandler{}
+	handler, err := transportopenapi.NewAdminRouter(document, strict, boundary, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(middleware.RequestID(handler))
+	t.Cleanup(server.Close)
+	request, err := http.NewRequest(http.MethodPost, server.URL+"/api/admin/v1/auth/login", strings.NewReader(`{"email":"admin@example.test","password":"a-password-that-is-long-enough"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Host = "admin.test"
+	request.Header.Set("Origin", "http://admin.test")
+	request.Header.Set("Content-Type", "application/json")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable || strict.loginCalls != 1 {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("under-limit status/calls = %d/%d, want 503/1: %s", response.StatusCode, strict.loginCalls, body)
+	}
+}
+
 func TestAdminRouterDeniesMalformedRequestBeforeValidation(t *testing.T) {
 	t.Parallel()
 	handler := mustAdminRouter(t, nil)
@@ -475,6 +513,7 @@ type recordingAdminStrictHandler struct {
 	createCalled bool
 	listCalled   bool
 	importCalled bool
+	loginCalls   int
 }
 
 func (h *recordingAdminStrictHandler) CreatePoiImport(context.Context, adminapi.CreatePoiImportRequestObject) (adminapi.CreatePoiImportResponseObject, error) {
@@ -483,6 +522,7 @@ func (h *recordingAdminStrictHandler) CreatePoiImport(context.Context, adminapi.
 }
 
 func (h *recordingAdminStrictHandler) Login(context.Context, adminapi.LoginRequestObject) (adminapi.LoginResponseObject, error) {
+	h.loginCalls++
 	return adminapi.Login503ApplicationProblemPlusJSONResponse{Code: "IDENTITY_UNAVAILABLE", FieldErrors: []adminapi.FieldError{}, MessageKey: "errors.identityUnavailable", Retryable: true}, nil
 }
 

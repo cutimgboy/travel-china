@@ -102,27 +102,12 @@ func parseAdminOrigin(environment, raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("ADMIN_PUBLIC_ORIGIN is required")
 	}
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.IsAbs() == false || parsed.Opaque != "" || parsed.User != nil || parsed.Host == "" || parsed.Path != "" || parsed.RawPath != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.Contains(parsed.Hostname(), "*") {
+	canonical, err := httpsecurity.CanonicalOrigin(raw)
+	if err != nil {
 		return "", errors.New("ADMIN_PUBLIC_ORIGIN must be an exact http(s) origin without userinfo, path, query, fragment, or wildcard")
 	}
+	parsed, _ := url.Parse(canonical)
 	hostname := parsed.Hostname()
-	port := parsed.Port()
-	canonicalHost := hostname
-	if strings.Contains(hostname, ":") {
-		canonicalHost = "[" + hostname + "]"
-	}
-	if port != "" {
-		numericPort, parseErr := strconv.Atoi(port)
-		if parseErr != nil || numericPort < 1 || numericPort > 65535 || strconv.Itoa(numericPort) != port {
-			return "", errors.New("ADMIN_PUBLIC_ORIGIN host or port is not canonical")
-		}
-		canonicalHost = net.JoinHostPort(hostname, port)
-	}
-	canonical := parsed.Scheme + "://" + canonicalHost
-	if hostname != strings.ToLower(hostname) || raw != canonical {
-		return "", errors.New("ADMIN_PUBLIC_ORIGIN host or port is not canonical")
-	}
 	switch environment {
 	case "production", "staging":
 		if parsed.Scheme != "https" {
@@ -137,7 +122,7 @@ func parseAdminOrigin(environment, raw string) (string, error) {
 	default:
 		return "", errors.New("ENVIRONMENT is invalid for ADMIN_PUBLIC_ORIGIN")
 	}
-	return raw, nil
+	return canonical, nil
 }
 
 func decodeAdminKey(lookup func(string) (string, bool), name string) ([adminKeyBytes]byte, error) {
