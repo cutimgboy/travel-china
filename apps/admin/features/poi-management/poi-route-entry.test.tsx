@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PoiAdminGateway } from "./poi-admin-gateway";
 import { createEmptyPoiEditorDraft } from "./poi-editor-draft";
-import { PoiEditorRoute } from "./poi-route-entry";
+import { PoiEditorRoute, PoiListRoute } from "./poi-route-entry";
 
 const router = {
   push: vi.fn(),
@@ -129,4 +130,56 @@ describe("PoiEditorRoute", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(expected);
     });
   }
+});
+
+describe("PoiListRoute", () => {
+  it("runs row publication through the injected Gateway and reloads the authoritative list", async () => {
+    const user = userEvent.setup();
+    const list = vi.fn(async () => ({
+      items: [
+        {
+          category: "museum" as const,
+          cityId: "shanghai",
+          id: "poi-museum",
+          name: "海派博物馆",
+          sortOrder: 20,
+          status: "draft" as const,
+          updatedAt: "2026-08-10T07:00:00Z",
+          version: 2,
+        },
+      ],
+      overview: {
+        all: 1,
+        draft: 1,
+        offline: 0,
+        online: 0,
+        translationMissing: 0,
+      },
+      total: 1,
+    }));
+    const publish = vi.fn(async (command) => ({
+      draft: createEmptyPoiEditorDraft("museum"),
+      id: command.poiId,
+      status: "online" as const,
+      version: command.version + 1,
+    }));
+    render(
+      <PoiListRoute
+        gateway={routeGateway({ list, publish })}
+        query={{ sort: "sortOrder" }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "发布 海派博物馆" }),
+    );
+    await user.click(screen.getByRole("button", { name: "确认发布" }));
+
+    expect(publish).toHaveBeenCalledWith({
+      idempotencyKey: expect.any(String),
+      poiId: "poi-museum",
+      version: 2,
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
 });

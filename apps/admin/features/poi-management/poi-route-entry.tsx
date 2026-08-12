@@ -75,7 +75,15 @@ export function PoiListRoute({ gateway, query }: PoiListRouteProps) {
         await gateway.softDelete(command);
         setRevision((value) => value + 1);
       }}
+      onOfflineConfirm={async (_poi, command) => {
+        await gateway.offline(command);
+        setRevision((value) => value + 1);
+      }}
       onPoiNavigate={(poi) => router.push(`/admin/pois/${poi.id}`)}
+      onPublishConfirm={async (_poi, command) => {
+        await gateway.publish(command);
+        setRevision((value) => value + 1);
+      }}
       onQueryChange={(nextQuery) => {
         const params = serializePoiListQuery(nextQuery).toString();
         router.push(params === "" ? "/admin/pois" : `/admin/pois?${params}`);

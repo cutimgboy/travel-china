@@ -103,6 +103,7 @@ describe("GeneratedPoiAdminGateway", () => {
       "/api/admin/v1/pois?cursor=opaque+cursor&cityId=60000000-0000-5000-8000-000000000001&category=attraction&status=draft&keyword=%E6%95%85%E5%AE%AB&dictionaryId=10000000-0000-5000-8000-000000000001&facilityId=50000000-0000-5000-8000-000000000001&sort=updatedAt",
     );
     expect(calls[0]?.init?.credentials).toBe("include");
+    expect(calls[0]?.init?.cache).toBe("no-store");
     expect(new Headers(calls[0]?.init?.headers).get("X-Request-ID")).toBe(
       "req-list",
     );

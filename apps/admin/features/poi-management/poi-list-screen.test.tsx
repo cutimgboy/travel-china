@@ -44,7 +44,9 @@ function renderScreen(
     <PoiListScreen
       capabilities={poiAdminGatewayFixture.listCapabilities}
       onDeleteConfirm={() => undefined}
+      onOfflineConfirm={() => undefined}
       onPoiNavigate={() => undefined}
+      onPublishConfirm={() => undefined}
       onQueryChange={() => undefined}
       query={query}
       state={state}
@@ -205,6 +207,98 @@ describe("PoiListScreen", () => {
     );
     await user.click(screen.getByRole("button", { name: "确认删除" }));
     expect(deleted).toEqual(["poi-haixian"]);
+  });
+
+  it("offers publish for non-online rows and offline for online rows through confirmation dialogs", async () => {
+    const user = userEvent.setup();
+    const published = vi.fn();
+    const offlined = vi.fn();
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPage },
+      {
+        createIdempotencyKey: () => "status-action-key",
+        onOfflineConfirm: offlined,
+        onPublishConfirm: published,
+      },
+    );
+
+    expect(screen.getByRole("button", { name: "下线 海鲜四季" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "发布 海派博物馆" }),
+    ).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "发布 海派博物馆" }));
+    expect(screen.getByRole("dialog", { name: "发布 POI" })).toHaveTextContent(
+      "海派博物馆",
+    );
+    await user.click(screen.getByRole("button", { name: "确认发布" }));
+    expect(published).toHaveBeenCalledWith(fixturePoiListPage.items[1], {
+      idempotencyKey: "status-action-key",
+      poiId: "poi-museum",
+      version: 2,
+    });
+
+    await user.click(screen.getByRole("button", { name: "下线 海鲜四季" }));
+    expect(screen.getByRole("dialog", { name: "下线 POI" })).toHaveTextContent(
+      "海鲜四季",
+    );
+    await user.click(screen.getByRole("button", { name: "确认下线" }));
+    expect(offlined).toHaveBeenCalledWith(fixturePoiListPage.items[0], {
+      idempotencyKey: "status-action-key",
+      poiId: "poi-haixian",
+      version: 3,
+    });
+  });
+
+  it("submits a status action once and exposes conflicts after closing confirmation", async () => {
+    const user = userEvent.setup();
+    let rejectPublish!: (reason: unknown) => void;
+    const onPublishConfirm = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectPublish = reject;
+        }),
+    );
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPage },
+      { onPublishConfirm },
+    );
+
+    await user.click(screen.getByRole("button", { name: "发布 海派博物馆" }));
+    const confirm = screen.getByRole("button", { name: "确认发布" });
+    await user.click(confirm);
+    await user.click(confirm);
+    expect(onPublishConfirm).toHaveBeenCalledOnce();
+    expect(confirm).toBeDisabled();
+
+    rejectPublish({ kind: "conflict", requestId: "req-publish-conflict" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "内容版本已变化，请刷新列表后重试。请求 ID：req-publish-conflict",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "发布 POI" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("maps an unauthorized status action to the stable session state", async () => {
+    const user = userEvent.setup();
+    renderScreen(
+      { kind: "ready", page: fixturePoiListPage },
+      {
+        onOfflineConfirm: vi.fn().mockRejectedValue({
+          kind: "unauthorized",
+          requestId: "req-offline-session",
+        }),
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "下线 海鲜四季" }));
+    await user.click(screen.getByRole("button", { name: "确认下线" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "管理员会话已失效",
+    );
+    expect(screen.queryByText("海鲜四季")).not.toBeInTheDocument();
   });
 
   it("submits deletion once with the row version and a non-empty idempotency key", async () => {

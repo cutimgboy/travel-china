@@ -50,7 +50,15 @@ export interface PoiListScreenProps {
     poi: PoiListItem,
     command: VersionedPoiAction,
   ) => Promise<void> | void;
+  onOfflineConfirm: (
+    poi: PoiListItem,
+    command: VersionedPoiAction,
+  ) => Promise<void> | void;
   onPoiNavigate: (poi: PoiListItem) => void;
+  onPublishConfirm: (
+    poi: PoiListItem,
+    command: VersionedPoiAction,
+  ) => Promise<void> | void;
   onQueryChange: (query: PoiListQuery) => void;
   onSessionAction?: (session: FailedAdminSessionState) => void;
   query: PoiListQuery;
@@ -116,7 +124,9 @@ export function PoiListScreen({
   createIdempotencyKey = defaultIdempotencyKey,
   onCreate,
   onDeleteConfirm,
+  onOfflineConfirm,
   onPoiNavigate,
+  onPublishConfirm,
   onQueryChange,
   onSessionAction,
   query,
@@ -126,7 +136,14 @@ export function PoiListScreen({
   const [deleteCandidate, setDeleteCandidate] = useState<PoiListItem>();
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [failedSession, setFailedSession] = useState<FailedAdminSessionState>();
+  const [actionCandidate, setActionCandidate] = useState<{
+    action: "offline" | "publish";
+    poi: PoiListItem;
+  }>();
+  const [actionFailure, setActionFailure] = useState<PoiAdminFailure>();
+  const [actionSubmitting, setActionSubmitting] = useState(false);
   const deleteInFlight = useRef(false);
+  const actionInFlight = useRef(false);
   const changeQuery = useCallback(
     (patch: PoiListPatch) => {
       onQueryChange(withPoiListPatch(query, patch));
@@ -175,6 +192,20 @@ export function PoiListScreen({
               variant="ghost"
             >
               编辑
+            </Button>
+            <Button
+              aria-label={`${row.status === "online" ? "下线" : "发布"} ${row.name}`}
+              onClick={() =>
+                setActionCandidate({
+                  action: row.status === "online" ? "offline" : "publish",
+                  poi: row,
+                })
+              }
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {row.status === "online" ? "下线" : "发布"}
             </Button>
             <Button
               aria-label={`删除 ${row.name}`}
@@ -229,6 +260,38 @@ export function PoiListScreen({
     } finally {
       deleteInFlight.current = false;
       setDeleteSubmitting(false);
+    }
+  }
+
+  async function confirmStatusAction(): Promise<void> {
+    if (actionCandidate === undefined || actionInFlight.current) return;
+    actionInFlight.current = true;
+    setActionSubmitting(true);
+    setActionFailure(undefined);
+    setFailedSession(undefined);
+    const { action, poi } = actionCandidate;
+    const command = {
+      idempotencyKey: nonEmptyIdempotencyKey(createIdempotencyKey),
+      poiId: poi.id,
+      version: poi.version,
+    };
+    try {
+      await (action === "publish"
+        ? onPublishConfirm(poi, command)
+        : onOfflineConfirm(poi, command));
+      setActionCandidate(undefined);
+    } catch (error) {
+      const failure: PoiAdminFailure = isPoiAdminFailure(error)
+        ? error
+        : { kind: "service", requestId: "unknown", retryable: false };
+      setActionCandidate(undefined);
+      setActionFailure(failure);
+      if (failure.kind === "unauthorized" || failure.kind === "forbidden") {
+        setFailedSession({ kind: failure.kind });
+      }
+    } finally {
+      actionInFlight.current = false;
+      setActionSubmitting(false);
     }
   }
 
@@ -447,6 +510,21 @@ export function PoiListScreen({
         </p>
       ) : null}
 
+      {actionFailure !== undefined && failedSession === undefined ? (
+        <p role="alert">
+          {actionFailure.kind === "notFound"
+            ? "POI 不存在或已被删除"
+            : actionFailure.kind === "conflict"
+              ? "内容版本已变化，请刷新列表后重试"
+              : actionFailure.kind === "validation"
+                ? "状态操作未通过服务端校验"
+                : actionFailure.kind === "service" && actionFailure.retryable
+                  ? "服务暂时不可用，请稍后重试"
+                  : "操作未完成，请联系支持人员"}
+          。请求 ID：{actionFailure.requestId}
+        </p>
+      ) : null}
+
       {nextCursor === undefined ? null : (
         <footer className="flex justify-end border-t border-[var(--color-border)] pt-3">
           <Button
@@ -492,6 +570,45 @@ export function PoiListScreen({
         title="删除 POI"
       >
         <p>确认删除“{deleteCandidate?.name}”吗？</p>
+      </Dialog>
+      <Dialog
+        closeLabel="关闭"
+        description={
+          actionCandidate?.action === "publish"
+            ? "发布后公开内容将对访客可见。"
+            : "下线后公开内容将不再对访客展示。"
+        }
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              onClick={() => setActionCandidate(undefined)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              取消
+            </Button>
+            <Button
+              disabled={actionSubmitting}
+              loading={actionSubmitting}
+              onClick={() => void confirmStatusAction()}
+              size="sm"
+              type="button"
+            >
+              确认{actionCandidate?.action === "publish" ? "发布" : "下线"}
+            </Button>
+          </div>
+        }
+        onOpenChange={(open) => {
+          if (!open && !actionSubmitting) setActionCandidate(undefined);
+        }}
+        open={actionCandidate !== undefined}
+        title={`${actionCandidate?.action === "publish" ? "发布" : "下线"} POI`}
+      >
+        <p>
+          确认{actionCandidate?.action === "publish" ? "发布" : "下线"}“
+          {actionCandidate?.poi.name}”吗？
+        </p>
       </Dialog>
     </section>
   );

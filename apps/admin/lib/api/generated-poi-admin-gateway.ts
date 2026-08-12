@@ -408,11 +408,14 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
   }
 
   private requestOptions() {
-    return browserRequestOptions({
-      baseURL: "",
-      ...(this.fetch === undefined ? {} : { fetch: this.fetch }),
-      requestId: this.requestIdFactory(),
-    });
+    return browserRequestOptions(
+      {
+        baseURL: "",
+        ...(this.fetch === undefined ? {} : { fetch: this.fetch }),
+        requestId: this.requestIdFactory(),
+      },
+      { cache: "no-store" },
+    );
   }
 
   private async guard<T>(operation: () => Promise<T>): Promise<T> {
