@@ -64,6 +64,7 @@ func TestSourceValidatorRequiresBrowserCanonicalConfiguredOrigin(t *testing.T) {
 		"http://127.0.0.1:80",
 		"http://[::1]:80",
 		"http://[0:0:0:0:0:0:0:1]:3000",
+		"http://[0:0:0:0:0:ffff:c000:0201]:3000",
 	} {
 		t.Run(origin, func(t *testing.T) {
 			t.Parallel()
@@ -71,6 +72,20 @@ func TestSourceValidatorRequiresBrowserCanonicalConfiguredOrigin(t *testing.T) {
 				t.Fatalf("NewSourceValidator accepted non-browser-canonical origin %q", origin)
 			}
 		})
+	}
+}
+
+func TestSourceValidatorAcceptsCanonicalIPv4MappedIPv6Origin(t *testing.T) {
+	t.Parallel()
+	validator, err := NewSourceValidator("http://[::ffff:c000:201]:3000")
+	if err != nil {
+		t.Fatalf("canonical IPv4-mapped IPv6 rejected: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "http://[::ffff:c000:201]:3000/api/admin/v1/auth/login", nil)
+	request.Host = "[::ffff:c000:201]:3000"
+	request.Header.Set("Origin", "http://[::ffff:c000:201]:3000")
+	if err := validator.Validate(request); err != nil {
+		t.Fatalf("canonical IPv4-mapped IPv6 request rejected: %v", err)
 	}
 }
 

@@ -366,6 +366,13 @@ func TestAdminIAMBearerScannerRejectsNestedAndNonJSONResponseMutations(t *testin
 				Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value},
 			}})
 		}},
+		{"parameter additional properties schema", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "metadata", In: openapi3.ParameterInQuery,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AdditionalProperties: openapi3.AdditionalProperties{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}},
+			}})
+		}},
 	} {
 		t.Run(mutation.name, func(t *testing.T) {
 			contract := loadContract(t, "admin-v1.yaml")
@@ -477,6 +484,9 @@ func containsOneTimeTokenSchema(schema *openapi3.SchemaRef, tokenSchema *openapi
 		}
 	}
 	if containsOneTimeTokenSchema(value.Items, tokenSchema, visited) {
+		return true
+	}
+	if containsOneTimeTokenSchema(value.AdditionalProperties.Schema, tokenSchema, visited) {
 		return true
 	}
 	for _, child := range value.Properties {

@@ -45,10 +45,16 @@ func CanonicalOrigin(raw string) (string, error) {
 		return "", errors.New("invalid origin host")
 	}
 	canonicalHostname := strings.ToLower(hostname)
-	if ip := net.ParseIP(hostname); ip != nil {
+	if strings.Contains(hostname, ":") {
+		ip := net.ParseIP(hostname)
+		if ip == nil {
+			return "", errors.New("invalid IPv6 origin host")
+		}
+		canonicalHostname = canonicalIPv6(ip)
+	} else if ip := net.ParseIP(hostname); ip != nil {
 		canonicalHostname = ip.String()
-	} else if strings.Contains(hostname, ":") || numericIPv4Like(hostname) {
-		return "", errors.New("invalid IP origin host")
+	} else if numericIPv4Like(hostname) {
+		return "", errors.New("invalid IPv4 origin host")
 	}
 	canonicalHost := canonicalHostname
 	if strings.Contains(canonicalHostname, ":") {
@@ -171,4 +177,36 @@ func numericIPv4Like(hostname string) bool {
 		}
 	}
 	return true
+}
+
+func canonicalIPv6(ip net.IP) string {
+	bytes := ip.To16()
+	groups := make([]string, 8)
+	longestStart, longestLength := -1, 0
+	for index := range groups {
+		value := uint16(bytes[index*2])<<8 | uint16(bytes[index*2+1])
+		groups[index] = strconv.FormatUint(uint64(value), 16)
+		if value != 0 {
+			continue
+		}
+		end := index + 1
+		for end < len(groups) && bytes[end*2] == 0 && bytes[end*2+1] == 0 {
+			end++
+		}
+		if length := end - index; length >= 2 && length > longestLength {
+			longestStart, longestLength = index, length
+		}
+	}
+	if longestStart < 0 {
+		return strings.Join(groups, ":")
+	}
+	left := strings.Join(groups[:longestStart], ":")
+	right := strings.Join(groups[longestStart+longestLength:], ":")
+	if left == "" {
+		return "::" + right
+	}
+	if right == "" {
+		return left + "::"
+	}
+	return left + "::" + right
 }
