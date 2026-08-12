@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"unicode/utf8"
 
@@ -9,6 +10,20 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/google/uuid"
 )
+
+func statusFromState(value json.RawMessage) *generated.PoiStatus {
+	if len(value) == 0 {
+		return nil
+	}
+	var state struct {
+		Status poi.Status `json:"status"`
+	}
+	if err := json.Unmarshal(value, &state); err != nil || state.Status == "" {
+		return nil
+	}
+	status := generated.PoiStatus(state.Status)
+	return &status
+}
 
 // Application is the narrow POI write boundary used by this transport.
 type Application interface {
@@ -21,6 +36,7 @@ type Application interface {
 	Offline(context.Context, poi.Actor, uuid.UUID, int64, string) (poi.Publication, error)
 	ListDrafts(context.Context, poi.Actor, poi.AdminListFilter) (poi.POIPage, error)
 	ListDictionaries(context.Context, poi.Actor, string, int, *poi.DictionaryCursor) (poi.DictionaryPage, error)
+	ListEditorReferences(context.Context, poi.Actor, string, int, *poi.EditorReferenceCursor) (poi.EditorReferencePage, error)
 	ListStatusLog(context.Context, poi.Actor, uuid.UUID, int, *poi.StatusLogCursor) (poi.StatusLogPage, error)
 }
 type Handler struct {
@@ -356,7 +372,11 @@ func (h *Handler) ListPoiDictionaries(ctx context.Context, r generated.ListPoiDi
 	}
 	items := make([]generated.PoiDictionaryEntry, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = generated.PoiDictionaryEntry{Id: v.ID, Kind: generated.PoiDictionaryEntryKind(v.Kind), Code: v.Code, Name: v.Name, Active: v.Active}
+		categories := make([]generated.PoiCategory, len(v.ApplicableCategories))
+		for j, category := range v.ApplicableCategories {
+			categories[j] = generated.PoiCategory(category)
+		}
+		items[i] = generated.PoiDictionaryEntry{Id: v.ID, Kind: generated.PoiDictionaryEntryKind(v.Kind), Code: v.Code, Name: v.Name, Active: v.Active, ApplicableCategories: categories}
 	}
 	response := generated.PoiDictionaryPage{Limit: limit(r.Params.Limit), Items: items}
 	if next := encodeDictionaryCursor(page.Next); next != "" {
@@ -382,13 +402,40 @@ func (h *Handler) ListPoiStatusLog(ctx context.Context, r generated.ListPoiStatu
 	}
 	items := make([]generated.PoiStatusLogEntry, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = generated.PoiStatusLogEntry{Id: v.ID, PoiId: v.POIID, Action: string(v.Action), RequestId: v.RequestID, OccurredAt: v.OccurredAt}
+		items[i] = generated.PoiStatusLogEntry{Id: v.ID, PoiId: v.POIID, ActorName: v.ActorName, Action: string(v.Action), BeforeVersion: v.BeforeVersion, AfterVersion: v.AfterVersion, BeforeStatus: statusFromState(v.BeforeState), AfterStatus: statusFromState(v.AfterState), RequestId: v.RequestID, OccurredAt: v.OccurredAt}
 	}
 	response := generated.PoiStatusLogPage{Limit: limit(r.Params.Limit), Items: items}
 	if next := encodeStatusLogCursor(page.Next); next != "" {
 		response.NextCursor = &next
 	}
 	return generated.ListPoiStatusLog200JSONResponse(response), nil
+}
+
+func (h *Handler) ListPoiEditorReferences(ctx context.Context, r generated.ListPoiEditorReferencesRequestObject) (generated.ListPoiEditorReferencesResponseObject, error) {
+	actor, err := h.actor(ctx, ActionRead)
+	if err != nil {
+		return listDictionariesProblem(ctx, err), nil
+	}
+	after, err := decodeEditorReferenceCursor(cursor(r.Params.Cursor))
+	if err != nil {
+		return listDictionariesProblem(ctx, err), nil
+	}
+	page, err := h.app.ListEditorReferences(ctx, actor, string(r.Params.Locale), limit(r.Params.Limit), after)
+	if err != nil {
+		if unexpected(err) {
+			return nil, err
+		}
+		return listDictionariesProblem(ctx, err), nil
+	}
+	items := make([]generated.PoiEditorReference, len(page.Items))
+	for i, value := range page.Items {
+		items[i] = generated.PoiEditorReference{Id: value.ID, Kind: generated.PoiEditorReferenceKind(value.Kind), Name: value.Name}
+	}
+	response := generated.PoiEditorReferencePage{Limit: limit(r.Params.Limit), Items: items}
+	if next := encodeEditorReferenceCursor(page.Next); next != "" {
+		response.NextCursor = &next
+	}
+	return generated.ListPoiEditorReferences200JSONResponse(response), nil
 }
 func (h *Handler) PublishPoi(ctx context.Context, r generated.PublishPoiRequestObject) (generated.PublishPoiResponseObject, error) {
 	actor, err := h.actor(ctx, ActionWrite)

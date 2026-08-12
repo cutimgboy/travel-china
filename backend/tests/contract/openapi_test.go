@@ -208,7 +208,7 @@ func TestOperationIDsAreStable(t *testing.T) {
 	assertOperationIDs(t, loadContract(t, "admin-v1.yaml"), []string{
 		"listAdminPois", "createPoi", "getAdminPoi", "updatePoi", "deletePoi",
 		"replacePoiTranslations", "replacePoiMedia", "replacePoiFacilities",
-		"listPoiStatusLog", "listPoiDictionaries", "publishPoi", "offlinePoi",
+		"listPoiStatusLog", "listPoiDictionaries", "listPoiEditorReferences", "publishPoi", "offlinePoi",
 		"createPoiImport", "getPoiImport", "listPoiImportRecords", "resolvePoiImportRecord",
 	})
 	assertOperationIDs(t, loadContract(t, "public-v1.yaml"), []string{"listPois", "getPoi"})
@@ -503,22 +503,27 @@ func TestClosedResponseSchemasAcceptRepresentativeInstances(t *testing.T) {
 	assertSchemaAcceptsJSON(t, schemaValue(t, common, "PoiStatusLogPage"), map[string]any{
 		"limit": 20,
 		"items": []any{map[string]any{
-			"id":         "00000000-0000-4000-8000-000000000003",
-			"poiId":      "00000000-0000-4000-8000-000000000001",
-			"action":     "created",
-			"requestId":  "req_123",
-			"occurredAt": "2026-08-10T00:00:00Z",
+			"id":            "00000000-0000-4000-8000-000000000003",
+			"poiId":         "00000000-0000-4000-8000-000000000001",
+			"actorName":     "管理员",
+			"action":        "created",
+			"beforeVersion": 0,
+			"afterVersion":  1,
+			"afterStatus":   "draft",
+			"requestId":     "req_123",
+			"occurredAt":    "2026-08-10T00:00:00Z",
 		}},
 	})
 	admin := loadContract(t, "admin-v1.yaml")
 	assertSchemaAcceptsJSON(t, schemaValue(t, admin, "PoiDictionaryPage"), map[string]any{
 		"limit": 20,
 		"items": []any{map[string]any{
-			"id":     "00000000-0000-4000-8000-000000000005",
-			"kind":   "cuisine",
-			"code":   "cantonese",
-			"name":   "Cantonese",
-			"active": true,
+			"id":                   "00000000-0000-4000-8000-000000000005",
+			"kind":                 "cuisine",
+			"code":                 "cantonese",
+			"name":                 "Cantonese",
+			"active":               true,
+			"applicableCategories": []any{"restaurant"},
 		}},
 	})
 }

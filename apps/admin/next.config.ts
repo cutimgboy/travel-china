@@ -1,12 +1,19 @@
 import type { NextConfig } from "next";
-import { PHASE_PRODUCTION_SERVER } from "next/constants";
+import {
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants";
 
 import { configuredPoiApiOrigin } from "./lib/api/poi-api-proxy";
+
+export function requiresPoiApiOrigin(phase: string): boolean {
+  return phase === PHASE_PRODUCTION_BUILD || phase === PHASE_PRODUCTION_SERVER;
+}
 
 export default function nextConfig(phase: string): NextConfig {
   const poiApiOrigin = configuredPoiApiOrigin(
     process.env,
-    phase === PHASE_PRODUCTION_SERVER,
+    requiresPoiApiOrigin(phase),
   );
   return {
     reactStrictMode: true,

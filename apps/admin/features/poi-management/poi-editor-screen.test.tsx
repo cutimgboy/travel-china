@@ -66,7 +66,9 @@ function editorProps(
     statusLog: [
       {
         actorName: "运营员甲",
+        afterVersion: 7,
         at: "2026-08-11 14:30",
+        beforeVersion: 6,
         fromStatus: "offline",
         requestId: "req-1001",
         toStatus: "draft",

@@ -126,6 +126,25 @@ func (s *Service) ListDictionaries(ctx context.Context, actor Actor, locale stri
 	}
 	return page, nil
 }
+func (s *Service) ListEditorReferences(ctx context.Context, actor Actor, locale string, limit int, after *EditorReferenceCursor) (EditorReferencePage, error) {
+	if err := validateActor(actor); err != nil {
+		return EditorReferencePage{}, err
+	}
+	page, err := s.store.ListEditorReferences(ctx, locale, limit, after)
+	if err != nil {
+		return EditorReferencePage{}, err
+	}
+	state := struct {
+		Locale        string `json:"locale"`
+		Limit         int    `json:"limit"`
+		CursorPresent bool   `json:"cursorPresent"`
+		ResultCount   int    `json:"resultCount"`
+	}{locale, limit, after != nil, len(page.Items)}
+	if err := s.appendReadAudit(ctx, actor, "poi.editor_references.viewed", "poi_editor_reference_collection", uuid.Nil, state); err != nil {
+		return EditorReferencePage{}, err
+	}
+	return page, nil
+}
 func (s *Service) ListStatusLog(ctx context.Context, actor Actor, id uuid.UUID, limit int, after *StatusLogCursor) (StatusLogPage, error) {
 	if err := validateActor(actor); err != nil {
 		return StatusLogPage{}, err

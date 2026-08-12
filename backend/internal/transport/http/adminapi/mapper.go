@@ -26,7 +26,11 @@ func createCommand(value generated.CreatePoiRequest) (poi.CreateDraft, error) {
 	if err != nil {
 		return poi.CreateDraft{}, err
 	}
-	command := poi.CreateDraft{CityID: uuid.UUID(value.CityId), Category: poi.Category(value.Category), Location: pointFromAPI(value.Location), Phone: value.Phone, PriceCNY: price, Translations: translations, OpeningPeriods: opening}
+	command := poi.CreateDraft{CityID: uuid.UUID(value.CityId), Category: poi.Category(value.Category), Location: pointFromAPI(value.Location), Phone: value.Phone, PriceCNY: price, Translations: translations, OpeningPeriods: opening, Media: mediaFromAPI(value.Media)}
+	command.FacilityIDs = make([]uuid.UUID, len(value.FacilityIds))
+	for i, id := range value.FacilityIds {
+		command.FacilityIDs[i] = uuid.UUID(id)
+	}
 	if value.SortOrder != nil {
 		command.SortOrder = *value.SortOrder
 	}

@@ -247,7 +247,9 @@ export function BasicFields({
                     closesAt: "",
                     crossesMidnight: false,
                     opensAt: "",
-                    weekday: 0,
+                    validFrom: "",
+                    validUntil: "",
+                    weekday: 1,
                   },
                 ],
                 { shouldDirty: true },
@@ -274,13 +276,13 @@ export function BasicFields({
                   })
                 }
                 options={[
-                  { label: "周一", value: "0" },
-                  { label: "周二", value: "1" },
-                  { label: "周三", value: "2" },
-                  { label: "周四", value: "3" },
-                  { label: "周五", value: "4" },
-                  { label: "周六", value: "5" },
-                  { label: "周日", value: "6" },
+                  { label: "周一", value: "1" },
+                  { label: "周二", value: "2" },
+                  { label: "周三", value: "3" },
+                  { label: "周四", value: "4" },
+                  { label: "周五", value: "5" },
+                  { label: "周六", value: "6" },
+                  { label: "周日", value: "7" },
                 ]}
                 placeholder="选择日期"
                 value={String(period.weekday)}
@@ -308,6 +310,18 @@ export function BasicFields({
             </Field>
             <Field label="结束时间">
               <Input {...register(`openingPeriods.${index}.closesAt`)} />
+            </Field>
+            <Field label="生效日期">
+              <Input
+                {...register(`openingPeriods.${index}.validFrom`)}
+                type="date"
+              />
+            </Field>
+            <Field label="失效日期">
+              <Input
+                {...register(`openingPeriods.${index}.validUntil`)}
+                type="date"
+              />
             </Field>
             <Controller
               control={control}

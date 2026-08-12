@@ -4,6 +4,7 @@ import {
   getAdminPoi,
   listAdminPois,
   listPoiDictionaries,
+  listPoiEditorReferences,
   listPoiStatusLog,
   offlinePoi,
   publishPoi,
@@ -171,7 +172,8 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
     });
   }
 
-  async loadDictionaries(cityId?: string): Promise<PoiEditorDictionaries> {
+  async loadDictionaries(..._unused: [] | [string | undefined]): Promise<PoiEditorDictionaries> {
+    void _unused;
     return this.guard(async () => {
       const items: Array<{
         active: boolean;
@@ -184,6 +186,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
           | "experience_category"
           | "facility";
         name: string;
+        applicableCategories: PoiCategory[];
       }> = [];
       let cursor: string | undefined;
       do {
@@ -202,21 +205,63 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
         cursor = response.data.nextCursor;
       } while (cursor !== undefined);
 
+      const references: Array<{
+        id: string;
+        kind: "city" | "media_asset";
+        name: string;
+      }> = [];
+      let referenceCursor: string | undefined;
+      do {
+        const response = await listPoiEditorReferences(
+          {
+            locale: "zh",
+            limit: 100,
+            ...(referenceCursor === undefined
+              ? {}
+              : { cursor: referenceCursor }),
+          },
+          this.requestOptions(),
+        );
+        if (response.status !== 200) {
+          throw new Error("unexpected editor-reference response");
+        }
+        references.push(...response.data.items);
+        referenceCursor = response.data.nextCursor;
+      } while (referenceCursor !== undefined);
+
       const option = (item: (typeof items)[number]): PoiEditorOption => ({
+        applicableCategories: item.applicableCategories,
         disabled: !item.active,
         label: item.name,
         value: item.id,
       });
       return {
-        cities: cityId === undefined ? [] : [{ label: cityId, value: cityId }],
+        cities: references
+          .filter((item) => item.kind === "city")
+          .map((item) => ({ label: item.name, value: item.id })),
         experienceCategories: items
           .filter((item) => item.kind === "experience_category")
           .map(option),
         facilities: items
           .filter((item) => item.kind === "facility")
           .map(option),
-        museumTypes: items.filter((item) => item.kind === "type").map(option),
-        poiTypes: items.filter((item) => item.kind === "type").map(option),
+        museumTypes: items
+          .filter(
+            (item) =>
+              item.kind === "type" &&
+              item.applicableCategories.includes("museum"),
+          )
+          .map(option),
+        mediaAssets: references
+          .filter((item) => item.kind === "media_asset")
+          .map((item) => ({ label: item.name, value: item.id })),
+        poiTypes: items
+          .filter(
+            (item) =>
+              item.kind === "type" &&
+              item.applicableCategories.includes("attraction"),
+          )
+          .map(option),
         restaurantCuisines: items
           .filter((item) => item.kind === "cuisine")
           .map(option),
@@ -229,25 +274,33 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
 
   async loadStatusLog(poiId: string): Promise<readonly PoiStatusLogEntry[]> {
     return this.guard(async () => {
-      const response = await listPoiStatusLog(
-        poiId,
-        { limit: 100 },
-        this.requestOptions(),
-      );
-      if (response.status !== 200) {
-        throw new Error("unexpected status-log response");
-      }
-      return response.data.items.map((entry) => ({
-        actorName: "管理员",
-        at: entry.occurredAt,
-        requestId: entry.requestId,
-        toStatus:
-          entry.action === "published"
-            ? "online"
-            : entry.action === "offlined"
-              ? "offline"
-              : "draft",
-      }));
+      const entries: PoiStatusLogEntry[] = [];
+      let cursor: string | undefined;
+      do {
+        const response = await listPoiStatusLog(
+          poiId,
+          { limit: 100, ...(cursor === undefined ? {} : { cursor }) },
+          this.requestOptions(),
+        );
+        if (response.status !== 200) {
+          throw new Error("unexpected status-log response");
+        }
+        entries.push(
+          ...response.data.items.map((entry) => ({
+            actorName: entry.actorName,
+            afterVersion: entry.afterVersion,
+            at: entry.occurredAt,
+            beforeVersion: entry.beforeVersion,
+            ...(entry.beforeStatus === undefined
+              ? {}
+              : { fromStatus: entry.beforeStatus }),
+            requestId: entry.requestId,
+            toStatus: entry.afterStatus,
+          })),
+        );
+        cursor = response.data.nextCursor;
+      } while (cursor !== undefined);
+      return entries;
     });
   }
 
@@ -457,6 +510,8 @@ function recordFromDetail(detail: PoiDetail): PoiEditorRecord {
         closesAt: period.closesAt,
         crossesMidnight: period.crossesMidnight,
         opensAt: period.opensAt,
+        validFrom: period.validFrom ?? "",
+        validUntil: period.validUntil ?? "",
         weekday: period.weekday,
       })),
       phone: detail.phone ?? "",
@@ -532,6 +587,8 @@ function createRequestFromDraft(draft: PoiEditorDraft): CreatePoiRequest {
     ...baseRequestFromDraft(draft),
     category: draft.categoryDetails.category,
     ...(draft.phone.trim() === "" ? {} : { phone: draft.phone }),
+    facilityIds: [...draft.facilityIds],
+    media: mediaFromDraft(draft),
     translations: translationsFromDraft(draft),
   };
 }
@@ -558,7 +615,16 @@ function baseRequestFromDraft(draft: PoiEditorDraft) {
       ? {}
       : { location: { latitude, longitude } }),
     openingPeriods: draft.openingPeriods.map((period): PoiOpeningPeriod => ({
-      ...period,
+      closesAt: period.closesAt,
+      crossesMidnight: period.crossesMidnight,
+      opensAt: period.opensAt,
+      ...(period.validFrom.trim() === ""
+        ? {}
+        : { validFrom: period.validFrom }),
+      ...(period.validUntil.trim() === ""
+        ? {}
+        : { validUntil: period.validUntil }),
+      weekday: period.weekday,
     })),
     ...(draft.referencePrice.trim() === ""
       ? {}

@@ -59,6 +59,8 @@ export interface PoiOpeningPeriodDraft {
   closesAt: string;
   crossesMidnight: boolean;
   opensAt: string;
+  validFrom: string;
+  validUntil: string;
   weekday: number;
 }
 

@@ -69,6 +69,7 @@ type Querier interface {
 	ListImportMatchesByRecord(ctx context.Context, recordID pgtype.UUID) ([]ListImportMatchesByRecordRow, error)
 	ListImportRecords(ctx context.Context, arg ListImportRecordsParams) ([]ContentPoiImportRecord, error)
 	ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error)
+	ListPOIEditorReferences(ctx context.Context, arg ListPOIEditorReferencesParams) ([]ListPOIEditorReferencesRow, error)
 	ListPOIFacilities(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiFacilityLink, error)
 	ListPOIMedia(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMedium, error)
 	ListPOIMediaTranslations(ctx context.Context, poiID pgtype.UUID) ([]ContentPoiMediaTranslation, error)

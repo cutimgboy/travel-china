@@ -9,6 +9,7 @@ import type { MoneyCNY } from "./moneyCNY.ts";
 import type { Phone } from "./phone.ts";
 import type { PoiCategory } from "./poiCategory.ts";
 import type { PoiCategoryDetails } from "./poiCategoryDetails.ts";
+import type { PoiMedia } from "./poiMedia.ts";
 import type { PoiOpeningPeriod } from "./poiOpeningPeriod.ts";
 import type { PoiTranslation } from "./poiTranslation.ts";
 
@@ -23,5 +24,7 @@ export interface CreatePoiRequest {
   referencePrice?: MoneyCNY;
   phone?: Phone;
   openingPeriods?: PoiOpeningPeriod[];
+  media?: PoiMedia[];
+  facilityIds?: string[];
   categoryDetails: PoiCategoryDetails;
 }

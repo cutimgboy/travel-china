@@ -93,6 +93,9 @@ interface PoiEditorRouteProps {
 
 type EditorLoadState =
   | { kind: "loading" }
+  | { kind: "unauthorized" }
+  | { kind: "forbidden" }
+  | { kind: "notFound" }
   | { kind: "error"; message: string }
   | {
       kind: "ready";
@@ -152,6 +155,16 @@ export function PoiEditorRoute({
       })
       .catch((error: unknown) => {
         if (!active) return;
+        if (isPoiAdminFailure(error)) {
+          if (
+            error.kind === "unauthorized" ||
+            error.kind === "forbidden" ||
+            error.kind === "notFound"
+          ) {
+            setState({ kind: error.kind });
+            return;
+          }
+        }
         const requestId = isPoiAdminFailure(error)
           ? error.requestId
           : "unknown";
@@ -187,6 +200,15 @@ export function PoiEditorRoute({
   }
   if (state.kind === "error") {
     return <p role="alert">{state.message}</p>;
+  }
+  if (state.kind === "unauthorized") {
+    return <p role="alert">请先验证管理员身份后再加载 POI 编辑器。</p>;
+  }
+  if (state.kind === "forbidden") {
+    return <p role="alert">当前管理员无权加载此 POI 编辑器。</p>;
+  }
+  if (state.kind === "notFound") {
+    return <p role="alert">POI 不存在或已被删除。</p>;
   }
   return (
     <PoiEditorScreen

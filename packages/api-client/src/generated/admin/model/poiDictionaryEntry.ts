@@ -4,6 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
+import type { PoiCategory } from "./poiCategory.ts";
 import type { PoiDictionaryEntryKind } from "./poiDictionaryEntryKind.ts";
 
 export interface PoiDictionaryEntry {
@@ -12,4 +13,6 @@ export interface PoiDictionaryEntry {
   code: string;
   name: string;
   active: boolean;
+  /** POI main categories for which this entry can be selected. */
+  applicableCategories: PoiCategory[];
 }

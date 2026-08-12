@@ -18,11 +18,13 @@ import type {
   ImportRecordSummary,
   ListAdminPoisParams,
   ListPoiDictionariesParams,
+  ListPoiEditorReferencesParams,
   ListPoiImportRecordsParams,
   ListPoiStatusLogParams,
   OfflinePoiHeaders,
   PoiDetail,
   PoiDictionaryPage,
+  PoiEditorReferencePage,
   PoiStatusLogPage,
   PublishPoiHeaders,
   ReplaceFacilitiesRequest,
@@ -790,6 +792,81 @@ export const listPoiDictionaries = async (
 ): Promise<listPoiDictionariesResponse> => {
   return apiRequest<listPoiDictionariesResponse>(
     getListPoiDictionariesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export type listPoiEditorReferencesResponse200 = {
+  data: PoiEditorReferencePage;
+  status: 200;
+};
+
+export type listPoiEditorReferencesResponse400 = {
+  data: ApiErrorResponse;
+  status: 400;
+};
+
+export type listPoiEditorReferencesResponse401 = {
+  data: ApiErrorResponse;
+  status: 401;
+};
+
+export type listPoiEditorReferencesResponse403 = {
+  data: ApiErrorResponse;
+  status: 403;
+};
+
+export type listPoiEditorReferencesResponse500 = {
+  data: ApiErrorResponse;
+  status: 500;
+};
+
+export type listPoiEditorReferencesResponseSuccess =
+  listPoiEditorReferencesResponse200 & {
+    headers: Headers;
+  };
+export type listPoiEditorReferencesResponseError = (
+  | listPoiEditorReferencesResponse400
+  | listPoiEditorReferencesResponse401
+  | listPoiEditorReferencesResponse403
+  | listPoiEditorReferencesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listPoiEditorReferencesResponse =
+  listPoiEditorReferencesResponseSuccess | listPoiEditorReferencesResponseError;
+
+export const getListPoiEditorReferencesUrl = (
+  params: ListPoiEditorReferencesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/v1/poi-editor-references?${stringifiedParams}`
+    : `/api/admin/v1/poi-editor-references`;
+};
+
+/**
+ * Read-only selection feed for online cities and publishable media assets.
+ */
+export const listPoiEditorReferences = async (
+  params: ListPoiEditorReferencesParams,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<listPoiEditorReferencesResponse> => {
+  return apiRequest<listPoiEditorReferencesResponse>(
+    getListPoiEditorReferencesUrl(params),
     {
       ...options,
       method: "GET",

@@ -138,6 +138,32 @@ func decodeDictionaryCursor(value string) (*poi.DictionaryCursor, error) {
 	return &poi.DictionaryCursor{Kind: kind, ID: id}, nil
 }
 
+func encodeEditorReferenceCursor(value *poi.EditorReferenceCursor) string {
+	if value == nil || value.ID == uuid.Nil {
+		return ""
+	}
+	return encodeCursor(cursorEnvelope{Version: cursorVersion, Kind: "editor_reference", Dictionary: string(value.Kind), ID: value.ID.String()})
+}
+
+func decodeEditorReferenceCursor(value string) (*poi.EditorReferenceCursor, error) {
+	if value == "" {
+		return nil, nil
+	}
+	envelope, err := decodeCursor(value, "editor_reference")
+	if err != nil {
+		return nil, err
+	}
+	kind := poi.EditorReferenceKind(envelope.Dictionary)
+	if kind != poi.EditorReferenceCity && kind != poi.EditorReferenceMediaAsset {
+		return nil, cursorError()
+	}
+	id, err := uuid.Parse(envelope.ID)
+	if err != nil || id == uuid.Nil {
+		return nil, cursorError()
+	}
+	return &poi.EditorReferenceCursor{Kind: kind, ID: id}, nil
+}
+
 func encodeStatusLogCursor(value *poi.StatusLogCursor) string {
 	if value == nil {
 		return ""

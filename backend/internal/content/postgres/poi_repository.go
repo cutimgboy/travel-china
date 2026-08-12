@@ -172,11 +172,43 @@ func (r *poiRepository) ListDictionaries(ctx context.Context, locale string, lim
 	}
 	items := make([]poi.DictionaryEntry, len(rows))
 	for i, row := range rows {
-		items[i] = poi.DictionaryEntry{ID: uuidValue(row.ID), Kind: poi.DictionaryKind(row.Kind), Code: row.Code, Name: row.Name, Active: row.Active}
+		categories := make([]poi.Category, len(row.ApplicableCategories))
+		for j, category := range row.ApplicableCategories {
+			categories[j] = poi.Category(category)
+		}
+		items[i] = poi.DictionaryEntry{ID: uuidValue(row.ID), Kind: poi.DictionaryKind(row.Kind), Code: row.Code, Name: row.Name, Active: row.Active, ApplicableCategories: categories}
 	}
 	page := poi.DictionaryPage{}
 	if len(items) > limit {
 		page.Next = &poi.DictionaryCursor{Kind: items[limit-1].Kind, ID: items[limit-1].ID}
+		items = items[:limit]
+	}
+	page.Items = items
+	return page, nil
+}
+
+func (r *poiRepository) ListEditorReferences(ctx context.Context, locale string, limit int, after *poi.EditorReferenceCursor) (poi.EditorReferencePage, error) {
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	var afterKind *string
+	var afterID *uuid.UUID
+	if after != nil {
+		kind := string(after.Kind)
+		afterKind = &kind
+		afterID = &after.ID
+	}
+	rows, err := r.queries.ListPOIEditorReferences(ctx, dbgen.ListPOIEditorReferencesParams{Locale: locale, AfterKind: pgTextPointer(afterKind), AfterID: pgUUIDPointer(afterID), RowLimit: int32(limit + 1)})
+	if err != nil {
+		return poi.EditorReferencePage{}, err
+	}
+	items := make([]poi.EditorReference, len(rows))
+	for i, row := range rows {
+		items[i] = poi.EditorReference{ID: uuidValue(row.ID), Kind: poi.EditorReferenceKind(row.Kind), Name: row.Name}
+	}
+	page := poi.EditorReferencePage{}
+	if len(items) > limit {
+		page.Next = &poi.EditorReferenceCursor{Kind: items[limit-1].Kind, ID: items[limit-1].ID}
 		items = items[:limit]
 	}
 	page.Items = items

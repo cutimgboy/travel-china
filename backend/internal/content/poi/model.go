@@ -225,10 +225,11 @@ type PublicPOIPage struct {
 }
 
 type DictionaryEntry struct {
-	ID         uuid.UUID
-	Kind       DictionaryKind
-	Code, Name string
-	Active     bool
+	ID                   uuid.UUID
+	Kind                 DictionaryKind
+	Code, Name           string
+	Active               bool
+	ApplicableCategories []Category
 }
 type DictionaryPage struct {
 	Items []DictionaryEntry
@@ -236,6 +237,26 @@ type DictionaryPage struct {
 }
 type DictionaryCursor struct {
 	Kind DictionaryKind
+	ID   uuid.UUID
+}
+type EditorReferenceKind string
+
+const (
+	EditorReferenceCity       EditorReferenceKind = "city"
+	EditorReferenceMediaAsset EditorReferenceKind = "media_asset"
+)
+
+type EditorReference struct {
+	ID   uuid.UUID
+	Kind EditorReferenceKind
+	Name string
+}
+type EditorReferencePage struct {
+	Items []EditorReference
+	Next  *EditorReferenceCursor
+}
+type EditorReferenceCursor struct {
+	Kind EditorReferenceKind
 	ID   uuid.UUID
 }
 type StatusLogPage struct {

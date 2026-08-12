@@ -1,5 +1,11 @@
 import { ApiError } from "@travel-china/api-client/errors";
 import { createEmptyPoiEditorDraft } from "../../features/poi-management/poi-editor-draft";
+import { poiEditorDraftSchema } from "../../features/poi-management/poi-editor-schema";
+import { requiresPoiApiOrigin } from "../../next.config";
+import {
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} from "next/constants";
 import { describe, expect, it } from "vitest";
 
 import { GeneratedPoiAdminGateway } from "./generated-poi-admin-gateway";
@@ -152,6 +158,240 @@ describe("GeneratedPoiAdminGateway", () => {
     });
   });
 
+  it("round-trips ISO opening weekdays and optional validity dates", async () => {
+    const response = detail(6, "online") as Omit<
+      ReturnType<typeof detail>,
+      "openingPeriods"
+    > & {
+      openingPeriods: Array<{
+        closesAt: string;
+        crossesMidnight: boolean;
+        opensAt: string;
+        validFrom: string;
+        validUntil: string;
+        weekday: number;
+      }>;
+    };
+    response.openingPeriods = [
+      {
+        closesAt: "17:00",
+        crossesMidnight: false,
+        opensAt: "09:00",
+        validFrom: "2026-08-01",
+        validUntil: "2026-12-31",
+        weekday: 7,
+      },
+    ];
+    const gateway = new GeneratedPoiAdminGateway({
+      fetch: async () => jsonResponse(response),
+    });
+
+    const record = await gateway.loadEditor(poiId);
+
+    expect(record.draft.openingPeriods).toEqual([
+      {
+        closesAt: "17:00",
+        crossesMidnight: false,
+        opensAt: "09:00",
+        validFrom: "2026-08-01",
+        validUntil: "2026-12-31",
+        weekday: 7,
+      },
+    ]);
+    expect(poiEditorDraftSchema.safeParse(record.draft).success).toBe(true);
+  });
+
+  it("creates translations, media, and facilities in one atomic request", async () => {
+    const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
+    const gateway = new GeneratedPoiAdminGateway({
+      fetch: async (input, init) => {
+        calls.push({ input, ...(init === undefined ? {} : { init }) });
+        return jsonResponse(detail(), 201);
+      },
+    });
+    const draft = createEmptyPoiEditorDraft("attraction");
+    draft.cityId = cityId;
+    draft.translations.zh.name = "故宫";
+    draft.facilityIds = ["50000000-0000-5000-8000-000000000001"];
+    draft.media = [
+      {
+        altTextByLocale: Object.fromEntries(
+          [
+            "en",
+            "zh",
+            "zh-TW",
+            "ja",
+            "ko",
+            "vi",
+            "th",
+            "ms",
+            "fr",
+            "it",
+            "id",
+            "ru",
+            "pt",
+          ].map((locale) => [locale, `${locale} alt`]),
+        ) as (typeof draft.media)[number]["altTextByLocale"],
+        mediaAssetId: "70000000-0000-5000-8000-000000000001",
+        purpose: "cover",
+        sortOrder: 0,
+      },
+    ];
+
+    await gateway.createDraft(draft, "create-key");
+
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
+      facilityIds: draft.facilityIds,
+      media: [
+        {
+          mediaAssetId: "70000000-0000-5000-8000-000000000001",
+          purpose: "cover",
+          sortOrder: 0,
+        },
+      ],
+    });
+  });
+
+  it("projects every status-log page from server actor and transition facts", async () => {
+    const calls: string[] = [];
+    const gateway = new GeneratedPoiAdminGateway({
+      fetch: async (input) => {
+        calls.push(String(input));
+        if (calls.length === 1) {
+          return jsonResponse({
+            items: [
+              {
+                action: "published",
+                actorName: "运营员甲",
+                afterStatus: "online",
+                afterVersion: 3,
+                beforeStatus: "draft",
+                beforeVersion: 2,
+                occurredAt: "2026-08-12T08:00:00Z",
+                poiId,
+                requestId: "req-published",
+              },
+            ],
+            limit: 100,
+            nextCursor: "older-log",
+          });
+        }
+        return jsonResponse({
+          items: [
+            {
+              action: "created",
+              actorName: "运营员乙",
+              afterStatus: "draft",
+              afterVersion: 1,
+              beforeVersion: 0,
+              occurredAt: "2026-08-11T08:00:00Z",
+              poiId,
+              requestId: "req-created",
+            },
+          ],
+          limit: 100,
+        });
+      },
+    });
+
+    const entries = await gateway.loadStatusLog(poiId);
+
+    expect(calls).toEqual([
+      `/api/admin/v1/pois/${poiId}/status-log?limit=100`,
+      `/api/admin/v1/pois/${poiId}/status-log?limit=100&cursor=older-log`,
+    ]);
+    expect(entries).toEqual([
+      {
+        actorName: "运营员甲",
+        afterVersion: 3,
+        at: "2026-08-12T08:00:00Z",
+        beforeVersion: 2,
+        fromStatus: "draft",
+        requestId: "req-published",
+        toStatus: "online",
+      },
+      {
+        actorName: "运营员乙",
+        afterVersion: 1,
+        at: "2026-08-11T08:00:00Z",
+        beforeVersion: 0,
+        requestId: "req-created",
+        toStatus: "draft",
+      },
+    ]);
+  });
+
+  it("loads every editor-reference page and retains dictionary category applicability", async () => {
+    const calls: string[] = [];
+    const gateway = new GeneratedPoiAdminGateway({
+      fetch: async (input) => {
+        calls.push(String(input));
+        if (String(input).includes("poi-dictionaries")) {
+          return jsonResponse({
+            items: [
+              {
+                active: true,
+                applicableCategories: ["attraction", "museum"],
+                code: "museum",
+                id: "10000000-0000-5000-8000-000000000001",
+                kind: "type",
+                name: "博物馆类型",
+              },
+            ],
+            limit: 100,
+          });
+        }
+        if (!String(input).includes("cursor=")) {
+          return jsonResponse({
+            items: [
+              {
+                id: cityId,
+                kind: "city",
+                name: "北京",
+              },
+            ],
+            limit: 100,
+            nextCursor: "next-reference",
+          });
+        }
+        return jsonResponse({
+          items: [
+            {
+              id: "70000000-0000-5000-8000-000000000001",
+              kind: "media_asset",
+              name: "media/forbidden-city.jpg",
+            },
+          ],
+          limit: 100,
+        });
+      },
+    });
+
+    const dictionaries = await gateway.loadDictionaries();
+
+    expect(calls).toEqual([
+      "/api/admin/v1/poi-dictionaries?locale=zh&limit=100",
+      "/api/admin/v1/poi-editor-references?locale=zh&limit=100",
+      "/api/admin/v1/poi-editor-references?locale=zh&limit=100&cursor=next-reference",
+    ]);
+    expect(dictionaries.cities).toEqual([{ label: "北京", value: cityId }]);
+    expect(dictionaries.mediaAssets).toEqual([
+      {
+        label: "media/forbidden-city.jpg",
+        value: "70000000-0000-5000-8000-000000000001",
+      },
+    ]);
+    expect(dictionaries.poiTypes).toEqual([
+      {
+        applicableCategories: ["attraction", "museum"],
+        disabled: false,
+        label: "博物馆类型",
+        value: "10000000-0000-5000-8000-000000000001",
+      },
+    ]);
+  });
+
   it("chains base, translations, media, and facilities with the latest version", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     let version = 1;
@@ -252,6 +492,14 @@ describe("configuredPoiApiOrigin", () => {
     expect(() => configuredPoiApiOrigin({ NODE_ENV: "production" })).toThrow(
       /TRAVEL_CHINA_API_ORIGIN is required/,
     );
+  });
+
+  it("rejects missing origin during a production build too", () => {
+    expect(requiresPoiApiOrigin(PHASE_PRODUCTION_BUILD)).toBe(true);
+    expect(requiresPoiApiOrigin(PHASE_PRODUCTION_SERVER)).toBe(true);
+    expect(() =>
+      configuredPoiApiOrigin({ NODE_ENV: "production" }, true),
+    ).toThrow(/TRAVEL_CHINA_API_ORIGIN is required/);
   });
 
   it("accepts only a bare HTTP(S) origin", () => {

@@ -568,11 +568,16 @@ type PoiStatus string
 
 // PoiStatusLogEntry defines model for PoiStatusLogEntry.
 type PoiStatusLogEntry struct {
-	Action     string             `json:"action"`
-	Id         openapi_types.UUID `json:"id"`
-	OccurredAt time.Time          `json:"occurredAt"`
-	PoiId      openapi_types.UUID `json:"poiId"`
-	RequestId  RequestId          `json:"requestId"`
+	Action        string             `json:"action"`
+	ActorName     string             `json:"actorName"`
+	AfterStatus   PoiStatus          `json:"afterStatus"`
+	AfterVersion  int64              `json:"afterVersion"`
+	BeforeStatus  *PoiStatus         `json:"beforeStatus,omitempty"`
+	BeforeVersion int64              `json:"beforeVersion"`
+	Id            openapi_types.UUID `json:"id"`
+	OccurredAt    time.Time          `json:"occurredAt"`
+	PoiId         openapi_types.UUID `json:"poiId"`
+	RequestId     RequestId          `json:"requestId"`
 }
 
 // PoiStatusLogPage defines model for PoiStatusLogPage.

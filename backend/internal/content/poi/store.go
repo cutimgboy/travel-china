@@ -15,6 +15,7 @@ type Store interface {
 	CurrentComparableFields(ctx context.Context, id uuid.UUID) (ComparableFields, error)
 	ListDrafts(ctx context.Context, filter AdminListFilter) (POIPage, error)
 	ListDictionaries(ctx context.Context, locale string, limit int, after *DictionaryCursor) (DictionaryPage, error)
+	ListEditorReferences(ctx context.Context, locale string, limit int, after *EditorReferenceCursor) (EditorReferencePage, error)
 	ListStatusLog(ctx context.Context, poiID uuid.UUID, limit int, after *StatusLogCursor) (StatusLogPage, error)
 }
 

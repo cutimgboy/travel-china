@@ -48,6 +48,7 @@ export function StatusLogPanel({
                 {entry.fromStatus === undefined
                   ? statusLabels[entry.toStatus]
                   : `${statusLabels[entry.fromStatus]} → ${statusLabels[entry.toStatus]}`}
+                {` · 版本 ${entry.beforeVersion} → ${entry.afterVersion}`}
               </span>
               <span className="text-[var(--color-text-secondary)]">
                 {entry.at} · {entry.requestId}

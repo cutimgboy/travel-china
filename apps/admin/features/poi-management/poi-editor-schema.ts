@@ -115,7 +115,9 @@ export const poiEditorDraftSchema = z.object({
         closesAt: inputString,
         crossesMidnight: z.boolean(),
         opensAt: inputString,
-        weekday: z.number().int().min(0).max(6),
+        validFrom: inputString,
+        validUntil: inputString,
+        weekday: z.number().int().min(1).max(7),
       }),
     )
     .readonly(),

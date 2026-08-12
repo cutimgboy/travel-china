@@ -229,6 +229,27 @@ paths:
         "401": { $ref: "#/components/responses/ApiError" }
         "403": { $ref: "#/components/responses/ApiError" }
         "500": { $ref: "#/components/responses/ApiError" }
+  /api/admin/v1/poi-editor-references:
+    get:
+      operationId: listPoiEditorReferences
+      description: Read-only selection feed for online cities and publishable media assets.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: locale
+          in: query
+          required: true
+          schema: { $ref: "./common.yaml#/components/schemas/Locale" }
+      responses:
+        "200":
+          description: Paginated editor selections. This endpoint does not manage cities or media.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PoiEditorReferencePage" }
+        "400": { $ref: "#/components/responses/ApiError" }
+        "401": { $ref: "#/components/responses/ApiError" }
+        "403": { $ref: "#/components/responses/ApiError" }
+        "500": { $ref: "#/components/responses/ApiError" }
   /api/admin/v1/pois/{poiId}/publish:
     parameters:
       - $ref: "#/components/parameters/PoiId"
@@ -485,6 +506,12 @@ components:
         openingPeriods:
           type: array
           items: { $ref: "./common.yaml#/components/schemas/PoiOpeningPeriod" }
+        media:
+          type: array
+          items: { $ref: "./common.yaml#/components/schemas/PoiMedia" }
+        facilityIds:
+          type: array
+          items: { type: string, format: uuid }
         categoryDetails:
           { $ref: "./common.yaml#/components/schemas/PoiCategoryDetails" }
     UpdatePoiRequest:
@@ -563,7 +590,7 @@ components:
     PoiDictionaryEntry:
       type: object
       additionalProperties: false
-      required: [id, kind, code, name, active]
+      required: [id, kind, code, name, active, applicableCategories]
       properties:
         id: { type: string, format: uuid }
         kind:
@@ -574,6 +601,10 @@ components:
         code: { type: string }
         name: { type: string }
         active: { type: boolean }
+        applicableCategories:
+          type: array
+          description: POI main categories for which this entry can be selected.
+          items: { $ref: "./common.yaml#/components/schemas/PoiCategory" }
     PoiDictionaryPage:
       type: object
       additionalProperties: false
@@ -589,3 +620,26 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/PoiDictionaryEntry" }
+    PoiEditorReference:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [city, media_asset] }
+        name: { type: string }
+    PoiEditorReferencePage:
+      type: object
+      additionalProperties: false
+      required: [limit, items]
+      properties:
+        nextCursor:
+          type: string
+          description: Opaque cursor for the next page; omitted when no next page exists.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PoiEditorReference" }

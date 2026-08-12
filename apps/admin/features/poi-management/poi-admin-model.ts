@@ -54,6 +54,7 @@ export interface PoiListPage {
 }
 
 export interface PoiEditorOption {
+  applicableCategories?: readonly PoiCategoryView[];
   disabled?: boolean;
   label: string;
   value: string;
@@ -61,7 +62,9 @@ export interface PoiEditorOption {
 
 export interface PoiStatusLogEntry {
   actorName: string;
+  afterVersion: number;
   at: string;
+  beforeVersion: number;
   fromStatus?: PoiStatusView;
   requestId: string;
   toStatus: PoiStatusView;

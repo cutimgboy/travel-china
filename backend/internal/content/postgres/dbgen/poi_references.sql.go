@@ -127,18 +127,18 @@ func (q *Queries) FindDictionaryKind(ctx context.Context, dictionaryID pgtype.UU
 }
 
 const listPOIDictionaries = `-- name: ListPOIDictionaries :many
-SELECT id, kind, code, name, active
+SELECT id, kind, code, name, active, applicable_categories
 FROM (
-    SELECT t.id, 'type'::text AS kind, t.code, COALESCE(dt.name, t.code)::text AS name, (t.status = 'active') AS active
+    SELECT t.id, 'type'::text AS kind, t.code, COALESCE(dt.name, t.code)::text AS name, (t.status = 'active') AS active, ARRAY[t.poi_category]::text[] AS applicable_categories
     FROM content.poi_types t LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=t.id AND dt.dictionary_kind='type' AND dt.locale=$1
     UNION ALL
-    SELECT c.id, 'cuisine', c.code, COALESCE(dt.name, c.code)::text, (c.status = 'active') FROM content.poi_cuisines c LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=c.id AND dt.dictionary_kind='cuisine' AND dt.locale=$1
+    SELECT c.id, 'cuisine', c.code, COALESCE(dt.name, c.code)::text, (c.status = 'active'), ARRAY['restaurant']::text[] FROM content.poi_cuisines c LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=c.id AND dt.dictionary_kind='cuisine' AND dt.locale=$1
     UNION ALL
-    SELECT s.id, 'shopping_type', s.code, COALESCE(dt.name, s.code)::text, (s.status = 'active') FROM content.poi_shopping_types s LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=s.id AND dt.dictionary_kind='shopping_type' AND dt.locale=$1
+    SELECT s.id, 'shopping_type', s.code, COALESCE(dt.name, s.code)::text, (s.status = 'active'), ARRAY['shopping']::text[] FROM content.poi_shopping_types s LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=s.id AND dt.dictionary_kind='shopping_type' AND dt.locale=$1
     UNION ALL
-    SELECT e.id, 'experience_category', e.code, COALESCE(dt.name, e.code)::text, (e.status = 'active') FROM content.poi_experience_categories e LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=e.id AND dt.dictionary_kind='experience_category' AND dt.locale=$1
+    SELECT e.id, 'experience_category', e.code, COALESCE(dt.name, e.code)::text, (e.status = 'active'), ARRAY['experience']::text[] FROM content.poi_experience_categories e LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=e.id AND dt.dictionary_kind='experience_category' AND dt.locale=$1
     UNION ALL
-    SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active') FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=$1
+    SELECT f.id, 'facility', f.code, COALESCE(dt.name, f.code)::text, (f.status = 'active'), ARRAY['attraction','restaurant','museum','shopping','experience','embassy']::text[] FROM content.poi_facilities f LEFT JOIN content.dictionary_translations dt ON dt.dictionary_item_id=f.id AND dt.dictionary_kind='facility' AND dt.locale=$1
 ) dictionary
 WHERE ($2::text IS NULL
        OR (kind, id) > ($2::text, $3::uuid))
@@ -154,11 +154,12 @@ type ListPOIDictionariesParams struct {
 }
 
 type ListPOIDictionariesRow struct {
-	ID     pgtype.UUID `json:"id"`
-	Kind   string      `json:"kind"`
-	Code   string      `json:"code"`
-	Name   string      `json:"name"`
-	Active bool        `json:"active"`
+	ID                   pgtype.UUID `json:"id"`
+	Kind                 string      `json:"kind"`
+	Code                 string      `json:"code"`
+	Name                 string      `json:"name"`
+	Active               bool        `json:"active"`
+	ApplicableCategories []string    `json:"applicable_categories"`
 }
 
 func (q *Queries) ListPOIDictionaries(ctx context.Context, arg ListPOIDictionariesParams) ([]ListPOIDictionariesRow, error) {
@@ -181,7 +182,64 @@ func (q *Queries) ListPOIDictionaries(ctx context.Context, arg ListPOIDictionari
 			&i.Code,
 			&i.Name,
 			&i.Active,
+			&i.ApplicableCategories,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPOIEditorReferences = `-- name: ListPOIEditorReferences :many
+SELECT id, kind, name
+FROM (
+    SELECT c.id, 'city'::text AS kind, COALESCE(dt.name, c.code)::text AS name
+    FROM content.cities c
+    LEFT JOIN content.city_translations dt ON dt.city_id=c.id AND dt.locale=$1
+    WHERE c.status='online' AND c.deleted_at IS NULL
+    UNION ALL
+    SELECT m.id, 'media_asset'::text, m.storage_key
+    FROM platform.media_assets m
+    WHERE m.deleted_at IS NULL AND m.rights_status='cleared' AND m.publication_status='public' AND m.processing_status='ready'
+) reference
+WHERE ($2::text IS NULL
+       OR (kind, id) > ($2::text, $3::uuid))
+ORDER BY kind, id
+LIMIT $4
+`
+
+type ListPOIEditorReferencesParams struct {
+	Locale    string      `json:"locale"`
+	AfterKind pgtype.Text `json:"after_kind"`
+	AfterID   pgtype.UUID `json:"after_id"`
+	RowLimit  int32       `json:"row_limit"`
+}
+
+type ListPOIEditorReferencesRow struct {
+	ID   pgtype.UUID `json:"id"`
+	Kind string      `json:"kind"`
+	Name string      `json:"name"`
+}
+
+func (q *Queries) ListPOIEditorReferences(ctx context.Context, arg ListPOIEditorReferencesParams) ([]ListPOIEditorReferencesRow, error) {
+	rows, err := q.db.Query(ctx, listPOIEditorReferences,
+		arg.Locale,
+		arg.AfterKind,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPOIEditorReferencesRow{}
+	for rows.Next() {
+		var i ListPOIEditorReferencesRow
+		if err := rows.Scan(&i.ID, &i.Kind, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -63,6 +63,24 @@ func (e PoiDictionaryEntryKind) Valid() bool {
 	}
 }
 
+// Defines values for PoiEditorReferenceKind.
+const (
+	City       PoiEditorReferenceKind = "city"
+	MediaAsset PoiEditorReferenceKind = "media_asset"
+)
+
+// Valid indicates whether the value is a known member of the PoiEditorReferenceKind enum.
+func (e PoiEditorReferenceKind) Valid() bool {
+	switch e {
+	case City:
+		return true
+	case MediaAsset:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ResolvePoiImportRecordRequestDecision.
 const (
 	CreateDraft  ResolvePoiImportRecordRequestDecision = "create_draft"
@@ -120,24 +138,29 @@ type CreatePoiImportRequest struct {
 
 // CreatePoiRequest defines model for CreatePoiRequest.
 type CreatePoiRequest struct {
-	Category        PoiCategory         `json:"category"`
-	CategoryDetails PoiCategoryDetails  `json:"categoryDetails"`
-	CityId          openapi_types.UUID  `json:"cityId"`
-	Location        *GeoPoint           `json:"location,omitempty"`
-	OpeningPeriods  *[]PoiOpeningPeriod `json:"openingPeriods,omitempty"`
-	Phone           *Phone              `json:"phone,omitempty"`
-	ReferencePrice  *MoneyCNY           `json:"referencePrice,omitempty"`
-	SortOrder       *int32              `json:"sortOrder,omitempty"`
-	Translations    []PoiTranslation    `json:"translations"`
+	Category        PoiCategory           `json:"category"`
+	CategoryDetails PoiCategoryDetails    `json:"categoryDetails"`
+	CityId          openapi_types.UUID    `json:"cityId"`
+	FacilityIds     *[]openapi_types.UUID `json:"facilityIds,omitempty"`
+	Location        *GeoPoint             `json:"location,omitempty"`
+	Media           *[]PoiMedia           `json:"media,omitempty"`
+	OpeningPeriods  *[]PoiOpeningPeriod   `json:"openingPeriods,omitempty"`
+	Phone           *Phone                `json:"phone,omitempty"`
+	ReferencePrice  *MoneyCNY             `json:"referencePrice,omitempty"`
+	SortOrder       *int32                `json:"sortOrder,omitempty"`
+	Translations    []PoiTranslation      `json:"translations"`
 }
 
 // PoiDictionaryEntry defines model for PoiDictionaryEntry.
 type PoiDictionaryEntry struct {
-	Active bool                   `json:"active"`
-	Code   string                 `json:"code"`
-	Id     openapi_types.UUID     `json:"id"`
-	Kind   PoiDictionaryEntryKind `json:"kind"`
-	Name   string                 `json:"name"`
+	Active bool `json:"active"`
+
+	// ApplicableCategories POI main categories for which this entry can be selected.
+	ApplicableCategories []PoiCategory          `json:"applicableCategories"`
+	Code                 string                 `json:"code"`
+	Id                   openapi_types.UUID     `json:"id"`
+	Kind                 PoiDictionaryEntryKind `json:"kind"`
+	Name                 string                 `json:"name"`
 }
 
 // PoiDictionaryEntryKind defines model for PoiDictionaryEntry.Kind.
@@ -146,6 +169,25 @@ type PoiDictionaryEntryKind string
 // PoiDictionaryPage defines model for PoiDictionaryPage.
 type PoiDictionaryPage struct {
 	Items []PoiDictionaryEntry `json:"items"`
+	Limit int                  `json:"limit"`
+
+	// NextCursor Opaque cursor for the next page; omitted when no next page exists.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// PoiEditorReference defines model for PoiEditorReference.
+type PoiEditorReference struct {
+	Id   openapi_types.UUID     `json:"id"`
+	Kind PoiEditorReferenceKind `json:"kind"`
+	Name string                 `json:"name"`
+}
+
+// PoiEditorReferenceKind defines model for PoiEditorReference.Kind.
+type PoiEditorReferenceKind string
+
+// PoiEditorReferencePage defines model for PoiEditorReferencePage.
+type PoiEditorReferencePage struct {
+	Items []PoiEditorReference `json:"items"`
 	Limit int                  `json:"limit"`
 
 	// NextCursor Opaque cursor for the next page; omitted when no next page exists.
@@ -223,6 +265,13 @@ type ApiError = ErrorResponse
 
 // ListPoiDictionariesParams defines parameters for ListPoiDictionaries.
 type ListPoiDictionariesParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Locale Locale  `form:"locale" json:"locale"`
+}
+
+// ListPoiEditorReferencesParams defines parameters for ListPoiEditorReferences.
+type ListPoiEditorReferencesParams struct {
 	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Locale Locale  `form:"locale" json:"locale"`
@@ -344,6 +393,9 @@ type ServerInterface interface {
 	// (GET /api/admin/v1/poi-dictionaries)
 	ListPoiDictionaries(w http.ResponseWriter, r *http.Request, params ListPoiDictionariesParams)
 
+	// (GET /api/admin/v1/poi-editor-references)
+	ListPoiEditorReferences(w http.ResponseWriter, r *http.Request, params ListPoiEditorReferencesParams)
+
 	// (POST /api/admin/v1/poi-import-records/{recordId}/resolve)
 	ResolvePoiImportRecord(w http.ResponseWriter, r *http.Request, recordId RecordId, params ResolvePoiImportRecordParams)
 
@@ -396,6 +448,11 @@ type Unimplemented struct{}
 
 // (GET /api/admin/v1/poi-dictionaries)
 func (_ Unimplemented) ListPoiDictionaries(w http.ResponseWriter, r *http.Request, params ListPoiDictionariesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /api/admin/v1/poi-editor-references)
+func (_ Unimplemented) ListPoiEditorReferences(w http.ResponseWriter, r *http.Request, params ListPoiEditorReferencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -533,6 +590,65 @@ func (siw *ServerInterfaceWrapper) ListPoiDictionaries(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPoiDictionaries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPoiEditorReferences operation middleware
+func (siw *ServerInterfaceWrapper) ListPoiEditorReferences(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPoiEditorReferencesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "locale" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "locale", r.URL.Query(), &params.Locale, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "locale"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "locale", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPoiEditorReferences(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1533,6 +1649,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/admin/v1/poi-dictionaries", wrapper.ListPoiDictionaries)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/admin/v1/poi-editor-references", wrapper.ListPoiEditorReferences)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/admin/v1/pois/{poiId}/publish", wrapper.PublishPoi)
 	})
 	r.Group(func(r chi.Router) {
@@ -1625,6 +1744,86 @@ func (response ListPoiDictionaries403ApplicationProblemPlusJSONResponse) VisitLi
 type ListPoiDictionaries500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListPoiDictionaries500ApplicationProblemPlusJSONResponse) VisitListPoiDictionariesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiEditorReferencesRequestObject struct {
+	Params ListPoiEditorReferencesParams
+}
+
+type ListPoiEditorReferencesResponseObject interface {
+	VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error
+}
+
+type ListPoiEditorReferences200JSONResponse PoiEditorReferencePage
+
+func (response ListPoiEditorReferences200JSONResponse) VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiEditorReferences400ApplicationProblemPlusJSONResponse struct {
+	ApiErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListPoiEditorReferences400ApplicationProblemPlusJSONResponse) VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiEditorReferences401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiEditorReferences401ApplicationProblemPlusJSONResponse) VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiEditorReferences403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiEditorReferences403ApplicationProblemPlusJSONResponse) VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoiEditorReferences500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListPoiEditorReferences500ApplicationProblemPlusJSONResponse) VisitListPoiEditorReferencesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -3135,6 +3334,9 @@ type StrictServerInterface interface {
 	// (GET /api/admin/v1/poi-dictionaries)
 	ListPoiDictionaries(ctx context.Context, request ListPoiDictionariesRequestObject) (ListPoiDictionariesResponseObject, error)
 
+	// (GET /api/admin/v1/poi-editor-references)
+	ListPoiEditorReferences(ctx context.Context, request ListPoiEditorReferencesRequestObject) (ListPoiEditorReferencesResponseObject, error)
+
 	// (POST /api/admin/v1/poi-import-records/{recordId}/resolve)
 	ResolvePoiImportRecord(ctx context.Context, request ResolvePoiImportRecordRequestObject) (ResolvePoiImportRecordResponseObject, error)
 
@@ -3239,6 +3441,32 @@ func (sh *strictHandler) ListPoiDictionaries(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPoiDictionariesResponseObject); ok {
 		if err := validResponse.VisitListPoiDictionariesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPoiEditorReferences operation middleware
+func (sh *strictHandler) ListPoiEditorReferences(w http.ResponseWriter, r *http.Request, params ListPoiEditorReferencesParams) {
+	var request ListPoiEditorReferencesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPoiEditorReferences(ctx, request.(ListPoiEditorReferencesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPoiEditorReferences")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPoiEditorReferencesResponseObject); ok {
+		if err := validResponse.VisitListPoiEditorReferencesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

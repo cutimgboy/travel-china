@@ -488,7 +488,18 @@ components:
     PoiStatusLogEntry:
       type: object
       additionalProperties: false
-      required: [id, poiId, action, requestId, occurredAt]
+      required:
+        [
+          id,
+          poiId,
+          actorName,
+          action,
+          beforeVersion,
+          afterVersion,
+          afterStatus,
+          requestId,
+          occurredAt,
+        ]
       properties:
         id:
           type: string
@@ -496,8 +507,20 @@ components:
         poiId:
           type: string
           format: uuid
+        actorName:
+          type: string
         action:
           type: string
+        beforeVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        afterVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        beforeStatus: { $ref: "#/components/schemas/PoiStatus" }
+        afterStatus: { $ref: "#/components/schemas/PoiStatus" }
         requestId: { $ref: "#/components/schemas/RequestId" }
         occurredAt:
           type: string

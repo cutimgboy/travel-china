@@ -648,6 +648,16 @@ Expected: all Admin module/action tests pass. Commit with the single trace trail
 - Produces: production routes, generated-client Adapter, three visual baselines, one real API Smoke.
 - Preserves: generated files are never edited manually; app routes never import test fixtures; browser and Next never access PostgreSQL.
 
+**Compatibility closure approved on 2026-08-12:**
+
+- Extend the existing create request so translations, media relations and facility relations are persisted atomically with the new POI; do not create a POI and then rely on a second browser save to finish it.
+- Expose one read-only, paginated POI-editor reference feed for online cities and publishable existing media assets. It is a selection source only and must not grow into city management, media upload or media-library CRUD.
+- Preserve POI type applicability on dictionary entries and expose actor, before/after version and before/after status on status-log entries; paginate the production Gateway until exhaustion.
+- Use OpenAPI as the source for these additions, regenerate Go/TypeScript outputs, and keep generated files unedited by hand.
+- Represent weekdays as ISO 1–7 end to end and preserve optional opening-period validity dates through editor load/save.
+- Keep every production operation behind `PoiAdminGateway`; render editor unauthorized, forbidden and not-found load failures distinctly; require API origin during production build/server config so a build cannot silently omit the rewrite.
+- Update the single lifecycle Smoke to supply city, coordinates, an existing cover asset with all 13 alt texts, all required translations, and a category-applicable type before publish.
+
 - [ ] **Step 1: Apply the contract readiness gate**
 
 Before editing production Adapter code, require a clean, committed backend integration point and verify the generated Admin client supplies:
@@ -673,9 +683,17 @@ pnpm --filter @travel-china/admin exec vitest run \
 
 Expected: FAIL because the Adapter is missing. A missing merged `@travel-china/api-client` means the readiness gate has not passed and is not valid RED evidence.
 
+- [ ] **Step 2a: Write compatibility RED tests before changing behavior**
+
+Cover atomic create media/facilities, paginated editor references, dictionary category applicability, status-log actor/version/status mapping, ISO weekdays plus validity dates, Gateway-only route construction, distinct editor load states and production-build rewrite validation. Each test must fail for the missing behavior before its implementation is written.
+
 - [ ] **Step 3: Implement the generated-client Adapter and same-origin proxy**
 
 Add `@travel-china/api-client` as a workspace dependency. `GeneratedPoiAdminGateway` calls only generated operations using `browserRequestOptions({ baseURL: "" })`; `next.config.ts` rewrites `/api/:path*` to the configured `TRAVEL_CHINA_API_ORIGIN`. Reject an invalid/missing production origin at deployment configuration validation; never embed a localhost fallback in production.
+
+- [ ] **Step 3a: Implement the minimum compatibility contract and data flow**
+
+Implement only the approved create aggregation, editor-reference read model, dictionary applicability and status-log projection. Reuse existing POI service/repository seams, validate references with existing publication/reference rules, and avoid new modules or mutable endpoints.
 
 - [ ] **Step 4: Add thin App Router wrappers using Next 16.3 contracts**
 
