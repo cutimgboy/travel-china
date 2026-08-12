@@ -1,0 +1,145 @@
+package secret
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func TestSessionTokenGenerationExposureAndDigest(t *testing.T) {
+	raw := bytes.Repeat([]byte{0x5a}, TokenBytes)
+	token, err := GenerateSessionToken(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := base64.RawURLEncoding.EncodeToString(raw)
+	if got := token.Expose(); got != want || strings.Contains(got, "=") {
+		t.Fatalf("Expose = %q, want %q", got, want)
+	}
+	if got := token.Digest(); got != sha256.Sum256(raw) {
+		t.Fatalf("digest = %x", got)
+	}
+}
+
+func TestSecretFormattingAndSerializationNeverExposeRawValue(t *testing.T) {
+	raw := bytes.Repeat([]byte{0x41}, TokenBytes)
+	session, _ := GenerateSessionToken(bytes.NewReader(raw))
+	key, _ := NewKey(7, bytes.Repeat([]byte{0x31}, 32))
+	codec, _ := NewOneTimeTokenCodec(key, nil, bytes.NewReader(raw))
+	oneTime, _ := codec.Issue("activation", "admin-id|issued-at")
+	for name, secret := range map[string]any{"session": session, "one-time": oneTime} {
+		exposed := secret.(interface{ Expose() string }).Expose()
+		for _, formatted := range []string{fmt.Sprint(secret), fmt.Sprintf("%v", secret), fmt.Sprintf("%+v", secret), fmt.Sprintf("%#v", secret)} {
+			if strings.Contains(formatted, exposed) || strings.Contains(formatted, "65 65 65") {
+				t.Fatalf("%s formatted secret leaked: %q", name, formatted)
+			}
+		}
+		if encoded, err := json.Marshal(secret); err == nil || strings.Contains(string(encoded), exposed) {
+			t.Fatalf("%s JSON = %q, err = %v", name, encoded, err)
+		}
+		if text, err := secret.(interface{ MarshalText() ([]byte, error) }).MarshalText(); err == nil || strings.Contains(string(text), exposed) {
+			t.Fatalf("%s text = %q, err = %v", name, text, err)
+		}
+	}
+}
+
+func TestHMACKeyCannotBeFormattedOrSerialized(t *testing.T) {
+	raw := bytes.Repeat([]byte{0x31}, 32)
+	key, err := NewKey(7, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, formatted := range []string{fmt.Sprint(key), fmt.Sprintf("%v", key), fmt.Sprintf("%+v", key), fmt.Sprintf("%#v", key)} {
+		if strings.Contains(formatted, "49 49 49") || strings.Contains(formatted, base64.RawStdEncoding.EncodeToString(raw)) {
+			t.Fatalf("formatted key leaked: %q", formatted)
+		}
+	}
+	if encoded, err := json.Marshal(key); err == nil || bytes.Contains(encoded, raw) {
+		t.Fatalf("key JSON = %q, err = %v", encoded, err)
+	}
+	if text, err := key.MarshalText(); err == nil || bytes.Contains(text, raw) {
+		t.Fatalf("key text = %q, err = %v", text, err)
+	}
+}
+
+func TestOneTimeTokenBindsPurposeContextAndKeyVersion(t *testing.T) {
+	current, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	previousValue, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
+	previous := &previousValue
+	codec, err := NewOneTimeTokenCodec(current, previous, bytes.NewReader(bytes.Repeat([]byte{0x44}, TokenBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := codec.Issue("password_reset", "admin-1|2026-08-12T09:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(token.Expose(), "2.") {
+		t.Fatalf("token = %q", token.Expose())
+	}
+	if !codec.Verify(token, "password_reset", "admin-1|2026-08-12T09:00:00Z") {
+		t.Fatal("valid token rejected")
+	}
+	if codec.Verify(token, "activation", "admin-1|2026-08-12T09:00:00Z") {
+		t.Fatal("purpose substitution accepted")
+	}
+	if codec.Verify(token, "password_reset", "admin-2|2026-08-12T09:00:00Z") {
+		t.Fatal("context substitution accepted")
+	}
+	digest := token.Digest()
+	if digest == [32]byte{} {
+		t.Fatal("empty digest")
+	}
+}
+
+func TestOneTimeTokenCodecAcceptsPreviousKeyAndRejectsUnknownOrTampered(t *testing.T) {
+	oldKey, _ := NewKey(1, bytes.Repeat([]byte{0x11}, 32))
+	oldCodec, _ := NewOneTimeTokenCodec(oldKey, nil, bytes.NewReader(bytes.Repeat([]byte{0x33}, TokenBytes)))
+	oldToken, _ := oldCodec.Issue("activation", "admin-1")
+	newKey, _ := NewKey(2, bytes.Repeat([]byte{0x22}, 32))
+	rotated, _ := NewOneTimeTokenCodec(newKey, &oldKey, bytes.NewReader(bytes.Repeat([]byte{0x55}, TokenBytes)))
+	if !rotated.Verify(oldToken, "activation", "admin-1") {
+		t.Fatal("previous-key token rejected")
+	}
+	withoutPrevious, _ := NewOneTimeTokenCodec(newKey, nil, bytes.NewReader(bytes.Repeat([]byte{0x55}, TokenBytes)))
+	if withoutPrevious.Verify(oldToken, "activation", "admin-1") {
+		t.Fatal("unknown key version accepted")
+	}
+	parts := strings.Split(oldToken.Expose(), ".")
+	parts[2] = strings.Repeat("A", len(parts[2]))
+	tampered, err := ParseOneTimeToken(strings.Join(parts, "."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated.Verify(tampered, "activation", "admin-1") {
+		t.Fatal("tampered MAC accepted")
+	}
+}
+
+func TestTokenRNGFailuresAreReturned(t *testing.T) {
+	if _, err := GenerateSessionToken(failingReader{}); !errors.Is(err, ErrRandom) {
+		t.Fatalf("session error = %v", err)
+	}
+	key, _ := NewKey(1, bytes.Repeat([]byte{1}, 32))
+	codec, _ := NewOneTimeTokenCodec(key, nil, failingReader{})
+	if _, err := codec.Issue("activation", "context"); !errors.Is(err, ErrRandom) {
+		t.Fatalf("one-time error = %v", err)
+	}
+}
+
+func TestParseOneTimeTokenRejectsMalformedInput(t *testing.T) {
+	for _, value := range []string{"", "1.only", "x.a.b", "1.!.b", "1.AA.AA", strings.Repeat("1", 2000)} {
+		if _, err := ParseOneTimeToken(value); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("Parse(%q) error = %v", value, err)
+		}
+	}
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("rng failed") }
