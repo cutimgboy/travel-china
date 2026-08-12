@@ -49,3 +49,8 @@ Travel China 的 POI Admin HTTP 能力已经存在，但生产装配仍使用 de
 
 - [Admin IAM 与可管理 RBAC 设计](../../docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md)
 - [ADR-0002：代码定义权限、数据定义角色](../../docs/adr/0002-code-defined-permissions-data-defined-roles.md)
+
+## 实施
+
+- [Admin IAM 与可管理 RBAC实施计划](../../docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md)
+- 实施按地图中的 Ticket 03–08 顺序执行；每个 ticket 在行为修改前建立独立 trace，并使用独立实现与关闭提交。
