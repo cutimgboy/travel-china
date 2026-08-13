@@ -1,0 +1,107 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/11-final-sanity-audit-lock-observability",
+  "effortId": "admin-iam",
+  "taskId": "11-final-sanity-audit-lock-observability",
+  "title": "Admin IAM final sanity audit, lock and observability repair",
+  "outcome": "completed",
+  "summary": "Closed the final Admin IAM audit atomicity, lock observability and management unexpected-error reporting gaps, including the concurrent lock transition discovered by independent review.",
+  "contextCapsule": {
+    "originalIntent": "Make critical authentication mutations durably attributable, keep account locking internally observable but externally uniform, and route every management infrastructure failure through one safe unexpected reporter.",
+    "deliveredBehavior": [
+      "Login, activation, reset, password change and own-session revocation pair state and security-event changes with sanitized immutable audit in one PostgreSQL transaction.",
+      "Authenticated mutations preserve the current principal, actor Session, role snapshot and controlled request metadata while a revoked target Session is represented only as the audit object.",
+      "Ordinary, newly locked, already locked and concurrently locked successful-login attempts produce stable internal outcomes and bounded locked metrics while returning the same external invalid-credentials response.",
+      "All 17 management operations share a cause-preserving unavailable classifier; Router reports an unexpected failure once and emits a safe IDENTITY_UNAVAILABLE response.",
+      "No OpenAPI or generated contract, schema, endpoint, foreign key or authentication capability changed."
+    ],
+    "keyDecisions": [
+      {"decision":"Write authentication audit through the existing transaction handle.","reason":"Audit insertion failure must roll back the state mutation and security event without adding another transaction coordinator.","alternativesConsidered":["After-commit audit","Best-effort observer"]},
+      {"decision":"Return the internal concurrent-lock classification only after the transaction commits its event and audit.","reason":"Returning the classification inside the callback would roll back the evidence it is meant to preserve.","alternativesConsidered":["Treat as ordinary invalid credentials","Return a transaction error before commit"]},
+      {"decision":"Use one marker wrapper at the management handler boundary and one Router recognition point.","reason":"This preserves causes for observability, keeps typed domain responses unchanged, and prevents duplicate reporting.","alternativesConsidered":["Report in each operation","Return raw Store errors"]}
+    ],
+    "invariants": [
+      "Audit and security metadata remains allowlisted and excludes passwords, hashes, bearer tokens and arbitrary request text.",
+      "Account existence, disabled state, password mismatch and lock reasons remain indistinguishable in the HTTP response.",
+      "Unknown management infrastructure errors are reported exactly once; known domain responses are not unexpected.",
+      "Identity integrity remains application-enforced without database foreign keys."
+    ],
+    "futureChangeGuidance": [
+      "Add any new authentication mutation through the same transaction-local audit helper and extend the trigger rollback matrix.",
+      "Add any new management operation to both the shared classifier coverage and Router reporter matrix.",
+      "Keep concurrent account-state rechecks under the account row lock and propagate only controlled internal classifications."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Every scoped authentication mutation has same-transaction state, security-event and immutable-audit writes with real trigger rollback coverage.","evidenceRefs":["EVID-001","EVID-002"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Current actor, actor Session, role snapshot and controlled request metadata are preserved; target Session identity stays in the audit object.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Sequential and concurrent lock transitions are internally classified and observable while HTTP remains uniformly INVALID_CREDENTIALS.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"All 17 management paths share the safe unavailable classifier and Router reporter behavior.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"Ticket 11 supersedes only the identified claims, all release gates pass, and Tickets 09/10 remain unchanged.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Final application and real PostgreSQL audit/context race suite passed.","evidenceRefs":["EVID-001","EVID-002"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Real audit-trigger failure rollback suite passed for every scoped transaction class, including the concurrent-lock observation.","evidenceRefs":["EVID-001","EVID-002"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Lock threshold, already-locked, correct-password-during-lock, concurrent-lock, bounded metric and uniform HTTP tests passed.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"The 17-operation classifier matrix and Router exactly-once/safe-503/typed-domain tests passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"Final SQLC/API/trace/no-FK/migration/format/vet/full-race/build/Nginx/whitespace gates passed and historical traces are unchanged.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/internal/bootstrap/api.go","changeType":"modified","purpose":"Classify internally locked authentication outcomes into the bounded locked metric reason.","symbols":["identityAuthenticationMetrics.Login"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/bootstrap/api_identity_metrics_test.go","changeType":"modified","purpose":"Prove the locked metric label is reachable and bounded.","symbols":["TestIdentityAuthenticationMetricsExposeReachableBoundedLockedReason"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/app/authentication.go","changeType":"modified","purpose":"Define controlled login failure outcomes and authenticated actor inputs, and propagate locked classifications.","symbols":["LoginFailureOutcome","AuthenticatedActor","IsAccountLocked","Service.Login"],"requirementIds":["REQ-001","REQ-002","REQ-003"]},
+      {"path":"backend/internal/identity/app/authentication_test.go","changeType":"modified","purpose":"Verify locked classification propagation and actor/request delegation.","symbols":["TestAuthenticationLockedOutcomeRemainsInvalidCredentialsButIsInternallyClassifiable","TestAuthenticationPropagatesLockedOutcomeDiscoveredDuringSuccessfulCommit"],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"backend/internal/identity/app/authorization.go","changeType":"modified","purpose":"Extend the authentication port with controlled metadata for own-session revocation.","symbols":["Authentication"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/postgres/administration_store_test.go","changeType":"modified","purpose":"Supply controlled request metadata to direct authentication-store success fixtures.","symbols":["TestAdministrationIssuedInvitationActivatesThroughAuthentication"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/postgres/authentication_store.go","changeType":"modified","purpose":"Atomically write login/token/password security events and audit, classify row-locked outcomes, and cover concurrent lock transitions.","symbols":["Store.RecordLoginFailure","Store.CommitSuccessfulLogin","Store.CommitPasswordChange","Store.ConsumePasswordToken"],"requirementIds":["REQ-001","REQ-002","REQ-003"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store.go","changeType":"modified","purpose":"Reconcile no-FK audit references to admin_session objects.","symbols":["Store.FindingCounts"],"requirementIds":["REQ-001","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store_test.go","changeType":"modified","purpose":"Verify orphan admin_session audit objects are detected.","symbols":["TestIdentityReconciliationDetectsMissingAuditReferences"],"requirementIds":["REQ-001","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/session_metrics_collector_test.go","changeType":"modified","purpose":"Keep session metric fixture request metadata valid after transactional audit enforcement.","symbols":["TestSessionMetricsCollectorCountsActiveSessions"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/postgres/session_store.go","changeType":"modified","purpose":"Atomically audit single/all own-session revocations using current actor Session and controlled metadata.","symbols":["Store.RevokeOwnSession","Store.RevokeAllOwnSessions"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/postgres/store.go","changeType":"modified","purpose":"Provide the shared allowlisted transaction-local authentication audit writer.","symbols":["authenticationAudit","insertAuthenticationAudit"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/postgres/store_test.go","changeType":"modified","purpose":"Prove sanitized audit content, full trigger rollback matrix, lock outcomes and concurrent lock behavior against real PostgreSQL.","symbols":["TestAuthenticationLoginWritesSanitizedImmutableAuditWithRequestContext","TestAuthenticationAuditFailureRollsBackCriticalTransactionClasses","TestAuthenticationLockedLoginSuccessfulCommitObservesConcurrentAccountLock"],"requirementIds":["REQ-001","REQ-002","REQ-003"]},
+      {"path":"backend/internal/transport/http/adminapi/errors.go","changeType":"modified","purpose":"Define the cause-preserving, safe identity-management unavailable marker and classifier.","symbols":["identityUnavailableError","managementUnavailable","IsIdentityUnavailable"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_auth_handler.go","changeType":"modified","purpose":"Pass controlled request metadata through authenticated session revocation paths.","symbols":["identityAuthHandler.RevokeAdminSession","identityAuthHandler.RevokeAllAdminSessions"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_auth_handler_test.go","changeType":"modified","purpose":"Update auth handler fixtures and assert request metadata propagation.","symbols":["authAppStub"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler.go","changeType":"modified","purpose":"Apply one unavailable classifier to every fixed management operation.","symbols":["identityManagementHandler"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler_test.go","changeType":"modified","purpose":"Prove all 17 management operations return the same cause-preserving safe marker for unknown errors.","symbols":["TestIdentityManagementUnknownErrorsReturnCausePreservingUnavailableForAllOperations"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/openapi/router.go","changeType":"modified","purpose":"Report unexpected management failures once and map the marker to safe 503 IDENTITY_UNAVAILABLE.","symbols":["NewAdminRouter","isIdentityUnavailable"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"Verify exactly-once reporting and safe 503 for all operations, with typed domain responses excluded.","symbols":["TestAdminRouterReportsIdentityManagementUnavailableExactlyOnceForAllOperations","TestAdminRouterDoesNotReportTypedIdentityManagementResponse"],"requirementIds":["REQ-004"]},
+      {"path":"backend/tests/integration/admin_identity_end_to_end_test.go","changeType":"modified","purpose":"Verify production HTTP audit actor/request context, logout/change-password/revoke behavior, secret safety and uniform lock responses.","symbols":["TestAdminIdentityEndToEnd","TestAdminIdentityLockedLoginResponsesRemainUniform"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-005"]}
+    ],
+    "commits": [
+      {"sha":"6e91ac01b4cc3c9e905f1f5b40e3b26063c2f91d","subject":"fix(identity): close final audit and observability gaps","role":"implementation"},
+      {"sha":"0e02ce99ff3a0a0d885699a9f3141d652f12f663","subject":"fix(identity): observe concurrent login locks","role":"implementation"},
+      {"sha":"8361b607458600da7df6cfb235eed7dc12996ca9","subject":"test(identity): include concurrent lock in acceptance gate","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Authentication audit and actor context","command":"cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres -run 'Test.*(Audit|ActorContext|SessionContext|Password|Login)'","status":"passed","exitCode":0,"actual":"Final application race passed in 3.432s and real PostgreSQL race passed in 142.483s with all scoped audit/context cases.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+      {"id":"CHECK-002","name":"Authentication audit rollback","command":"cd backend && go test -count=1 -race ./internal/identity/postgres -run 'Test.*AuditFailure.*RollsBack'","status":"passed","exitCode":0,"actual":"Final real PostgreSQL trigger rollback suite passed in 37.838s, including the concurrent-lock observation branch.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001","EVID-002"]},
+      {"id":"CHECK-003","name":"Account lock observability and external uniformity","command":"cd backend && go test -count=1 -race ./internal/identity/... ./internal/bootstrap ./tests/integration -run 'Test.*(Locked|LockThreshold|AuthenticationMetric|InvalidCredentials)'","status":"passed","exitCode":0,"actual":"Final lock gate passed after renaming the concurrent-lock PostgreSQL test into the declared selector; metrics and HTTP responses remained controlled.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+      {"id":"CHECK-004","name":"Management unavailable classifier and Router reporter","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi ./internal/transport/http/openapi -run 'Test.*(Management.*(Unavailable|Reporter|Operation)|IdentityManagementUnavailable|TypedIdentityManagementResponse)'","status":"passed","exitCode":0,"actual":"All 17 classifier and Router exactly-once/safe-503 cases passed; typed domain response was not reported.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-005","name":"Complete release gates","command":"make sqlc-check && make api-check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/11-final-sanity-audit-lock-observability --repo-root . && make backend-check && make backend-build && make nginx-check && git diff --check","status":"passed","exitCode":0,"actual":"Final-code SQLC/API/trace/no-FK/migrations/format/vet/full race/build/Nginx/whitespace components exited zero; backend-check included postgres 400.562s and integration 142.082s. The later evidence-only test rename was exercised by the final AC-003 gate.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001","EVID-002","EVID-003"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"A future authentication mutation could bypass the shared transaction-local audit pattern.","severity":"low","mitigation":"The trigger rollback matrix and future-change guidance require every new transaction class to add audit and rollback evidence."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:6e91ac01b4cc3c9e905f1f5b40e3b26063c2f91d","summary":"Primary transactional audit, lock observability, management classifier and end-to-end implementation.","redacted":false},
+    {"id":"EVID-002","type":"git-commit","ref":"git:0e02ce99ff3a0a0d885699a9f3141d652f12f663","summary":"Independent-review repair for the concurrent lock transition and its rollback evidence.","redacted":false},
+    {"id":"EVID-003","type":"git-commit","ref":"git:8361b607458600da7df6cfb235eed7dc12996ca9","summary":"Acceptance-selector repair that ensures the concurrent lock test runs in AC-003.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "014f51b9031a8115949dd9c458dccd1e1ed4ed16",
+    "implementationHead": "8361b607458600da7df6cfb235eed7dc12996ca9",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T04:57:01Z"
+  }
+}

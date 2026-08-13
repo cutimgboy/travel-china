@@ -16,6 +16,6 @@
 | 08-review-4 | [Admin IAM WHATWG Origin 证据可复现 Review Fix Round 4](issues/08-review-fixes-round-4.md) | resolved | 08-review-3 |
 | 09 | [Admin IAM 最终分支审查修复](issues/09-final-branch-review-fixes.md) | resolved | 08-review-4 |
 | 10 | [Admin IAM 最终分支审查修复 Round 2](issues/10-final-branch-review-fixes-round-2.md) | resolved | 09 |
-| 11 | [Admin IAM 最终 sanity：审计、锁定与错误可观测性](issues/11-final-sanity-audit-lock-observability.md) | claimed | 10 |
+| 11 | [Admin IAM 最终 sanity：审计、锁定与错误可观测性](issues/11-final-sanity-audit-lock-observability.md) | resolved | 10 |
 
 设计已经书面复核通过。Ticket 03–08 必须按依赖顺序执行；每个 ticket 在行为修改前创建并验证独立 trace，完成实现提交和验证后再用单独 close commit 封存。Ticket 11 是基于 `014f51b9031a8115949dd9c458dccd1e1ed4ed16` 的最终独立 sanity repair，仅取代 Tickets 09/10 对审计事务一致性、锁定可观测性和 management 基础设施错误报告的相关完成结论，不修改其 closed trace/result。

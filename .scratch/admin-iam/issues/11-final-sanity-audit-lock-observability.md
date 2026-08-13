@@ -1,6 +1,6 @@
 # Admin IAM 最终 sanity：审计、锁定与错误可观测性
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -33,4 +33,6 @@ Blocked by: 10
 
 ## Answer
 
-待实现与验证后填写。
+已完成。关键认证、凭据与自有 Session 变更现在把安全事件、不可变审计和状态变化放在同一 PostgreSQL 事务中，并携带受控请求及当前 actor/Session 上下文；真实 trigger 测试证明审计失败会回滚全部副作用。账号锁定在普通失败、新触发锁定、已锁定以及成功提交前并发触发锁定的交错中都有稳定内部分类、事件和有界 `locked` 指标，外部仍统一为 `401 INVALID_CREDENTIALS`。17 个 management operation 共享 cause-preserving unavailable classifier，Router 对未知基础设施错误恰好报告一次并返回脱敏 `503 IDENTITY_UNAVAILABLE`，已知领域错误不进入 unexpected reporter。
+
+实现提交为 `6e91ac01b4cc3c9e905f1f5b40e3b26063c2f91d`、`0e02ce99ff3a0a0d885699a9f3141d652f12f663` 和 `8361b607458600da7df6cfb235eed7dc12996ca9`。双轴独立复核为 Spec PASS / Standards PASS；focused PostgreSQL、HTTP、全仓 race、SQLC/API、Nginx、构建、trace、无外键和 whitespace 门禁全部通过。Tickets 09/10 的 closed task/result 保持不变。

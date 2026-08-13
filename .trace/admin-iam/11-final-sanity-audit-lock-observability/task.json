@@ -8,7 +8,7 @@
   "title": "Admin IAM final sanity audit, lock and observability repair",
   "summary": "Repair transactional immutable audit and actor context, internal account-lock observability, and unified management infrastructure-error reporting without contract drift.",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "urgent",
   "labels": ["identity", "audit", "security", "observability", "review-fix"],
   "source": {
@@ -65,7 +65,7 @@
     {"id":"STEP-003","title":"锁定内部可观测性 RED/GREEN","description":"Witness the unreachable locked signal, introduce one controlled locked-row outcome/event classification and prove metric reachability plus external response equivalence.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/app","backend/internal/identity/postgres","backend/internal/identity/observability","backend/internal/bootstrap","backend/tests/integration"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-003"],"status":"completed"},
     {"id":"STEP-004","title":"统一 management unavailable reporter RED/GREEN","description":"Witness one sentinel Store error bypassing the reporter, then centralize cause-preserving unavailable classification for all fixed operations and prove broad coverage.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi","backend/internal/bootstrap"],"requirementIds":["REQ-004"],"acceptanceIds":["AC-004"],"status":"completed"},
     {"id":"STEP-005","title":"验证并提交实现","description":"Run focused race/PostgreSQL/HTTP and all required release gates, record exact evidence and commit implementation with the Task-ID trailer.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend",".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"},
-    {"id":"STEP-006","title":"独立封存 trace","description":"Create the compact result from committed evidence, resolve ticket/map, validate --check-git and make a separate trace-close commit.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"in-progress"}
+    {"id":"STEP-006","title":"独立封存 trace","description":"Create the compact result from committed evidence, resolve ticket/map, validate --check-git and make a separate trace-close commit.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"}
   ]},
   "constraints": [
     "Use strict RED before every runtime behavior change and preserve exact external authentication/management response semantics.",
@@ -76,5 +76,5 @@
   "dependencies": {"tasks": ["admin-iam/10-final-branch-review-fixes-round-2"]},
   "approval": {"mode":"user","status":"approved","reason":"The parent explicitly supplied and authorized all three final-sanity findings, exact scope, required verification and fixed base 014f51b9031a8115949dd9c458dccd1e1ed4ed16.","approvedAt":"2026-08-13T02:18:02Z"},
   "execution": {"baseCommit":"014f51b9031a8115949dd9c458dccd1e1ed4ed16","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-13T02:18:02Z","updatedAt":"2026-08-13T04:26:38Z","startedAt":"2026-08-13T02:18:02Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-13T02:18:02Z","updatedAt":"2026-08-13T04:57:01Z","startedAt":"2026-08-13T02:18:02Z","closedAt":"2026-08-13T04:57:01Z"}
 }
