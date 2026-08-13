@@ -1,6 +1,6 @@
 # Admin IAM 最终分支审查修复 Round 2
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -24,3 +24,9 @@ Blocked by: 09
 - 现有 cursor alias、padding、extra segment、cross-codec 和 handler 映射测试保持通过。
 - `make api-check`、精确 IAM E2E/security race、fresh `make backend-check`、`make nginx-check`、`git diff --check` 和 trace `--check-git` 全部通过。
 - 实现提交使用 `Task-ID: admin-iam/10-final-branch-review-fixes-round-2`，trace 封存单独提交；不合并、不推送。
+
+## Answer
+
+实现提交 `96bac21b477eb508f08e1b61279a80ab88410e65` 统一了 Admin/Role bounded management strings 的有效 UTF-8 Unicode code-point 长度语义：显示名 200、Role description 1000、Admin note 2000、locale 2–35；Create/Update Admin 与 Create/Update Role 均拒绝 invalid UTF-8，并保留既有 trim 与 note 空格语义。真实 PostgreSQL 应用路径证明 200 个中文字符原样往返、request digest 在精确幂等回放前后不变、返回值完全一致且没有额外持久化副作用。
+
+management cursor wrapper 已删除独立分段计数，segment/canonical Base64URL/HMAC 校验只由私有 signed envelope 负责，principal、collection、payload 与错误映射仍由 management codec 保留。聚焦 Unicode/cursor race、API generation、精确 IAM E2E/security race、fresh full backend 与 Nginx 门禁全部通过。该结果仅取代 Ticket 09 对 Unicode 长度和 cursor-wrapper 完全下沉的过度结论；Ticket 09 的 closed trace/result 未被修改。

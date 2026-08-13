@@ -8,7 +8,7 @@
   "title": "Admin IAM 最终分支审查修复 Round 2",
   "summary": "修复管理字段 Unicode 长度、management cursor wrapper 重复协议判断和 Ticket 09 过度结论。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["identity", "review-fix", "validation", "cursor", "tracker"],
   "source": {
@@ -59,7 +59,7 @@
     {"id":"STEP-002","title":"Unicode 长度 RED/GREEN","description":"Witness byte-count failures, then centralize valid UTF-8 rune-count validation across all bounded management fields and prove one real PostgreSQL replay path.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/app","backend/internal/identity/postgres"],"requirementIds":["REQ-001","REQ-002"],"acceptanceIds":["AC-001"],"status":"completed"},
     {"id":"STEP-003","title":"下沉 management cursor 协议判断","description":"Remove the wrapper segment check/import and retain all shared-core and handler hostile-token evidence.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-002"],"status":"completed"},
     {"id":"STEP-004","title":"修正 claims 并执行全量门禁","description":"Complete issue/SDD supersession records and run focused, API, exact E2E, fresh backend and Nginx gates.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac","backend"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"completed"},
-    {"id":"STEP-005","title":"提交实现并独立封存 trace","description":"Commit with the exact Task-ID, compact the superseding result, run check-git and create a separate trace-close commit without merge or push.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/10-final-branch-review-fixes-round-2",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"in-progress"}
+    {"id":"STEP-005","title":"提交实现并独立封存 trace","description":"Commit with the exact Task-ID, compact the superseding result, run check-git and create a separate trace-close commit without merge or push.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/10-final-branch-review-fixes-round-2",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"completed"}
   ]},
   "constraints": [
     "Do not edit the closed Ticket 09 task.json or result.json; supersede conclusions only through Ticket 09 Answer and Ticket 10 records.",
@@ -69,5 +69,5 @@
   "dependencies": {"tasks": ["admin-iam/09-final-branch-review-fixes"]},
   "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly supplied and authorized the exact three-finding Round 2 scope at clean base ab5c5953f0efba862b3280ce51f7a733772c1ec1.","approvedAt":"2026-08-13T00:25:00Z"},
   "execution": {"baseCommit":"ab5c5953f0efba862b3280ce51f7a733772c1ec1","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-13T00:25:00Z","updatedAt":"2026-08-13T00:58:00Z","startedAt":"2026-08-13T00:25:00Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-13T00:25:00Z","updatedAt":"2026-08-13T01:25:00Z","startedAt":"2026-08-13T00:25:00Z","closedAt":"2026-08-13T01:25:00Z"}
 }
