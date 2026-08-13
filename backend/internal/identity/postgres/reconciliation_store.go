@@ -53,6 +53,7 @@ func (s *Store) FindingCounts(ctx context.Context) (map[identityapp.FindingKind]
 			(source.actor_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM identity.admin_accounts target WHERE target.id=source.actor_id)) OR
 			(source.session_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM identity.admin_sessions target WHERE target.id=source.session_id)) OR
 			(source.object_kind='admin_account' AND source.object_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM identity.admin_accounts target WHERE target.id=source.object_id)) OR
+			(source.object_kind='admin_session' AND source.object_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM identity.admin_sessions target WHERE target.id=source.object_id)) OR
 			(source.object_kind='role' AND source.object_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM identity.roles target WHERE target.id=source.object_id))
 		)`},
 		{identityapp.FindingIllegalSystemOnlyRelation, `SELECT count(*) FROM identity.role_permissions rp JOIN identity.permissions p ON p.code=rp.permission_code LEFT JOIN identity.roles r ON r.id=rp.role_id WHERE p.delegation_policy='system_only' OR r.kind='system_administrator'`},

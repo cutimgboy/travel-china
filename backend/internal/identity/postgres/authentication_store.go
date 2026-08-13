@@ -31,8 +31,9 @@ func (s *Store) FindLogin(ctx context.Context, email string) (*identityapp.Login
 	return record, nil
 }
 
-func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFailure) error {
-	return s.tx(ctx, func(tx pgx.Tx) error {
+func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFailure) (identityapp.LoginFailureOutcome, error) {
+	outcome := identityapp.LoginFailureOrdinary
+	err := s.tx(ctx, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
 		target := uuid.Nil
 		if in.AdminID != uuid.Nil {
@@ -47,7 +48,11 @@ func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFail
 				target = in.AdminID
 				if status == string(domain.AccountActive) {
 					if locked != nil && in.Now.Before(*locked) {
-						return insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "failed", Reason: "INVALID_CREDENTIALS", At: in.Now, Target: target, Metadata: in.Metadata})
+						outcome = identityapp.LoginFailureAlreadyLocked
+						if err := insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "failed", Reason: "ACCOUNT_LOCKED", At: in.Now, Target: target, Metadata: in.Metadata}); err != nil {
+							return err
+						}
+						return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.login.failed", Result: "failed", FailureCode: "ACCOUNT_LOCKED", ObjectKind: "admin_account", ObjectID: target, Metadata: in.Metadata, Summary: map[string]any{"outcome": "locked"}, At: in.Now})
 					}
 					if started == nil || !in.Now.Before(started.Add(15*time.Minute)) {
 						count = 1
@@ -59,6 +64,7 @@ func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFail
 					if count >= 5 {
 						value := in.Now.Add(15 * time.Minute)
 						locked = &value
+						outcome = identityapp.LoginFailureNewlyLocked
 					}
 					_, err = tx.Exec(ctx, `UPDATE identity.admin_accounts SET failed_login_count=$2,failed_window_started_at=$3,locked_until=$4,updated_at=$5 WHERE id=$1`, in.AdminID, count, started, locked, in.Now)
 					if err != nil {
@@ -67,17 +73,28 @@ func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFail
 				}
 			}
 		}
-		return insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "failed", Reason: "INVALID_CREDENTIALS", At: in.Now, Target: target, Metadata: in.Metadata, Fingerprint: in.SubjectFingerprint[:]})
+		kind, reason, auditAction, auditFailureCode, auditOutcome := "identity.login", "INVALID_CREDENTIALS", "identity.login.failed", "INVALID_CREDENTIALS", "invalid_credentials"
+		if outcome == identityapp.LoginFailureNewlyLocked {
+			kind, reason, auditAction, auditFailureCode, auditOutcome = "identity.account.locked", "LOCK_THRESHOLD_REACHED", "identity.account.locked", "LOCK_THRESHOLD_REACHED", "locked"
+		}
+		if err := insertSecurityEvent(ctx, q, securityEvent{Kind: kind, Result: "failed", Reason: reason, At: in.Now, Target: target, Metadata: in.Metadata, Fingerprint: in.SubjectFingerprint[:]}); err != nil {
+			return err
+		}
+		return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: auditAction, Result: "failed", FailureCode: auditFailureCode, ObjectKind: "admin_account", ObjectID: target, Metadata: in.Metadata, Summary: map[string]any{"outcome": auditOutcome}, At: in.Now})
 	})
+	if err != nil {
+		return identityapp.LoginFailureOrdinary, err
+	}
+	return outcome, nil
 }
 
 func (s *Store) CommitSuccessfulLogin(ctx context.Context, in identityapp.CommitLogin) (view identityapp.SessionView, err error) {
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
-		var status, passwordHash string
+		var status, passwordHash, displayName string
 		var authVersion int64
 		var locked *time.Time
-		err := tx.QueryRow(ctx, `SELECT a.status,a.auth_version,a.locked_until,c.password_hash FROM identity.admin_accounts a JOIN identity.admin_password_credentials c ON c.admin_id=a.id WHERE a.id=$1 AND a.email_normalized=$2 FOR UPDATE OF a,c`, in.AdminID, in.EmailNormalized).Scan(&status, &authVersion, &locked, &passwordHash)
+		err := tx.QueryRow(ctx, `SELECT a.status,a.auth_version,a.locked_until,c.password_hash,a.display_name FROM identity.admin_accounts a JOIN identity.admin_password_credentials c ON c.admin_id=a.id WHERE a.id=$1 AND a.email_normalized=$2 FOR UPDATE OF a,c`, in.AdminID, in.EmailNormalized).Scan(&status, &authVersion, &locked, &passwordHash, &displayName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return credentialsInvalid()
 		}
@@ -108,7 +125,29 @@ func (s *Store) CommitSuccessfulLogin(ctx context.Context, in identityapp.Commit
 		if err != nil {
 			return err
 		}
-		if err := insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "succeeded", At: in.Now, Target: in.AdminID, Session: in.SessionID, Metadata: in.Metadata}); err != nil {
+		if err := insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "succeeded", At: in.Now, Target: in.AdminID, Actor: in.AdminID, Session: in.SessionID, Metadata: in.Metadata}); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT r.code FROM identity.admin_role_assignments a JOIN identity.roles r ON r.id=a.role_id WHERE a.admin_id=$1 AND r.status='active' ORDER BY r.code`, in.AdminID)
+		if err != nil {
+			return err
+		}
+		roles := []string{}
+		for rows.Next() {
+			var code string
+			if err := rows.Scan(&code); err != nil {
+				rows.Close()
+				return err
+			}
+			roles = append(roles, code)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		actor := domain.AdminPrincipal{AdminID: in.AdminID, DisplayName: displayName, SessionID: in.SessionID, AuthVersion: authVersion, RoleCodes: roles}
+		if err := insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.login.succeeded", Result: "succeeded", ObjectKind: "admin_account", ObjectID: in.AdminID, Actor: &actor, Metadata: in.Metadata, Summary: map[string]any{"outcome": "authenticated"}, At: in.Now}); err != nil {
 			return err
 		}
 		view = identityapp.SessionView{ID: in.SessionID, CreatedAt: in.Now, LastSeenAt: in.Now, IdleExpiresAt: in.IdleExpiresAt, AbsoluteExpiresAt: in.AbsoluteExpiresAt, Current: true}
@@ -131,28 +170,32 @@ func (s *Store) FindCredential(ctx context.Context, id uuid.UUID) (*identityapp.
 func (s *Store) CommitPasswordChange(ctx context.Context, in identityapp.CommitPasswordChange) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
+		adminID := in.Actor.Principal.AdminID
 		var status string
 		var current string
-		err := tx.QueryRow(ctx, `SELECT a.status,c.password_hash FROM identity.admin_accounts a JOIN identity.admin_password_credentials c ON c.admin_id=a.id WHERE a.id=$1 FOR UPDATE OF a,c`, in.AdminID).Scan(&status, &current)
+		err := tx.QueryRow(ctx, `SELECT a.status,c.password_hash FROM identity.admin_accounts a JOIN identity.admin_password_credentials c ON c.admin_id=a.id WHERE a.id=$1 FOR UPDATE OF a,c`, adminID).Scan(&status, &current)
 		if err != nil {
 			return err
 		}
 		if status != string(domain.AccountActive) || current != in.ExpectedPasswordHash {
 			return credentialsInvalid()
 		}
-		_, err = tx.Exec(ctx, `UPDATE identity.admin_password_credentials SET password_hash=$2,password_changed_at=$3,updated_at=$3 WHERE admin_id=$1`, in.AdminID, in.NewPasswordHash, in.Now)
+		_, err = tx.Exec(ctx, `UPDATE identity.admin_password_credentials SET password_hash=$2,password_changed_at=$3,updated_at=$3 WHERE admin_id=$1`, adminID, in.NewPasswordHash, in.Now)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE identity.admin_accounts SET auth_version=auth_version+1,version=version+1,failed_login_count=0,failed_window_started_at=NULL,locked_until=NULL,updated_at=$2 WHERE id=$1`, in.AdminID, in.Now)
+		_, err = tx.Exec(ctx, `UPDATE identity.admin_accounts SET auth_version=auth_version+1,version=version+1,failed_login_count=0,failed_window_started_at=NULL,locked_until=NULL,updated_at=$2 WHERE id=$1`, adminID, in.Now)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$2,revoked_reason='password_changed' WHERE admin_id=$1 AND revoked_at IS NULL`, in.AdminID, in.Now)
+		_, err = tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$2,revoked_reason='password_changed' WHERE admin_id=$1 AND revoked_at IS NULL`, adminID, in.Now)
 		if err != nil {
 			return err
 		}
-		return insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.password.changed", Result: "succeeded", At: in.Now, Target: in.AdminID, Actor: in.AdminID, Metadata: in.Metadata})
+		if err := insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.password.changed", Result: "succeeded", At: in.Now, Target: adminID, Actor: adminID, Session: in.Actor.Principal.SessionID, Metadata: in.Actor.Metadata}); err != nil {
+			return err
+		}
+		return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.password.changed", Result: "succeeded", ObjectKind: "admin_account", ObjectID: adminID, Actor: &in.Actor.Principal, Metadata: in.Actor.Metadata, Summary: map[string]any{"sessionsRevoked": true}, At: in.Now})
 	})
 }
 
@@ -228,6 +271,10 @@ func (s *Store) ConsumePasswordToken(ctx context.Context, in identityapp.Consume
 		if err != nil {
 			return err
 		}
-		return insertSecurityEvent(ctx, q, securityEvent{Kind: "identity." + string(in.Purpose) + ".consumed", Result: "succeeded", At: in.Now, Target: adminID, Metadata: in.Metadata})
+		action := "identity." + string(in.Purpose) + ".consumed"
+		if err := insertSecurityEvent(ctx, q, securityEvent{Kind: action, Result: "succeeded", At: in.Now, Target: adminID, Metadata: in.Metadata}); err != nil {
+			return err
+		}
+		return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: action, Result: "succeeded", ObjectKind: "admin_account", ObjectID: adminID, Metadata: in.Metadata, Summary: map[string]any{"purpose": string(in.Purpose)}, At: in.Now})
 	})
 }

@@ -99,6 +99,10 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, sec
 		if reporter != nil {
 			reporter.ReportUnexpected(request.Context(), requestOperation(request), err)
 		}
+		if isIdentityUnavailable(err) {
+			middleware.ErrorWriter(writer, request, http.StatusServiceUnavailable, "IDENTITY_UNAVAILABLE", "errors.identityUnavailable")
+			return
+		}
 		writeInternalError(writer, request, err)
 	}
 	strictHandler := adminapi.NewStrictHandlerWithOptions(handler, nil, adminapi.StrictHTTPServerOptions{
@@ -119,6 +123,11 @@ func NewAdminRouter(doc *openapi3.T, handler adminapi.StrictServerInterface, sec
 		return nil, err
 	}
 	return requireAdminSecurity(doc, operationRouter, normalizeAdminSecurity(security), reporter, capAdminImportRequestBody(isolatedRouter)), nil
+}
+
+func isIdentityUnavailable(err error) bool {
+	var target interface{ IdentityUnavailable() bool }
+	return errors.As(err, &target) && target.IdentityUnavailable()
 }
 
 func capAdminImportRequestBody(next http.Handler) http.Handler {

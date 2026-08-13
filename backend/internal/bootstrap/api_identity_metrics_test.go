@@ -47,10 +47,47 @@ func TestIdentitySessionCollectorFailureIsBoundedAndDoesNotAffectAuthentication(
 	}
 }
 
-type authenticationMetricsStub struct{ identityapp.Authentication }
+func TestIdentityAuthenticationMetricsExposeReachableBoundedLockedReason(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	metrics, err := identityobservability.NewMetrics(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed := &identityAuthenticationMetrics{Authentication: &authenticationMetricsStub{err: identityapp.NewAccountLockedError()}, metrics: metrics}
+	if _, err := observed.Login(context.Background(), identityapp.LoginCommand{}); !identityapp.IsAccountLocked(err) {
+		t.Fatalf("locked classification lost: %v", err)
+	}
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, family := range families {
+		if family.GetName() != "travel_china_identity_authentication_total" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			labels := map[string]string{}
+			for _, label := range metric.Label {
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["result"] == "failed" && labels["reason"] == "locked" && metric.GetCounter().GetValue() == 1 {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("locked authentication metric label was not emitted")
+	}
+}
 
-func (*authenticationMetricsStub) Login(context.Context, identityapp.LoginCommand) (identityapp.SessionGrant, error) {
-	return identityapp.SessionGrant{}, nil
+type authenticationMetricsStub struct {
+	identityapp.Authentication
+	err error
+}
+
+func (s *authenticationMetricsStub) Login(context.Context, identityapp.LoginCommand) (identityapp.SessionGrant, error) {
+	return identityapp.SessionGrant{}, s.err
 }
 
 type blockingSessionSnapshotStub struct{ calls atomic.Int64 }

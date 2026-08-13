@@ -449,6 +449,74 @@ func TestAdminRouterReportsUnexpectedErrorsWithRequestAndOperation(t *testing.T)
 	}
 }
 
+func TestAdminRouterReportsIdentityManagementUnavailableExactlyOnceForAllOperations(t *testing.T) {
+	document, err := adminapi.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "10000000-0000-4000-8000-000000000010"
+	cases := []struct {
+		name, method, path, body string
+	}{
+		{"list admins", http.MethodGet, "/api/admin/v1/admins", ""},
+		{"get admin", http.MethodGet, "/api/admin/v1/admins/" + id, ""},
+		{"create admin", http.MethodPost, "/api/admin/v1/admins", `{"email":"new@example.test","displayName":"New","roleIds":[]}`},
+		{"update admin", http.MethodPut, "/api/admin/v1/admins/" + id, `{"displayName":"New","locale":"zh-CN","note":"","version":1}`},
+		{"replace admin roles", http.MethodPut, "/api/admin/v1/admins/" + id + "/roles", `{"roleIds":[],"version":1}`},
+		{"disable admin", http.MethodPost, "/api/admin/v1/admins/" + id + "/disable", `{"version":1}`},
+		{"enable admin", http.MethodPost, "/api/admin/v1/admins/" + id + "/enable", `{"version":1}`},
+		{"invitation", http.MethodPost, "/api/admin/v1/admins/" + id + "/invitation", `{"version":1}`},
+		{"password reset", http.MethodPost, "/api/admin/v1/admins/" + id + "/password-reset", `{"version":1}`},
+		{"list permissions", http.MethodGet, "/api/admin/v1/permissions", ""},
+		{"list roles", http.MethodGet, "/api/admin/v1/roles", ""},
+		{"get role", http.MethodGet, "/api/admin/v1/roles/" + id, ""},
+		{"create role", http.MethodPost, "/api/admin/v1/roles", `{"code":"new_role","name":"New","description":"New","permissionCodes":[]}`},
+		{"update role", http.MethodPut, "/api/admin/v1/roles/" + id, `{"name":"New","description":"New","version":1}`},
+		{"replace role permissions", http.MethodPut, "/api/admin/v1/roles/" + id + "/permissions", `{"permissionCodes":[],"version":1}`},
+		{"disable role", http.MethodPost, "/api/admin/v1/roles/" + id + "/disable", `{"version":1}`},
+		{"enable role", http.MethodPost, "/api/admin/v1/roles/" + id + "/enable", `{"version":1}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reporter := &recordingErrorReporter{}
+			router, err := transportopenapi.NewAdminRouter(document, identityManagementUnavailableHandler{}, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }), reporter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			router = middleware.RequestID(router)
+			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.body != "" {
+				request.Header.Set("Content-Type", "application/json")
+			}
+			if tc.method != http.MethodGet {
+				request.Header.Set("Idempotency-Key", "management-unavailable")
+				request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			assertProblem(t, response, http.StatusServiceUnavailable, "IDENTITY_UNAVAILABLE", "errors.identityUnavailable")
+			if reporter.calls != 1 || !errors.Is(reporter.err, errManagementUnavailableCause) {
+				t.Fatalf("reporter calls=%d err=%v", reporter.calls, reporter.err)
+			}
+		})
+	}
+}
+
+func TestAdminRouterDoesNotReportTypedIdentityManagementResponse(t *testing.T) {
+	reporter := &recordingErrorReporter{}
+	router, err := transportopenapi.NewAdminRouter(loadContract(t, "admin-v1.yaml"), typedIdentityManagementHandler{}, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return nil }), reporter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router = middleware.RequestID(router)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/admin/v1/admins/10000000-0000-4000-8000-000000000010", nil))
+	assertProblem(t, response, http.StatusNotFound, "IDENTITY_NOT_FOUND", "errors.IDENTITY_NOT_FOUND")
+	if reporter.calls != 0 {
+		t.Fatalf("typed response reported as unexpected %d times", reporter.calls)
+	}
+}
+
 func TestAdminRouterValidatesRequestsBeforeGeneratedHandler(t *testing.T) {
 	t.Parallel()
 
@@ -579,6 +647,102 @@ func assertProblem(t *testing.T, recorder *httptest.ResponseRecorder, wantStatus
 type failingPublicHandler struct{}
 
 type failingAdminStrictHandler struct{ adminapi.StrictServerInterface }
+
+var errManagementUnavailableCause = errors.New("private identity database failure")
+
+type testIdentityUnavailableError struct{}
+
+func (testIdentityUnavailableError) Error() string             { return "identity unavailable" }
+func (testIdentityUnavailableError) Unwrap() error             { return errManagementUnavailableCause }
+func (testIdentityUnavailableError) IdentityUnavailable() bool { return true }
+
+type identityManagementUnavailableHandler struct{ adminapi.StrictServerInterface }
+
+type typedIdentityManagementHandler struct{ adminapi.StrictServerInterface }
+
+func (typedIdentityManagementHandler) GetAdmin(ctx context.Context, _ adminapi.GetAdminRequestObject) (adminapi.GetAdminResponseObject, error) {
+	requestID, _ := middleware.RequestIDFromContext(ctx)
+	return adminapi.GetAdmin404ApplicationProblemPlusJSONResponse{RequestId: requestID, Code: "IDENTITY_NOT_FOUND", FieldErrors: []adminapi.FieldError{}, MessageKey: "errors.IDENTITY_NOT_FOUND", Retryable: false}, nil
+}
+
+func identityManagementUnavailable() error { return testIdentityUnavailableError{} }
+
+func (identityManagementUnavailableHandler) ListAdmins(context.Context, adminapi.ListAdminsRequestObject) (adminapi.ListAdminsResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) GetAdmin(context.Context, adminapi.GetAdminRequestObject) (adminapi.GetAdminResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) CreateAdmin(context.Context, adminapi.CreateAdminRequestObject) (adminapi.CreateAdminResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) UpdateAdmin(context.Context, adminapi.UpdateAdminRequestObject) (adminapi.UpdateAdminResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) ReplaceAdminRoles(context.Context, adminapi.ReplaceAdminRolesRequestObject) (adminapi.ReplaceAdminRolesResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) DisableAdmin(context.Context, adminapi.DisableAdminRequestObject) (adminapi.DisableAdminResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) EnableAdmin(context.Context, adminapi.EnableAdminRequestObject) (adminapi.EnableAdminResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) CreateAdminInvitation(context.Context, adminapi.CreateAdminInvitationRequestObject) (adminapi.CreateAdminInvitationResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) CreateAdminPasswordReset(context.Context, adminapi.CreateAdminPasswordResetRequestObject) (adminapi.CreateAdminPasswordResetResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) ListPermissions(context.Context, adminapi.ListPermissionsRequestObject) (adminapi.ListPermissionsResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) ListRoles(context.Context, adminapi.ListRolesRequestObject) (adminapi.ListRolesResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) GetRole(context.Context, adminapi.GetRoleRequestObject) (adminapi.GetRoleResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) CreateRole(context.Context, adminapi.CreateRoleRequestObject) (adminapi.CreateRoleResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) UpdateRole(context.Context, adminapi.UpdateRoleRequestObject) (adminapi.UpdateRoleResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) ReplaceRolePermissions(context.Context, adminapi.ReplaceRolePermissionsRequestObject) (adminapi.ReplaceRolePermissionsResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) DisableRole(context.Context, adminapi.DisableRoleRequestObject) (adminapi.DisableRoleResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+func (identityManagementUnavailableHandler) EnableRole(context.Context, adminapi.EnableRoleRequestObject) (adminapi.EnableRoleResponseObject, error) {
+	return nil, identityManagementUnavailable()
+}
+
+func (identityManagementUnavailableHandler) Activate(context.Context, adminapi.ActivateRequestObject) (adminapi.ActivateResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) ChangeAdminPassword(context.Context, adminapi.ChangeAdminPasswordRequestObject) (adminapi.ChangeAdminPasswordResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) Login(context.Context, adminapi.LoginRequestObject) (adminapi.LoginResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) ResetPassword(context.Context, adminapi.ResetPasswordRequestObject) (adminapi.ResetPasswordResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) GetAdminSession(context.Context, adminapi.GetAdminSessionRequestObject) (adminapi.GetAdminSessionResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) RevokeAllAdminSessions(context.Context, adminapi.RevokeAllAdminSessionsRequestObject) (adminapi.RevokeAllAdminSessionsResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) ListAdminSessions(context.Context, adminapi.ListAdminSessionsRequestObject) (adminapi.ListAdminSessionsResponseObject, error) {
+	panic("not called")
+}
+func (identityManagementUnavailableHandler) RevokeAdminSession(context.Context, adminapi.RevokeAdminSessionRequestObject) (adminapi.RevokeAdminSessionResponseObject, error) {
+	panic("not called")
+}
 
 type rejectingHTTPBoundary struct {
 	kind  httpsecurity.FailureKind

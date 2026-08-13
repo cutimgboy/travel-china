@@ -57,7 +57,7 @@ func TestSessionMetricCollectorScrapesImmediatelyAfterBypassMutations(t *testing
 	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,'metrics-reset')`, uuid.New(), resetID, resetTokenID[:], resetDigest[:], resetIdempotency[:], now.Add(-time.Minute), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: resetID, Purpose: domain.TokenPasswordReset, TokenDigest: resetDigest, TokenID: resetTokenID[:], KeyVersion: 1, IssuanceContext: "metrics-reset", PasswordHash: "new-phc", Now: now}); err != nil {
+	if err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: resetID, Purpose: domain.TokenPasswordReset, TokenDigest: resetDigest, TokenID: resetTokenID[:], KeyVersion: 1, IssuanceContext: "metrics-reset", PasswordHash: "new-phc", Now: now, Metadata: authenticationTestMetadata("metrics-reset")}); err != nil {
 		t.Fatal(err)
 	}
 	assertSessionCollectorSnapshot(t, registry, 2, 1)

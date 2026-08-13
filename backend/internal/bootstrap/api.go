@@ -204,7 +204,9 @@ func (a *identityAuthenticationMetrics) Login(ctx context.Context, command ident
 	grant, err := a.Authentication.Login(ctx, command)
 	result := identityobservability.AuthenticationSucceeded
 	reason := identityobservability.AuthenticationReasonNone
-	if domain.IsCode(err, domain.CodeInvalidCredentials) {
+	if identityapp.IsAccountLocked(err) {
+		result, reason = identityobservability.AuthenticationFailed, identityobservability.AuthenticationReasonLocked
+	} else if domain.IsCode(err, domain.CodeInvalidCredentials) {
 		result, reason = identityobservability.AuthenticationFailed, identityobservability.AuthenticationReasonCredentials
 	} else if err != nil {
 		result, reason = identityobservability.AuthenticationUnexpected, identityobservability.AuthenticationReasonInternal

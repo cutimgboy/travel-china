@@ -353,10 +353,10 @@ func (f *fakeAuthentication) CurrentSession(context.Context, domain.AdminPrincip
 func (f *fakeAuthentication) ListOwnSessions(context.Context, domain.AdminPrincipal) ([]identityapp.SessionView, error) {
 	return append([]identityapp.SessionView(nil), f.sessions...), f.listErr
 }
-func (f *fakeAuthentication) RevokeOwnSession(_ context.Context, principal domain.AdminPrincipal, id uuid.UUID) (identityapp.RevokeResult, error) {
+func (f *fakeAuthentication) RevokeOwnSession(_ context.Context, principal domain.AdminPrincipal, id uuid.UUID, _ identityapp.RequestMetadata) (identityapp.RevokeResult, error) {
 	return identityapp.RevokeResult{Revoked: true, Current: principal.SessionID == id}, f.revokeErr
 }
-func (f *fakeAuthentication) RevokeAllOwnSessions(context.Context, domain.AdminPrincipal) error {
+func (f *fakeAuthentication) RevokeAllOwnSessions(context.Context, domain.AdminPrincipal, identityapp.RequestMetadata) error {
 	return f.revokeAllErr
 }
 func (f *fakeAuthentication) ChangePassword(context.Context, domain.AdminPrincipal, identityapp.ChangePasswordCommand) error {

@@ -31,6 +31,24 @@ func TestAuthenticationUsesUniformFailureAndVirtualHash(t *testing.T) {
 	}
 }
 
+func TestAuthenticationLockedOutcomeRemainsInvalidCredentialsButIsInternallyClassifiable(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	adminID := uuid.New()
+	store := &fakeStore{login: &LoginRecord{AdminID: adminID, DisplayName: "Operator", Status: domain.AccountActive, PasswordHash: "stored-phc", AuthVersion: 1}, loginFailureOutcome: LoginFailureAlreadyLocked}
+	service := newTestService(t, store, &fakeHasher{verifyMatch: false}, now)
+	wrong, _ := secret.NewPassword("wrong password value")
+	_, err := service.Login(context.Background(), LoginCommand{Email: "admin@example.com", Password: wrong, Metadata: RequestMetadata{RequestID: "locked-login"}})
+	if !domain.IsCode(err, domain.CodeInvalidCredentials) || !IsAccountLocked(err) {
+		t.Fatalf("locked login err=%v invalid=%v locked=%v", err, domain.IsCode(err, domain.CodeInvalidCredentials), IsAccountLocked(err))
+	}
+
+	store.loginFailureOutcome = LoginFailureOrdinary
+	_, err = service.Login(context.Background(), LoginCommand{Email: "admin@example.com", Password: wrong, Metadata: RequestMetadata{RequestID: "ordinary-login"}})
+	if !domain.IsCode(err, domain.CodeInvalidCredentials) || IsAccountLocked(err) {
+		t.Fatalf("ordinary login err=%v invalid=%v locked=%v", err, domain.IsCode(err, domain.CodeInvalidCredentials), IsAccountLocked(err))
+	}
+}
+
 func TestAuthenticationMissingOrMalformedCredentialUsesOneVirtualHashAndControlledObservation(t *testing.T) {
 	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
 	observer := &recordingObserver{}
@@ -139,13 +157,14 @@ func TestAuthenticationTokenAndPasswordActionsDelegateAtomicTransitions(t *testi
 		t.Fatalf("activate = %#v", store.activate)
 	}
 
-	principal := domain.AdminPrincipal{AdminID: adminID, SessionID: sessionID, AuthVersion: 1}
+	principal := domain.AdminPrincipal{AdminID: adminID, DisplayName: "Operator", SessionID: sessionID, AuthVersion: 1, RoleCodes: []string{"operator"}}
 	current, _ := secret.NewPassword("current password value")
 	new2, _ := secret.NewPassword("new password value 2")
-	if err := service.ChangePassword(context.Background(), principal, ChangePasswordCommand{CurrentPassword: current, NewPassword: new2}); err != nil {
+	passwordMetadata := RequestMetadata{RequestID: "change-password-request"}
+	if err := service.ChangePassword(context.Background(), principal, ChangePasswordCommand{CurrentPassword: current, NewPassword: new2, Metadata: passwordMetadata}); err != nil {
 		t.Fatal(err)
 	}
-	if store.changePassword.ExpectedPasswordHash != "current-phc" || store.changePassword.NewPasswordHash != "next-phc" || !store.changePassword.RevokeAllSessions {
+	if store.changePassword.ExpectedPasswordHash != "current-phc" || store.changePassword.NewPasswordHash != "next-phc" || !store.changePassword.RevokeAllSessions || store.changePassword.Actor.Principal.SessionID != sessionID || store.changePassword.Actor.Metadata != passwordMetadata {
 		t.Fatalf("change password = %#v", store.changePassword)
 	}
 }
@@ -168,9 +187,10 @@ func TestAuthenticationOwnSessionBoundaryAndResetPurpose(t *testing.T) {
 	adminID, otherID, sessionID := uuid.New(), uuid.New(), uuid.New()
 	store := &fakeStore{}
 	service := newTestService(t, store, &fakeHasher{}, now)
-	principal := domain.AdminPrincipal{AdminID: adminID, SessionID: sessionID}
-	result, err := service.RevokeOwnSession(context.Background(), principal, otherID)
-	if err != nil || !result.Revoked || result.Current || store.revokedAdmin != adminID || store.revokedSession != otherID {
+	principal := domain.AdminPrincipal{AdminID: adminID, DisplayName: "Operator", SessionID: sessionID, RoleCodes: []string{"operator"}}
+	metadata := RequestMetadata{RequestID: "revoke-session-request"}
+	result, err := service.RevokeOwnSession(context.Background(), principal, otherID, metadata)
+	if err != nil || !result.Revoked || result.Current || store.revokeSession.Actor.Principal.SessionID != sessionID || store.revokeSession.Actor.Metadata != metadata || store.revokeSession.SessionID != otherID {
 		t.Fatalf("own revoke=%#v err=%v", result, err)
 	}
 	key, _ := secret.NewKey(1, make([]byte, 32))
@@ -263,21 +283,25 @@ func (h *fakeHasher) ValidHash(encoded string) bool {
 }
 
 type fakeStore struct {
-	login                        *LoginRecord
-	resolved                     *ResolvedSession
-	oneTime                      *OneTimeTokenRecord
-	credential                   *CredentialRecord
-	commitLogin                  CommitLogin
-	resolve                      ResolveSessionInput
-	activate                     ConsumePasswordToken
-	changePassword               CommitPasswordChange
-	deniedErr                    error
-	revokedAdmin, revokedSession uuid.UUID
-	consumeCalls                 int
+	login               *LoginRecord
+	resolved            *ResolvedSession
+	oneTime             *OneTimeTokenRecord
+	credential          *CredentialRecord
+	commitLogin         CommitLogin
+	resolve             ResolveSessionInput
+	activate            ConsumePasswordToken
+	changePassword      CommitPasswordChange
+	deniedErr           error
+	revokeSession       RevokeSessionInput
+	revokeAll           RevokeAllSessionsInput
+	consumeCalls        int
+	loginFailureOutcome LoginFailureOutcome
 }
 
 func (s *fakeStore) FindLogin(context.Context, string) (*LoginRecord, error) { return s.login, nil }
-func (s *fakeStore) RecordLoginFailure(context.Context, LoginFailure) error  { return nil }
+func (s *fakeStore) RecordLoginFailure(context.Context, LoginFailure) (LoginFailureOutcome, error) {
+	return s.loginFailureOutcome, nil
+}
 func (s *fakeStore) CommitSuccessfulLogin(_ context.Context, in CommitLogin) (SessionView, error) {
 	s.commitLogin = in
 	return SessionView{ID: in.SessionID, CreatedAt: in.Now, LastSeenAt: in.Now, IdleExpiresAt: in.IdleExpiresAt, AbsoluteExpiresAt: in.AbsoluteExpiresAt, Current: true}, nil
@@ -289,11 +313,14 @@ func (s *fakeStore) Resolve(_ context.Context, in ResolveSessionInput) (*Resolve
 func (s *fakeStore) ListOwnSessions(context.Context, uuid.UUID, time.Time) ([]SessionView, error) {
 	return nil, nil
 }
-func (s *fakeStore) RevokeOwnSession(_ context.Context, adminID uuid.UUID, sessionID uuid.UUID, _ time.Time) (bool, error) {
-	s.revokedAdmin, s.revokedSession = adminID, sessionID
+func (s *fakeStore) RevokeOwnSession(_ context.Context, in RevokeSessionInput) (bool, error) {
+	s.revokeSession = in
 	return true, nil
 }
-func (s *fakeStore) RevokeAllOwnSessions(context.Context, uuid.UUID, time.Time) error { return nil }
+func (s *fakeStore) RevokeAllOwnSessions(_ context.Context, in RevokeAllSessionsInput) error {
+	s.revokeAll = in
+	return nil
+}
 func (s *fakeStore) FindCredential(context.Context, uuid.UUID) (*CredentialRecord, error) {
 	return s.credential, nil
 }

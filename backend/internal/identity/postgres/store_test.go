@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/netip"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -20,6 +23,204 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
+func TestAuthenticationLoginWritesSanitizedImmutableAuditWithRequestContext(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-login@example.com", "phc")
+	roleID := insertReconciliationRole(t, ctx, pool, "audit_operator", nil)
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id) VALUES($1,$2,$1)`, adminID, roleID); err != nil {
+		t.Fatal(err)
+	}
+	metadata := identityapp.RequestMetadata{RequestID: "audit-login-request", ClientIP: netip.MustParseAddr("203.0.113.7"), UserAgent: "audit-agent"}
+	sessionID := uuid.New()
+	if _, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "audit-login@example.com", AdminID: adminID, ExpectedPasswordHash: "phc", SessionID: sessionID, TokenDigest: [32]byte{91}, Now: now, IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(8 * time.Hour), Metadata: metadata}); err != nil {
+		t.Fatal(err)
+	}
+	var actor, auditSession, objectID uuid.UUID
+	var actorName, action, objectKind, requestID, clientIP, userAgent string
+	var roles []string
+	var summary []byte
+	if err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,session_id,role_codes,action,object_kind,object_id,request_id,host(client_ip),user_agent,query_summary FROM platform.audit_log WHERE action='identity.login.succeeded' AND object_id=$1`, adminID).Scan(&actor, &actorName, &auditSession, &roles, &action, &objectKind, &objectID, &requestID, &clientIP, &userAgent, &summary); err != nil {
+		t.Fatal(err)
+	}
+	if actor != adminID || actorName != "Operator" || auditSession != sessionID || len(roles) != 1 || roles[0] != "audit_operator" || objectKind != "admin_account" || objectID != adminID || requestID != metadata.RequestID || clientIP != metadata.ClientIP.String() || userAgent != metadata.UserAgent {
+		t.Fatalf("login audit context = actor:%s/%q session:%s roles:%v object:%s/%s request:%q ip:%q agent:%q action:%q", actor, actorName, auditSession, roles, objectKind, objectID, requestID, clientIP, userAgent, action)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(summary, &decoded); err != nil || len(decoded) != 1 || decoded["outcome"] != "authenticated" {
+		t.Fatalf("login audit summary = %s err=%v", summary, err)
+	}
+}
+
+func TestAuthenticationAuditFailureRollsBackLoginFailureCounterAndSecurityEvent(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-rollback@example.com", "phc")
+	installRejectIdentityAuditTrigger(t, ctx, pool)
+	_, err := store.RecordLoginFailure(ctx, identityapp.LoginFailure{AdminID: adminID, EmailNormalized: "audit-rollback@example.com", Now: now, Metadata: identityapp.RequestMetadata{RequestID: "audit-rollback-request"}})
+	if err == nil {
+		t.Fatal("audit insertion failure accepted")
+	}
+	var failures, events, audits int
+	if err := pool.QueryRow(ctx, `SELECT failed_login_count FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&failures); err != nil {
+		t.Fatal(err)
+	}
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log WHERE object_id=$1`, adminID).Scan(&audits)
+	if failures != 0 || events != 0 || audits != 0 {
+		t.Fatalf("audit failure partially committed failures:%d events:%d audits:%d", failures, events, audits)
+	}
+}
+
+func TestAuthenticationAuditFailureRollsBackCriticalTransactionClasses(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	installRejectIdentityAuditTrigger(t, ctx, pool)
+
+	t.Run("new session insertion", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-session-rollback@example.com", "old-phc")
+		sessionID := uuid.New()
+		_, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "audit-session-rollback@example.com", AdminID: adminID, ExpectedPasswordHash: "old-phc", SessionID: sessionID, TokenDigest: [32]byte{81}, Now: now, IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(8 * time.Hour), Metadata: authenticationTestMetadata("session-audit-rollback")})
+		if err == nil {
+			t.Fatal("audit insertion failure accepted")
+		}
+		var sessions, events int
+		var lastLogin *time.Time
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE id=$1`, sessionID).Scan(&sessions)
+		_ = pool.QueryRow(ctx, `SELECT last_login_at FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&lastLogin)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if sessions != 0 || lastLogin != nil || events != 0 {
+			t.Fatalf("audit failure partially committed sessions:%d lastLogin:%v events:%d", sessions, lastLogin, events)
+		}
+	})
+
+	t.Run("activation token and credential", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountInvited, "audit-activation-rollback@example.com", "")
+		digest, tokenID := [32]byte{82}, bytes.Repeat([]byte{82}, 32)
+		_, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'activation',1,$3,$4,$5,$6,$7,'audit-activation')`, uuid.New(), adminID, tokenID, digest[:], bytes.Repeat([]byte{83}, 32), now, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, IssuanceContext: "audit-activation", PasswordHash: "new-phc", Now: now, Metadata: authenticationTestMetadata("activation-audit-rollback")})
+		if err == nil {
+			t.Fatal("audit insertion failure accepted")
+		}
+		var status string
+		var credentials, events int
+		var used *time.Time
+		_ = pool.QueryRow(ctx, `SELECT status FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&status)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_password_credentials WHERE admin_id=$1`, adminID).Scan(&credentials)
+		_ = pool.QueryRow(ctx, `SELECT used_at FROM identity.admin_one_time_tokens WHERE token_digest=$1`, digest[:]).Scan(&used)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if status != "invited" || credentials != 0 || used != nil || events != 0 {
+			t.Fatalf("audit failure partially committed status:%s credentials:%d used:%v events:%d", status, credentials, used, events)
+		}
+	})
+
+	t.Run("password reset token credential sessions and sibling token", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-reset-rollback@example.com", "old-phc")
+		primaryDigest, siblingDigest := [32]byte{89}, [32]byte{90}
+		primaryID, siblingID := bytes.Repeat([]byte{89}, 32), bytes.Repeat([]byte{90}, 32)
+		for index, token := range []struct {
+			digest [32]byte
+			id     []byte
+		}{{primaryDigest, primaryID}, {siblingDigest, siblingID}} {
+			idem := bytes.Repeat([]byte{byte(91 + index)}, 32)
+			if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_one_time_tokens(id,admin_id,purpose,key_version,token_id,token_digest,idempotency_digest,issued_at,expires_at,issuance_context)VALUES($1,$2,'password_reset',1,$3,$4,$5,$6,$7,'audit-reset')`, uuid.New(), adminID, token.id, token.digest[:], idem, now, now.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sessionID := insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{93}, now)
+		err := store.ConsumePasswordToken(ctx, identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primaryDigest, TokenID: primaryID, KeyVersion: 1, IssuanceContext: "audit-reset", PasswordHash: "new-phc", Now: now, Metadata: authenticationTestMetadata("reset-audit-rollback")})
+		if err == nil {
+			t.Fatal("audit insertion failure accepted")
+		}
+		var hash string
+		var authVersion int64
+		var revoked, used, siblingRevoked *time.Time
+		var events int
+		_ = pool.QueryRow(ctx, `SELECT password_hash FROM identity.admin_password_credentials WHERE admin_id=$1`, adminID).Scan(&hash)
+		_ = pool.QueryRow(ctx, `SELECT auth_version FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&authVersion)
+		_ = pool.QueryRow(ctx, `SELECT revoked_at FROM identity.admin_sessions WHERE id=$1`, sessionID).Scan(&revoked)
+		_ = pool.QueryRow(ctx, `SELECT used_at FROM identity.admin_one_time_tokens WHERE token_digest=$1`, primaryDigest[:]).Scan(&used)
+		_ = pool.QueryRow(ctx, `SELECT revoked_at FROM identity.admin_one_time_tokens WHERE token_digest=$1`, siblingDigest[:]).Scan(&siblingRevoked)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if hash != "old-phc" || authVersion != 1 || revoked != nil || used != nil || siblingRevoked != nil || events != 0 {
+			t.Fatalf("audit failure partially committed hash:%s auth:%d session:%v used:%v sibling:%v events:%d", hash, authVersion, revoked, used, siblingRevoked, events)
+		}
+	})
+
+	t.Run("password change", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-password-rollback@example.com", "old-phc")
+		sessionID := insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{84}, now)
+		actor := authenticationTestActor(adminID, sessionID, "password-audit-rollback")
+		err := store.CommitPasswordChange(ctx, identityapp.CommitPasswordChange{Actor: actor, ExpectedPasswordHash: "old-phc", NewPasswordHash: "new-phc", Now: now, RevokeAllSessions: true})
+		if err == nil {
+			t.Fatal("audit insertion failure accepted")
+		}
+		var hash string
+		var authVersion int64
+		var revoked *time.Time
+		var events int
+		_ = pool.QueryRow(ctx, `SELECT password_hash FROM identity.admin_password_credentials WHERE admin_id=$1`, adminID).Scan(&hash)
+		_ = pool.QueryRow(ctx, `SELECT auth_version FROM identity.admin_accounts WHERE id=$1`, adminID).Scan(&authVersion)
+		_ = pool.QueryRow(ctx, `SELECT revoked_at FROM identity.admin_sessions WHERE id=$1`, sessionID).Scan(&revoked)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if hash != "old-phc" || authVersion != 1 || revoked != nil || events != 0 {
+			t.Fatalf("audit failure partially committed hash:%s auth:%d revoked:%v events:%d", hash, authVersion, revoked, events)
+		}
+	})
+
+	t.Run("single session revoke", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-revoke-rollback@example.com", "phc")
+		actorSession := insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{85}, now)
+		targetSession := insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{86}, now)
+		revoked, err := store.RevokeOwnSession(ctx, identityapp.RevokeSessionInput{Actor: authenticationTestActor(adminID, actorSession, "revoke-audit-rollback"), SessionID: targetSession, Now: now})
+		if err == nil || revoked {
+			t.Fatalf("audit insertion failure = revoked:%v err:%v", revoked, err)
+		}
+		var revokedAt *time.Time
+		var events int
+		_ = pool.QueryRow(ctx, `SELECT revoked_at FROM identity.admin_sessions WHERE id=$1`, targetSession).Scan(&revokedAt)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if revokedAt != nil || events != 0 {
+			t.Fatalf("audit failure partially committed revoked:%v events:%d", revokedAt, events)
+		}
+	})
+
+	t.Run("all sessions revoke", func(t *testing.T) {
+		adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "audit-revoke-all-rollback@example.com", "phc")
+		actorSession := insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{87}, now)
+		_ = insertAuthenticationTestSession(t, ctx, pool, adminID, [32]byte{88}, now)
+		err := store.RevokeAllOwnSessions(ctx, identityapp.RevokeAllSessionsInput{Actor: authenticationTestActor(adminID, actorSession, "revoke-all-audit-rollback"), Now: now})
+		if err == nil {
+			t.Fatal("audit insertion failure accepted")
+		}
+		var active, events int
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE admin_id=$1 AND revoked_at IS NULL`, adminID).Scan(&active)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1`, adminID).Scan(&events)
+		if active != 2 || events != 0 {
+			t.Fatalf("audit failure partially committed active:%d events:%d", active, events)
+		}
+	})
+}
+
+func installRejectIdentityAuditTrigger(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `CREATE OR REPLACE FUNCTION identity.reject_authentication_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'reject identity audit'; END $$; CREATE TRIGGER reject_authentication_audit BEFORE INSERT ON platform.audit_log FOR EACH ROW WHEN (NEW.module='identity') EXECUTE FUNCTION identity.reject_authentication_audit()`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_authentication_audit ON platform.audit_log; DROP FUNCTION IF EXISTS identity.reject_authentication_audit()`)
+	})
+}
+
 func TestAuthenticationConcurrentFailuresLockOnFifthAttempt(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
@@ -32,7 +233,8 @@ func TestAuthenticationConcurrentFailuresLockOnFifthAttempt(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			errs <- store.RecordLoginFailure(ctx, identityapp.LoginFailure{AdminID: adminID, EmailNormalized: "active@example.com", Now: now, Reason: "INVALID_CREDENTIALS"})
+			_, err := store.RecordLoginFailure(ctx, identityapp.LoginFailure{AdminID: adminID, EmailNormalized: "active@example.com", Now: now, Metadata: authenticationTestMetadata("concurrent-failure")})
+			errs <- err
 		}()
 	}
 	wait.Wait()
@@ -49,6 +251,60 @@ func TestAuthenticationConcurrentFailuresLockOnFifthAttempt(t *testing.T) {
 	}
 	if count != 5 || !locked.Equal(now.Add(15*time.Minute)) {
 		t.Fatalf("lock state = %d %v", count, locked)
+	}
+}
+
+func TestAuthenticationApplicationAndPostgresExposeLockedOutcomeWithoutChangingCredentialError(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "lock-outcome@example.com", "stored-phc")
+	key, _ := secret.NewKey(1, make([]byte, 32))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &fixedReader{value: 3})
+	service, err := identityapp.NewService(store, &lockOutcomeHasher{}, "virtual-phc", codec, func() time.Time { return now }, uuid.New, &fixedReader{value: 4}, []byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong, _ := secret.NewPassword("wrong password value")
+	correct, _ := secret.NewPassword("correct password value")
+	for attempt := 1; attempt <= 4; attempt++ {
+		_, err = service.Login(ctx, identityapp.LoginCommand{Email: "lock-outcome@example.com", Password: wrong, Metadata: authenticationTestMetadata(fmt.Sprintf("lock-%d", attempt))})
+		if !domain.IsCode(err, domain.CodeInvalidCredentials) || identityapp.IsAccountLocked(err) {
+			t.Fatalf("attempt %d err=%v locked=%v", attempt, err, identityapp.IsAccountLocked(err))
+		}
+	}
+	for _, attempt := range []struct {
+		name     string
+		password secret.Password
+	}{{"fifth-wrong", wrong}, {"sixth-wrong", wrong}, {"locked-correct", correct}} {
+		_, err = service.Login(ctx, identityapp.LoginCommand{Email: "lock-outcome@example.com", Password: attempt.password, Metadata: authenticationTestMetadata(attempt.name)})
+		if !domain.IsCode(err, domain.CodeInvalidCredentials) || !identityapp.IsAccountLocked(err) {
+			t.Fatalf("%s err=%v invalid=%v locked=%v", attempt.name, err, domain.IsCode(err, domain.CodeInvalidCredentials), identityapp.IsAccountLocked(err))
+		}
+	}
+	rows, err := pool.Query(ctx, `SELECT request_id,event_kind,reason_code FROM identity.security_events WHERE target_admin_id=$1`, adminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type event struct{ kind, reason string }
+	events := map[string]event{}
+	for rows.Next() {
+		var requestID string
+		var value event
+		if err := rows.Scan(&requestID, &value.kind, &value.reason); err != nil {
+			t.Fatal(err)
+		}
+		events[requestID] = value
+	}
+	if len(events) != 7 || events["test-fifth-wrong"] != (event{"identity.account.locked", "LOCK_THRESHOLD_REACHED"}) || events["test-sixth-wrong"] != (event{"identity.login", "ACCOUNT_LOCKED"}) || events["test-locked-correct"] != (event{"identity.login", "ACCOUNT_LOCKED"}) {
+		t.Fatalf("lock events=%#v", events)
+	}
+	var sessions int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE admin_id=$1`, adminID).Scan(&sessions)
+	if sessions != 0 {
+		t.Fatalf("locked authentication created %d sessions", sessions)
 	}
 }
 
@@ -72,7 +328,7 @@ func TestAuthenticationSixthSessionEvictsLeastRecentAndRollbackOnEventFailure(t 
 		}
 	}
 	newID := uuid.New()
-	view, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "sessions@example.com", AdminID: adminID, ExpectedPasswordHash: "phc", SessionID: newID, TokenDigest: [32]byte{1}, Now: now.Add(10 * time.Minute), IdleExpiresAt: now.Add(40 * time.Minute), AbsoluteExpiresAt: now.Add(8*time.Hour + 10*time.Minute)})
+	view, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "sessions@example.com", AdminID: adminID, ExpectedPasswordHash: "phc", SessionID: newID, TokenDigest: [32]byte{1}, Now: now.Add(10 * time.Minute), IdleExpiresAt: now.Add(40 * time.Minute), AbsoluteExpiresAt: now.Add(8*time.Hour + 10*time.Minute), Metadata: authenticationTestMetadata("session-limit")})
 	if err != nil || view.ID != newID {
 		t.Fatalf("commit = %#v %v", view, err)
 	}
@@ -120,7 +376,8 @@ func TestAuthenticationSessionMetricSnapshotIsGlobalAndTracksRevocation(t *testi
 	if err != nil || active != 2 || revoked != 0 {
 		t.Fatalf("initial snapshot active=%d revoked=%d err=%v", active, revoked, err)
 	}
-	if changed, err := store.RevokeOwnSession(ctx, secondAdmin, ids[1], now); err != nil || !changed {
+	actor := identityapp.AuthenticatedActor{Principal: domain.AdminPrincipal{AdminID: secondAdmin, DisplayName: "Operator", SessionID: ids[1], RoleCodes: []string{"operator"}}, Metadata: authenticationTestMetadata("metric-revoke")}
+	if changed, err := store.RevokeOwnSession(ctx, identityapp.RevokeSessionInput{Actor: actor, SessionID: ids[1], Now: now}); err != nil || !changed {
 		t.Fatalf("revoke = %v/%v", changed, err)
 	}
 	active, revoked, err = store.SessionMetricSnapshot(ctx, now)
@@ -179,7 +436,7 @@ func TestAuthenticationPasswordTokenSingleConsumerAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, IssuanceContext: "test-context", PasswordHash: "new-phc", Now: now}
+	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenActivation, TokenDigest: digest, TokenID: tokenID, KeyVersion: 1, IssuanceContext: "test-context", PasswordHash: "new-phc", Now: now, Metadata: authenticationTestMetadata("activation")}
 	errCh := make(chan error, 2)
 	go func() { errCh <- store.ConsumePasswordToken(ctx, in) }()
 	go func() { errCh <- store.ConsumePasswordToken(ctx, in) }()
@@ -252,7 +509,7 @@ func TestAuthenticationPasswordResetSingleConsumerRevokesSessionsTokensAndRollsB
 			t.Fatal(err)
 		}
 	}
-	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primary, TokenID: primaryID, KeyVersion: 1, IssuanceContext: "reset-context", PasswordHash: "new-phc", Now: now}
+	in := identityapp.ConsumePasswordToken{AdminID: adminID, Purpose: domain.TokenPasswordReset, TokenDigest: primary, TokenID: primaryID, KeyVersion: 1, IssuanceContext: "reset-context", PasswordHash: "new-phc", Now: now, Metadata: authenticationTestMetadata("reset")}
 	errs := make(chan error, 2)
 	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
 	go func() { errs <- store.ConsumePasswordToken(ctx, in) }()
@@ -409,7 +666,7 @@ func TestAuthenticationMissingAndMalformedCredentialUseVirtualPath(t *testing.T)
 			}
 		}
 		hasher.hashes = nil
-		_, err = service.Login(ctx, identityapp.LoginCommand{Email: "damaged@example.com", Password: passwordValue})
+		_, err = service.Login(ctx, identityapp.LoginCommand{Email: "damaged@example.com", Password: passwordValue, Metadata: authenticationTestMetadata("damaged-login")})
 		if !domain.IsCode(err, domain.CodeInvalidCredentials) || len(hasher.hashes) != 1 || hasher.hashes[0] != "virtual-phc" {
 			t.Fatalf("hash %q err=%v verified=%v", hash, err, hasher.hashes)
 		}
@@ -432,6 +689,14 @@ func (*pgFakeHasher) Hash(string) (string, error) { return "", nil }
 func (*pgFakeHasher) ValidHash(encoded string) bool {
 	return encoded != "" && encoded != "malformed-phc"
 }
+
+type lockOutcomeHasher struct{}
+
+func (*lockOutcomeHasher) Verify(value, encoded string) (bool, bool, error) {
+	return value == "correct password value" && encoded == "stored-phc", false, nil
+}
+func (*lockOutcomeHasher) Hash(string) (string, error)   { return "stored-phc", nil }
+func (*lockOutcomeHasher) ValidHash(encoded string) bool { return encoded == "stored-phc" }
 
 type pgObserver struct{ codes []identityapp.UnexpectedCode }
 
@@ -461,6 +726,23 @@ func seedAdmin(t testing.TB, ctx context.Context, pool *pgxpool.Pool, status dom
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	return id
+}
+
+func authenticationTestMetadata(operation string) identityapp.RequestMetadata {
+	return identityapp.RequestMetadata{RequestID: "test-" + operation, ClientIP: netip.MustParseAddr("192.0.2.10"), UserAgent: "identity-postgres-test"}
+}
+
+func authenticationTestActor(adminID, sessionID uuid.UUID, operation string) identityapp.AuthenticatedActor {
+	return identityapp.AuthenticatedActor{Principal: domain.AdminPrincipal{AdminID: adminID, DisplayName: "Operator", SessionID: sessionID, AuthVersion: 1, RoleCodes: []string{"operator"}}, Metadata: authenticationTestMetadata(operation)}
+}
+
+func insertAuthenticationTestSession(t testing.TB, ctx context.Context, pool *pgxpool.Pool, adminID uuid.UUID, digest [32]byte, now time.Time) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_sessions(id,admin_id,token_digest,issued_auth_version,created_at,last_seen_at,idle_expires_at,absolute_expires_at)VALUES($1,$2,$3,1,$4,$4,$5,$6)`, id, adminID, digest[:], now, now.Add(30*time.Minute), now.Add(8*time.Hour)); err != nil {
+		t.Fatal(err)
 	}
 	return id
 }

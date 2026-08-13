@@ -2,6 +2,7 @@ package adminapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -127,6 +128,92 @@ func TestIdentityManagementHandlerExactPermissionMatrix(t *testing.T) {
 		if app.calls != beforeCalls {
 			t.Fatalf("%s reached application without permission: calls=%d want=%d", tc.name, app.calls, beforeCalls)
 		}
+	}
+}
+
+func TestIdentityManagementUnknownErrorsReturnCausePreservingUnavailableForAllOperations(t *testing.T) {
+	cause := errors.New("private database failure")
+	fixture := managementPermissionFixture(t)
+	app := &managementAppStub{err: cause}
+	handler, err := NewIdentityManagementHandler(app, fixture.authorizer, mustManagementCursor(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	cases := []struct {
+		name string
+		call func() error
+	}{
+		{"list admins", func() error { _, e := handler.ListAdmins(fixture.ctx, generated.ListAdminsRequestObject{}); return e }},
+		{"get admin", func() error {
+			_, e := handler.GetAdmin(fixture.ctx, generated.GetAdminRequestObject{AdminId: id})
+			return e
+		}},
+		{"create admin", func() error {
+			_, e := handler.CreateAdmin(fixture.ctx, generated.CreateAdminRequestObject{Body: &generated.CreateAdminRequest{Email: "new@example.test", DisplayName: "New", RoleIds: []uuid.UUID{}}})
+			return e
+		}},
+		{"update admin", func() error {
+			_, e := handler.UpdateAdmin(fixture.ctx, generated.UpdateAdminRequestObject{AdminId: id, Body: &generated.UpdateAdminRequest{DisplayName: "New", Locale: "zh-CN", Note: "", Version: 1}})
+			return e
+		}},
+		{"replace admin roles", func() error {
+			_, e := handler.ReplaceAdminRoles(fixture.ctx, generated.ReplaceAdminRolesRequestObject{AdminId: id, Body: &generated.ReplaceAdminRolesRequest{RoleIds: []uuid.UUID{}, Version: 1}})
+			return e
+		}},
+		{"disable admin", func() error {
+			_, e := handler.DisableAdmin(fixture.ctx, generated.DisableAdminRequestObject{AdminId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+		{"enable admin", func() error {
+			_, e := handler.EnableAdmin(fixture.ctx, generated.EnableAdminRequestObject{AdminId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+		{"invitation", func() error {
+			_, e := handler.CreateAdminInvitation(fixture.ctx, generated.CreateAdminInvitationRequestObject{AdminId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+		{"password reset", func() error {
+			_, e := handler.CreateAdminPasswordReset(fixture.ctx, generated.CreateAdminPasswordResetRequestObject{AdminId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+		{"list permissions", func() error {
+			_, e := handler.ListPermissions(fixture.ctx, generated.ListPermissionsRequestObject{})
+			return e
+		}},
+		{"list roles", func() error { _, e := handler.ListRoles(fixture.ctx, generated.ListRolesRequestObject{}); return e }},
+		{"get role", func() error {
+			_, e := handler.GetRole(fixture.ctx, generated.GetRoleRequestObject{RoleId: id})
+			return e
+		}},
+		{"create role", func() error {
+			_, e := handler.CreateRole(fixture.ctx, generated.CreateRoleRequestObject{Body: &generated.CreateRoleRequest{Code: "new_role", Name: "New", Description: "New", PermissionCodes: []string{}}})
+			return e
+		}},
+		{"update role", func() error {
+			_, e := handler.UpdateRole(fixture.ctx, generated.UpdateRoleRequestObject{RoleId: id, Body: &generated.UpdateRoleRequest{Name: "New", Description: "New", Version: 1}})
+			return e
+		}},
+		{"replace role permissions", func() error {
+			_, e := handler.ReplaceRolePermissions(fixture.ctx, generated.ReplaceRolePermissionsRequestObject{RoleId: id, Body: &generated.ReplaceRolePermissionsRequest{PermissionCodes: []string{}, Version: 1}})
+			return e
+		}},
+		{"disable role", func() error {
+			_, e := handler.DisableRole(fixture.ctx, generated.DisableRoleRequestObject{RoleId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+		{"enable role", func() error {
+			_, e := handler.EnableRole(fixture.ctx, generated.EnableRoleRequestObject{RoleId: id, Body: &generated.VersionedActionRequest{Version: 1}})
+			return e
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.call()
+			if !IsIdentityUnavailable(err) || !errors.Is(err, cause) || strings.Contains(err.Error(), cause.Error()) {
+				t.Fatalf("err=%v unavailable=%v preservesCause=%v", err, IsIdentityUnavailable(err), errors.Is(err, cause))
+			}
+		})
 	}
 }
 
@@ -351,7 +438,7 @@ type managementAppStub struct {
 
 func (s *managementAppStub) ListAdmins(context.Context, identityapp.ManagementActor, identityapp.ListInput) (identityapp.AdminPage, error) {
 	s.calls++
-	return identityapp.AdminPage{}, nil
+	return identityapp.AdminPage{}, s.err
 }
 func (s *managementAppStub) GetAdmin(context.Context, identityapp.ManagementActor, uuid.UUID) (identityapp.AdminView, error) {
 	s.calls++
@@ -359,39 +446,39 @@ func (s *managementAppStub) GetAdmin(context.Context, identityapp.ManagementActo
 }
 func (s *managementAppStub) CreateAdmin(context.Context, identityapp.ManagementActor, identityapp.CreateAdminCommand) (identityapp.AdminGrant, error) {
 	s.calls++
-	return identityapp.AdminGrant{}, nil
+	return identityapp.AdminGrant{}, s.err
 }
 func (s *managementAppStub) UpdateAdmin(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string, string, string, string) (identityapp.AdminView, error) {
 	s.calls++
-	return identityapp.AdminView{}, nil
+	return identityapp.AdminView{}, s.err
 }
 func (s *managementAppStub) ReplaceAdminRoles(context.Context, identityapp.ManagementActor, uuid.UUID, int64, []uuid.UUID, string) (identityapp.AdminView, error) {
 	s.calls++
-	return identityapp.AdminView{}, nil
+	return identityapp.AdminView{}, s.err
 }
 func (s *managementAppStub) DisableAdmin(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.AdminView, error) {
 	s.calls++
-	return identityapp.AdminView{}, nil
+	return identityapp.AdminView{}, s.err
 }
 func (s *managementAppStub) EnableAdmin(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.AdminView, error) {
 	s.calls++
-	return identityapp.AdminView{}, nil
+	return identityapp.AdminView{}, s.err
 }
 func (s *managementAppStub) IssueInvitation(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.OneTimeGrant, error) {
 	s.calls++
-	return identityapp.OneTimeGrant{}, nil
+	return identityapp.OneTimeGrant{}, s.err
 }
 func (s *managementAppStub) IssuePasswordReset(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.OneTimeGrant, error) {
 	s.calls++
-	return identityapp.OneTimeGrant{}, nil
+	return identityapp.OneTimeGrant{}, s.err
 }
 func (s *managementAppStub) ListPermissions(context.Context, identityapp.ManagementActor, identityapp.ListInput) (identityapp.PermissionPage, error) {
 	s.calls++
-	return identityapp.PermissionPage{}, nil
+	return identityapp.PermissionPage{}, s.err
 }
 func (s *managementAppStub) ListRoles(context.Context, identityapp.ManagementActor, identityapp.ListInput) (identityapp.RolePage, error) {
 	s.calls++
-	return identityapp.RolePage{}, nil
+	return identityapp.RolePage{}, s.err
 }
 func (s *managementAppStub) GetRole(context.Context, identityapp.ManagementActor, uuid.UUID) (identityapp.RoleView, error) {
 	s.calls++
@@ -399,23 +486,23 @@ func (s *managementAppStub) GetRole(context.Context, identityapp.ManagementActor
 }
 func (s *managementAppStub) CreateRole(context.Context, identityapp.ManagementActor, identityapp.CreateRoleCommand) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 func (s *managementAppStub) UpdateRole(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string, string, string) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 func (s *managementAppStub) ReplaceRolePermissions(context.Context, identityapp.ManagementActor, uuid.UUID, int64, []domain.PermissionCode, string) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 func (s *managementAppStub) DisableRole(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 func (s *managementAppStub) EnableRole(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string) (identityapp.RoleView, error) {
 	s.calls++
-	return identityapp.RoleView{}, nil
+	return identityapp.RoleView{}, s.err
 }
 
 var _ identityapp.Administration = (*managementAppStub)(nil)

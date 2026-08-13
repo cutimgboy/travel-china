@@ -14,6 +14,28 @@ import (
 
 var ErrNotImplemented = errors.New("admin operation belongs to a later vertical slice")
 
+type identityUnavailableError struct{ cause error }
+
+func (e *identityUnavailableError) Error() string             { return "administrator identity unavailable" }
+func (e *identityUnavailableError) Unwrap() error             { return e.cause }
+func (e *identityUnavailableError) IdentityUnavailable() bool { return true }
+
+func IsIdentityUnavailable(err error) bool {
+	var target *identityUnavailableError
+	return errors.As(err, &target)
+}
+
+func managementUnavailable(err error) error {
+	if err == nil || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrPermissionDenied) {
+		return nil
+	}
+	var domain *identitydomain.Error
+	if errors.As(err, &domain) {
+		return nil
+	}
+	return &identityUnavailableError{cause: err}
+}
+
 func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 	response := generated.ErrorResponse{RequestId: ctxRequestID, Code: "INTERNAL_ERROR", MessageKey: "errors.internalError", FieldErrors: []generated.FieldError{}, Retryable: false}
 	if errors.Is(err, ErrUnauthorized) {

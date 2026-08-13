@@ -91,6 +91,7 @@ func TestReconciliationReportsEveryIdentityReferenceFamilyWithoutRepair(t *testi
 	insertReconciliationAudit(t, ctx, pool, uuid.Nil, uuid.Nil, orphan().String(), "admin_account", validAdmin)
 	insertReconciliationAudit(t, ctx, pool, uuid.Nil, uuid.Nil, "", "admin_account", orphan())
 	insertReconciliationAudit(t, ctx, pool, uuid.Nil, uuid.Nil, "", "role", orphan())
+	insertReconciliationAudit(t, ctx, pool, uuid.Nil, uuid.Nil, "", "admin_session", orphan())
 	_, _ = pool.Exec(ctx, `INSERT INTO platform.audit_log(id,actor_id,actor_name,module,action,result,object_kind,object_id,query_summary,request_id,user_agent) VALUES($1,$2,'fixture','content','reference.test','succeeded','admin_account',$3,'{}',$4,'')`, uuid.New(), orphan(), orphan(), uuid.NewString())
 	_, _ = pool.Exec(ctx, `INSERT INTO platform.audit_log(id,actor_id,actor_name,module,action,result,object_kind,object_id,query_summary,request_id,user_agent) VALUES($1,$2,'fixture','identity','reference.test','succeeded','unknown_identity_kind',$3,'{}',$4,'')`, uuid.New(), validAdmin, orphan(), uuid.NewString())
 
@@ -108,7 +109,7 @@ func TestReconciliationReportsEveryIdentityReferenceFamilyWithoutRepair(t *testi
 		identityapp.FindingOrphanOneTimeToken:           2,
 		identityapp.FindingOrphanSecurityEventReference: 3,
 		identityapp.FindingOrphanIdempotencyReference:   6,
-		identityapp.FindingOrphanIdentityAuditReference: 4,
+		identityapp.FindingOrphanIdentityAuditReference: 5,
 	}
 	for kind, expected := range want {
 		if counts[kind] != expected {

@@ -13,8 +13,8 @@ type Authentication interface {
 	ResolveSession(context.Context, secret.SessionToken, RequestMetadata) (domain.AdminPrincipal, SessionView, error)
 	CurrentSession(context.Context, domain.AdminPrincipal) (SessionView, error)
 	ListOwnSessions(context.Context, domain.AdminPrincipal) ([]SessionView, error)
-	RevokeOwnSession(context.Context, domain.AdminPrincipal, uuid.UUID) (RevokeResult, error)
-	RevokeAllOwnSessions(context.Context, domain.AdminPrincipal) error
+	RevokeOwnSession(context.Context, domain.AdminPrincipal, uuid.UUID, RequestMetadata) (RevokeResult, error)
+	RevokeAllOwnSessions(context.Context, domain.AdminPrincipal, RequestMetadata) error
 	ChangePassword(context.Context, domain.AdminPrincipal, ChangePasswordCommand) error
 	Activate(context.Context, ActivateCommand) error
 	ResetPassword(context.Context, ResetPasswordCommand) error

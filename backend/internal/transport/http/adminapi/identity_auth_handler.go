@@ -126,7 +126,7 @@ func (h *IdentityAuthHandler) RevokeAdminSession(ctx context.Context, request ge
 	if !ok {
 		return generated.RevokeAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
-	result, err := h.authentication.RevokeOwnSession(ctx, security.Principal, uuid.UUID(request.SessionId))
+	result, err := h.authentication.RevokeOwnSession(ctx, security.Principal, uuid.UUID(request.SessionId), security.Metadata)
 	if err != nil {
 		if domain.IsCode(err, domain.CodeSessionInvalid) {
 			return generated.RevokeAdminSession401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
@@ -146,7 +146,7 @@ func (h *IdentityAuthHandler) RevokeAllAdminSessions(ctx context.Context, _ gene
 	if !ok {
 		return generated.RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 	}
-	if err := h.authentication.RevokeAllOwnSessions(ctx, security.Principal); err != nil {
+	if err := h.authentication.RevokeAllOwnSessions(ctx, security.Principal, security.Metadata); err != nil {
 		if domain.IsCode(err, domain.CodeSessionInvalid) {
 			return generated.RevokeAllAdminSessions401ApplicationProblemPlusJSONResponse{SessionApiErrorApplicationProblemPlusJSONResponse: h.sessionInvalid(ctx)}, nil
 		}

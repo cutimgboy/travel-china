@@ -43,7 +43,28 @@ type LoginFailure struct {
 	Now                time.Time
 	Metadata           RequestMetadata
 	SubjectFingerprint [sha256.Size]byte
-	Reason             string
+}
+
+type LoginFailureOutcome uint8
+
+const (
+	LoginFailureOrdinary LoginFailureOutcome = iota
+	LoginFailureNewlyLocked
+	LoginFailureAlreadyLocked
+)
+
+type accountLockedError struct{ cause error }
+
+func (e *accountLockedError) Error() string { return e.cause.Error() }
+func (e *accountLockedError) Unwrap() error { return e.cause }
+
+func NewAccountLockedError() error {
+	return &accountLockedError{cause: &domain.Error{Code: domain.CodeInvalidCredentials}}
+}
+
+func IsAccountLocked(err error) bool {
+	var target *accountLockedError
+	return errors.As(err, &target)
 }
 
 type CommitLogin struct {
@@ -86,12 +107,27 @@ type CredentialRecord struct {
 }
 
 type CommitPasswordChange struct {
-	AdminID              uuid.UUID
+	Actor                AuthenticatedActor
 	ExpectedPasswordHash string
 	NewPasswordHash      string
 	Now                  time.Time
 	RevokeAllSessions    bool
-	Metadata             RequestMetadata
+}
+
+type AuthenticatedActor struct {
+	Principal domain.AdminPrincipal
+	Metadata  RequestMetadata
+}
+
+type RevokeSessionInput struct {
+	Actor     AuthenticatedActor
+	SessionID uuid.UUID
+	Now       time.Time
+}
+
+type RevokeAllSessionsInput struct {
+	Actor AuthenticatedActor
+	Now   time.Time
 }
 
 type OneTimeTokenRecord struct {
@@ -127,12 +163,12 @@ type DeniedEvent struct {
 
 type Store interface {
 	FindLogin(context.Context, string) (*LoginRecord, error)
-	RecordLoginFailure(context.Context, LoginFailure) error
+	RecordLoginFailure(context.Context, LoginFailure) (LoginFailureOutcome, error)
 	CommitSuccessfulLogin(context.Context, CommitLogin) (SessionView, error)
 	Resolve(context.Context, ResolveSessionInput) (*ResolvedSession, error)
 	ListOwnSessions(context.Context, uuid.UUID, time.Time) ([]SessionView, error)
-	RevokeOwnSession(context.Context, uuid.UUID, uuid.UUID, time.Time) (bool, error)
-	RevokeAllOwnSessions(context.Context, uuid.UUID, time.Time) error
+	RevokeOwnSession(context.Context, RevokeSessionInput) (bool, error)
+	RevokeAllOwnSessions(context.Context, RevokeAllSessionsInput) error
 	FindCredential(context.Context, uuid.UUID) (*CredentialRecord, error)
 	CommitPasswordChange(context.Context, CommitPasswordChange) error
 	FindOneTimeToken(context.Context, [sha256.Size]byte) (*OneTimeTokenRecord, error)
@@ -207,12 +243,16 @@ func (s *Service) Login(ctx context.Context, command LoginCommand) (SessionGrant
 		return SessionGrant{}, verifyErr
 	}
 	if !eligible || !match {
-		failure := LoginFailure{EmailNormalized: normalized, Now: s.now(), Metadata: command.Metadata, Reason: "INVALID_CREDENTIALS", SubjectFingerprint: s.fingerprint(normalized)}
+		failure := LoginFailure{EmailNormalized: normalized, Now: s.now(), Metadata: command.Metadata, SubjectFingerprint: s.fingerprint(normalized)}
 		if record != nil {
 			failure.AdminID = record.AdminID
 		}
-		if err := s.store.RecordLoginFailure(ctx, failure); err != nil {
+		outcome, err := s.store.RecordLoginFailure(ctx, failure)
+		if err != nil {
 			return SessionGrant{}, err
+		}
+		if outcome == LoginFailureNewlyLocked || outcome == LoginFailureAlreadyLocked {
+			return SessionGrant{}, NewAccountLockedError()
 		}
 		return SessionGrant{}, &domain.Error{Code: domain.CodeInvalidCredentials}
 	}
@@ -296,12 +336,12 @@ func (s *Service) ListOwnSessions(ctx context.Context, principal domain.AdminPri
 
 type RevokeResult struct{ Revoked, Current bool }
 
-func (s *Service) RevokeOwnSession(ctx context.Context, principal domain.AdminPrincipal, id uuid.UUID) (RevokeResult, error) {
-	revoked, err := s.store.RevokeOwnSession(ctx, principal.AdminID, id, s.now())
+func (s *Service) RevokeOwnSession(ctx context.Context, principal domain.AdminPrincipal, id uuid.UUID, metadata RequestMetadata) (RevokeResult, error) {
+	revoked, err := s.store.RevokeOwnSession(ctx, RevokeSessionInput{Actor: AuthenticatedActor{Principal: principal, Metadata: metadata}, SessionID: id, Now: s.now()})
 	return RevokeResult{Revoked: revoked, Current: id == principal.SessionID}, err
 }
-func (s *Service) RevokeAllOwnSessions(ctx context.Context, principal domain.AdminPrincipal) error {
-	return s.store.RevokeAllOwnSessions(ctx, principal.AdminID, s.now())
+func (s *Service) RevokeAllOwnSessions(ctx context.Context, principal domain.AdminPrincipal, metadata RequestMetadata) error {
+	return s.store.RevokeAllOwnSessions(ctx, RevokeAllSessionsInput{Actor: AuthenticatedActor{Principal: principal, Metadata: metadata}, Now: s.now()})
 }
 
 type ChangePasswordCommand struct {
@@ -331,7 +371,7 @@ func (s *Service) ChangePassword(ctx context.Context, principal domain.AdminPrin
 	if err != nil {
 		return err
 	}
-	return s.store.CommitPasswordChange(ctx, CommitPasswordChange{AdminID: principal.AdminID, ExpectedPasswordHash: record.PasswordHash, NewPasswordHash: encoded, Now: s.now(), RevokeAllSessions: true, Metadata: command.Metadata})
+	return s.store.CommitPasswordChange(ctx, CommitPasswordChange{Actor: AuthenticatedActor{Principal: principal, Metadata: command.Metadata}, ExpectedPasswordHash: record.PasswordHash, NewPasswordHash: encoded, Now: s.now(), RevokeAllSessions: true})
 }
 
 type ActivateCommand struct {

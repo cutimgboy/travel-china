@@ -77,7 +77,7 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 		t.Fatalf("current-key activation after previous cutoff=%d %s", currentAfterCutoff.Code, currentAfterCutoff.Body.String())
 	}
 
-	login := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"system@example.test","password":"Bootstrap password 2026!"}`, nil)
+	login := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"system@example.test","password":"Bootstrap password 2026!"}`, adminE2EAuditHeaders(nil, "audit-system-login"))
 	if login.Code != http.StatusOK {
 		t.Fatalf("login=%d %s", login.Code, login.Body.String())
 	}
@@ -87,6 +87,7 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	if cookie == "" || session.CsrfToken == "" || !strings.HasPrefix(login.Header().Get("Set-Cookie"), "__Host-travel_china_admin_session=") || !strings.Contains(login.Header().Get("Set-Cookie"), "; Secure;") {
 		t.Fatal("login did not return Cookie and CSRF")
 	}
+	assertAdminE2EAuthenticationAudit(t, ctx, info.Pool, "identity.login.succeeded", "audit-system-login", uuid.UUID(session.Admin.Id), uuid.UUID(session.SessionId), "admin_account", uuid.UUID(session.Admin.Id))
 	permissionPageResponse := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/permissions?limit=1", "", map[string]string{"Cookie": cookie})
 	if permissionPageResponse.Code != http.StatusOK {
 		t.Fatalf("list permissions=%d %s", permissionPageResponse.Code, permissionPageResponse.Body.String())
@@ -231,18 +232,51 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	if stale := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/auth/session", "", map[string]string{"Cookie": readerCookie}); stale.Code != http.StatusUnauthorized {
 		t.Fatalf("pre-reset session=%d", stale.Code)
 	}
-	readerLogin = adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"reader@example.test","password":`+adminE2EJSON(resetPassword)+`}`, nil)
+	readerLogin = adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"reader@example.test","password":`+adminE2EJSON(resetPassword)+`}`, adminE2EAuditHeaders(nil, "audit-reader-target-login"))
 	if readerLogin.Code != http.StatusOK {
 		t.Fatalf("reader login after reset=%d %s", readerLogin.Code, readerLogin.Body.String())
 	}
 	readerCookie = adminE2ECookiePair(readerLogin.Header().Get("Set-Cookie"))
 	adminE2EDecode(t, readerLogin, &readerSession)
-	logout := adminE2ERequest(server, http.MethodDelete, "/api/admin/v1/auth/sessions", "", adminE2EHeaders(readerCookie, readerSession.CsrfToken, ""))
+	targetSessionID := uuid.UUID(readerSession.SessionId)
+	actorLogin := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"reader@example.test","password":`+adminE2EJSON(resetPassword)+`}`, adminE2EAuditHeaders(nil, "audit-reader-actor-login"))
+	if actorLogin.Code != http.StatusOK {
+		t.Fatalf("reader actor login=%d %s", actorLogin.Code, actorLogin.Body.String())
+	}
+	adminE2EDecode(t, actorLogin, &readerSession)
+	readerCookie = adminE2ECookiePair(actorLogin.Header().Get("Set-Cookie"))
+	actorSessionID := uuid.UUID(readerSession.SessionId)
+	revokeHeaders := adminE2EAuditHeaders(adminE2EHeaders(readerCookie, readerSession.CsrfToken, ""), "audit-reader-revoke")
+	revoke := adminE2ERequest(server, http.MethodDelete, "/api/admin/v1/auth/sessions/"+targetSessionID.String(), "", revokeHeaders)
+	if revoke.Code != http.StatusOK {
+		t.Fatalf("revoke target Session=%d %s", revoke.Code, revoke.Body.String())
+	}
+	assertAdminE2EAuthenticationAudit(t, ctx, info.Pool, "identity.session.revoked", "audit-reader-revoke", uuid.UUID(readerSession.Admin.Id), actorSessionID, "admin_session", targetSessionID)
+	newPassword := "Reader changed password 2026!"
+	changeHeaders := adminE2EAuditHeaders(adminE2EHeaders(readerCookie, readerSession.CsrfToken, ""), "audit-reader-change-password")
+	change := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/change-password", `{"currentPassword":`+adminE2EJSON(resetPassword)+`,"newPassword":`+adminE2EJSON(newPassword)+`}`, changeHeaders)
+	if change.Code != http.StatusOK {
+		t.Fatalf("change password=%d %s", change.Code, change.Body.String())
+	}
+	assertAdminE2EAuthenticationAudit(t, ctx, info.Pool, "identity.password.changed", "audit-reader-change-password", uuid.UUID(readerSession.Admin.Id), actorSessionID, "admin_account", uuid.UUID(readerSession.Admin.Id))
+	if stale := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/auth/session", "", map[string]string{"Cookie": readerCookie}); stale.Code != http.StatusUnauthorized {
+		t.Fatalf("password-changed Session=%d", stale.Code)
+	}
+	logoutLogin := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", `{"email":"reader@example.test","password":`+adminE2EJSON(newPassword)+`}`, adminE2EAuditHeaders(nil, "audit-reader-logout-login"))
+	if logoutLogin.Code != http.StatusOK {
+		t.Fatalf("reader login before logout=%d %s", logoutLogin.Code, logoutLogin.Body.String())
+	}
+	adminE2EDecode(t, logoutLogin, &readerSession)
+	readerCookie = adminE2ECookiePair(logoutLogin.Header().Get("Set-Cookie"))
+	logoutSessionID := uuid.UUID(readerSession.SessionId)
+	logoutHeaders := adminE2EAuditHeaders(adminE2EHeaders(readerCookie, readerSession.CsrfToken, ""), "audit-reader-logout")
+	logout := adminE2ERequest(server, http.MethodDelete, "/api/admin/v1/auth/sessions", "", logoutHeaders)
 	if logout.Code != http.StatusOK {
 		t.Fatalf("logout=%d %s", logout.Code, logout.Body.String())
 	}
+	assertAdminE2EAuthenticationAudit(t, ctx, info.Pool, "identity.sessions.revoked_all", "audit-reader-logout", uuid.UUID(readerSession.Admin.Id), logoutSessionID, "admin_account", uuid.UUID(readerSession.Admin.Id))
 	if stale := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/auth/session", "", map[string]string{"Cookie": readerCookie}); stale.Code != http.StatusUnauthorized {
-		t.Fatalf("logged-out session=%d", stale.Code)
+		t.Fatalf("logged-out Session=%d", stale.Code)
 	}
 
 	metrics := adminE2ERequest(api.Internal.Handler, http.MethodGet, "/metrics", "", nil)
@@ -260,6 +294,7 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 		"reader password":        "Reader password 2026!",
 		"reset token":            *resetGrant.Token,
 		"replacement password":   resetPassword,
+		"changed password":       newPassword,
 		"session bearer":         strings.TrimPrefix(readerCookie, "admin_session="),
 	} {
 		if sensitive != "" && strings.Contains(observableCorpus, sensitive) {
@@ -421,6 +456,42 @@ func TestAdminIdentitySecurity(t *testing.T) {
 	}
 }
 
+func TestAdminIdentityLockedLoginResponsesRemainUniform(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	info := migratedAndSeededPOIPool(t, ctx)
+	hasher, _ := password.NewHasher(password.WithConcurrency(1))
+	bootstrapApp, _ := identityapp.NewBootstrap(identitypostgres.NewStore(info.Pool), hasher, time.Now, uuid.New)
+	passwordValue := "Locked login password 2026!"
+	pw, _ := secret.NewPassword(passwordValue)
+	if _, err := bootstrapApp.Run(ctx, identityapp.BootstrapCommand{Email: "locked-login@example.test", DisplayName: "Locked Login", Password: pw, Metadata: identityapp.RequestMetadata{RequestID: "bootstrap-locked-login"}}); err != nil {
+		t.Fatal(err)
+	}
+	api, err := bootstrap.BuildAPI(ctx, adminE2EBaseConfig(info.DSN), adminE2EConfig(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = api.Close(context.Background()) })
+	server := middleware.RequestID(api.Business.Handler)
+	wrong := `{"email":"locked-login@example.test","password":"Wrong locked password 2026!"}`
+	for attempt := 1; attempt <= 4; attempt++ {
+		response := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", wrong, nil)
+		if response.Code != http.StatusUnauthorized || adminE2EProblemCode(t, response) != "INVALID_CREDENTIALS" {
+			t.Fatalf("attempt %d=%d %s", attempt, response.Code, response.Body.String())
+		}
+	}
+	for _, testCase := range []struct {
+		name, body string
+	}{{"fifth wrong", wrong}, {"sixth wrong", wrong}, {"correct during lock", `{"email":"locked-login@example.test","password":` + adminE2EJSON(passwordValue) + `}`}} {
+		t.Run(testCase.name, func(t *testing.T) {
+			response := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/login", testCase.body, nil)
+			if response.Code != http.StatusUnauthorized || adminE2EProblemCode(t, response) != "INVALID_CREDENTIALS" || strings.Contains(response.Body.String(), "LOCK") {
+				t.Fatalf("response=%d %s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestAdminIdentitySecurityConcurrentLastSystemAdministrator(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
@@ -539,6 +610,33 @@ func adminE2EHeaders(cookie, csrf, idempotency string) map[string]string {
 		headers["Idempotency-Key"] = idempotency
 	}
 	return headers
+}
+func adminE2EAuditHeaders(headers map[string]string, requestID string) map[string]string {
+	if headers == nil {
+		headers = map[string]string{}
+	}
+	headers["X-Request-ID"] = requestID
+	headers["User-Agent"] = "admin-e2e-audit"
+	return headers
+}
+
+func assertAdminE2EAuthenticationAudit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, action, requestID string, actorID, sessionID uuid.UUID, objectKind string, objectID uuid.UUID) {
+	t.Helper()
+	var actor, session, object uuid.UUID
+	var actorName, kind, storedRequestID, clientIP, userAgent string
+	var roles []string
+	var summary []byte
+	err := pool.QueryRow(ctx, `SELECT actor_id,actor_name,session_id,role_codes,object_kind,object_id,request_id,host(client_ip),user_agent,query_summary FROM platform.audit_log WHERE module='identity' AND action=$1 AND request_id=$2`, action, requestID).Scan(&actor, &actorName, &session, &roles, &kind, &object, &storedRequestID, &clientIP, &userAgent, &summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actor != actorID || strings.TrimSpace(actorName) == "" || session != sessionID || len(roles) == 0 || kind != objectKind || object != objectID || storedRequestID != requestID || clientIP != "192.0.2.1" || userAgent != "admin-e2e-audit" || len(summary) == 0 {
+		t.Fatalf("authentication audit action=%s actor=%s/%q session=%s roles=%v object=%s/%s request=%q ip=%q agent=%q summary=%s", action, actor, actorName, session, roles, kind, object, storedRequestID, clientIP, userAgent, summary)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(summary, &fields); err != nil || len(fields) != 1 {
+		t.Fatalf("authentication audit summary action=%s fields=%v err=%v", action, fields, err)
+	}
 }
 func adminE2ERequest(handler http.Handler, method, path, body string, headers map[string]string) *httptest.ResponseRecorder {
 	return adminE2EMutatedRequest(handler, method, path, body, headers, nil)

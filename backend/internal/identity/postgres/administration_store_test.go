@@ -55,7 +55,7 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 		t.Fatal(err)
 	}
 	passwordValue, _ := secret.NewPassword("A strong activation password 42!")
-	if err := authentication.Activate(ctx, identityapp.ActivateCommand{Token: parsed, Password: passwordValue}); err != nil {
+	if err := authentication.Activate(ctx, identityapp.ActivateCommand{Token: parsed, Password: passwordValue, Metadata: authenticationTestMetadata("activate-invited")}); err != nil {
 		t.Fatal(err)
 	}
 	var status, passwordHash string
@@ -84,7 +84,7 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := authentication.ResetPassword(ctx, identityapp.ResetPasswordCommand{Token: parsedReset, Password: passwordValue}); err != nil {
+	if err := authentication.ResetPassword(ctx, identityapp.ResetPasswordCommand{Token: parsedReset, Password: passwordValue, Metadata: authenticationTestMetadata("reset-invited")}); err != nil {
 		t.Fatal(err)
 	}
 }

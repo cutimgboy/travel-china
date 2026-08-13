@@ -123,10 +123,11 @@ func (s *Store) ListOwnSessions(ctx context.Context, adminID uuid.UUID, now time
 	}
 	return views, nil
 }
-func (s *Store) RevokeOwnSession(ctx context.Context, adminID, id uuid.UUID, now time.Time) (bool, error) {
+func (s *Store) RevokeOwnSession(ctx context.Context, in identityapp.RevokeSessionInput) (bool, error) {
 	var revoked bool
 	err := s.tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$3,revoked_reason='owner_revoked',revoked_by_id=$1 WHERE id=$2 AND admin_id=$1 AND revoked_at IS NULL`, adminID, id, now)
+		adminID := in.Actor.Principal.AdminID
+		tag, err := tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$3,revoked_reason='owner_revoked',revoked_by_id=$1 WHERE id=$2 AND admin_id=$1 AND revoked_at IS NULL`, adminID, in.SessionID, in.Now)
 		if err != nil {
 			return err
 		}
@@ -134,16 +135,26 @@ func (s *Store) RevokeOwnSession(ctx context.Context, adminID, id uuid.UUID, now
 		if !revoked {
 			return nil
 		}
-		return insertSecurityEvent(ctx, dbgen.New(tx), securityEvent{Kind: "identity.session.revoked", Result: "succeeded", At: now, Target: adminID, Actor: adminID, Session: id})
+		if err := insertSecurityEvent(ctx, dbgen.New(tx), securityEvent{Kind: "identity.session.revoked", Result: "succeeded", At: in.Now, Target: adminID, Actor: adminID, Session: in.Actor.Principal.SessionID, Metadata: in.Actor.Metadata}); err != nil {
+			return err
+		}
+		return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.session.revoked", Result: "succeeded", ObjectKind: "admin_session", ObjectID: in.SessionID, Actor: &in.Actor.Principal, Metadata: in.Actor.Metadata, Summary: map[string]any{"scope": "single"}, At: in.Now})
 	})
+	if err != nil {
+		revoked = false
+	}
 	return revoked, err
 }
-func (s *Store) RevokeAllOwnSessions(ctx context.Context, adminID uuid.UUID, now time.Time) error {
+func (s *Store) RevokeAllOwnSessions(ctx context.Context, in identityapp.RevokeAllSessionsInput) error {
 	return s.tx(ctx, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$2,revoked_reason='owner_revoked_all',revoked_by_id=$1 WHERE admin_id=$1 AND revoked_at IS NULL`, adminID, now)
+		adminID := in.Actor.Principal.AdminID
+		_, err := tx.Exec(ctx, `UPDATE identity.admin_sessions SET revoked_at=$2,revoked_reason='owner_revoked_all',revoked_by_id=$1 WHERE admin_id=$1 AND revoked_at IS NULL`, adminID, in.Now)
 		if err != nil {
 			return err
 		}
-		return insertSecurityEvent(ctx, dbgen.New(tx), securityEvent{Kind: "identity.sessions.revoked_all", Result: "succeeded", At: now, Target: adminID, Actor: adminID})
+		if err := insertSecurityEvent(ctx, dbgen.New(tx), securityEvent{Kind: "identity.sessions.revoked_all", Result: "succeeded", At: in.Now, Target: adminID, Actor: adminID, Session: in.Actor.Principal.SessionID, Metadata: in.Actor.Metadata}); err != nil {
+			return err
+		}
+		return insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.sessions.revoked_all", Result: "succeeded", ObjectKind: "admin_account", ObjectID: adminID, Actor: &in.Actor.Principal, Metadata: in.Actor.Metadata, Summary: map[string]any{"scope": "all"}, At: in.Now})
 	})
 }

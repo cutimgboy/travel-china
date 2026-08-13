@@ -66,6 +66,9 @@ func (h *identityManagementHandler) ListAdmins(ctx context.Context, r generated.
 	}
 	page, err := h.app.ListAdmins(ctx, actor, in)
 	if err != nil {
+		if unavailable := managementUnavailable(err); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementListAdminsProblem(ctx, err), nil
 	}
 	out := generated.AdminPage{Limit: in.Limit, Items: make([]generated.AdminProfile, len(page.Items))}
@@ -85,6 +88,9 @@ func (h *identityManagementHandler) GetAdmin(ctx context.Context, r generated.Ge
 	}
 	v, e := h.app.GetAdmin(ctx, a, uuid.UUID(r.AdminId))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementGetAdminProblem(ctx, e), nil
 	}
 	return generated.GetAdmin200JSONResponse(adminProfile(v)), nil
@@ -110,6 +116,9 @@ func (h *identityManagementHandler) CreateAdmin(ctx context.Context, r generated
 	}
 	v, e := h.app.CreateAdmin(ctx, a, identityapp.CreateAdminCommand{Email: string(r.Body.Email), DisplayName: r.Body.DisplayName, Locale: locale, Note: note, RoleIDs: roles, IdempotencyKey: string(r.Params.IdempotencyKey), Metadata: a.Metadata})
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementCreateAdminProblem(ctx, e), nil
 	}
 	token := v.Token.Expose()
@@ -125,6 +134,9 @@ func (h *identityManagementHandler) UpdateAdmin(ctx context.Context, r generated
 	}
 	v, e := h.app.UpdateAdmin(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, r.Body.DisplayName, r.Body.Locale, r.Body.Note, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementUpdateAdminProblem(ctx, e), nil
 	}
 	return generated.UpdateAdmin200JSONResponse(adminProfile(v)), nil
@@ -143,6 +155,9 @@ func (h *identityManagementHandler) ReplaceAdminRoles(ctx context.Context, r gen
 	}
 	v, e := h.app.ReplaceAdminRoles(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, ids, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementReplaceAdminRolesProblem(ctx, e), nil
 	}
 	return generated.ReplaceAdminRoles200JSONResponse(adminProfile(v)), nil
@@ -157,6 +172,9 @@ func (h *identityManagementHandler) DisableAdmin(ctx context.Context, r generate
 	}
 	v, e := h.app.DisableAdmin(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementDisableAdminProblem(ctx, e), nil
 	}
 	return generated.DisableAdmin200JSONResponse(adminProfile(v)), nil
@@ -171,6 +189,9 @@ func (h *identityManagementHandler) EnableAdmin(ctx context.Context, r generated
 	}
 	v, e := h.app.EnableAdmin(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementEnableAdminProblem(ctx, e), nil
 	}
 	return generated.EnableAdmin200JSONResponse(adminProfile(v)), nil
@@ -185,6 +206,9 @@ func (h *identityManagementHandler) CreateAdminInvitation(ctx context.Context, r
 	}
 	v, e := h.app.IssueInvitation(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementInvitationProblem(ctx, e), nil
 	}
 	token := v.Token.Expose()
@@ -200,6 +224,9 @@ func (h *identityManagementHandler) CreateAdminPasswordReset(ctx context.Context
 	}
 	v, e := h.app.IssuePasswordReset(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementPasswordResetProblem(ctx, e), nil
 	}
 	token := v.Token.Expose()
@@ -224,6 +251,9 @@ func (h *identityManagementHandler) ListPermissions(ctx context.Context, r gener
 	}
 	page, e := h.app.ListPermissions(ctx, a, in)
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementListPermissionsProblem(ctx, e), nil
 	}
 	out := generated.PermissionPage{Limit: in.Limit, Items: make([]generated.Permission, len(page.Items))}
@@ -247,6 +277,9 @@ func (h *identityManagementHandler) ListRoles(ctx context.Context, r generated.L
 	}
 	page, e := h.app.ListRoles(ctx, a, in)
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementListRolesProblem(ctx, e), nil
 	}
 	out := generated.RolePage{Limit: in.Limit, Items: make([]generated.Role, len(page.Items))}
@@ -266,6 +299,9 @@ func (h *identityManagementHandler) GetRole(ctx context.Context, r generated.Get
 	}
 	v, e := h.app.GetRole(ctx, a, uuid.UUID(r.RoleId))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementGetRoleProblem(ctx, e), nil
 	}
 	return generated.GetRole200JSONResponse(roleProfile(v)), nil
@@ -281,6 +317,9 @@ func (h *identityManagementHandler) CreateRole(ctx context.Context, r generated.
 	codes := permissionCodes(r.Body.PermissionCodes)
 	v, e := h.app.CreateRole(ctx, a, identityapp.CreateRoleCommand{Code: r.Body.Code, DisplayName: r.Body.Name, Description: r.Body.Description, PermissionCodes: codes, IdempotencyKey: string(r.Params.IdempotencyKey)})
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementCreateRoleProblem(ctx, e), nil
 	}
 	return generated.CreateRole201JSONResponse(roleProfile(v)), nil
@@ -295,6 +334,9 @@ func (h *identityManagementHandler) UpdateRole(ctx context.Context, r generated.
 	}
 	v, e := h.app.UpdateRole(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, r.Body.Name, r.Body.Description, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementUpdateRoleProblem(ctx, e), nil
 	}
 	return generated.UpdateRole200JSONResponse(roleProfile(v)), nil
@@ -309,6 +351,9 @@ func (h *identityManagementHandler) ReplaceRolePermissions(ctx context.Context, 
 	}
 	v, e := h.app.ReplaceRolePermissions(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, permissionCodes(r.Body.PermissionCodes), string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementReplaceRolePermissionsProblem(ctx, e), nil
 	}
 	return generated.ReplaceRolePermissions200JSONResponse(roleProfile(v)), nil
@@ -323,6 +368,9 @@ func (h *identityManagementHandler) DisableRole(ctx context.Context, r generated
 	}
 	v, e := h.app.DisableRole(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementDisableRoleProblem(ctx, e), nil
 	}
 	return generated.DisableRole200JSONResponse(roleProfile(v)), nil
@@ -337,6 +385,9 @@ func (h *identityManagementHandler) EnableRole(ctx context.Context, r generated.
 	}
 	v, e := h.app.EnableRole(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, string(r.Params.IdempotencyKey))
 	if e != nil {
+		if unavailable := managementUnavailable(e); unavailable != nil {
+			return nil, unavailable
+		}
 		return managementEnableRoleProblem(ctx, e), nil
 	}
 	return generated.EnableRole200JSONResponse(roleProfile(v)), nil
