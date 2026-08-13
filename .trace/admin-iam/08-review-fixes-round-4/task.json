@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/08-review-fixes-round-4",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-4",
+  "title": "Admin IAM WHATWG Origin 证据可复现 Review Fix Round 4",
+  "summary": "将 Round 3 的 WHATWG URL serialization 结论固化为零依赖可执行合同并接入稳定 API 门禁。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "normal",
+  "labels": ["identity", "security", "review-fix", "contract"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/08-review-fixes-round-4.md",
+    "references": [
+      ".trace/admin-iam/08-review-fixes-round-3/result.json",
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md"
+    ]
+  },
+  "intent": {
+    "problem": "Round 3 cites WHATWG URL serialization fixtures, but the repository contains neither an executable fixture nor durable captured output; its result points only to the Go implementation commit.",
+    "objective": "Make the exact six serialization conclusions executable and continuously enforced by the existing Node-backed API contract gate.",
+    "userValue": "Future reviewers can reproduce the browser-compatible host serialization evidence with one stable repository command."
+  },
+  "scope": {
+    "inScope": [
+      "One zero-dependency Node script with six literal WHATWG URL.origin fixtures.",
+      "Execution from make api-check before generated API drift verification.",
+      "Precise Round 3 ticket/result/report linkage to the executable evidence."
+    ],
+    "outOfScope": ["Production Go behavior, backend or IAM E2E reruns, a test framework dependency, a complete WHATWG parser or IDNA work."],
+    "assumptions": ["The parent explicitly approved this evidence-only Round 4 scope at e9c568ba1db14c36872cca5fa0aebb3aa99e8e27."]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"A deterministic zero-dependency Node contract proves the six reviewed WHATWG URL.origin serializations with actionable failure output.","acceptanceIds":["AC-001"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-4.md"]},
+    {"id":"REQ-002","statement":"The stable make api-check gate executes the WHATWG contract before generated API drift validation.","acceptanceIds":["AC-002"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-4.md"]},
+    {"id":"REQ-003","statement":"Round 3 durable records link the executable fixture and command without changing or overstating production evidence.","acceptanceIds":["AC-003"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-4.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"The fixture rejects a deliberately wrong literal and passes with exact reviewed literal origins on the repository-supported Node runtime.","required":true,"verification":{"method":"automated","command":"node contracts/scripts/check-whatwg-origin-serialization.mjs","expected":"All six literal URL.origin fixtures pass with exit 0."}},
+    {"id":"AC-002","statement":"The stable API contract gate executes the fixture and retains generated artifact drift verification.","required":true,"verification":{"method":"automated","command":"make api-check","expected":"WHATWG Origin contract and generated API drift checks both pass."}},
+    {"id":"AC-003","statement":"Historical links, whitespace and trace records are consistent with the final implementation commit.","required":true,"verification":{"method":"automated","command":"git diff --check","expected":"No whitespace errors remain; trace Git verification is run separately after result compaction."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立并批准 Round 4 trace","description":"Record the evidence-only review finding at the exact Round 3 close base and validate the trace.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/08-review-fixes-round-4"],"requirementIds":["REQ-001","REQ-002","REQ-003"],"acceptanceIds":["AC-001","AC-002","AC-003"],"status":"completed"},
+    {"id":"STEP-002","title":"WHATWG fixture 与 gate RED/GREEN","description":"Witness missing gate execution and wrong-literal failure, then add the exact script and wire it into api-check.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["contracts/scripts","Makefile","package.json"],"requirementIds":["REQ-001","REQ-002"],"acceptanceIds":["AC-001","AC-002"],"status":"completed"},
+    {"id":"STEP-003","title":"链接 Round 3 durable evidence","description":"Update Round 3 ticket/result/report with the executable fixture and stable command while preserving prior backend evidence.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":[".scratch/admin-iam/issues/08-review-fixes-round-3.md",".trace/admin-iam/08-review-fixes-round-3/result.json",".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-report.md"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-004","title":"验证、提交与封存","description":"Run declared evidence gates, commit with the exact Task-ID, compact result and close trace separately.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-4",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003"],"acceptanceIds":["AC-001","AC-002","AC-003"],"status":"completed"}
+  ]},
+  "constraints": [
+    "Do not change production Go behavior or add test framework dependencies.",
+    "Use literal expected origins and clear failure output; do not derive expectations from the URL implementation under test.",
+    "Every implementation commit uses Task-ID admin-iam/08-review-fixes-round-4 and trace closure is separate."
+  ],
+  "dependencies": {"tasks": ["admin-iam/08-review-fixes-round-3"]},
+  "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly supplied and approved this evidence-only Round 4 scope at the closed Round 3 HEAD.","approvedAt":"2026-08-13T07:00:00Z"},
+  "execution": {"baseCommit":"e9c568ba1db14c36872cca5fa0aebb3aa99e8e27","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-13T07:00:00Z","updatedAt":"2026-08-13T07:30:00Z","startedAt":"2026-08-13T07:00:00Z","closedAt":"2026-08-13T07:30:00Z"}
+}

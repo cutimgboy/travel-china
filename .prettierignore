@@ -2,6 +2,7 @@
 .superpowers/
 .scratch/
 .trace/
+.worktrees/
 docs/
 AGENTS.md
 CONTEXT.md

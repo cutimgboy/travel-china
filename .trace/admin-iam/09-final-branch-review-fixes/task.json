@@ -1,0 +1,86 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/09-final-branch-review-fixes",
+  "effortId": "admin-iam",
+  "taskId": "09-final-branch-review-fixes",
+  "title": "Admin IAM 最终分支审查修复",
+  "summary": "修复最终整分支审查接受的七项数据库一致性、安全策略、管理写路径、兼容性、任务状态和游标协议问题。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "high",
+  "labels": ["identity", "security", "review-fix", "database", "api"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/09-final-branch-review-fixes.md",
+    "references": [
+      ".trace/admin-iam/08-review-fixes-round-4/result.json",
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md"
+    ]
+  },
+  "intent": {
+    "problem": "最终整分支审查发现无外键引用扫描不完整、Argon2 升级判断过宽、Cookie 环境策略没有表达 HTTPS loopback、管理 DTO/写路径字段不完整、retired 权限被错误计入目录漂移、Ticket 状态不一致，以及两套 signed cursor 重复实现协议内核。",
+    "objective": "在不增加外键、管理操作或 V1 产品范围的前提下，修复七项审查发现并用生成合同、真实 PostgreSQL、真实 HTTP 和全量质量门禁证明行为。",
+    "userValue": "管理员与运维获得一致、可扩展、可审计且在本地 HTTPS 与生产部署中都安全可靠的 IAM 后端。"
+  },
+  "scope": {
+    "inScope": [
+      "All identity reference families in report-only reconciliation with real PostgreSQL evidence.",
+      "Strictly-dominated Argon2 rehash policy with fixed salt/key invariants and authentication-path evidence.",
+      "Environment-and-transport-aware CookiePolicy including HTTPS loopback Secure __Host- cookies.",
+      "Complete Role and AdminProfile DTO, validation, application, storage, audit, idempotency, HTTP, OpenAPI and generated client paths.",
+      "Active-only permission catalog drift with retained retired history.",
+      "Ticket 03 and 04 issue/map lifecycle consistency.",
+      "Private adminapi signed-cursor envelope/HMAC core shared by management and session codecs."
+    ],
+    "outOfScope": [
+      "Foreign keys, delete or anonymize management endpoints, Admin UI, auth_version or locked-reason DTO fields, Redis, JWT, OAuth, MFA, microservices, or real AI.",
+      "Changing the fixed 17 Admin management operations or relaxing existing Host, Origin, CSRF, body, permission, audit, idempotency or final-system-admin controls.",
+      "Merging or pushing the branch."
+    ],
+    "assumptions": [
+      "The parent explicitly accepted all seven findings and exact base a16215c9e7cf997af97fa8c1a09cf4d3c09b658d before implementation.",
+      "Email remains required because anonymized administrators are outside V1 scope.",
+      "Locale receives bounded trimmed validation without inventing a thirteen-locale allowlist absent a database constraint."
+    ]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"Report-only reconciliation detects every dangling identity reference family without adding foreign keys and proves each family against real PostgreSQL.","acceptanceIds":["AC-001","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-002","statement":"Argon2 needsRehash is true only when persisted parameters are no greater in every variable dimension and lower in at least one, while authentication rewrites only that weak case.","acceptanceIds":["AC-002","AC-003","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-003","statement":"CookiePolicy accepts environment and transport: HTTPS uses Secure __Host- cookies including loopback, while permitted local HTTP development/test remains nonsecure and production/staging remain HTTPS-only.","acceptanceIds":["AC-002","AC-003","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-004","statement":"Role and AdminProfile expose and persist the approved complete V1 fields through OpenAPI, generated clients, application, SQLC storage, idempotency, audit and handlers without exceeding 17 management operations.","acceptanceIds":["AC-003","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-005","statement":"Permission catalog drift compares only active database rows exactly against the active code catalog, retaining retired history without parity drift and still detecting active omissions, mutations and extras.","acceptanceIds":["AC-001","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-006","statement":"Ticket 03 and 04 issue and map statuses are both resolved and the ignored SDD ledger records Task 6 completion plus Task 7 progress and completion.","acceptanceIds":["AC-004"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]},
+    {"id":"REQ-007","statement":"Management and Session cursor codecs share one private adminapi canonical two-segment Base64URL HMAC envelope core while retaining separate domains, payloads and domain errors.","acceptanceIds":["AC-003","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/09-final-branch-review-fixes.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Identity reference and active-only permission catalog reconciliation pass focused race tests including real PostgreSQL report-only fixtures.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/postgres -run 'Test.*(Reconciliation|Reference|PermissionCatalog)'","expected":"All focused reconciliation and catalog tests pass with race detection."}},
+    {"id":"AC-002","statement":"Argon2 dominance and environment/transport Cookie policy pass repeated focused race tests.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=10 -race ./internal/identity/password ./internal/identity/httpsecurity ./internal/bootstrap -run 'Test.*(Argon2|Rehash|Cookie|AdminConfig|Origin)'","expected":"All focused security policy tests pass ten repeated runs with race detection."}},
+    {"id":"AC-003","statement":"OpenAPI/generated contracts, SQLC and focused Admin application/store/transport paths pass with the complete DTOs, authentication rehash semantics and shared cursor core.","required":true,"verification":{"method":"automated","command":"make api-check && make sqlc-check && cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres ./internal/transport/http/adminapi -run 'Test.*(Admin|Role|Permission|Cursor|Rehash|Management)'","expected":"Contract and SQLC artifacts are current and all focused Admin paths pass with race detection."}},
+    {"id":"AC-004","statement":"Issue/map lifecycle and ignored SDD progress ledger consistently record completed prior work and this final-review task.","required":true,"verification":{"method":"inspection","command":"git diff --check","expected":"Ticket 03/04 are resolved in issue and map records, Task 6 is complete, Task 7 has a brief/report and completion entry, and no whitespace errors remain."}},
+    {"id":"AC-005","statement":"The exact no-FK, database, Admin IAM E2E/security, backend and Nginx release gates pass from a clean worktree.","required":true,"verification":{"method":"automated","command":"make check-no-foreign-keys && make db-test && cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","expected":"All repository release gates pass with no foreign keys, migration drift, race failures, build failures, Nginx errors or whitespace errors."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立最终审查修复 trace 与账本","description":"Record the seven accepted findings at the exact base, claim the ticket, create the ignored task brief/report and validate before behavior changes.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/09-final-branch-review-fixes",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-004"],"status":"completed"},
+    {"id":"STEP-002","title":"修复引用与目录一致性","description":"Write RED real-PG fixtures, cover every no-FK reference family, and make active-only catalog parity GREEN.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/postgres","backend/db"],"requirementIds":["REQ-001","REQ-005"],"acceptanceIds":["AC-001"],"status":"completed"},
+    {"id":"STEP-003","title":"收紧密码与 Cookie 安全策略","description":"Write dominance and HTTPS-loopback RED tests, deepen CookiePolicy with transport context, and wire bootstrap/authentication updates.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/password","backend/internal/identity/httpsecurity","backend/internal/identity/app","backend/internal/bootstrap","docs/runbooks/admin-iam.md"],"requirementIds":["REQ-002","REQ-003"],"acceptanceIds":["AC-002","AC-003"],"status":"completed"},
+    {"id":"STEP-004","title":"补齐管理 DTO 与写路径","description":"Drive complete Role/AdminProfile fields from OpenAPI through generated artifacts, application, SQLC storage, audit, idempotency and HTTP handlers.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["contracts/openapi","packages/api-client","backend/internal/identity","backend/internal/transport/http/adminapi","backend/db"],"requirementIds":["REQ-004"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-005","title":"抽取私有 signed cursor 内核","description":"Write hostile/cross-domain RED tests and share only the private canonical envelope/HMAC protocol while codecs retain domain behavior.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi"],"requirementIds":["REQ-007"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-006","title":"修正生命周期与回归证据","description":"Resolve Ticket 03/04 map drift, update ignored SDD records and run focused contract/database/security tests.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"completed"},
+    {"id":"STEP-007","title":"执行全量生产门禁","description":"Run generation, no-FK, migration, exact IAM E2E/security race, backend, Nginx and whitespace gates with the documented Docker runtime.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":["backend","contracts","packages","deploy"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-007"],"acceptanceIds":["AC-005"],"status":"completed"},
+    {"id":"STEP-008","title":"提交实现并封存 trace","description":"Commit implementation with the exact Task-ID, compact result evidence, run check-git, close trace separately and leave the branch clean without merge/push.","dependsOn":["STEP-007"],"parallelizable":false,"targetPaths":[".trace/admin-iam/09-final-branch-review-fixes",".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"}
+  ]},
+  "constraints": [
+    "Do not add foreign keys or reduce any accepted finding's scope.",
+    "Preserve the exact 17 Admin management operations and all existing security controls.",
+    "Implementation commits must use Task-ID admin-iam/09-final-branch-review-fixes; trace closure is a separate commit.",
+    "Do not merge or push."
+  ],
+  "dependencies": {"tasks": ["admin-iam/08-review-fixes-round-4"]},
+  "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly accepted all seven final-review findings and authorized implementation at exact base a16215c9e7cf997af97fa8c1a09cf4d3c09b658d.","approvedAt":"2026-08-12T23:11:01Z"},
+  "execution": {"baseCommit":"a16215c9e7cf997af97fa8c1a09cf4d3c09b658d","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-12T23:11:01Z","updatedAt":"2026-08-13T00:20:00Z","startedAt":"2026-08-12T23:11:01Z","closedAt":"2026-08-13T00:20:00Z"}
+}

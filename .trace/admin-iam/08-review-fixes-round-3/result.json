@@ -1,0 +1,85 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/08-review-fixes-round-3",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-3",
+  "title": "Admin IAM WHATWG IPv4-like Origin Review Fix Round 3",
+  "outcome": "completed",
+  "summary": "The shared Admin Origin seam now rejects the reviewed hex, octal, shortened and single-integer IPv4-like forms without rejecting ordinary DNS or canonical IP literals, and Round 2 records now describe only their verified canonical classes.",
+  "contextCapsule": {
+    "originalIntent": "Close the single exotic IPv4-like Origin review finding at the exact Round 2 close base without implementing a complete WHATWG URL or IDNA parser.",
+    "deliveredBehavior": [
+      "CanonicalOrigin and NewSourceValidator reject reviewed IPv4-like forms that the executable contracts/scripts/check-whatwg-origin-serialization.mjs fixture proves WHATWG URL.origin serializes to a different decimal IPv4 host; make api-check continuously runs that contract.",
+      "Production and development Admin configuration reject hex, octal, shortened and single-integer loopback aliases before applying environment policy.",
+      "Ordinary DNS labels containing numeric/hex-like text, canonical DNS, canonical decimal IPv4 and canonical IPv6 remain accepted as their environment permits.",
+      "Round 2 durable records now limit their Origin claims to the DNS casing, decimal IPv4, compressed/mapped IPv6 and default-port classes actually tested."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Extend the existing IPv4-like guard only when every dot segment is decimal or explicitly 0x-prefixed hexadecimal.",
+        "reason": "The executable contracts/scripts/check-whatwg-origin-serialization.mjs fixtures showed only the hex class escaped the existing all-numeric guard; requiring every segment to be numeric prevents false positives such as api0x7f.example.com.",
+        "alternativesConsidered": ["Embed a complete WHATWG URL parser", "Reject every hostname containing 0x", "Normalize exotic hosts to decimal and accept them"]
+      },
+      {
+        "decision": "Keep historical Round 2 evidence while narrowing its explanatory claims.",
+        "reason": "Its tests and gates remain factual, but they did not establish exhaustive WHATWG serialization coverage.",
+        "alternativesConsidered": ["Leave the overclaim unchanged", "Rewrite Round 2 as failed"]
+      }
+    ],
+    "invariants": [
+      "Reviewed IPv4-like aliases are rejected before production HTTPS or development loopback policy.",
+      "A DNS label is not classified as IPv4-like merely because it contains digits or a substring such as 0x7f.",
+      "Canonical decimal IPv4 and canonical IPv6 behavior from Round 2 remains unchanged.",
+      "The helper is a bounded security validator and does not claim complete WHATWG URL or IDNA conformance."
+    ],
+    "futureChangeGuidance": [
+      "Before adding another host spelling rule, first extend contracts/scripts/check-whatwg-origin-serialization.mjs with literal WHATWG URL.origin fixtures and positive DNS controls.",
+      "If complete WHATWG/IDNA equivalence becomes a requirement, adopt a reviewed parser boundary rather than growing this bounded helper ad hoc.",
+      "Keep configuration and runtime source validation routed through the same CanonicalOrigin seam."
+    ],
+    "unresolved": ["Complete WHATWG URL parsing and IDNA rewriting remain explicitly out of scope."]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Shared and environment-specific matrices reject all reviewed IPv4-like aliases while preserving ordinary DNS and canonical IP controls.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Round 2 result, report and Answer now describe only the canonical Origin classes actually tested and link the Round 3 closure.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Every requested production configuration quality gate passed against the final implementation.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Focused Origin/Source race completed ten consecutive runs with all negative and positive controls passing.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Fresh API generation/drift verification and relevant Go vet completed successfully.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Exact IAM E2E/security race, full backend race/vet/build, Nginx and whitespace gates exited 0.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/internal/bootstrap/admin_config_test.go","changeType":"modified","purpose":"Verify reviewed IPv4-like rejection in production/development and retain canonical DNS/IP positive controls.","symbols":["TestParseAdminOriginRejectsWHATWGIPv4LikeAliasesAcrossEnvironments","TestParseAdminOriginAcceptsReviewedCanonicalHostsAcrossEnvironments"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/httpsecurity/origin.go","changeType":"modified","purpose":"Classify all-decimal and per-segment explicit-hex hosts as IPv4-like without matching ordinary DNS labels.","symbols":["CanonicalOrigin","numericIPv4Like"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/httpsecurity/origin_test.go","changeType":"modified","purpose":"Cover shared/source rejection plus literal DNS, canonical decimal IPv4 and IPv6 controls.","symbols":["TestCanonicalOriginRejectsWHATWGIPv4LikeAliases","TestCanonicalOriginPreservesDNSAndCanonicalIPControls","TestSourceValidatorRequiresReviewedCanonicalConfiguredOrigin"],"requirementIds":["REQ-001"]}
+    ],
+    "commits": [
+      {"sha":"0d31918779baa914f5aafa1640d55abc491d14c1","subject":"fix(identity): reject exotic IPv4-like origins","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Reviewed Origin and Source matrix repeated race","command":"cd backend && go test -count=10 -race ./internal/bootstrap ./internal/identity/httpsecurity -run 'Test.*(Origin|Source)'","status":"passed","exitCode":0,"actual":"Final helper passed ten race runs: bootstrap 2.491s and identity/httpsecurity 2.877s.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Fresh API generation and relevant vet","command":"make api-check && cd backend && go vet ./internal/bootstrap ./internal/identity/httpsecurity","status":"passed","exitCode":0,"actual":"Fresh generated Go/TypeScript comparisons had no drift and both relevant packages passed vet.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Exact IAM and repository production gates","command":"cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","status":"passed","exitCode":0,"actual":"Exact IAM E2E/security passed in 66.163s; backend format/vet/all-package race/build passed with integration in 116.282s; Nginx syntax and whitespace checks passed.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"The bounded helper intentionally implements only reviewed IPv4-like classes, not all browser host parsing behavior.","severity":"low","mitigation":"Comments and durable records state the boundary; the zero-dependency contracts/scripts/check-whatwg-origin-serialization.mjs contract now preserves the reviewed WHATWG evidence in make api-check, and future classes require new literal fixtures plus DNS positive controls."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:0d31918779baa914f5aafa1640d55abc491d14c1","summary":"TDD implementation, regression matrices and precise Round 2 historical correction for exotic IPv4-like Admin Origins; executable WHATWG evidence is added by the linked Round 4 trace and make api-check gate.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "8f90c91b553a14cf7668ea7f8f22f74552d2a85c",
+    "implementationHead": "0d31918779baa914f5aafa1640d55abc491d14c1",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T06:45:00Z"
+  }
+}

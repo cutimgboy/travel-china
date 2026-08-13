@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/07-implement-admin-rbac-operations-and-controls",
+  "effortId": "admin-iam",
+  "taskId": "07-implement-admin-rbac-operations-and-controls",
+  "title": "实现管理员 RBAC 操作与安全控制",
+  "summary": "实现管理员与角色管理、首个系统管理员 bootstrap、耐久幂等、完整事务审计和只报告 identity 对账。",
+  "taskType": "feature",
+  "status": "closed",
+  "priority": "urgent",
+  "labels": ["identity", "rbac", "security", "database", "worker"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+      ".trace/admin-iam/06-enforce-admin-http-security-and-poi-permissions/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "Admin HTTP security exists, but production-grade administrator/role governance, initial bootstrap, durable management idempotency and integrity reconciliation do not.",
+    "objective": "Deliver HTTP-independent management, PostgreSQL transactional stores, a strict management handler, safe adminctl bootstrap and report-only hourly identity reconciliation without assembling production Admin API dependencies.",
+    "userValue": "System administrators can safely govern accounts and roles with auditable, replay-safe operations while the service preserves authorization and final-holder invariants under concurrency."
+  },
+  "scope": {
+    "inScope": [
+      "Administrator, permission and role administration applications and PostgreSQL stores with optimistic locking, idempotency, one-time token replay and transactional audit/security effects.",
+      "Strict management handler with exact permissions, signed pagination and generated response/error mapping.",
+      "Interactive ADMINCTL_DATABASE_URL-only TTY bootstrap and concurrent first-account protection.",
+      "Report-only identity reconciliation job registration and hourly maintenance enqueue."
+    ],
+    "outOfScope": [
+      "Production Admin API identity dependency assembly, Admin UI, arbitrary permission creation, hard deletion and automatic reconciliation repair.",
+      "JWT, Redis, foreign keys, password transport by argv/environment/pipe/file and Ticket 08 end-to-end work."
+    ],
+    "assumptions": [
+      "Ticket 06 is closed at the recorded base HEAD and provides private Principal authorization plus signed cursor primitives.",
+      "Ticket 07 is ready-for-agent and this task contract preserves the approved scope and acceptance."
+    ]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"Management applications expose all published administrator, permission and role operations with exact state, version, protection and permission-set rules.","acceptanceIds":["AC-001","AC-003"],"sourceRefs":[".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md","docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"]},
+    {"id":"REQ-002","statement":"Every management write is durably idempotent and atomically includes governed data, auth-version/session/token effects, security event and immutable audit without persisting raw secrets.","acceptanceIds":["AC-001","AC-002","AC-006"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-5-brief.md"]},
+    {"id":"REQ-003","statement":"A fixed PostgreSQL advisory transaction lock preserves exactly one initial bootstrap and at least one effective system administrator under concurrent mutations.","acceptanceIds":["AC-002","AC-004"],"sourceRefs":["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md"]},
+    {"id":"REQ-004","statement":"The management strict handler enforces exact permissions, signed cursor binding, required version/idempotency inputs, fail-closed access audits and secret-safe responses for all 17 operations.","acceptanceIds":["AC-003","AC-006"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-5-brief.md"]},
+    {"id":"REQ-005","statement":"adminctl bootstrap accepts only interactive hidden TTY passwords and dedicated database configuration while reusing the Bootstrap application and never emitting secrets.","acceptanceIds":["AC-004","AC-006"],"sourceRefs":[".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md"]},
+    {"id":"REQ-006","statement":"Identity reconciliation reports controlled integrity findings without repair and is registered as identity.reconcile with hourly UTC-window deduplication.","acceptanceIds":["AC-005","AC-006"],"sourceRefs":[".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md","docs/adr/0001-no-database-foreign-keys.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Fresh race tests prove Administration behavior, versions, protected roles, permission validation, idempotent replay and exact one-time-token reconstruction.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/app","expected":"Identity application tests pass under race."}},
+    {"id":"AC-002","statement":"Real PostgreSQL tests prove no-FK validation, concurrent bootstrap/final-holder safety, transaction rollback, fan-out revocation and idempotent replay.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/postgres","expected":"Focused PostgreSQL identity tests pass under race using the repository Testcontainers environment."}},
+    {"id":"AC-003","statement":"Strict-handler tests cover all 17 operations, exact authorization, signed pagination and stable errors with one-time bearers confined to successful responses.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi","expected":"Admin strict-handler tests pass under race."}},
+    {"id":"AC-004","statement":"Bootstrap application and adminctl tests prove TTY-only secret input, dedicated DB variable, sanitized output and concurrent single creation.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./cmd/adminctl ./internal/identity/app ./internal/identity/postgres","expected":"Bootstrap and CLI tests pass under race without secret output."}},
+    {"id":"AC-005","statement":"Reconciliation tests prove controlled report-only findings, stable job registration and one enqueue per UTC hour.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/platform/jobs ./internal/bootstrap ./internal/identity/app ./internal/identity/postgres","expected":"Reconciliation/job/maintenance tests pass under race."}},
+    {"id":"AC-006","statement":"SQLC generation/check, backend build including adminctl, API drift, no-FK, secret scan, whitespace and trace/git gates pass.","required":true,"verification":{"method":"automated","command":"make sqlc-generate && make sqlc-check && make backend-build && make api-check && make check-no-foreign-keys && git diff --check","expected":"All deterministic generation, build, contract, schema and hygiene gates exit 0."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立并批准 trace","description":"Create, validate and claim Ticket 07 at the exact base commit.","dependsOn":[],"parallelizable":false,"targetPaths":[".trace/admin-iam/07-implement-admin-rbac-operations-and-controls/task.json",".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-006"],"status":"completed"},
+    {"id":"STEP-002","title":"管理应用 RED/GREEN","description":"Write failing fake-port tests and implement Administration, Bootstrap and Reconciliation applications.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/app"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-006"],"acceptanceIds":["AC-001"],"status":"completed"},
+    {"id":"STEP-003","title":"PostgreSQL 事务 RED/GREEN","description":"Prove concurrency, rollback, idempotency and no-FK behavior, then implement queries, migration and stores.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/postgres","backend/internal/identity/queries","backend/db/migrations"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-006"],"acceptanceIds":["AC-002"],"status":"completed"},
+    {"id":"STEP-004","title":"HTTP 与 CLI RED/GREEN","description":"Test and implement the management strict handler and TTY-only adminctl command.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi","backend/cmd/adminctl","Makefile"],"requirementIds":["REQ-004","REQ-005"],"acceptanceIds":["AC-003","AC-004"],"status":"completed"},
+    {"id":"STEP-005","title":"对账 Worker RED/GREEN","description":"Test and implement report-only reconciliation job registration and hourly maintenance enqueue.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/internal/platform/jobs","backend/internal/bootstrap"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-005"],"status":"completed"},
+    {"id":"STEP-006","title":"验证并封存","description":"Run fresh gates, commit implementation, compact result and close trace separately.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".trace/admin-iam/07-implement-admin-rbac-operations-and-controls",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006"],"status":"completed"}
+  ]},
+  "constraints": [
+    "No database foreign keys, cascade actions, production Admin API assembly, arbitrary permission creation, hard deletion or reconciliation repair.",
+    "Raw password, PHC, Session/CSRF/one-time bearer, idempotency key, cursor and database URL may not enter persistence, audit, log, error or report output.",
+    "System-administrator protection uses one fixed advisory transaction lock and rereads effective holders after acquiring it.",
+    "The implementation commit range starts exactly at 1aa592dffc015f233c3797dfe462776de23ae60a."
+  ],
+  "dependencies": {"tasks": ["admin-iam/06-enforce-admin-http-security-and-poi-permissions"]},
+  "approval": {"mode":"auto","status":"approved","reason":"Ticket 07 is ready-for-agent, Ticket 06 is closed at HEAD, and this contract exactly preserves the approved administration/bootstrap/reconciliation scope.","approvedAt":"2026-08-12T14:30:00Z"},
+  "execution": {"baseCommit":"4e67a4a2bf6b80868e7344cf3cb50398b5f8aa4d","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-12T14:30:00Z","updatedAt":"2026-08-12T17:20:00Z","startedAt":"2026-08-12T14:30:00Z","closedAt":"2026-08-12T17:20:00Z"}
+}

@@ -1,0 +1,163 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/04-create-identity-schema-and-security-primitives",
+  "effortId": "admin-iam",
+  "taskId": "04-create-identity-schema-and-security-primitives",
+  "title": "建立 identity schema、权限目录与安全原语",
+  "summary": "以无外键 migration、纯领域模型、代码权限目录、Argon2id 与不可泄漏 token 原语建立 Admin IAM 数据和安全基础。",
+  "taskType": "database",
+  "status": "closed",
+  "priority": "urgent",
+  "labels": ["database", "identity", "rbac", "security"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/adr/0001-no-database-foreign-keys.md",
+      "docs/adr/0002-code-defined-permissions-data-defined-roles.md",
+      ".trace/admin-iam/03-establish-admin-iam-contract-and-transport-seams/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "The Admin IAM contract has no persistent identity model or audited security primitives, so later authentication and RBAC applications have no safe foundation.",
+    "objective": "Create the approved identity schema and seeds, pure domain and permission behavior, bounded Argon2id password support, and explicit secret/token primitives without implementing applications or HTTP behavior.",
+    "userValue": "Later Admin authentication and authorization work can rely on reviewed, rollback-safe storage and leak-resistant cryptographic boundaries."
+  },
+  "scope": {
+    "inScope": [
+      "Create migration 00012 with nine foreign-key-free identity tables, exact permission and protected-role seeds, access constraints and indexes.",
+      "Extend platform.audit_log compatibly for identity audit context and restore its original shape on Down.",
+      "Implement pure account, role, permission, Principal, session, token state and stable domain errors.",
+      "Implement the exact permission catalog and effective-permission/delegation rules.",
+      "Implement password policy, bounded Argon2id PHC hashing/verification/rehash and virtual hashing.",
+      "Implement leak-resistant Session and one-time token generation, digest, purpose/context binding and current/previous HMAC key verification."
+    ],
+    "outOfScope": [
+      "PostgreSQL identity applications or repositories.",
+      "HTTP, Cookie, CSRF, CLI, production assembly, generated API artifacts or Admin UI.",
+      "JWT, Redis, foreign keys, REFERENCES, cascade delete, plaintext or reversible token persistence."
+    ],
+    "assumptions": [
+      "Ticket 04 remains ready-for-agent and its approved scope exactly matches this trace contract.",
+      "Ticket 03 is complete because its trace is closed at HEAD despite the stale map status.",
+      "Design sections 5 through 8 and the Ticket 04 brief provide the binding data and cryptographic values."
+    ]
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "statement": "Migration 00012 must create the approved nine-table identity schema, checks/indexes/seeds with no foreign keys, expand audit_log compatibly, and support exact up/down/up restoration.",
+      "acceptanceIds": ["AC-001", "AC-002"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"]
+    },
+    {
+      "id": "REQ-002",
+      "statement": "Pure identity domain types and the exact eight-permission catalog must enforce valid state, stable typed errors, delegation rules, deterministic Principal unions, implicit system-administrator authority, and default deny.",
+      "acceptanceIds": ["AC-003"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md", "docs/adr/0002-code-defined-permissions-data-defined-roles.md"]
+    },
+    {
+      "id": "REQ-003",
+      "statement": "Password validation and Argon2id must use the exact limits and parameters, constant-time verification, defensive PHC bounds, rehash detection, concurrency two, injectable randomness, and a matching virtual hash path.",
+      "acceptanceIds": ["AC-004"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"]
+    },
+    {
+      "id": "REQ-004",
+      "statement": "Secret primitives must generate 32-byte CSPRNG base64url values, expose only explicitly, resist fmt/JSON/Text leakage, use SHA-256 Session digests, and verify context-bound one-time token HMACs with current/previous keys.",
+      "acceptanceIds": ["AC-005"],
+      "sourceRefs": ["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"]
+    },
+    {
+      "id": "REQ-005",
+      "statement": "All behavior must be proven by observed strict TDD RED/GREEN cycles, race-enabled unit tests, database integration checks, whitespace checks, and trace/git validation.",
+      "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"],
+      "sourceRefs": [".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-001",
+      "statement": "Real PostgreSQL integration tests prove migration version 12, identity schema/table/check/index/seed/audit compatibility and up/down/up behavior.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./tests/integration -run 'TestMigrations|TestNoForeignKeys'", "expected": "Focused migration and no-foreign-key integration tests pass."}
+    },
+    {
+      "id": "AC-002",
+      "statement": "Repository-wide database tests and the no-foreign-key policy check pass.",
+      "required": true,
+      "verification": {"method": "automated", "command": "make check-no-foreign-keys && make db-test", "expected": "Static no-foreign-key and real database test targets exit 0."}
+    },
+    {
+      "id": "AC-003",
+      "statement": "Domain tests prove state machines, error codes, exact catalog/delegation, deterministic effective permissions, implicit system-admin authority and default deny.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test ./internal/identity/domain", "expected": "Focused identity domain tests pass."}
+    },
+    {
+      "id": "AC-004",
+      "statement": "Password tests prove policy boundaries, exact Argon2id PHC behavior, malformed/adversarial input rejection, constant-time compare path, rehash detection, semaphore and virtual hashing.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/identity/password", "expected": "Race-enabled password tests pass."}
+    },
+    {
+      "id": "AC-005",
+      "statement": "Secret tests prove generation/digests/HMAC rotation and that fmt, JSON and text serialization cannot expose raw values.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/identity/secret", "expected": "Race-enabled secret tests pass."}
+    },
+    {
+      "id": "AC-006",
+      "statement": "All identity packages pass under race and implementation history is clean and traceable.",
+      "required": true,
+      "verification": {"method": "automated", "command": "cd backend && go test -race ./internal/identity/... && cd .. && git diff --check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/04-create-identity-schema-and-security-primitives --repo-root . --check-git", "expected": "Race, whitespace and trace/git validation pass."}
+    }
+  ],
+  "plan": {
+    "steps": [
+      {
+        "id": "STEP-001", "title": "建立并批准 trace", "description": "Create, validate and claim the ready-for-agent ticket after confirming Ticket 03 closure.", "dependsOn": [], "parallelizable": false,
+        "targetPaths": [".trace/admin-iam/04-create-identity-schema-and-security-primitives/task.json", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-006"], "status": "completed"
+      },
+      {
+        "id": "STEP-002", "title": "Migration RED/GREEN", "description": "Extend real integration tests, observe version/schema failure, then implement migration 00012 and prove up/down/up and no-FK behavior.", "dependsOn": ["STEP-001"], "parallelizable": false,
+        "targetPaths": ["db/migrations/00012_admin_identity.sql", "backend/tests/integration/migrations_test.go", "backend/tests/integration/no_foreign_keys_test.go"],
+        "requirementIds": ["REQ-001", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002"], "status": "completed"
+      },
+      {
+        "id": "STEP-003", "title": "Domain RED/GREEN", "description": "Write and observe focused domain failures, then implement the minimum domain state and permission catalog behavior.", "dependsOn": ["STEP-002"], "parallelizable": false,
+        "targetPaths": ["backend/internal/identity/domain"], "requirementIds": ["REQ-002", "REQ-005"], "acceptanceIds": ["AC-003"], "status": "completed"
+      },
+      {
+        "id": "STEP-004", "title": "Password RED/GREEN", "description": "Write and observe password policy and Argon2 failures, then implement bounded PHC hashing, verification, rehash and virtual-hash behavior.", "dependsOn": ["STEP-003"], "parallelizable": false,
+        "targetPaths": ["backend/internal/identity/password", "backend/go.mod", "backend/go.sum"], "requirementIds": ["REQ-003", "REQ-005"], "acceptanceIds": ["AC-004"], "status": "completed"
+      },
+      {
+        "id": "STEP-005", "title": "Secret RED/GREEN", "description": "Write and observe secret generation/format/HMAC failures, then implement explicit-exposure Session and one-time token primitives.", "dependsOn": ["STEP-004"], "parallelizable": false,
+        "targetPaths": ["backend/internal/identity/secret"], "requirementIds": ["REQ-004", "REQ-005"], "acceptanceIds": ["AC-005"], "status": "completed"
+      },
+      {
+        "id": "STEP-006", "title": "验证并封存", "description": "Run all specified checks, self-review, commit implementation, compact result, resolve the ticket and make a separate trace-close commit.", "dependsOn": ["STEP-005"], "parallelizable": false,
+        "targetPaths": [".trace/admin-iam/04-create-identity-schema-and-security-primitives", ".scratch/admin-iam/issues/04-create-identity-schema-and-security-primitives.md"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005"], "acceptanceIds": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006"], "status": "completed"
+      }
+    ]
+  },
+  "constraints": [
+    "No database foreign keys, REFERENCES, cascade delete, JWT or Redis.",
+    "platform.audit_log Up remains compatible with existing POI/import/job inserts and Down exactly restores the prior columns and snapshot check.",
+    "The system_administrator role stores no role_permissions rows and implicitly owns all active code-catalog permissions.",
+    "Identity system_only permissions never become effective through stored role relationships.",
+    "Secret raw values are deliberately observable only through Expose and never through fmt, JSON or text marshaling.",
+    "No OpenAPI, generated client, HTTP, application, CLI, bootstrap or production-wiring changes."
+  ],
+  "dependencies": {"tasks": ["admin-iam/03-establish-admin-iam-contract-and-transport-seams"]},
+  "approval": {"mode": "auto", "status": "approved", "reason": "The Ticket 04 source is ready-for-agent, Ticket 03 has a closed trace at HEAD, and this contract preserves the approved Ticket 04 scope and acceptance without expansion.", "approvedAt": "2026-08-12T08:57:15Z"},
+  "execution": {"baseCommit": "6f4b74e31b85d17bb7c99ff58a3280f56359e2ab", "branch": "codex/admin-iam-implementation"},
+  "timestamps": {"createdAt": "2026-08-12T08:57:15Z", "updatedAt": "2026-08-12T10:10:00Z", "startedAt": "2026-08-12T08:57:15Z", "closedAt": "2026-08-12T10:10:00Z"}
+}

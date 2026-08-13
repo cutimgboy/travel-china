@@ -4,6 +4,7 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
+import type { CsrfTokenParameter } from "./csrfTokenParameter.ts";
 import type { IdempotencyKeyParameter } from "./idempotencyKeyParameter.ts";
 
 export type ResolvePoiImportRecordHeaders = {
@@ -12,4 +13,9 @@ export type ResolvePoiImportRecordHeaders = {
    * @maxLength 200
    */
   "Idempotency-Key": IdempotencyKeyParameter;
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
+  "X-CSRF-Token": CsrfTokenParameter;
 };

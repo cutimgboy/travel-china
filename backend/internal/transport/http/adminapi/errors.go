@@ -8,10 +8,33 @@ import (
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	identitydomain "github.com/cutimgboy/travel-china/backend/internal/identity/domain"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 )
 
 var ErrNotImplemented = errors.New("admin operation belongs to a later vertical slice")
+
+type identityUnavailableError struct{ cause error }
+
+func (e *identityUnavailableError) Error() string             { return "administrator identity unavailable" }
+func (e *identityUnavailableError) Unwrap() error             { return e.cause }
+func (e *identityUnavailableError) IdentityUnavailable() bool { return true }
+
+func IsIdentityUnavailable(err error) bool {
+	var target *identityUnavailableError
+	return errors.As(err, &target)
+}
+
+func managementUnavailable(err error) error {
+	if err == nil || errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrPermissionDenied) {
+		return nil
+	}
+	var domain *identitydomain.Error
+	if errors.As(err, &domain) {
+		return nil
+	}
+	return &identityUnavailableError{cause: err}
+}
 
 func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 	response := generated.ErrorResponse{RequestId: ctxRequestID, Code: "INTERNAL_ERROR", MessageKey: "errors.internalError", FieldErrors: []generated.FieldError{}, Retryable: false}
@@ -19,6 +42,11 @@ func problem(ctxRequestID string, err error) (int, generated.ErrorResponse) {
 		response.Code = "UNAUTHORIZED"
 		response.MessageKey = "errors.unauthorized"
 		return http.StatusUnauthorized, response
+	}
+	if errors.Is(err, ErrPermissionDenied) {
+		response.Code = string(identitydomain.CodePermissionDenied)
+		response.MessageKey = "errors.permissionDenied"
+		return http.StatusForbidden, response
 	}
 	if errors.Is(err, ErrForbidden) {
 		response.Code = "FORBIDDEN"

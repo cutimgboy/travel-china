@@ -1,0 +1,108 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/08-wire-production-admin-iam-and-verify-end-to-end",
+  "effortId": "admin-iam",
+  "taskId": "08-wire-production-admin-iam-and-verify-end-to-end",
+  "title": "装配生产 Admin IAM 并完成端到端验收",
+  "outcome": "completed",
+  "summary": "Production API now composes the real PostgreSQL administrator identity stack behind strict origin, Cookie, CSRF and permission enforcement, validates catalog readiness, exposes bounded metrics, and passes real HTTP/PostgreSQL lifecycle and deployment acceptance.",
+  "contextCapsule": {
+    "originalIntent": "Replace the final production deny-all IAM intermediate state with explicitly configured real identity composition and prove deployable security end to end.",
+    "deliveredBehavior": [
+      "Only cmd/api loads strict AdminConfig for an exact environment-safe origin, three distinct 32-byte deployment keys, explicit one-time key version/optional previous key window, and bounded Argon2 concurrency; Worker and migrate remain independent.",
+      "BuildAPI gates startup and readiness on an exact permission catalog and protected built-in role shape, then composes the shared PostgreSQL identity store, authentication, authorization, administration, strict handlers, Cookie/CSRF security and Principal POI authorizer.",
+      "Identity metrics observe bounded authentication results/latency, Argon2 queue/work, controlled Session collection points and code-defined permission denials without arbitrary identity or request labels.",
+      "A real migration/Bootstrap/Router/PostgreSQL flow proves login, forged-header resistance, signed management cursor rejection, POI read/create/update/publish, role creation, invitation, anonymous activation, permission denial, atomic Session invalidation, password reset and logout.",
+      "Strict raw Cookie parsing rejects malformed, empty, quoted, escaped, duplicate and non-canonical bearer input under fixed header/fragment bounds.",
+      "OpenAPI contract checks constrain one-time bearers to approved 2xx JSON response bodies; Nginx limits exactly login, activate and reset-password and the runbook documents safe operation and rollback."
+    ],
+    "keyDecisions": [
+      {"decision":"Derive independent Session cursor, management cursor and idempotency subkeys from the CSRF master using HKDF-SHA256 labels.","reason":"The approved design forbids a fourth deployment secret while requiring cryptographic domain separation.","alternativesConsidered":["Reuse the raw CSRF key directly","Require additional deployment keys"]},
+      {"decision":"Revalidate catalog and built-in roles at startup and every readiness probe.","reason":"Migration drift or direct SQL corruption must fail closed before or during service eligibility.","alternativesConsidered":["Validate only at build time","Trust migrations without runtime comparison"]},
+      {"decision":"Keep metrics observer boundaries limited to enumerated operation/result/reason and code-defined permission values.","reason":"Operational visibility must not create a cardinality or secret/identity disclosure channel.","alternativesConsidered":["Label by administrator or role","Record raw error reasons"]}
+    ],
+    "invariants": [
+      "Admin secrets are loaded only by cmd/api and never included in errors, logs, metrics, audit or security events.",
+      "Production Admin requests resolve PostgreSQL Sessions and current RBAC state; request identity headers, allow-all and deny-all fallbacks are not reachable from BuildAPI.",
+      "System administrator has implicit catalog authority and no role_permissions rows; default administrator has only active assignable permissions.",
+      "One-time and Session bearers remain client-held; only digests or reconstruction material are persisted.",
+      "No identity or deployment change introduces database foreign keys."
+    ],
+    "futureChangeGuidance": [
+      "Add new permissions to the code catalog and migration seed together or readiness will intentionally fail.",
+      "Keep future authentication metrics on bounded enumerations and add controlled collection-point tests before adding dimensions.",
+      "When rotating one-time keys, deploy explicit current and previous versions for no more than the documented 30-minute operational window, then remove previous configuration."
+    ],
+    "unresolved": [
+      "Admin UI, ordinary-user identity, OAuth, MFA and automated invitation/reset delivery remain explicitly out of scope."
+    ]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Strict API-only AdminConfig, explicit versioning, independent keys and HKDF subkeys are covered by race tests.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"BuildAPI composes real identity dependencies and rejects catalog/built-in-role drift through startup/readiness checks.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Production-wired authentication, Argon2, Session and permission metrics expose bounded dimensions only.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"Real HTTP/PostgreSQL lifecycle, security, reset, revocation and secret-corpus acceptance pass under race; existing real store concurrency protects the final system administrator.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"Deferred strict Cookie and success-body-only OpenAPI findings are closed with hostile and contract coverage.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-006","status":"satisfied","summary":"Local config, exact Nginx auth limiting and linked operations runbook are present and syntax checked.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Admin config plus api/worker/migrate focused race suites passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Real seeded readiness accepted exact rows and rejected permission/role drift with sanitized failures.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Bounded metrics and password observer race suites passed and hostile labels fold to unknown.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"Exact real IAM E2E/security race command passed in 41.671s with persistent/log/metrics secret scan.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"HTTP security/OpenAPI/Admin transport focused race suites passed, including hostile raw Cookie cases.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-006","status":"passed","summary":"Fresh API generation/contract and exact Nginx container syntax/scope checks passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-007","status":"passed","summary":"SQLC, no-FK, migration, full vet/build/race and whitespace gates passed after repairing the legacy POI E2E CSRF fixture.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":".env.example","changeType":"modified","purpose":"Document API-only Admin variables, obvious local placeholders and key generation.","symbols":[],"requirementIds":["REQ-001","REQ-006"]},
+      {"path":"Makefile","changeType":"modified","purpose":"Add executable Nginx scope and syntax gate.","symbols":["nginx-check"],"requirementIds":["REQ-006"]},
+      {"path":"backend/cmd/api/main.go","changeType":"modified","purpose":"Load AdminConfig only in API and pass it explicitly to BuildAPI.","symbols":["run"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/cmd/web-poi-test-fixture/main.go","changeType":"modified","purpose":"Provide explicit obvious test-only Admin configuration to the real API fixture.","symbols":["runFixture"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/bootstrap/admin_config.go","changeType":"added","purpose":"Validate Admin origin, key/version/rotation/concurrency and derive domain-separated subkeys.","symbols":["AdminConfig","LoadAdminConfig","deriveAdminKey"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/bootstrap/admin_config_test.go","changeType":"added","purpose":"Prove safe environment validation, explicit key version, distinct secrets and deterministic HKDF keys.","symbols":["TestLoadAdminConfigValidatesOriginIndependentKeysAndRotation"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/bootstrap/api.go","changeType":"modified","purpose":"Compose the production identity stack, readiness and production-wired metrics.","symbols":["BuildAPI","buildAdminRouter","identityAuthenticationMetrics"],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"backend/internal/bootstrap/api_test.go","changeType":"modified","purpose":"Replace intermediate deny-all assertions with real catalog and built-in-role readiness tests.","symbols":["TestIdentityReadinessAcceptsSeededCatalogAndRejectsDrift"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/bootstrap/identity_readiness.go","changeType":"added","purpose":"Compare database catalog and protected roles to exact code invariants.","symbols":["validateIdentityReadiness"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/httpsecurity/cookie.go","changeType":"modified","purpose":"Parse raw Cookie headers strictly under fixed bounds.","symbols":["CookiePolicy.Read","validCookieName","validCookieValue"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/identity/httpsecurity/cookie_test.go","changeType":"modified","purpose":"Cover quoted, escaped, malformed, empty, duplicate and noncanonical Cookie input.","symbols":["TestCookiePolicyRejectsMissingDuplicateMalformedAndNonCanonicalBearer"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/identity/observability/metrics.go","changeType":"added","purpose":"Implement bounded authentication, Argon2, Session and permission metrics.","symbols":["Metrics","NewMetrics"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/observability/metrics_test.go","changeType":"added","purpose":"Prove exposition excludes arbitrary identity, request, role and secret labels.","symbols":["TestMetricsExposeOnlyBoundedIdentityDimensions"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/password/argon2id.go","changeType":"modified","purpose":"Expose a narrow bounded Argon2 queue/work observer seam.","symbols":["Observer","WithObserver","Hasher.deriveBounded"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/password/argon2id_test.go","changeType":"modified","purpose":"Prove bounded non-secret Argon2 observations.","symbols":["TestHasherObservesBoundedQueueAndWorkWithoutPasswordData"],"requirementIds":["REQ-003"]},
+      {"path":"backend/tests/contract/nginx_test.go","changeType":"added","purpose":"Prove only the three exact anonymous authentication paths select the limiter.","symbols":["TestAdminAuthLimiterScopesOnlyAuthenticationEndpoints"],"requirementIds":["REQ-006"]},
+      {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"Enforce path/operation/request/non-2xx one-time bearer absence and approved 2xx JSON presence.","symbols":["assertOneTimeTokensAreSuccessBodyOnly"],"requirementIds":["REQ-005"]},
+      {"path":"backend/tests/integration/admin_identity_end_to_end_test.go","changeType":"added","purpose":"Prove real production IAM lifecycle/security and scan durable/observable artifacts for secrets.","symbols":["TestAdminIdentityEndToEnd","TestAdminIdentitySecurity"],"requirementIds":["REQ-002","REQ-003","REQ-004","REQ-005"]},
+      {"path":"backend/tests/integration/poi_end_to_end_test.go","changeType":"modified","purpose":"Keep the existing real POI fixture aligned with required generated CSRF headers.","symbols":["TestPOIEndToEnd","e2eJSONHeaders"],"requirementIds":["REQ-004","REQ-005"]},
+      {"path":"deploy/compose/backend.yaml","changeType":"modified","purpose":"Add local-only API/Worker runtime configuration with obvious placeholders.","symbols":[],"requirementIds":["REQ-006"]},
+      {"path":"deploy/nginx/admin-auth-rate-limit.conf","changeType":"added","purpose":"Apply shared IP limiting to exact login, activate and reset-password locations with 429.","symbols":[],"requirementIds":["REQ-006"]},
+      {"path":"docs/README.md","changeType":"modified","purpose":"Index the stable Admin IAM runbook.","symbols":[],"requirementIds":["REQ-006"]},
+      {"path":"docs/runbooks/admin-iam.md","changeType":"added","purpose":"Document deployment, bootstrap, secure token delivery, revocation, drift, reconciliation, rotation and rollback.","symbols":[],"requirementIds":["REQ-006"]}
+    ],
+    "commits": [{"sha":"bc020b6cd1de6651fcca545643e32307d9eb09a9","subject":"feat(identity): wire production admin IAM","role":"implementation"}]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"API-only Admin config race","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./cmd/api ./cmd/worker ./cmd/migrate","status":"passed","exitCode":0,"actual":"Bootstrap and command suites passed under race with explicit API-only Admin configuration.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Production readiness race","command":"cd backend && go test -count=1 -race ./internal/bootstrap","status":"passed","exitCode":0,"actual":"Real construction/readiness tests passed with exact catalog and protected role drift rejection.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Bounded metrics race","command":"cd backend && go test -count=1 -race ./internal/identity/observability","status":"passed","exitCode":0,"actual":"Metrics tests passed and exposition contained only fixed controlled dimensions.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-004","name":"Exact real IAM E2E/security race","command":"cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity'","status":"passed","exitCode":0,"actual":"Real production-composed HTTP/PostgreSQL flows and secret corpus scan passed in 41.671s.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-005","name":"Strict HTTP/transport race","command":"cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"Strict Cookie, source, CSRF, generated routing and Admin authorization suites passed under race.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-006","name":"OpenAPI and exact Nginx gate","command":"make api-check && docker run --rm -v \"$PWD/deploy/nginx:/etc/nginx/conf.d:ro\" nginx:stable-alpine nginx -t","status":"passed","exitCode":0,"actual":"Fresh generated contract/client checks and the exact Nginx container syntax/scope command passed.","acceptanceIds":["AC-006"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-007","name":"Repository-wide quality gate","command":"make sqlc-check && make check-no-foreign-keys && make db-test && make backend-check && git diff --check","status":"passed","exitCode":0,"actual":"After implementation commit bc020b6, SQLC, no-FK, migrations and exact backend-check passed with exit 0; integration 93.640s, bootstrap 63.069s, admin transport 39.842s, then all binaries built. Whitespace was clean.","acceptanceIds":["AC-007"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"The full race suite is resource-intensive because multiple packages each start disposable PostGIS containers.","severity":"low","mitigation":"Use the documented 20-minute timeout and sufficient Docker memory; focused package evidence distinguishes progress from a deadlock."},
+    {"id":"RISK-002","description":"One-time previous-key acceptance is operationally bounded by removing previous configuration after the validated window.","severity":"low","mitigation":"The runbook requires a maximum 30-minute deployment window and removal of all three previous-key variables afterward."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:bc020b6cd1de6651fcca545643e32307d9eb09a9","summary":"Ticket 08 production assembly, strict security, E2E, deployment and fresh verification implementation.","redacted":false}
+  ],
+  "provenance": {"baseCommit":"a1fdccb65dcae86b0de1b1717ec73bc778d46997","implementationHead":"bc020b6cd1de6651fcca545643e32307d9eb09a9","generatedBy":"Codex","completedAt":"2026-08-12T18:54:21Z"}
+}

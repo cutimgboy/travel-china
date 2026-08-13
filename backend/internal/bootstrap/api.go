@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,11 +14,19 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/postgres"
+	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/domain"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/httpsecurity"
+	identityobservability "github.com/cutimgboy/travel-china/backend/internal/identity/observability"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/password"
+	identitypostgres "github.com/cutimgboy/travel-china/backend/internal/identity/postgres"
+	"github.com/cutimgboy/travel-china/backend/internal/identity/secret"
 	admintransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
 	publictransport "github.com/cutimgboy/travel-china/backend/internal/transport/http/publicapi"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -37,12 +46,18 @@ type httpServer interface {
 	Shutdown(context.Context) error
 }
 
-func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error) {
+const identitySessionCollectionTimeout = 100 * time.Millisecond
+
+func BuildAPI(ctx context.Context, cfg Config, adminConfig AdminConfig, logger *slog.Logger) (*API, error) {
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
 	}
 	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	if err := validateIdentityReadiness(ctx, pool); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -52,12 +67,17 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		pool.Close()
 		return nil, err
 	}
+	identityMetrics, err := identityobservability.NewMetrics(metrics.registry)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	importApplication, err := buildImportApplication(ctx, pool, cfg, objectstore.NewAWSClient, metrics)
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	admin, err := buildAdminRouter(pool, logger, importApplication)
+	admin, err := buildAdminRouter(pool, logger, adminConfig, identityMetrics, metrics.registry, importApplication)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -68,8 +88,13 @@ func BuildAPI(ctx context.Context, cfg Config, logger *slog.Logger) (*API, error
 		return nil, err
 	}
 	business := newBusinessRouter(admin, public)
-	logger.Warn("admin API is mounted with deny-all authorizer until identity integration is configured")
-	internal := newAPIInternalRouter(pool.Ping, prometheus.DefaultGatherer, metrics.registry)
+	ready := func(ctx context.Context) error {
+		if err := pool.Ping(ctx); err != nil {
+			return err
+		}
+		return validateIdentityReadiness(ctx, pool)
+	}
+	internal := newAPIInternalRouter(ready, prometheus.DefaultGatherer, metrics.registry)
 	chain := middleware.Chain(logger, otel.GetTracerProvider(), otel.GetMeterProvider().Meter("travel-china/http"), cfg.TrustedProxyCIDRs, cfg.RequestTimeout)
 	return &API{
 		Business:        &http.Server{Addr: cfg.APIAddr, Handler: chain(business)},
@@ -89,14 +114,115 @@ func newBusinessRouter(admin, public http.Handler) chi.Router {
 	return business
 }
 
-func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, imports ...admintransport.ImportApplication) (http.Handler, error) {
+func buildAdminRouter(pool *pgxpool.Pool, logger *slog.Logger, config AdminConfig, identityObserver identityobservability.Observer, registerer prometheus.Registerer, imports ...admintransport.ImportApplication) (http.Handler, error) {
+	if pool == nil {
+		return nil, errors.New("administrator identity database is required")
+	}
 	document, err := generatedadmin.GetSwagger()
 	if err != nil {
 		return nil, err
 	}
+	csrf, err := config.CSRF()
+	if err != nil {
+		return nil, errors.New("administrator CSRF configuration is invalid")
+	}
+	tokenOptions := []secret.OneTimeTokenCodecOption(nil)
+	if config.OneTimeTokenPrevious != nil {
+		tokenOptions = append(tokenOptions, secret.WithPreviousKeyAcceptanceUntil(config.OneTimeTokenPreviousAcceptUntil, func() time.Time { return time.Now().UTC() }))
+	}
+	tokenCodec, err := secret.NewOneTimeTokenCodec(config.OneTimeTokenCurrent, config.OneTimeTokenPrevious, rand.Reader, tokenOptions...)
+	if err != nil {
+		return nil, errors.New("administrator one-time token configuration is invalid")
+	}
+	metrics, ok := identityObserver.(*identityobservability.Metrics)
+	if !ok {
+		return nil, errors.New("administrator identity observability initialization failed")
+	}
+	hasher, err := password.NewHasher(password.WithConcurrency(config.PasswordHashConcurrency), password.WithObserver(metrics))
+	if err != nil {
+		return nil, errors.New("administrator password hashing configuration is invalid")
+	}
+	virtualHash, err := hasher.VirtualHash()
+	if err != nil {
+		return nil, errors.New("administrator password hashing initialization failed")
+	}
+	store := identitypostgres.NewStore(pool, slogIdentityUnexpectedObserver{logger: logger})
+	sessionCollector, err := identityobservability.NewSessionCollector(store, func() time.Time { return time.Now().UTC() }, identitySessionCollectionTimeout)
+	if err != nil {
+		return nil, errors.New("administrator Session metrics initialization failed")
+	}
+	if err := registerer.Register(sessionCollector); err != nil {
+		return nil, errors.New("administrator Session metrics registration failed")
+	}
+	authentication, err := identityapp.NewService(store, hasher, virtualHash, tokenCodec, func() time.Time { return time.Now().UTC() }, uuid.New, rand.Reader, config.FingerprintKey(), slogIdentityUnexpectedObserver{logger: logger})
+	if err != nil {
+		return nil, errors.New("administrator authentication initialization failed")
+	}
+	authorization := authentication.Authorization(slogIdentityUnexpectedObserver{logger: logger})
+	principalAuthorizer, err := admintransport.NewPrincipalAuthorizer(authorization, identityObserver)
+	if err != nil {
+		return nil, errors.New("administrator authorization initialization failed")
+	}
+	sessionKey, managementKey := config.CursorKeys()
+	sessionCursor, err := admintransport.NewSessionCursorCodec(sessionKey)
+	if err != nil {
+		return nil, errors.New("administrator Session cursor initialization failed")
+	}
+	managementCursor, err := admintransport.NewManagementCursorCodec(managementKey)
+	if err != nil {
+		return nil, errors.New("administrator management cursor initialization failed")
+	}
+	observedAuthentication := &identityAuthenticationMetrics{Authentication: authentication, metrics: metrics}
+	authHandler, err := admintransport.NewIdentityAuthHandler(observedAuthentication, config.Cookie, csrf, sessionCursor)
+	if err != nil {
+		return nil, errors.New("administrator authentication handler initialization failed")
+	}
+	administration, err := identityapp.NewAdministration(store, tokenCodec, config.IdempotencyKey(), func() time.Time { return time.Now().UTC() }, uuid.New)
+	if err != nil {
+		return nil, errors.New("administrator management initialization failed")
+	}
+	managementHandler, err := admintransport.NewIdentityManagementHandler(administration, principalAuthorizer, managementCursor)
+	if err != nil {
+		return nil, errors.New("administrator management handler initialization failed")
+	}
+	security, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: config.PublicOrigin, Cookie: config.Cookie, CSRF: csrf, Authorization: authorization, Metadata: admintransport.RequestMetadata})
+	if err != nil {
+		return nil, errors.New("administrator HTTP security initialization failed")
+	}
 	service := postgres.NewPOIService(pool, nil, nil, requestMetadata)
-	handler := admintransport.NewHandler(service, admintransport.DenyAllAdminAuthorizer{}, imports...)
-	return transportopenapi.NewAdminRouter(document, handler, transportopenapi.AdminAuthorizerFunc(func(context.Context, *http.Request) error { return transportopenapi.ErrUnauthorized }), transportopenapi.NewSlogErrorReporter(logger))
+	handler := admintransport.NewHandlerWithIdentity(service, principalAuthorizer, authHandler, managementHandler, imports...)
+	return transportopenapi.NewAdminRouter(document, handler, security, transportopenapi.NewSlogErrorReporter(logger))
+}
+
+type identityAuthenticationMetrics struct {
+	identityapp.Authentication
+	metrics *identityobservability.Metrics
+}
+
+func (a *identityAuthenticationMetrics) Login(ctx context.Context, command identityapp.LoginCommand) (identityapp.SessionGrant, error) {
+	started := time.Now()
+	grant, err := a.Authentication.Login(ctx, command)
+	result := identityobservability.AuthenticationSucceeded
+	reason := identityobservability.AuthenticationReasonNone
+	if identityapp.IsAccountLocked(err) {
+		result, reason = identityobservability.AuthenticationFailed, identityobservability.AuthenticationReasonLocked
+	} else if domain.IsCode(err, domain.CodeInvalidCredentials) {
+		result, reason = identityobservability.AuthenticationFailed, identityobservability.AuthenticationReasonCredentials
+	} else if err != nil {
+		result, reason = identityobservability.AuthenticationUnexpected, identityobservability.AuthenticationReasonInternal
+	}
+	a.metrics.ObserveAuthentication(ctx, result, reason, time.Since(started))
+	return grant, err
+}
+
+type slogIdentityUnexpectedObserver struct{ logger *slog.Logger }
+
+func (observer slogIdentityUnexpectedObserver) ObserveUnexpected(ctx context.Context, code identityapp.UnexpectedCode) {
+	logger := observer.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.ErrorContext(ctx, "administrator identity invariant failed", "reason", code)
 }
 
 type s3ClientFactory func(context.Context, string, string) (objectstore.S3Client, error)

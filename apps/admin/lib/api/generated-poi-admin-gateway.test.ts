@@ -51,6 +51,23 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function currentSession(csrfToken = "v1.current-session-csrf") {
+  return {
+    absoluteExpiresAt: "2026-08-13T18:00:00Z",
+    admin: {
+      authVersion: 1,
+      displayName: "运营员甲",
+      id: "80000000-0000-5000-8000-000000000001",
+      roleCodes: ["poi_editor"],
+      roleIds: ["81000000-0000-5000-8000-000000000001"],
+    },
+    csrfToken,
+    idleExpiresAt: "2026-08-13T12:30:00Z",
+    permissions: ["poi.create"],
+    sessionId: "82000000-0000-5000-8000-000000000001",
+  };
+}
+
 describe("GeneratedPoiAdminGateway", () => {
   it("uses the exact generated list URL, same-origin cookies, request ID, and maps server totals", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
@@ -202,11 +219,14 @@ describe("GeneratedPoiAdminGateway", () => {
     expect(poiEditorDraftSchema.safeParse(record.draft).success).toBe(true);
   });
 
-  it("creates translations, media, and facilities in one atomic request", async () => {
+  it("loads the current in-memory CSRF token before an atomic create request", async () => {
     const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
     const gateway = new GeneratedPoiAdminGateway({
       fetch: async (input, init) => {
         calls.push({ input, ...(init === undefined ? {} : { init }) });
+        if (String(input) === "/api/admin/v1/auth/session") {
+          return jsonResponse(currentSession());
+        }
         return jsonResponse(detail(), 201);
       },
     });
@@ -241,8 +261,11 @@ describe("GeneratedPoiAdminGateway", () => {
 
     await gateway.createDraft(draft, "create-key");
 
-    expect(calls).toHaveLength(1);
-    expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
+    expect(calls.map((call) => String(call.input))).toEqual([
+      "/api/admin/v1/auth/session",
+      "/api/admin/v1/pois",
+    ]);
+    expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({
       facilityIds: draft.facilityIds,
       media: [
         {
@@ -252,6 +275,9 @@ describe("GeneratedPoiAdminGateway", () => {
         },
       ],
     });
+    expect(new Headers(calls[1]?.init?.headers).get("X-CSRF-Token")).toBe(
+      "v1.current-session-csrf",
+    );
   });
 
   it("projects every status-log page from server actor and transition facts", async () => {
@@ -398,6 +424,9 @@ describe("GeneratedPoiAdminGateway", () => {
     let version = 1;
     const fetch: typeof globalThis.fetch = async (input, init) => {
       calls.push({ input, ...(init === undefined ? {} : { init }) });
+      if (String(input) === "/api/admin/v1/auth/session") {
+        return jsonResponse(currentSession("v1.save-session-csrf"));
+      }
       version += 1;
       return jsonResponse(detail(version));
     };
@@ -420,18 +449,20 @@ describe("GeneratedPoiAdminGateway", () => {
     expect(
       calls.map((call) => [call.init?.method, String(call.input)]),
     ).toEqual([
+      ["GET", "/api/admin/v1/auth/session"],
       ["PUT", `/api/admin/v1/pois/${poiId}`],
       ["PUT", `/api/admin/v1/pois/${poiId}/translations`],
       ["PUT", `/api/admin/v1/pois/${poiId}/media`],
       ["PUT", `/api/admin/v1/pois/${poiId}/facilities`],
     ]);
     expect(
-      calls.map((call) => JSON.parse(String(call.init?.body)).version),
+      calls.slice(1).map((call) => JSON.parse(String(call.init?.body)).version),
     ).toEqual([1, 2, 3, 4]);
-    for (const [index, call] of calls.entries()) {
+    for (const [index, call] of calls.slice(1).entries()) {
       const headers = new Headers(call.init?.headers);
       expect(headers.get("Idempotency-Key")).toBe("save-key");
-      expect(headers.get("X-Request-ID")).toBe(`req-save-${index + 1}`);
+      expect(headers.get("X-CSRF-Token")).toBe("v1.save-session-csrf");
+      expect(headers.get("X-Request-ID")).toBe(`req-save-${index + 2}`);
       expect(call.init?.credentials).toBe("include");
     }
     expect(result.version).toBe(5);
@@ -445,20 +476,22 @@ describe("GeneratedPoiAdminGateway", () => {
     [422, "validation"],
     [500, "service"],
   ] as const)("maps HTTP %s to stable %s failure", async (status, kind) => {
-    const fetch: typeof globalThis.fetch = async () =>
-      jsonResponse(
-        {
-          code: "TEST_FAILURE",
-          fieldErrors:
-            status === 422
-              ? [{ code: "required", field: "translations.zh.name" }]
-              : [],
-          messageKey: "errors.test",
-          requestId: `req-${status}`,
-          retryable: status === 500,
-        },
-        status,
-      );
+    const fetch: typeof globalThis.fetch = async (input) =>
+      String(input) === "/api/admin/v1/auth/session"
+        ? jsonResponse(currentSession())
+        : jsonResponse(
+            {
+              code: "TEST_FAILURE",
+              fieldErrors:
+                status === 422
+                  ? [{ code: "required", field: "translations.zh.name" }]
+                  : [],
+              messageKey: "errors.test",
+              requestId: `req-${status}`,
+              retryable: status === 500,
+            },
+            status,
+          );
     const gateway = new GeneratedPoiAdminGateway({ fetch });
 
     await expect(

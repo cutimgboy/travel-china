@@ -1,0 +1,83 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/10-final-branch-review-fixes-round-2",
+  "effortId": "admin-iam",
+  "taskId": "10-final-branch-review-fixes-round-2",
+  "title": "Admin IAM 最终分支审查修复 Round 2",
+  "outcome": "completed",
+  "summary": "Ticket 10 supersedes only Ticket 09's Unicode-length and management-cursor-wrapper overclaims: bounded management strings now use valid UTF-8 code-point limits and management cursor protocol validation has one shared owner; all required gates pass.",
+  "contextCapsule": {
+    "originalIntent": "At exact base ab5c5953f0efba862b3280ce51f7a733772c1ec1, repair byte-counted Admin/Role management limits, remove the remaining management cursor wrapper segment check, and correct Ticket 09's two overbroad conclusions without mutating its closed trace/result.",
+    "deliveredBehavior": [
+      "Admin and Role display names, locale, Admin note and Role description require valid UTF-8 and enforce their approved limits by Unicode code point across create and update paths.",
+      "A real PostgreSQL application path persists exactly 200 Chinese code points and proves unchanged request digest, exact durable response replay and zero replay side effects.",
+      "Management cursor segment, canonical Base64URL and HMAC validation is owned solely by the private signed envelope while domain payload checks and public errors remain unchanged.",
+      "Ticket 09 Answer, Ticket 10, the map and ignored Task 7 ledger state that Ticket 10 supersedes only the Unicode/cursor tail conclusions; Ticket 09 closed trace/result remains immutable."
+    ],
+    "keyDecisions": [
+      {"decision":"Centralize valid UTF-8 and rune-count range checks in validUnicodeLength.","reason":"OpenAPI maxLength and PostgreSQL char_length express character/code-point semantics, so one helper prevents create/update and field-specific drift.","alternativesConsidered":["Keep byte length for display names","Use grapheme clusters","Duplicate utf8/rune checks per operation"]},
+      {"decision":"Preserve existing display-name/locale trim and note/description storage semantics while changing only validity and counting.","reason":"The approved review scope fixes length semantics without changing request digest or user-visible whitespace behavior.","alternativesConsidered":["Trim all bounded fields","Normalize Unicode","Change the OpenAPI or database limits"]},
+      {"decision":"Remove only the management wrapper segment check and delegate to signedCursorEnvelope.Decode.","reason":"The shared private envelope already owns segment count, canonical encoding and constant-time HMAC verification; management remains responsible for principal, collection and payload rules.","alternativesConsidered":["Keep defense duplication","Move domain payload validation into the shared envelope","Expose a public generic cursor codec"]}
+    ],
+    "invariants": [
+      "Management display-name and locale inputs retain trim semantics; Admin note preserves original spaces.",
+      "The Admin management contract remains exactly 17 operations and no OpenAPI or migration shape changed.",
+      "Management and Session cursors remain HMAC domain-separated and reject noncanonical, padded, extra-segment and cross-codec tokens.",
+      "The closed Ticket 09 task.json and result.json remain byte-for-byte unchanged from base."
+    ],
+    "futureChangeGuidance": [
+      "Use validUnicodeLength for new bounded management strings when the contract and database express Unicode character limits.",
+      "When changing one management field, test every create/update route that owns it plus invalid UTF-8 and multibyte boundaries.",
+      "Keep signed-cursor wire-protocol checks in signedCursorEnvelope and domain payload checks in the owning codec.",
+      "Treat Ticket 10 as the authoritative completion record only for these Unicode and cursor-wrapper tail findings; Ticket 09 remains historical context for its other seven repairs."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"All approved bounded management strings use valid UTF-8 rune counts consistently while preserving existing whitespace semantics.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Real PostgreSQL proves a 200-Chinese-code-point application write and exact digest-preserving idempotent replay.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Management cursor decoding delegates all signed-envelope protocol checks and retains its domain validation/error behavior.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"Ticket 09/10, map and ignored SDD records describe the narrow supersession; Ticket 09 closed trace/result has no diff.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Witnessed RED exposed byte-count and invalid-UTF-8 bugs; final application and real PostgreSQL Unicode race tests passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Shared signed cursor, management hostile-token and handler cursor race tests passed after wrapper delegation.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Whitespace and narrow supersession inspection passed and Ticket 09 closed trace/result is unchanged from the exact base.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"API generation, exact IAM E2E/security race, fresh full backend, Nginx and trace gates passed.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/internal/identity/app/administration.go","changeType":"modified","purpose":"Centralize valid UTF-8 Unicode code-point range validation across bounded Admin/Role management writes.","symbols":["CreateAdmin","mutateAdmin","CreateRole","mutateRole","validLocale","validUnicodeLength"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/app/administration_test.go","changeType":"modified","purpose":"Table-test 200/201 Chinese, 200 ASCII, invalid UTF-8 and every approved bounded field across create/update routes.","symbols":["TestAdministrationUnicodeDisplayNameLimitsMatchContractAcrossWrites","TestAdministrationUnicodeLimitsCoverLocaleNoteAndRoleDescription"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/postgres/administration_store_test.go","changeType":"modified","purpose":"Prove 200-Chinese-code-point persistence, unchanged request digest and exact idempotent replay through the real application/store/database path.","symbols":["TestAdministrationUnicodeDisplayNamePersistsAndReplaysThroughApplication"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/transport/http/adminapi/management_cursor.go","changeType":"modified","purpose":"Remove the wrapper segment check and delegate wire-protocol validation to the private signed envelope.","symbols":["ManagementCursorCodec.Decode"],"requirementIds":["REQ-003"]}
+    ],
+    "commits": [
+      {"sha":"96bac21b477eb508f08e1b61279a80ab88410e65","subject":"fix(identity): align management Unicode limits","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Focused Unicode application and PostgreSQL race","command":"cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres -run 'TestAdministration.*Unicode'","status":"passed","exitCode":0,"actual":"Application passed in 2.420s and real PostgreSQL passed in 14.293s; 200/201, ASCII, invalid UTF-8, persistence, digest equality and exact replay cases passed.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Focused shared and management cursor race","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi -run 'Test(SignedCursor|ManagementCursor|IdentityManagementListHandlersRejectInvalidCursor)'","status":"passed","exitCode":0,"actual":"Canonical legal cursors passed and hostile alias, padding, extra-segment, cross-domain/cross-codec and handler cases remained rejected.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Complete final-code release gates","command":"make api-check && cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","status":"passed","exitCode":0,"actual":"All declared components were run on final code and exited zero: Go/TypeScript generation had no drift; exact IAM E2E/security race passed in 66.881s; final-code backend-check passed with identity/postgres race 332.824s, integration race 114.683s and all command builds; fresh Nginx contract and nginx -t passed; whitespace is clean.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-004","name":"Supersession and immutable prior trace inspection","command":"git diff --check && git diff --exit-code ab5c5953f0efba862b3280ce51f7a733772c1ec1 -- .trace/admin-iam/09-final-branch-review-fixes/task.json .trace/admin-iam/09-final-branch-review-fixes/result.json","status":"passed","exitCode":0,"actual":"Whitespace is clean, issue/map records are consistent, and closed Ticket 09 trace/result has no diff from base.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"The Colima/Testcontainers environment intermittently failed to start late-sequence PostGIS containers during repeated full backend runs (one explicit exit 139 and one truncated package failure).","severity":"low","mitigation":"No resource exhaustion was present; the exact failed test passed alone, a full JSON identity/postgres race passed in 323.054s, and the required original full backend command subsequently exited zero without code changes."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:96bac21b477eb508f08e1b61279a80ab88410e65","summary":"Ticket 10 Unicode validation, real PostgreSQL replay evidence, management cursor delegation and supersession records.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "ab5c5953f0efba862b3280ce51f7a733772c1ec1",
+    "implementationHead": "96bac21b477eb508f08e1b61279a80ab88410e65",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T01:25:00Z"
+  }
+}

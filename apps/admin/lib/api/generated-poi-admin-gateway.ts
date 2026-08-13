@@ -2,6 +2,7 @@ import {
   createPoi,
   deletePoi,
   getAdminPoi,
+  getAdminSession,
   listAdminPois,
   listPoiDictionaries,
   listPoiEditorReferences,
@@ -117,6 +118,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
 
   private readonly fetch: typeof globalThis.fetch | undefined;
   private readonly requestIdFactory: () => string;
+  private csrfToken: string | undefined;
 
   constructor(options: GeneratedPoiAdminGatewayOptions = {}) {
     this.fetch = options.fetch;
@@ -310,7 +312,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
     return this.guard(async () => {
       const response = await createPoi(
         createRequestFromDraft(draft),
-        idempotencyHeaders(idempotencyKey),
+        await this.unsafeHeaders(idempotencyKey),
         this.requestOptions(),
       );
       if (response.status !== 201)
@@ -321,7 +323,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
 
   async saveDraft(command: SavePoiDraftCommand): Promise<PoiEditorRecord> {
     return this.guard(async () => {
-      const headers = idempotencyHeaders(command.idempotencyKey);
+      const headers = await this.unsafeHeaders(command.idempotencyKey);
       let response = await updatePoi(
         command.poiId,
         updateRequestFromDraft(command.draft, command.version),
@@ -373,7 +375,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
       const response = await publishPoi(
         command.poiId,
         { version: command.version },
-        idempotencyHeaders(command.idempotencyKey),
+        await this.unsafeHeaders(command.idempotencyKey),
         this.requestOptions(),
       );
       if (response.status !== 200)
@@ -387,7 +389,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
       const response = await offlinePoi(
         command.poiId,
         { version: command.version },
-        idempotencyHeaders(command.idempotencyKey),
+        await this.unsafeHeaders(command.idempotencyKey),
         this.requestOptions(),
       );
       if (response.status !== 200)
@@ -401,7 +403,7 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
       await deletePoi(
         command.poiId,
         { version: command.version },
-        idempotencyHeaders(command.idempotencyKey),
+        await this.unsafeHeaders(command.idempotencyKey),
         this.requestOptions(),
       );
     });
@@ -418,6 +420,20 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
     );
   }
 
+  private async unsafeHeaders(idempotencyKey: string) {
+    if (this.csrfToken === undefined) {
+      const response = await getAdminSession(this.requestOptions());
+      if (response.status !== 200) {
+        throw new Error("unexpected session response");
+      }
+      this.csrfToken = response.data.csrfToken;
+    }
+    return {
+      "Idempotency-Key": idempotencyKey,
+      "X-CSRF-Token": this.csrfToken,
+    };
+  }
+
   private async guard<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
@@ -429,10 +445,6 @@ export class GeneratedPoiAdminGateway implements PoiAdminGateway {
 
 function defaultRequestId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `admin-poi-${Date.now()}`;
-}
-
-function idempotencyHeaders(idempotencyKey: string) {
-  return { "Idempotency-Key": idempotencyKey };
 }
 
 function failureFromError(error: unknown): PoiAdminFailure {

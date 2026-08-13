@@ -14,10 +14,19 @@ import (
 
 	"github.com/cutimgboy/travel-china/backend/internal/content/importing"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
+	identityapp "github.com/cutimgboy/travel-china/backend/internal/identity/app"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/jobs"
 	"github.com/cutimgboy/travel-china/backend/internal/platform/outbox"
 	"github.com/google/uuid"
 )
+
+type reconciliationStoreStub struct {
+	findings map[identityapp.FindingKind]int64
+}
+
+func (s reconciliationStoreStub) FindingCounts(context.Context) (map[identityapp.FindingKind]int64, error) {
+	return s.findings, nil
+}
 
 func TestWorkerRunsDispatcherAndRunnerUntilCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -524,7 +533,10 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 	referenceStore := &workerReferenceStoreStub{}
 	reconciler := poi.NewReferenceReconciler(referenceStore, 5)
 	registry := jobs.NewRegistry()
-	if err := registerWorkerHandlers(registry, processor, reconciler, nil, nil, nil); err != nil {
+	identityReconciler, _ := identityapp.NewReconciliation(reconciliationStoreStub{findings: map[identityapp.FindingKind]int64{identityapp.FindingOrphanSession: 1}})
+	identityObserver := &recordingIdentityFindingObserver{}
+	identityHandler, _ := jobs.NewIdentityReconciliationHandler(identityReconciler, identityObserver)
+	if err := registerWorkerHandlers(registry, processor, reconciler, identityHandler, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	batchID := uuid.New()
@@ -534,8 +546,32 @@ func TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers(t *testing.T) 
 	if err := registry.Handlers()["reference.reconcile"].Handle(context.Background(), jobs.Job{ID: uuid.New()}); err != nil {
 		t.Fatal(err)
 	}
-	if processor.calls != 1 || processor.batchID != batchID || referenceStore.calls != 1 {
+	if err := registry.Handlers()[jobs.IdentityReconciliationJobKind].Handle(context.Background(), jobs.Job{ID: uuid.New(), Kind: jobs.IdentityReconciliationJobKind, Payload: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if processor.calls != 1 || processor.batchID != batchID || referenceStore.calls != 1 || len(identityObserver.findings) != 1 || identityObserver.findings[0].Kind != identityapp.FindingOrphanSession {
 		t.Fatalf("handler effects = processor:%d/%s reference:%d", processor.calls, processor.batchID, referenceStore.calls)
+	}
+}
+
+type recordingIdentityFindingObserver struct{ findings []identityapp.Finding }
+
+func (o *recordingIdentityFindingObserver) ObserveIdentityFinding(_ context.Context, finding identityapp.Finding) {
+	o.findings = append(o.findings, finding)
+}
+
+func TestSlogIdentityFindingObserverLogsOnlyControlledKindAndCount(t *testing.T) {
+	var output bytes.Buffer
+	observer := newSlogIdentityFindingObserver(slog.New(slog.NewJSONHandler(&output, nil)))
+	observer.ObserveIdentityFinding(context.Background(), identityapp.Finding{Kind: identityapp.FindingOrphanSession, Count: 7})
+	logged := output.String()
+	if !strings.Contains(logged, `"finding_kind":"orphan_session"`) || !strings.Contains(logged, `"finding_count":7`) {
+		t.Fatalf("log=%s", logged)
+	}
+	for _, forbidden := range []string{"admin_id", "email", "name", "token", "session_id"} {
+		if strings.Contains(logged, forbidden) {
+			t.Fatalf("log contains forbidden field %q: %s", forbidden, logged)
+		}
 	}
 }
 

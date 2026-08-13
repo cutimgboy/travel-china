@@ -1,0 +1,84 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/08-wire-production-admin-iam-and-verify-end-to-end",
+  "effortId": "admin-iam",
+  "taskId": "08-wire-production-admin-iam-and-verify-end-to-end",
+  "title": "装配生产 Admin IAM 并完成端到端验收",
+  "summary": "以显式 Admin 配置装配真实 PostgreSQL identity 栈，执行启动完整性检查、严格 HTTP 安全、受控指标、真实端到端和部署验收。",
+  "taskType": "deploy",
+  "status": "closed",
+  "priority": "urgent",
+  "labels": ["identity", "security", "bootstrap", "integration", "deploy"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md",
+    "references": [
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md",
+      "docs/architecture/project-bootstrap.md",
+      "docs/architecture/system-architecture.md",
+      ".trace/admin-iam/07-implement-admin-rbac-operations-and-controls/result.json"
+    ]
+  },
+  "intent": {
+    "problem": "The approved IAM applications exist but production API composition remains fail-closed and lacks deployment validation, bounded metrics, real HTTP/PostgreSQL acceptance and operator guidance.",
+    "objective": "Replace the intermediate production deny-all state with a validated, real PostgreSQL Admin IAM stack and prove its security and lifecycle end to end.",
+    "userValue": "Administrators can bootstrap, authenticate and govern POI/RBAC through a production-ready, auditable backend whose secrets and authorization fail closed."
+  },
+  "scope": {
+    "inScope": [
+      "API-only AdminConfig with exact origin, three independent deployment keys, bounded Argon2 concurrency, optional one-time-key rotation and HKDF-derived cursor subkeys.",
+      "Real identity production composition, startup catalog/built-in-role readiness, strict Cookie parser and bounded identity metrics.",
+      "Real Router/HTTP/PostgreSQL E2E and security acceptance from bootstrap through Session, POI, RBAC, activation, revocation and reset.",
+      "Exact three-path Nginx auth limiting, local deployment examples, Admin IAM runbook, full generation/schema/backend gates and deferred OpenAPI hardening."
+    ],
+    "outOfScope": [
+      "Admin UI, ordinary-user identity, OAuth, MFA, email delivery, Redis, JWT, foreign keys, Kubernetes and unrelated product functionality.",
+      "A fourth deployment secret or Admin secret dependencies in Worker, migrate or shared LoadConfig."
+    ],
+    "assumptions": [
+      "Ticket 07 is closed at the recorded base HEAD and supplies the complete identity applications and stores.",
+      "Ticket 08 is ready-for-agent and this task contract preserves its approved scope and explicit deferred-review fixes."
+    ]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"Only cmd/api loads a separately validated AdminConfig whose origin, keys, rotation and concurrency fail closed without leaking secrets; cursor keys are deterministic independent HKDF subkeys.","acceptanceIds":["AC-001","AC-007"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-brief.md"]},
+    {"id":"REQ-002","statement":"BuildAPI explicitly composes the real PostgreSQL identity stack, strict handlers, security and Principal authorizer and rejects catalog or built-in-role drift before serving while closing resources on failure.","acceptanceIds":["AC-002","AC-004","AC-007"],"sourceRefs":[".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md","docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"]},
+    {"id":"REQ-003","statement":"Identity observability exposes only bounded authentication, Argon2, Session and permission-denied dimensions and no secret or arbitrary identity/request values.","acceptanceIds":["AC-003","AC-004"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-brief.md"]},
+    {"id":"REQ-004","statement":"Real HTTP/PostgreSQL tests prove bootstrap, login, CSRF, POI permissions, RBAC invitation/activation, Session invalidation/logout/reset, hostile transport inputs and final-system-admin concurrency without fake primary-flow authorization.","acceptanceIds":["AC-004","AC-005"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-brief.md"]},
+    {"id":"REQ-005","statement":"Strict raw Cookie parsing and OpenAPI one-time-token coverage close the two deferred review findings, including malformed/duplicate/quoted cookies and success-body-only bearer exposure.","acceptanceIds":["AC-005","AC-006"],"sourceRefs":[".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-6-brief.md"]},
+    {"id":"REQ-006","statement":"Deployment examples, exact three-path Nginx auth limiting and the stable runbook document secure operation, rotation, reconciliation and rollback without committed production secrets.","acceptanceIds":["AC-006","AC-007"],"sourceRefs":[".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Fresh config and key-derivation race tests prove strict environment validation, independent keys, safe errors and Worker/migrate independence.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./cmd/api ./cmd/worker ./cmd/migrate","expected":"Bootstrap and command suites pass under race with explicit API-only Admin configuration."}},
+    {"id":"AC-002","statement":"Production API construction passes with matching identity rows and fails closed with sanitized errors on missing or drifted catalog/roles.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/bootstrap","expected":"Real construction/readiness tests pass under race."}},
+    {"id":"AC-003","statement":"Bounded identity metrics tests make email, IDs, role names, arbitrary origins/cookies/errors and token values unavailable as labels.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/observability","expected":"Metrics tests pass and exposition contains only fixed controlled dimensions."}},
+    {"id":"AC-004","statement":"Real Router/HTTP/PostgreSQL end-to-end and security flows pass under race and the secret corpus is absent from durable/observable artifacts.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity'","expected":"Real Testcontainers IAM flows pass under race without fake primary-flow authorization."}},
+    {"id":"AC-005","statement":"HTTP security, strict handler and POI authorization race suites prove hostile Cookie/source/CSRF behavior, permission denial with no effect and stable 401/403 mapping.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi ./internal/transport/http/adminapi","expected":"Focused HTTP security and transport suites pass under race."}},
+    {"id":"AC-006","statement":"OpenAPI generation checks and an executable Nginx fixture prove one-time tokens are success-body-only and only login/activate/reset-password use the shared limiter.","required":true,"verification":{"method":"automated","command":"make api-check && docker run --rm -v \"$PWD/deploy/nginx:/etc/nginx/conf.d:ro\" nginx:stable-alpine nginx -t","expected":"Contract drift and exact Nginx syntax/scope gates pass."}},
+    {"id":"AC-007","statement":"SQLC, migrations up/down/up, no-FK, full backend race/vet/build, docs/deploy hygiene, secret scan and trace/git gates all pass freshly.","required":true,"verification":{"method":"automated","command":"make sqlc-check && make check-no-foreign-keys && make db-test && make backend-check && git diff --check","expected":"All repository-wide database, backend and hygiene gates exit 0."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立并批准 trace","description":"Create, validate and claim Ticket 08 at the exact base commit.","dependsOn":[],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-wire-production-admin-iam-and-verify-end-to-end/task.json",".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-007"],"status":"completed"},
+    {"id":"STEP-002","title":"配置、Cookie、契约 RED/GREEN","description":"Write failing tests and implement AdminConfig/HKDF, strict raw Cookie parsing and success-body-only one-time-token contract coverage.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/bootstrap","backend/internal/identity/httpsecurity","backend/tests/contract"],"requirementIds":["REQ-001","REQ-005"],"acceptanceIds":["AC-001","AC-005","AC-006"],"status":"completed"},
+    {"id":"STEP-003","title":"生产装配与 readiness RED/GREEN","description":"Test and compose the real identity stack, startup integrity gate and resource lifecycle.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/bootstrap","backend/cmd/api"],"requirementIds":["REQ-001","REQ-002"],"acceptanceIds":["AC-001","AC-002"],"status":"completed"},
+    {"id":"STEP-004","title":"指标 RED/GREEN","description":"Test and implement bounded identity observability without arbitrary labels.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/identity/observability"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-005","title":"真实端到端 RED/GREEN","description":"Exercise real migration, stores, applications, Router/HTTP and PostgreSQL through the approved identity/POI/security flow.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/tests/integration"],"requirementIds":["REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-002","AC-003","AC-004","AC-005"],"status":"completed"},
+    {"id":"STEP-006","title":"部署与运行手册","description":"Add exact Nginx limiting, local configuration examples and the linked operations runbook.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":["deploy/nginx","deploy/compose/backend.yaml",".env.example","docs/runbooks/admin-iam.md","docs/README.md"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-006","AC-007"],"status":"completed"},
+    {"id":"STEP-007","title":"验证并封存","description":"Run all fresh gates and security scans, commit implementation, compact the result and close trace separately.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-wire-production-admin-iam-and-verify-end-to-end",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"completed"}
+  ]},
+  "constraints": [
+    "No fourth deployment secret; Worker, migrate and shared LoadConfig stay independent of Admin secrets.",
+    "No production deny-all, header identity, allow-all, legacy authorizer or classified-unavailable fallback remains reachable after assembly.",
+    "Raw passwords, database URLs, Session/CSRF/one-time bearers, keys, cookies, idempotency values and secret corpus cannot enter logs, metrics, audit, events, errors or unintended responses.",
+    "No UI, ordinary-user identity, OAuth, MFA, email delivery, Redis, JWT, foreign keys or Kubernetes.",
+    "The implementation commit range starts exactly at a1fdccb65dcae86b0de1b1717ec73bc778d46997."
+  ],
+  "dependencies": {"tasks": ["admin-iam/07-implement-admin-rbac-operations-and-controls"]},
+  "approval": {"mode":"auto","status":"approved","reason":"Ticket 08 is ready-for-agent, Ticket 07 is closed at HEAD, and this contract exactly preserves the approved final assembly and acceptance scope.","approvedAt":"2026-08-12T17:37:36Z"},
+  "execution": {"baseCommit":"a1fdccb65dcae86b0de1b1717ec73bc778d46997","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-12T17:37:36Z","updatedAt":"2026-08-12T19:04:00Z","startedAt":"2026-08-12T17:37:36Z","closedAt":"2026-08-12T19:04:00Z"}
+}

@@ -26,7 +26,10 @@ async function testBrowserAdapterPassesGeneratedRequestThroughContext(): Promise
 
   await createPoi(
     representativeCreateRequest(),
-    { "Idempotency-Key": "create-poi-1" },
+    {
+      "Idempotency-Key": "create-poi-1",
+      "X-CSRF-Token": "csrf-create-poi-1",
+    },
     browserRequestOptions({
       baseURL: "https://web.example.test/",
       locale: "zh",
@@ -49,6 +52,7 @@ async function testBrowserAdapterPassesGeneratedRequestThroughContext(): Promise
     "create-poi-1",
     "browser idempotency key",
   );
+  equal(headers.get("X-CSRF-Token"), "csrf-create-poi-1", "browser CSRF token");
 }
 
 async function testServerAdapterUsesAbsoluteURLAndForwardsHeaders(): Promise<void> {
@@ -109,7 +113,10 @@ async function testGeneratedOperationsNormalizeAPIErrorResponses(): Promise<void
   try {
     await createPoi(
       representativeCreateRequest(),
-      { "Idempotency-Key": "create-poi-error" },
+      {
+        "Idempotency-Key": "create-poi-error",
+        "X-CSRF-Token": "csrf-create-poi-error",
+      },
       browserRequestOptions({ baseURL: "https://web.example.test", fetch }),
     );
   } catch (error) {

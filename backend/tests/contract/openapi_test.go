@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -210,8 +211,352 @@ func TestOperationIDsAreStable(t *testing.T) {
 		"replacePoiTranslations", "replacePoiMedia", "replacePoiFacilities",
 		"listPoiStatusLog", "listPoiDictionaries", "listPoiEditorReferences", "publishPoi", "offlinePoi",
 		"createPoiImport", "getPoiImport", "listPoiImportRecords", "resolvePoiImportRecord",
+		"login", "activate", "resetPassword", "getAdminSession", "listAdminSessions",
+		"revokeAdminSession", "revokeAllAdminSessions", "changeAdminPassword",
+		"listAdmins", "createAdmin", "getAdmin", "updateAdmin", "replaceAdminRoles",
+		"disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset",
+		"listPermissions", "listRoles", "createRole", "getRole", "updateRole",
+		"replaceRolePermissions", "disableRole", "enableRole",
 	})
 	assertOperationIDs(t, loadContract(t, "public-v1.yaml"), []string{"listPois", "getPoi"})
+}
+
+func TestAdminIAMOperationContract(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	assertOperationIDs(t, admin, []string{
+		"listAdminPois", "createPoi", "getAdminPoi", "updatePoi", "deletePoi",
+		"replacePoiTranslations", "replacePoiMedia", "replacePoiFacilities",
+		"listPoiStatusLog", "listPoiDictionaries", "listPoiEditorReferences", "publishPoi", "offlinePoi",
+		"createPoiImport", "getPoiImport", "listPoiImportRecords", "resolvePoiImportRecord",
+		"login", "activate", "resetPassword", "getAdminSession", "listAdminSessions",
+		"revokeAdminSession", "revokeAllAdminSessions", "changeAdminPassword",
+		"listAdmins", "createAdmin", "getAdmin", "updateAdmin", "replaceAdminRoles",
+		"disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset",
+		"listPermissions", "listRoles", "createRole", "getRole", "updateRole",
+		"replaceRolePermissions", "disableRole", "enableRole",
+	})
+
+	for _, operationID := range []string{"login", "activate", "resetPassword"} {
+		operation := operationByID(t, admin, operationID)
+		if operation.Security == nil || len(*operation.Security) != 0 {
+			t.Fatalf("%s security = %#v, want explicit security: []", operationID, operation.Security)
+		}
+		if operation.Parameters.GetByInAndName("header", "X-CSRF-Token") != nil {
+			t.Fatalf("anonymous %s must not require X-CSRF-Token", operationID)
+		}
+	}
+	for path, item := range admin.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.Security != nil && len(*operation.Security) == 0 {
+				continue
+			}
+			for _, status := range []string{"401", "403"} {
+				if operation.Responses.Value(status) == nil {
+					t.Errorf("%s %s (%s) must declare %s", method, path, operation.OperationID, status)
+				}
+			}
+			if method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE" {
+				if operation.Parameters.GetByInAndName("header", "X-CSRF-Token") == nil {
+					t.Errorf("authenticated unsafe %s %s (%s) must require X-CSRF-Token", method, path, operation.OperationID)
+				}
+			}
+		}
+	}
+	for _, operationID := range []string{"createAdmin", "updateAdmin", "replaceAdminRoles", "disableAdmin", "enableAdmin", "createAdminInvitation", "createAdminPasswordReset", "createRole", "updateRole", "replaceRolePermissions", "disableRole", "enableRole"} {
+		operation := operationByID(t, admin, operationID)
+		if operation.Parameters.GetByInAndName("header", "Idempotency-Key") == nil {
+			t.Errorf("management write %s must require Idempotency-Key", operationID)
+		}
+		for _, status := range []string{"409", "422"} {
+			if operation.Responses.Value(status) == nil {
+				t.Errorf("management write %s must declare %s", operationID, status)
+			}
+		}
+	}
+}
+
+func TestAdminIAMSecretSafeDTOs(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for _, name := range []string{"Password", "CurrentPassword", "NewPassword"} {
+		schema := schemaValue(t, admin, name)
+		if !schema.WriteOnly || schema.MinLength != 15 || schema.MaxLength == nil || *schema.MaxLength != 128 {
+			t.Fatalf("%s must be writeOnly with length 15..128", name)
+		}
+	}
+	for _, operationID := range []string{"login", "changeAdminPassword", "revokeAdminSession", "revokeAllAdminSessions"} {
+		if operationByID(t, admin, operationID).Responses.Value("200") == nil && operationByID(t, admin, operationID).Responses.Value("204") == nil {
+			t.Fatalf("%s lacks success response", operationID)
+		}
+	}
+	for _, operationID := range []string{"login", "changeAdminPassword", "revokeAdminSession", "revokeAllAdminSessions"} {
+		operation := operationByID(t, admin, operationID)
+		response := operation.Responses.Value("200")
+		if response == nil {
+			continue
+		}
+		if response.Value.Headers["Set-Cookie"] == nil {
+			t.Errorf("%s successful response must declare Set-Cookie", operationID)
+		}
+	}
+	if schemaValue(t, admin, "AdminSessionView").Properties["csrfToken"] == nil {
+		t.Fatal("AdminSessionView must expose X-CSRF-Token response field")
+	}
+	assertOneTimeTokensAreSuccessBodyOnly(t, admin)
+	for _, name := range []string{"AdminCredential", "AdminSessionView", "AdminProfile", "Role"} {
+		schema := schemaValue(t, admin, name)
+		for _, forbidden := range []string{"passwordHash", "tokenDigest", "authVersion", "lockReason"} {
+			if schema.Properties[forbidden] != nil {
+				t.Errorf("%s must not expose %s", name, forbidden)
+			}
+		}
+	}
+}
+
+func TestAdminIAMManagementDTOsExposeCompleteV1Fields(t *testing.T) {
+	t.Parallel()
+	admin := loadContract(t, "admin-v1.yaml")
+	assertRequiredFields(t, schemaValue(t, admin, "Role"), []string{"id", "code", "name", "description", "kind", "status", "protected", "version", "permissions"})
+	assertRequiredFields(t, schemaValue(t, admin, "AdminProfile"), []string{"id", "email", "displayName", "status", "locale", "note", "version", "roles", "effectivePermissions"})
+	assertRequiredFields(t, schemaValue(t, admin, "CreateAdminRequest"), []string{"email", "displayName", "roleIds"})
+	assertRequiredFields(t, schemaValue(t, admin, "UpdateAdminRequest"), []string{"displayName", "locale", "note", "version"})
+	assertRequiredFields(t, schemaValue(t, admin, "CreateRoleRequest"), []string{"code", "name", "description", "permissionCodes"})
+	assertRequiredFields(t, schemaValue(t, admin, "UpdateRoleRequest"), []string{"name", "description", "version"})
+
+	adminProfile := schemaValue(t, admin, "AdminProfile")
+	if field := adminProfile.Properties["lastLoginAt"]; field == nil || field.Value == nil || field.Value.Format != "date-time" || slices.Contains(adminProfile.Required, "lastLoginAt") {
+		t.Fatal("AdminProfile.lastLoginAt must be optional date-time")
+	}
+	for schemaName, bound := range map[string]struct {
+		field string
+		max   uint64
+	}{
+		"CreateAdminRequest.note":       {"note", 2000},
+		"UpdateAdminRequest.note":       {"note", 2000},
+		"CreateRoleRequest.description": {"description", 1000},
+		"UpdateRoleRequest.description": {"description", 1000},
+	} {
+		parts := strings.SplitN(schemaName, ".", 2)
+		property := schemaValue(t, admin, parts[0]).Properties[bound.field]
+		if property == nil || property.Value == nil || property.Value.MaxLength == nil || *property.Value.MaxLength != bound.max {
+			t.Fatalf("%s maxLength=%v, want %d", schemaName, property, bound.max)
+		}
+	}
+	if got := schemaValue(t, admin, "CreateAdminRequest").Properties["locale"].Value.Default; got != "zh-CN" {
+		t.Fatalf("CreateAdminRequest.locale default=%v, want zh-CN", got)
+	}
+	if got := schemaValue(t, admin, "CreateAdminRequest").Properties["note"].Value.Default; got != "" {
+		t.Fatalf("CreateAdminRequest.note default=%v, want empty", got)
+	}
+}
+
+func assertRequiredFields(t *testing.T, schema *openapi3.Schema, want []string) {
+	t.Helper()
+	for _, field := range want {
+		if schema.Properties[field] == nil || !slices.Contains(schema.Required, field) {
+			t.Errorf("schema missing required field %q (required=%v)", field, schema.Required)
+		}
+	}
+}
+
+func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
+	t.Helper()
+	tokenResponse := schemaValue(t, contract, "OneTimeTokenResponse")
+	token := tokenResponse.Properties["token"]
+	if token == nil || token.Value == nil || !token.Value.ReadOnly || token.Value.WriteOnly {
+		t.Fatal("OneTimeTokenResponse.token must be readOnly and response-only")
+	}
+	for _, violation := range oneTimeTokenContractViolations(contract) {
+		t.Error(violation)
+	}
+}
+
+func TestAdminIAMBearerScannerRejectsNestedAndNonJSONResponseMutations(t *testing.T) {
+	for _, mutation := range []struct {
+		name   string
+		mutate func(*openapi3.T)
+	}{
+		{"nested unapproved response", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Responses.Value("200").Value.Content["application/json"].Schema = &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{AnyOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{OneOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{Properties: openapi3.Schemas{"items": {Value: &openapi3.Schema{Items: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}}}}}}}}}}}
+		}},
+		{"approved non-json response", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "createAdminPasswordReset")
+			operation.Responses.Value("200").Value.Content["text/plain"] = &openapi3.MediaType{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}
+		}},
+		{"error response media", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "createAdminPasswordReset")
+			operation.Responses.Value("422").Value.Content["application/problem+json"] = &openapi3.MediaType{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}
+		}},
+		{"path item parameter schema", func(contract *openapi3.T) {
+			item := contract.Paths.Value("/api/admin/v1/permissions")
+			item.Parameters = append(item.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "payload", In: openapi3.ParameterInQuery,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{{Value: &openapi3.Schema{Properties: openapi3.Schemas{"value": {Value: &openapi3.Schema{Items: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}}}}},
+			}})
+		}},
+		{"operation parameter content", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "filter", In: openapi3.ParameterInQuery,
+				Content: openapi3.Content{"application/json": &openapi3.MediaType{Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AnyOf: openapi3.SchemaRefs{{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}}}},
+			}})
+		}},
+		{"csrf parameter schema", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "X-CSRF-Token", In: openapi3.ParameterInHeader,
+				Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value},
+			}})
+		}},
+		{"parameter additional properties schema", func(contract *openapi3.T) {
+			operation := operationByID(t, contract, "listPermissions")
+			operation.Parameters = append(operation.Parameters, &openapi3.ParameterRef{Value: &openapi3.Parameter{
+				Name: "metadata", In: openapi3.ParameterInQuery,
+				Schema: &openapi3.SchemaRef{Value: &openapi3.Schema{AdditionalProperties: openapi3.AdditionalProperties{Schema: &openapi3.SchemaRef{Ref: "#/components/schemas/OneTimeTokenResponse", Value: contract.Components.Schemas["OneTimeTokenResponse"].Value}}}},
+			}})
+		}},
+	} {
+		t.Run(mutation.name, func(t *testing.T) {
+			contract := loadContract(t, "admin-v1.yaml")
+			mutation.mutate(contract)
+			if violations := oneTimeTokenContractViolations(contract); len(violations) == 0 {
+				t.Fatal("mutated contract escaped one-time bearer scanner")
+			}
+		})
+	}
+}
+
+func oneTimeTokenContractViolations(contract *openapi3.T) []string {
+	var violations []string
+	tokenSchema := contract.Components.Schemas["OneTimeTokenResponse"].Value
+	for path, item := range contract.Paths.Map() {
+		for _, parameter := range item.Parameters {
+			if parameter.Value == nil {
+				continue
+			}
+			if strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+				violations = append(violations, "path item "+path+" exposes one-time token parameter "+parameter.Value.Name)
+			}
+			if parameterContainsOneTimeTokenSchema(parameter.Value, tokenSchema) {
+				violations = append(violations, "path item "+path+" parameter "+parameter.Value.Name+" exposes OneTimeTokenResponse schema")
+			}
+		}
+		for method, operation := range item.Operations() {
+			approved := operation.OperationID == "createAdmin" || operation.OperationID == "createAdminInvitation" || operation.OperationID == "createAdminPasswordReset"
+			foundApprovedSuccess := false
+			if operation.RequestBody != nil && operation.RequestBody.Value != nil {
+				for contentType, media := range operation.RequestBody.Value.Content {
+					if media != nil && containsOneTimeTokenSchema(media.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+						violations = append(violations, method+" "+path+" exposes OneTimeTokenResponse in request body "+contentType)
+					}
+				}
+			}
+			for _, parameter := range operation.Parameters {
+				if parameter.Value == nil {
+					continue
+				}
+				if strings.Contains(strings.ToLower(parameter.Value.Name), "token") && !strings.EqualFold(parameter.Value.Name, "X-CSRF-Token") {
+					violations = append(violations, method+" "+path+" exposes one-time token parameter "+parameter.Value.Name)
+				}
+				if parameterContainsOneTimeTokenSchema(parameter.Value, tokenSchema) {
+					violations = append(violations, method+" "+path+" parameter "+parameter.Value.Name+" exposes OneTimeTokenResponse schema")
+				}
+			}
+			for status, response := range operation.Responses.Map() {
+				if response == nil || response.Value == nil {
+					continue
+				}
+				for contentType, content := range response.Value.Content {
+					if content == nil || !containsOneTimeTokenSchema(content.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+						continue
+					}
+					allowed := approved && status >= "200" && status < "300" && contentType == "application/json"
+					if !allowed {
+						violations = append(violations, method+" "+path+" exposes one-time token in forbidden "+status+" "+contentType+" response")
+					}
+					if allowed {
+						foundApprovedSuccess = true
+					}
+				}
+			}
+			if approved && !foundApprovedSuccess {
+				violations = append(violations, method+" "+path+" must expose OneTimeTokenResponse in a 2xx JSON body")
+			}
+		}
+	}
+	return violations
+}
+
+func parameterContainsOneTimeTokenSchema(parameter *openapi3.Parameter, tokenSchema *openapi3.Schema) bool {
+	if parameter == nil {
+		return false
+	}
+	if containsOneTimeTokenSchema(parameter.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+		return true
+	}
+	for _, media := range parameter.Content {
+		if media != nil && containsOneTimeTokenSchema(media.Schema, tokenSchema, map[*openapi3.Schema]bool{}) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsOneTimeTokenSchema(schema *openapi3.SchemaRef, tokenSchema *openapi3.Schema, visited map[*openapi3.Schema]bool) bool {
+	if schema == nil {
+		return false
+	}
+	if schema.Ref == "#/components/schemas/OneTimeTokenResponse" {
+		return true
+	}
+	value := schema.Value
+	if value == nil || visited[value] {
+		return false
+	}
+	if value == tokenSchema {
+		return true
+	}
+	visited[value] = true
+	defer delete(visited, value)
+	for _, nested := range []openapi3.SchemaRefs{value.AllOf, value.OneOf, value.AnyOf} {
+		for _, child := range nested {
+			if containsOneTimeTokenSchema(child, tokenSchema, visited) {
+				return true
+			}
+		}
+	}
+	if containsOneTimeTokenSchema(value.Items, tokenSchema, visited) {
+		return true
+	}
+	if containsOneTimeTokenSchema(value.AdditionalProperties.Schema, tokenSchema, visited) {
+		return true
+	}
+	for _, child := range value.Properties {
+		if containsOneTimeTokenSchema(child, tokenSchema, visited) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAdminProtectedOperationsDeclareForbidden(t *testing.T) {
+	t.Parallel()
+
+	admin := loadContract(t, "admin-v1.yaml")
+	for path, item := range admin.Paths.Map() {
+		for method, operation := range item.Operations() {
+			if operation.Security != nil && len(*operation.Security) == 0 {
+				continue
+			}
+			if operation.Responses.Value("403") == nil {
+				t.Errorf("%s %s (%s) must declare 403", method, path, operation.OperationID)
+			}
+		}
+	}
 }
 
 func TestAdminSecurityPaginationAndErrorResponse(t *testing.T) {
@@ -453,8 +798,11 @@ func TestEveryAdminOperationDeclaresSharedInternalErrorResponse(t *testing.T) {
 	for path, item := range admin.Paths.Map() {
 		for method, operation := range item.Operations() {
 			response := operation.Responses.Value("500")
+			if response == nil && operation.Responses.Value("503") != nil {
+				response = operation.Responses.Value("503")
+			}
 			if response == nil {
-				t.Errorf("%s %s (%s) has no 500 response", method, path, operation.OperationID)
+				t.Errorf("%s %s (%s) has no shared 500 or 503 response", method, path, operation.OperationID)
 				continue
 			}
 			if response.Ref != "#/components/responses/ApiError" {
@@ -608,6 +956,19 @@ func assertOperationIDs(t *testing.T, contract *openapi3.T, want []string) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("operation IDs = %v, want %v", got, want)
 	}
+}
+
+func operationByID(t *testing.T, contract *openapi3.T, want string) *openapi3.Operation {
+	t.Helper()
+	for _, item := range contract.Paths.Map() {
+		for _, operation := range item.Operations() {
+			if operation.OperationID == want {
+				return operation
+			}
+		}
+	}
+	t.Fatalf("operation %q is missing", want)
+	return nil
 }
 
 func sortedKeys(values map[string]*openapi3.SchemaRef) []string {

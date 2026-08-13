@@ -1,0 +1,111 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/06-enforce-admin-http-security-and-poi-permissions",
+  "effortId": "admin-iam",
+  "taskId": "06-enforce-admin-http-security-and-poi-permissions",
+  "title": "执行 Admin HTTP 安全与 POI 细权限",
+  "outcome": "completed",
+  "summary": "Independent review fix round 1 reverified fail-closed Session error handling, race-safe clearing 401 responses, signed own-session pagination and integration compilation.",
+  "contextCapsule": {
+    "originalIntent": "Turn Ticket 05 identity applications into a trusted reusable HTTP boundary and replace coarse POI authorization while preserving later production and management assembly tickets.",
+    "deliveredBehavior": [
+      "Only explicit SESSION_INVALID resolution clears Cookie; infrastructure resolution failures are reported and return a sanitized 500 without clearing a potentially valid Cookie.",
+      "Protected current/list/revoke/revoke-all/change-password operations map post-boundary SESSION_INVALID races to generated 401 responses with environment-consistent deletion Cookie headers.",
+      "Own-session listing enforces default/contract limits and uses HMAC-signed last-seen/ID keyset cursors bound to the current administrator; tampered and cross-administrator cursors return a stable 400.",
+      "Cross-package POI integration tests use a local test-only authorizer and compile without restoring a production allow-all seam."
+    ],
+    "keyDecisions": [
+      {
+        "decision": "Separate explicit invalid-Session failures from unexpected resolution failures at the HTTP boundary.",
+        "reason": "Infrastructure availability must not destroy a valid client credential or masquerade as authentication failure.",
+        "alternativesConsidered": ["Map every Resolve error to 401", "Expose raw storage errors"]
+      },
+      {
+        "decision": "Add a dedicated SessionApiError response with optional Set-Cookie header.",
+        "reason": "Generated strict response visitors need a contract-defined way to clear Cookie after a post-boundary revocation race.",
+        "alternativesConsidered": ["Return raw HTTP response outside the generated visitor", "Leave the stale Cookie"]
+      },
+      {
+        "decision": "Use a dedicated signed Session cursor codec bound to AdminID.",
+        "reason": "The pre-existing content cursors are unsigned and cannot safely isolate administrator Session collections.",
+        "alternativesConsidered": ["Reuse unsigned generic content cursor", "Return every Session"]
+      }
+    ],
+    "invariants": [
+      "Session, CSRF, one-time bearers, passwords and raw attacker-controlled header values never enter logs, observers, errors or generated URLs.",
+      "Infrastructure Session-resolution failures never clear Cookie; only explicit SESSION_INVALID does.",
+      "Session cursors are authenticated, canonical and bound to one administrator while pagination remains stable if the boundary Session is revoked between pages.",
+      "Production API bootstrap and identity management strict handlers remain unwired."
+    ],
+    "futureChangeGuidance": [
+      "Ticket 07 should inject the same narrow Session cursor key/config seam when it constructs identity management transport dependencies.",
+      "Ticket 08 should load the Session cursor signing key with Cookie/CSRF secrets and install the real HTTP boundary/strict handler in production assembly.",
+      "Future generated 401 responses that can invalidate the browser Session should reuse SessionApiError rather than bypassing strict visitors."
+    ],
+    "unresolved": [
+      "Production secret/config loading and Router assembly remain Ticket 08.",
+      "Administrator/RBAC management handlers, adminctl and reconciliation remain Ticket 07."
+    ]
+  },
+  "requirementResults": [
+    {"requirementId": "REQ-001", "status": "satisfied", "summary": "HTTP security retains exact Cookie/source policies and now distinguishes storage failures from invalid Session credentials.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-002", "status": "satisfied", "summary": "Canonical resolution and post-boundary invalidation races consistently produce clearing 401 while unexpected failures produce reported sanitized 500 without Cookie deletion.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-003", "status": "satisfied", "summary": "Authentication JSON and POI import body boundaries remain unchanged and pass the full fresh race suite.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-004", "status": "satisfied", "summary": "Authentication/session strict operations now include generated clearing 401 visitors and signed own-session cursor pagination.", "evidenceRefs": ["EVID-001"]},
+    {"requirementId": "REQ-005", "status": "satisfied", "summary": "Four POI permissions remain production-only-authorized and the integration package compiles using a local test-only fake.", "evidenceRefs": ["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId": "AC-001", "status": "passed", "summary": "Fresh HTTP security and Router race tests passed, including invalid-Session versus infrastructure classification.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-002", "status": "passed", "summary": "Focused strict-handler race tests passed, including generated clearing 401 visitors and signed Session pagination.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-003", "status": "passed", "summary": "Focused permission/security/unavailable tests passed and the integration package compiles without production allow-all.", "evidenceRefs": ["EVID-001"]},
+    {"acceptanceId": "AC-004", "status": "passed", "summary": "Fresh three-package race, integration compile, api-check, vet, secret/bypass scan and whitespace gates passed.", "evidenceRefs": ["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path": "contracts/openapi/admin-v1.yaml", "changeType": "modified", "purpose": "Declare invalid-cursor 400 and generated clearing Session 401 headers.", "symbols": ["SessionApiError"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/gen/adminapi/admin.gen.go", "changeType": "modified", "purpose": "Generated Go strict types/visitors for SessionApiError and list 400.", "symbols": ["SessionApiErrorApplicationProblemPlusJSONResponse", "ListAdminSessions400ApplicationProblemPlusJSONResponse"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/gen/adminapi/spec.gen.go", "changeType": "modified", "purpose": "Regenerated embedded Admin OpenAPI document.", "symbols": [], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/identity/httpsecurity/security.go", "changeType": "modified", "purpose": "Classify only explicit SESSION_INVALID as an invalid credential and preserve unexpected causes.", "symbols": ["FailureInternal", "Failure.Unwrap"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/transport/http/openapi/router.go", "changeType": "modified", "purpose": "Report unexpected boundary failures and return sanitized 500 without deleting Cookie.", "symbols": ["requireAdminSecurity"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/transport/http/openapi/router_test.go", "changeType": "modified", "purpose": "Prove Session-invalid 401/clear versus storage 500/report/no-clear behavior at real Router boundary.", "symbols": ["TestAdminRouterDistinguishesInvalidSessionFromUnexpectedResolveFailure"], "requirementIds": ["REQ-001", "REQ-002"]},
+      {"path": "backend/internal/transport/http/adminapi/identity_auth_handler.go", "changeType": "modified", "purpose": "Centralize clearing Session 401 mappings and apply signed keyset pagination.", "symbols": ["IdentityAuthHandler.sessionInvalid", "sessionCursorStart"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/transport/http/adminapi/identity_auth_handler_test.go", "changeType": "modified", "purpose": "Prove real generated visitor headers, Session-invalid races, page boundaries and invalid/cross-admin cursors.", "symbols": ["TestIdentityAuthHandlerMapsProtectedSessionRaceToClearing401Visitors", "TestIdentityAuthHandlerPaginatesOwnSessionsWithBoundSignedCursor"], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "backend/internal/transport/http/adminapi/session_cursor.go", "changeType": "added", "purpose": "HMAC-signed AdminID-bound Session keyset cursor codec.", "symbols": ["SessionCursorCodec", "NewSessionCursorCodec"], "requirementIds": ["REQ-004"]},
+      {"path": "backend/tests/integration/poi_end_to_end_test.go", "changeType": "modified", "purpose": "Keep cross-package integration compilation on a local test-only POI authorizer.", "symbols": ["e2eAdminAuthorizer"], "requirementIds": ["REQ-005"]},
+      {"path": "packages/api-client/src/generated/admin/index.ts", "changeType": "modified", "purpose": "Generated TypeScript responses for SessionApiError and list 400.", "symbols": [], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "packages/api-client/src/generated/admin/model/index.ts", "changeType": "modified", "purpose": "Export generated SessionApiError response model.", "symbols": [], "requirementIds": ["REQ-002", "REQ-004"]},
+      {"path": "packages/api-client/src/generated/admin/model/sessionApiErrorResponse.ts", "changeType": "added", "purpose": "Generated TypeScript model for SessionApiError response body.", "symbols": ["SessionApiErrorResponse"], "requirementIds": ["REQ-002", "REQ-004"]}
+    ],
+    "commits": [
+      {"sha": "5bfb3d75daf395b00d49b0a9f1fc0d4a956cd67f", "subject": "fix(identity): harden admin session transport", "role": "implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id": "CHECK-001", "name": "HTTP security and pre-decode Router race", "command": "cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi", "status": "passed", "exitCode": 0, "actual": "Both packages passed under race after review fixes in 3.448s and 4.628s.", "acceptanceIds": ["AC-001"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-002", "name": "Identity strict-handler race", "command": "cd backend && go test -count=1 -race ./internal/transport/http/adminapi -run 'Test.*(Identity|Login|Session|Activate|Reset|Password)'", "status": "passed", "exitCode": 0, "actual": "Focused identity strict-handler, clearing 401 and signed Session pagination tests passed under race in 4.417s.", "acceptanceIds": ["AC-002"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-003", "name": "Authorization and unavailable-handler race", "command": "cd backend && go test -count=1 -race ./internal/transport/http/openapi ./internal/transport/http/adminapi -run 'Test.*(Permission|Authorization|Security|Unavailable)'", "status": "passed", "exitCode": 0, "actual": "Both focused authorization packages passed under race after review fixes in 1.423s and 1.408s.", "acceptanceIds": ["AC-003"], "evidenceRefs": ["EVID-001"]},
+      {"id": "CHECK-004", "name": "Fresh race, generated-contract and whitespace gates", "command": "(cd backend && go test -count=1 -race ./internal/identity/httpsecurity ./internal/transport/http/openapi ./internal/transport/http/adminapi) && make api-check && git diff --check", "status": "passed", "exitCode": 0, "actual": "All three fresh race packages passed (2.522s, 3.562s and 29.844s); api-check and whitespace passed. Integration compile passed in 2.050s; focused vet and secret/bypass scans also passed.", "acceptanceIds": ["AC-004"], "evidenceRefs": ["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id": "RISK-001", "description": "The reusable security and strict handlers, including the Session cursor key, are not yet reachable from production bootstrap.", "severity": "medium", "mitigation": "Ticket 08 owns validated production config/secrets and final assembly; the existing production path remains fail-closed."},
+    {"id": "RISK-002", "description": "Identity management operations intentionally still return IDENTITY_UNAVAILABLE.", "severity": "low", "mitigation": "Ticket 07 implements management handlers before Ticket 08 exposes the complete IAM assembly."}
+  ],
+  "followUps": [
+    {"id": "FOLLOW-001", "description": "Implement administrator/RBAC management, adminctl, audit and reconciliation.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/07-implement-admin-rbac-operations-and-controls.md"},
+    {"id": "FOLLOW-002", "description": "Wire validated production identity HTTP assembly, including Session cursor signing key, and end-to-end verification.", "disposition": "required", "sourceRef": ".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md"}
+  ],
+  "evidence": [
+    {"id": "EVID-001", "type": "git-commit", "ref": "git:5bfb3d75daf395b00d49b0a9f1fc0d4a956cd67f", "summary": "Independent review fix round 1 and committed regression tests; fresh validation commands are recorded here.", "redacted": false}
+  ],
+  "provenance": {
+    "baseCommit": "337251c557c2c293a8d7f55ef089e014f06c0f49",
+    "implementationHead": "5bfb3d75daf395b00d49b0a9f1fc0d4a956cd67f",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-12T13:45:00Z"
+  }
+}

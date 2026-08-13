@@ -285,6 +285,9 @@ func performAdminRequest(t *testing.T, server http.Handler, method, target, body
 	if idempotent {
 		request.Header.Set("Idempotency-Key", requestID)
 	}
+	if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete {
+		request.Header.Set("X-CSRF-Token", strings.Repeat("c", 32))
+	}
 	response := httptest.NewRecorder()
 	server.ServeHTTP(response, request)
 	return response

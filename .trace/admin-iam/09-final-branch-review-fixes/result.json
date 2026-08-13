@@ -1,0 +1,132 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/09-final-branch-review-fixes",
+  "effortId": "admin-iam",
+  "taskId": "09-final-branch-review-fixes",
+  "title": "Admin IAM 最终分支审查修复",
+  "outcome": "completed",
+  "summary": "All seven accepted final-review findings are repaired with complete no-FK reconciliation, strict Argon2 dominance, transport-aware cookies, complete Admin/Role DTO writes, active-only catalog parity, consistent lifecycle records and one shared signed-cursor core; all release gates pass.",
+  "contextCapsule": {
+    "originalIntent": "Repair the seven accepted final whole-branch review findings at exact base a16215c without reducing scope, adding foreign keys or changing the fixed 17 management operations.",
+    "deliveredBehavior": [
+      "Report-only reconciliation now covers every approved identity reference family, counts bad source rows once and compares only active database permissions with the active code catalog.",
+      "Argon2 rewrites only strictly dominated weak hashes; stronger and incomparable hashes remain valid without rewrite.",
+      "Cookie policy combines environment and transport, giving local HTTPS Secure __Host- cookies while retaining explicitly local HTTP development/test support.",
+      "Complete Role and AdminProfile fields flow through OpenAPI, generated Go/TypeScript, validation, application, PostgreSQL, audit, idempotency and HTTP E2E paths.",
+      "Management and Session cursors share a private canonical signed-envelope core with distinct HMAC domains and retained domain validation/errors.",
+      "Ticket 03/04 and Task 6/7 lifecycle records are consistent, and the management API remains exactly 17 operations with no deletion or anonymization API."
+    ],
+    "keyDecisions": [
+      {"decision":"Detect dangling references with report-only source-row queries instead of foreign keys or automatic repair.","reason":"The schema intentionally avoids foreign keys and operations require explicit reviewed repair; source-row counts avoid double-counting one corrupt record.","alternativesConsidered":["Add foreign keys","Repair rows automatically","Count each broken column separately"]},
+      {"decision":"Compute effective permissions from active roles and active permission metadata, with system administrator implicitly receiving the whole active catalog.","reason":"This preserves retired history and rejects disabled, retired and illegally delegated system-only grants while matching the authorization domain.","alternativesConsidered":["Return raw role_permissions","Expose retired permissions","Persist materialized effective permissions"]},
+      {"decision":"Share only the private cursor envelope protocol, not payload or public errors.","reason":"Canonical encoding and HMAC verification are one deep seam while collection/principal/time/UUID rules remain owned by each codec.","alternativesConsidered":["Keep duplicated cryptography","Merge all cursor payloads into one generic schema","Expose a public cursor package"]}
+    ],
+    "invariants": [
+      "Identity migrations contain no foreign keys or cascade syntax.",
+      "The Admin management contract exposes exactly 17 operations and no delete or anonymize endpoint.",
+      "Draft/publication, Host, Origin, CSRF, body-size, permission, idempotency, audit and final-system-administrator controls remain enforced.",
+      "AdminProfile does not expose auth_version, locked reason or secret material.",
+      "Retired permission rows remain durable history and do not alone cause catalog drift."
+    ],
+    "futureChangeGuidance": [
+      "Add every new identity identifier-bearing column to report-only reconciliation and a distinct real PostgreSQL dangling fixture.",
+      "Evolve Admin/Role fields contract-first, regenerate both Go and TypeScript, and extend replay/conflict/audit/E2E evidence together.",
+      "Keep new signed cursors on the private envelope with a unique domain string while retaining domain-specific payload validation.",
+      "Do not broaden locale validation beyond trim and bounded length without an approved product/database contract change."
+    ],
+    "unresolved": []
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"All approved identity references have report-only real PostgreSQL fixtures and no foreign keys were introduced.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Argon2 needsRehash uses strict component-wise dominance and authentication rewrites only the weak case.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"Cookie environment and transport jointly select exact Secure __Host- or local HTTP attributes with fail-closed invalid combinations.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"Complete approved AdminProfile and Role fields traverse the full contract, write, replay, audit and HTTP stack while operation count stays 17.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"Catalog drift ignores retired history but detects required retirement, active field mutation and extra active permissions.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-006","status":"satisfied","summary":"Ticket/map and ignored SDD lifecycle records now consistently show completed prior and current work.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-007","status":"satisfied","summary":"Both cursor codecs use one canonical HMAC envelope with separate domains, payload rules and errors.","evidenceRefs":["EVID-001"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Focused real PostgreSQL reconciliation/catalog race tests passed, including every reference and active-only parity case.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Argon2/Cookie/bootstrap focused race tests passed ten repeated runs.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"API/SQLC generation and focused application/PostgreSQL/adminapi race tests passed with complete DTOs and shared cursor core.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"Ticket 03/04, Task 6/7 and whitespace lifecycle inspection passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"No-FK, database, exact IAM E2E/security race, fresh full backend and Nginx gates all exited zero.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/gen/adminapi/admin.gen.go","changeType":"modified","purpose":"Regenerate complete Admin and Role Go transport types.","symbols":["AdminProfile","Role"],"requirementIds":["REQ-004"]},
+      {"path":"backend/gen/adminapi/spec.gen.go","changeType":"modified","purpose":"Regenerate the bundled Admin OpenAPI contract.","symbols":["SwaggerSpec"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/bootstrap/admin_config.go","changeType":"modified","purpose":"Pass parsed origin transport into Cookie policy construction.","symbols":["LoadAdminConfig"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/bootstrap/admin_config_test.go","changeType":"modified","purpose":"Prove HTTPS loopback and environment/transport configuration behavior.","symbols":["TestLoadAdminConfigUsesSecureHostCookieForLocalHTTPS"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/app/administration.go","changeType":"modified","purpose":"Carry, normalize and validate complete Admin and Role write fields and digests.","symbols":["AdminView","CreateAdmin","UpdateAdmin","CreateRole","UpdateRole"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/app/administration_test.go","changeType":"modified","purpose":"Test complete write normalization and bounded validation.","symbols":["TestAdministrationNormalizesAndValidatesCompleteAdminAndRoleWrites"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/app/authentication_test.go","changeType":"modified","purpose":"Prove non-weak credentials are not rewritten.","symbols":["TestLoginDoesNotRewritePasswordWhenRehashIsNotRequested"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/app/reconciliation.go","changeType":"modified","purpose":"Register controlled findings for all approved reference families.","symbols":["ControlledFindingKinds"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/httpsecurity/cookie.go","changeType":"modified","purpose":"Select exact Cookie attributes from typed environment and transport.","symbols":["Transport","NewCookiePolicy"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/httpsecurity/cookie_test.go","changeType":"modified","purpose":"Test exact set/clear headers and fail-closed combinations.","symbols":["TestCookiePolicyUsesExactEnvironmentAttributes"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/httpsecurity/security_test.go","changeType":"modified","purpose":"Adapt security fixtures to explicit Cookie transport.","symbols":["securityFixture"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/password/argon2id.go","changeType":"modified","purpose":"Use strict component-wise Argon2 parameter dominance for rehash.","symbols":["strictlyDominated","Verify"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/password/argon2id_test.go","changeType":"modified","purpose":"Cover equal, weaker, stronger and incomparable Argon2 parameters.","symbols":["TestHasherRehashUsesStrictParameterDominance"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/postgres/administration_store.go","changeType":"modified","purpose":"Persist locale/note through create and update transactions.","symbols":["CreateAdmin","MutateAdmin"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/postgres/administration_store_test.go","changeType":"modified","purpose":"Prove full DTO replay/conflict/audit/login/effective-permission behavior in real PostgreSQL.","symbols":["TestAdministrationCompleteAdminAndRoleViewsRoundTripThroughReplayAuditAndEffectivePermissions"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/postgres/bootstrap_store.go","changeType":"modified","purpose":"Validate bootstrap permission parity against active database permissions only.","symbols":["validateBootstrapCatalog"],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/identity/postgres/management_helpers.go","changeType":"modified","purpose":"Load full Admin views and derive sorted effective active permissions.","symbols":["loadAdminView","effectiveAdminPermissions"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store.go","changeType":"modified","purpose":"Scan all approved dangling references and active-only permission drift.","symbols":["FindingCounts"],"requirementIds":["REQ-001","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store_test.go","changeType":"modified","purpose":"Exercise each reference family, report-only behavior and retired catalog history in real PostgreSQL.","symbols":["TestReconciliationReportsEveryIdentityReferenceFamilyWithoutRepair","TestReconciliationPermissionCatalogParityIgnoresRetiredHistory"],"requirementIds":["REQ-001","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/store_test.go","changeType":"modified","purpose":"Make direct Admin database fixtures explicit about locale and note.","symbols":["seedAdmin"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_auth_handler_test.go","changeType":"modified","purpose":"Adapt auth transport tests to explicit Cookie transport while retaining cursor mapping coverage.","symbols":["newIdentityAuthFixture"],"requirementIds":["REQ-003","REQ-007"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler.go","changeType":"modified","purpose":"Map complete Admin/Role request and response fields.","symbols":["CreateAdmin","UpdateAdmin","CreateRole","UpdateRole","adminProfile","roleProfile"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler_test.go","changeType":"modified","purpose":"Test complete DTO mapping and management cursor behavior.","symbols":["TestIdentityManagementMapsCompleteAdminAndRoleDTOs"],"requirementIds":["REQ-004","REQ-007"]},
+      {"path":"backend/internal/transport/http/adminapi/management_cursor.go","changeType":"modified","purpose":"Delegate canonical signing protocol to the shared private envelope.","symbols":["ManagementCursorCodec"],"requirementIds":["REQ-007"]},
+      {"path":"backend/internal/transport/http/adminapi/permission_test.go","changeType":"modified","purpose":"Adapt permission fixtures to explicit Cookie transport.","symbols":["managementPermissionFixture"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/transport/http/adminapi/session_cursor.go","changeType":"modified","purpose":"Delegate Session cursor signing protocol to the shared private envelope.","symbols":["SessionCursorCodec"],"requirementIds":["REQ-007"]},
+      {"path":"backend/internal/transport/http/adminapi/signed_cursor.go","changeType":"added","purpose":"Provide one private canonical two-segment Base64URL HMAC envelope.","symbols":["signedCursorEnvelope","decodeCanonicalRawURL"],"requirementIds":["REQ-007"]},
+      {"path":"backend/internal/transport/http/adminapi/signed_cursor_test.go","changeType":"added","purpose":"Prove segment, padding, alias, domain and cross-codec rejection plus legal round trips.","symbols":["TestSignedCursorEnvelopeAcceptsOnlyCanonicalTwoSegmentTokens","TestSignedCursorCodecsRejectCrossCodecReplay"],"requirementIds":["REQ-007"]},
+      {"path":"backend/internal/transport/http/openapi/router_test.go","changeType":"modified","purpose":"Adapt OpenAPI boundary fixtures to explicit Cookie transport.","symbols":["TestAdminSecurityBoundary"],"requirementIds":["REQ-003"]},
+      {"path":"backend/tests/contract/openapi_test.go","changeType":"modified","purpose":"Lock complete DTO required fields, limits and fixed operation scope.","symbols":["TestAdminIAMManagementDTOsExposeCompleteV1Fields"],"requirementIds":["REQ-004"]},
+      {"path":"backend/tests/integration/admin_identity_end_to_end_test.go","changeType":"modified","purpose":"Prove Secure HTTPS loopback Cookie and full Admin/Role DTO behavior through HTTP.","symbols":["TestAdminIdentityEndToEnd","TestAdminIdentitySecurity"],"requirementIds":["REQ-003","REQ-004"]},
+      {"path":"backend/tests/integration/migrations_test.go","changeType":"modified","purpose":"Make direct Admin migration fixture explicit about required profile defaults.","symbols":["TestMigrations"],"requirementIds":["REQ-004"]},
+      {"path":"contracts/openapi/admin-v1.yaml","changeType":"modified","purpose":"Define complete approved AdminProfile and Role request/response schemas.","symbols":["AdminProfile","Role","CreateAdminRequest","UpdateAdminRequest","CreateRoleRequest","UpdateRoleRequest"],"requirementIds":["REQ-004"]},
+      {"path":"docs/runbooks/admin-iam.md","changeType":"modified","purpose":"Document local HTTP/HTTPS Cookie behavior and expanded report-only reconciliation semantics.","symbols":["Secret 与来源","撤销、对账与限流"],"requirementIds":["REQ-001","REQ-003","REQ-005"]},
+      {"path":"packages/api-client/src/generated/admin/model/adminProfile.ts","changeType":"modified","purpose":"Generate complete TypeScript AdminProfile.","symbols":["AdminProfile"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/adminProfileStatus.ts","changeType":"added","purpose":"Generate Admin profile status enum.","symbols":["AdminProfileStatus"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/createAdminRequest.ts","changeType":"modified","purpose":"Generate create Admin locale/note defaults.","symbols":["CreateAdminRequest"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/createRoleRequest.ts","changeType":"modified","purpose":"Generate required Role description input.","symbols":["CreateRoleRequest"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/index.ts","changeType":"modified","purpose":"Export generated Admin/Role enum models.","symbols":["AdminProfileStatus","RoleKind","RoleStatus"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/role.ts","changeType":"modified","purpose":"Generate complete TypeScript Role model.","symbols":["Role"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/roleKind.ts","changeType":"added","purpose":"Generate Role kind enum.","symbols":["RoleKind"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/roleStatus.ts","changeType":"added","purpose":"Generate Role status enum.","symbols":["RoleStatus"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/updateAdminRequest.ts","changeType":"modified","purpose":"Generate required Admin locale/note update fields.","symbols":["UpdateAdminRequest"],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/model/updateRoleRequest.ts","changeType":"modified","purpose":"Generate required Role description update field.","symbols":["UpdateRoleRequest"],"requirementIds":["REQ-004"]}
+    ],
+    "commits": [
+      {"sha":"67237465635d00c6d5c1198b3623c4277e30b5d3","subject":"fix(identity): resolve final Admin IAM review findings","role":"implementation"}
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {"id":"CHECK-001","name":"Focused reconciliation and catalog race","command":"cd backend && go test -count=1 -race ./internal/identity/postgres -run 'Test.*(Reconciliation|Reference|PermissionCatalog)'","status":"passed","exitCode":0,"actual":"Real PostgreSQL reference/catalog fixtures passed; expanded focused PostgreSQL race including complete DTO behavior passed in 50.773s.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-002","name":"Repeated password and Cookie policy race","command":"cd backend && go test -count=10 -race ./internal/identity/password ./internal/identity/httpsecurity ./internal/bootstrap -run 'Test.*(Argon2|Rehash|Cookie|AdminConfig|Origin)'","status":"passed","exitCode":0,"actual":"Password 48.529s, HTTP security 2.275s and bootstrap 1.801s all passed ten race runs.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-003","name":"Contract, generation and focused Admin paths","command":"make api-check && make sqlc-check && cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres ./internal/transport/http/adminapi -run 'Test.*(Admin|Role|Permission|Cursor|Rehash|Management)'","status":"passed","exitCode":0,"actual":"Go/TypeScript generation had no drift; SQLC compiled; focused app/adminapi and real PostgreSQL race paths passed.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-004","name":"Complete production release gates","command":"make check-no-foreign-keys && make db-test && cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","status":"passed","exitCode":0,"actual":"Every component exited zero: exact IAM E2E/security race 67.193s; fresh backend generation/no-FK/DB/format/vet/full race/build with identity/postgres 321.119s and integration 112.465s; Nginx contract 3.029s plus successful nginx -t; final whitespace check clean.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
+      {"id":"CHECK-005","name":"Lifecycle and whitespace integrity","command":"git diff --check","status":"passed","exitCode":0,"actual":"No whitespace errors; Ticket 03/04 map status and ignored Task 6/7 ledger records are consistent.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]}
+    ]
+  },
+  "risks": [
+    {"id":"RISK-001","description":"No-FK reference integrity remains eventually detected rather than synchronously enforced for unforeseen manual writes.","severity":"low","mitigation":"Production writes validate targets transactionally and hourly report-only reconciliation now covers every approved identity reference family."},
+    {"id":"RISK-002","description":"Effective permission reads add an active permission catalog query per Admin view.","severity":"low","mitigation":"V1 management pages are bounded, catalog size is small, and readiness enforces exact active catalog parity; optimize only with measured evidence."}
+  ],
+  "followUps": [],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:67237465635d00c6d5c1198b3623c4277e30b5d3","summary":"All seven final-review repairs, generated contracts, real PostgreSQL/HTTP evidence and runbook updates.","redacted":false}
+  ],
+  "provenance": {
+    "baseCommit": "a16215c9e7cf997af97fa8c1a09cf4d3c09b658d",
+    "implementationHead": "67237465635d00c6d5c1198b3623c4277e30b5d3",
+    "generatedBy": "Codex",
+    "completedAt": "2026-08-13T00:20:00Z"
+  }
+}

@@ -1,0 +1,221 @@
+{
+  "$schema": "https://travel-china.local/schemas/trace-result-1.0.0.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/02-plan-admin-iam-and-rbac",
+  "effortId": "admin-iam",
+  "taskId": "02-plan-admin-iam-and-rbac",
+  "title": "规划 Admin IAM 与可管理 RBAC 实施",
+  "outcome": "completed",
+  "summary": "已把获批 Admin IAM 设计转换为逐文件、逐接口、逐测试的详细计划，并登记六个按依赖执行的实施 ticket。",
+  "contextCapsule": {
+    "originalIntent": "把跨 OpenAPI、数据库、安全、HTTP、命令、Worker 和生产装配的 IAM 设计拆成短闭环实施任务，避免不可编译或绕过默认拒绝的中间状态。",
+    "deliveredBehavior": [
+      "实施计划按契约、schema/安全原语、PostgreSQL认证/Session、HTTP安全/POI权限、管理员RBAC/运维、生产装配/端到端六个阶段展开。",
+      "Ticket 03–08 已登记为独立、串行依赖、可单独 claim 的实施任务，每个都有范围、非范围和验收。",
+      "计划为每个阶段列出真实仓库路径、模块接口、RED/GREEN 命令、提交与 trace 关闭边界。",
+      "计划明确在 OpenAPI 扩张时使用分类 fail-closed strict handler，并从第一步让 Router 按 operation security 区分匿名和受保护请求。",
+      "计划没有修改 Go 运行时、OpenAPI、migration、生成代码或生产配置。"
+    ],
+    "keyDecisions": [
+      {
+        "decision": "先稳定完整 IAM HTTP 契约，并用两个分类 unavailable strict handler 保持生成接口可编译。",
+        "reason": "新增 OpenAPI operation 会立即扩张现有 StrictServerInterface；分类 fallback 可让后续认证与管理实现分别替换，且没有临时成功路径。",
+        "alternativesConsidered": ["一次性同时实现全部 IAM handler", "手改生成接口", "用 501 临时响应"]
+      },
+      {
+        "decision": "Router 从同一 OpenAPI document 读取 effective security，不维护匿名 path 白名单。",
+        "reason": "login/activate/reset 必须匿名可达，而其他 operation 必须默认拒绝；第二份白名单容易和契约漂移。",
+        "alternativesConsidered": ["继续全局无条件鉴权", "按 URL 字符串硬编码匿名端点"]
+      },
+      {
+        "decision": "AdminConfig 独立于共享 Config，只由 API 入口加载。",
+        "reason": "Worker 和 migrate 共用当前 LoadConfig，不应因为 API 的 IAM Secret 而获得无关依赖。",
+        "alternativesConsidered": ["把 Admin Secret 加为共享 Config 必填项", "让 Worker 和 migrate 读取未使用的 Secret"]
+      },
+      {
+        "decision": "六个实施 ticket 严格串行，只有最后一个 ticket 宣称生产可上线。",
+        "reason": "每个中间阶段都保持安全但能力不完整，串行边界使生成、数据、HTTP 和运维依赖可验证。",
+        "alternativesConsidered": ["单一超大实现 ticket", "并行修改共享 Handler、schema 和 bootstrap"]
+      }
+    ],
+    "invariants": [
+      "OpenAPI 是 HTTP 契约唯一来源，生成目录禁止手改。",
+      "所有 identity 表与关系不使用外键、REFERENCES 或级联删除。",
+      "受保护 Admin operation 在 identity 未装配或失效时默认拒绝。",
+      "密码、Session、CSRF、邀请和重置秘密不得进入日志、审计、指标、trace 或 URL。",
+      "系统管理员角色隐式拥有全部 active 权限，且并发写不能移除最后一个有效持有人。",
+      "Admin 页面与普通用户身份不进入本后端 effort。"
+    ],
+    "futureChangeGuidance": [
+      "从 Ticket 03 开始按地图顺序执行；claim 前创建与验证对应 trace。",
+      "每个 ticket 按计划先确认 focused RED，再实现 GREEN，并用独立实现/关闭提交封存。",
+      "Ticket 03–07 的安全中间态不能被描述为生产 IAM 完成；生产声明只属于 Ticket 08。",
+      "如果实现需要改变获批设计或跨 ticket 范围，先把当前 trace 设为 needs-input 并重新取得批准。"
+    ],
+    "unresolved": [
+      "Ticket 03–08 的 OpenAPI、migration、Go 实现、生成代码、CLI、生产装配和端到端尚未执行。",
+      "Admin 登录、管理员和角色管理页面仍需另开前端 effort。"
+    ]
+  },
+  "requirementResults": [
+    {
+      "requirementId": "REQ-001",
+      "status": "satisfied",
+      "summary": "六个 ticket 均记录真实文件、接口、RED/GREEN 命令与提交边界。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-002",
+      "status": "satisfied",
+      "summary": "计划明确处理生成接口扩张、operation security、默认拒绝、无外键、CSRF/Origin 和秘密不泄漏。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "requirementId": "REQ-003",
+      "status": "satisfied",
+      "summary": "活动地图已登记六个具有串行依赖和明确非范围的实施 ticket。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    }
+  ],
+  "acceptanceResults": [
+    {
+      "acceptanceId": "AC-001",
+      "status": "passed",
+      "summary": "605 行实施计划占位扫描无匹配，路径、接口和命令经当前仓库核对。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-002",
+      "status": "passed",
+      "summary": "issues 目录精确包含 Ticket 03–08 六个实施 ticket，地图依赖为 02→03→04→05→06→07→08。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    },
+    {
+      "acceptanceId": "AC-003",
+      "status": "passed",
+      "summary": "设计、计划、活动规格、地图、ticket 和 planning trace 互相可定位且 validator 通过。",
+      "evidenceRefs": ["EVID-001", "EVID-002"]
+    }
+  ],
+  "changes": {
+    "files": [
+      {
+        "path": "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md",
+        "changeType": "added",
+        "purpose": "记录六阶段 Admin IAM 后端详细实施计划。",
+        "symbols": ["全局执行约束", "计划中的模块接口", "Ticket 03–08", "完成定义"],
+        "requirementIds": ["REQ-001", "REQ-002", "REQ-003"]
+      },
+      {
+        "path": "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+        "changeType": "modified",
+        "purpose": "记录用户书面复核已经通过。",
+        "symbols": ["状态：书面复核通过"],
+        "requirementIds": ["REQ-001"]
+      }
+    ],
+    "commits": [
+      {
+        "sha": "fc7a15d64ba784d0877a70a68cab053785a03ad1",
+        "subject": "docs(identity): plan admin IAM implementation",
+        "role": "implementation"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "CHECK-001",
+        "name": "计划占位扫描",
+        "command": "rg -n 'TBD|TODO|待定|待确认|placeholder' docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "封装检查确认 rg 无匹配；计划不存在占位或未决接口。",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-002",
+        "name": "六个实施 ticket 数量检查",
+        "command": "test $(find .scratch/admin-iam/issues -maxdepth 1 -name '0[3-8]-*.md' | wc -l | tr -d ' ') -eq 6",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "命令退出 0，Ticket 03–08 精确为六个。",
+        "acceptanceIds": ["AC-002"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-003",
+        "name": "规划 trace validation",
+        "command": "python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/02-plan-admin-iam-and-rbac --repo-root .",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "validator returned OK admin-iam/02-plan-admin-iam-and-rbac before close.",
+        "acceptanceIds": ["AC-003"],
+        "evidenceRefs": ["EVID-002"]
+      },
+      {
+        "id": "CHECK-004",
+        "name": "规划文档格式与 diff 检查",
+        "command": "pnpm exec prettier --check <planning-files> && git diff --check",
+        "status": "passed",
+        "exitCode": 0,
+        "actual": "Prettier reported all matched files formatted；git diff --check 无输出。",
+        "acceptanceIds": ["AC-001"],
+        "evidenceRefs": ["EVID-002"]
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "RISK-001",
+      "description": "六个 ticket 均触及共享 Admin Handler/Router 或 identity schema，跨 ticket 并行可能产生生成接口和事务边界冲突。",
+      "severity": "high",
+      "mitigation": "地图规定严格串行依赖，计划为每个中间态提供 fail-closed 编译边界。"
+    },
+    {
+      "id": "RISK-002",
+      "description": "最后系统管理员、Session 撤销与审计的多步骤事务若拆开会产生安全竞态。",
+      "severity": "high",
+      "mitigation": "Ticket 07 统一使用 advisory transaction lock、持锁重查、原子事件/审计写和并发集成测试。"
+    }
+  ],
+  "followUps": [
+    {
+      "id": "FOLLOW-001",
+      "description": "执行 Ticket 03，建立完整 IAM OpenAPI 与默认拒绝 transport seam。",
+      "disposition": "required",
+      "sourceRef": ".scratch/admin-iam/issues/03-establish-admin-iam-contract-and-transport-seams.md"
+    },
+    {
+      "id": "FOLLOW-002",
+      "description": "Ticket 08 完成后另开 Admin 身份页面前端 effort。",
+      "disposition": "recommended",
+      "sourceRef": "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EVID-001",
+      "type": "git-commit",
+      "ref": "git:fc7a15d64ba784d0877a70a68cab053785a03ad1",
+      "summary": "带正确 Task-ID trailer 的规划实现提交。",
+      "redacted": false
+    },
+    {
+      "id": "EVID-002",
+      "type": "inspection",
+      "ref": "inspection:admin-iam-implementation-plan",
+      "summary": "详细计划及同步执行的占位、ticket 数量、格式、diff 和 trace 检查。",
+      "redacted": false
+    }
+  ],
+  "provenance": {
+    "baseCommit": "ab34ecc0870e27bb04643da7e299f4a8e7d3a536",
+    "implementationHead": "fc7a15d64ba784d0877a70a68cab053785a03ad1",
+    "generatedBy": "Codex GPT-5",
+    "completedAt": "2026-08-12T07:30:31Z"
+  }
+}

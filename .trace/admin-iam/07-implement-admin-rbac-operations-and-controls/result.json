@@ -1,0 +1,133 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/result.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-result",
+  "traceId": "admin-iam/07-implement-admin-rbac-operations-and-controls",
+  "effortId": "admin-iam",
+  "taskId": "07-implement-admin-rbac-operations-and-controls",
+  "title": "实现管理员 RBAC 操作与安全控制",
+  "outcome": "completed",
+  "summary": "Review-hardened Ticket 07 with real PostgreSQL proof of exact one-time bearer replay and complete 404 contracts for all administrator/role writes targeting missing resources.",
+  "contextCapsule": {
+    "originalIntent": "Implement administrator/role/permission governance and integrity controls after Ticket 06 without exposing the complete IAM composition before Ticket 08.",
+    "deliveredBehavior": [
+      "Administration exposes administrator, permission and role reads/writes with version, protected-role, assignable-permission and no-FK reference validation.",
+      "Management writes use actor/operation/key HMAC and canonical request digests; identical replay returns the committed snapshot while changed requests conflict without mutation.",
+      "One-time token issuance persists the complete non-secret domain-separated context; activation/reset and exact replay recheck the same immutable binding under row lock and reject altered, expired, used or revoked results.",
+      "Real PostgreSQL application-to-store-to-authentication coverage proves create-admin invitation and password-reset replay return byte-identical exposed bearers and expiries without adding token, event, audit, idempotency or account-state effects; those bearers remain consumable.",
+      "A fixed advisory transaction lock serializes bootstrap and final-system-administrator mutations; real PostgreSQL concurrency tests preserve exactly one bootstrap and at least one effective holder.",
+      "Role mutations lock before optimistic-version comparison; permission/status fanout increments assigned administrators' auth versions and revokes sessions exactly once.",
+      "The strict handler implements all 17 generated management operations with exact permissions, stable cursor/not-found errors and signed cursors bound to principal and collection.",
+      "Every administrator/role write with a target declares and emits 404 IDENTITY_NOT_FOUND through its generated response visitor; token issuance stores map missing targets at the PostgreSQL boundary instead of leaking pgx.ErrNoRows.",
+      "adminctl bootstrap accepts only hidden TTY password input and ADMINCTL_DATABASE_URL; identity.reconcile reports controlled findings hourly through a production observer that logs only finding kind and count."
+    ],
+    "keyDecisions": [
+      {"decision":"Use identity.management_idempotency instead of audit rows for durable replay.","reason":"Audit is immutable evidence, not an exactly-once response store, and token-returning operations require bounded reconstruction metadata.","alternativesConsidered":["Rerun commands on replay","Overload platform.audit_log","Persist bearer plaintext"]},
+      {"decision":"Bind token reconstruction context to purpose, actor, target, operation and both digests.","reason":"Stable domain separation permits exact replay without persisting bearer or MAC plaintext.","alternativesConsidered":["Store reversible ciphertext","Issue a new token on replay"]},
+      {"decision":"Persist the full bounded issuance context on each one-time-token row and recheck it under lock.","reason":"The authentication consumer cannot reconstruct management issuance inputs, while an opaque persisted context is non-secret and preserves the stronger binding.","alternativesConsidered":["Fall back to AdminID-only verification","Store bearer or MAC material"]},
+      {"decision":"Keep production Admin API assembly unwired and add only explicit handler injection.","reason":"Ticket 08 owns validated configuration, secrets and end-to-end production composition.","alternativesConsidered":["Restore allow-all","Wire partial production dependencies"]}
+    ],
+    "invariants": [
+      "No database foreign keys or cascade syntax; every authority-bearing reference is validated in the owning transaction.",
+      "Raw passwords, PHC values, Session/CSRF/one-time bearers, raw idempotency keys, cursors and database URLs never enter audit, idempotency snapshots, logs or reports.",
+      "System-administrator role is immutable and management can never reduce effective active holders to zero after bootstrap.",
+      "Permission catalog is code/migration-defined and management exposes no permission creation or mutation operation.",
+      "Identity reconciliation reports only and never repairs or deletes rows."
+    ],
+    "futureChangeGuidance": [
+      "Ticket 08 should load real cursor/idempotency/token keys, create the Administration service and inject the management strict handler into production composition.",
+      "Add future management operations only with code-defined permissions, durable idempotency response schemas and same-transaction audit/security effects.",
+      "Extend reconciliation by controlled FindingKind constants and read-only count/sample queries; never use arbitrary values as labels."
+    ],
+    "unresolved": ["Production Admin API IAM/configuration assembly and end-to-end runbook remain Ticket 08.","Admin UI remains outside this backend ticket."]
+  },
+  "requirementResults": [
+    {"requirementId":"REQ-001","status":"satisfied","summary":"Administration and strict transport implement the published administrator/permission/role operation set with stable domain rules.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-002","status":"satisfied","summary":"Real PostgreSQL replay coverage proves exact invitation/reset bearer and expiry equality, no duplicate durable effects, and subsequent Authentication consumption.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"requirementId":"REQ-003","status":"satisfied","summary":"A fixed advisory lock and real concurrency tests preserve bootstrap/final-holder invariants.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-004","status":"satisfied","summary":"All target-bearing administrator/role writes and both reads emit generated 404 IDENTITY_NOT_FOUND responses; other domain conflicts retain their distinct mappings.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"requirementId":"REQ-005","status":"satisfied","summary":"adminctl is TTY-only, dedicated-variable-only, hidden-password and secret-safe.","evidenceRefs":["EVID-001"]},
+    {"requirementId":"REQ-006","status":"satisfied","summary":"identity.reconcile reports controlled integrity counts through a bounded production observer and maintenance enqueues one job per UTC hour.","evidenceRefs":["EVID-001","EVID-002"]}
+  ],
+  "acceptanceResults": [
+    {"acceptanceId":"AC-001","status":"passed","summary":"Fresh identity application and full identity race suites passed.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-002","status":"passed","summary":"Full real PostgreSQL race suite passed, including exact exposed bearer replay with zero duplicate effects and ten missing-target write mappings.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-003","status":"passed","summary":"Admin handler race suite passed with generated visitor assertions for ten write 404 responses and retained read 404 behavior.","evidenceRefs":["EVID-001","EVID-002","EVID-003"]},
+    {"acceptanceId":"AC-004","status":"passed","summary":"adminctl and bootstrap tests/build passed without secret output.","evidenceRefs":["EVID-001"]},
+    {"acceptanceId":"AC-005","status":"passed","summary":"Reconciliation handler, bounded production observer, Worker registration and maintenance dedupe tests passed.","evidenceRefs":["EVID-001","EVID-002"]},
+    {"acceptanceId":"AC-006","status":"passed","summary":"SQLC, build, API generation, migration up/down/up, no-FK, vet, whitespace and secret scans passed.","evidenceRefs":["EVID-001"]}
+  ],
+  "changes": {
+    "files": [
+      {"path":"backend/internal/identity/app/administration.go","changeType":"added","purpose":"Management application, commands, replay digests and token reconstruction.","symbols":["Administration","NewAdministration"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/app/administration_test.go","changeType":"added","purpose":"Fake-port RED/GREEN for replay and permission-set validation.","symbols":["TestAdministrationCreateAdminReconstructsExactBearerOnStoreReplay"],"requirementIds":["REQ-001","REQ-002"]},
+      {"path":"backend/internal/identity/app/authentication.go","changeType":"modified","purpose":"Verify and consume one-time tokens with the persisted management issuance context.","symbols":["OneTimeTokenRecord","Service.consumePasswordToken"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/app/authentication_test.go","changeType":"modified","purpose":"Application RED/GREEN for persisted issuance-context verification.","symbols":["TestAuthenticationTokenConsumeUsesPersistedIssuanceContext"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/app/bootstrap.go","changeType":"added","purpose":"Password-prehashed first administrator application.","symbols":["Bootstrap","NewBootstrap"],"requirementIds":["REQ-003","REQ-005"]},
+      {"path":"backend/internal/identity/app/bootstrap_test.go","changeType":"added","purpose":"Bootstrap hash-before-transaction behavior test.","symbols":["TestBootstrapHashesBeforeOpeningStoreTransaction"],"requirementIds":["REQ-003","REQ-005"]},
+      {"path":"backend/internal/identity/app/reconciliation.go","changeType":"added","purpose":"Controlled report-only finding model.","symbols":["Reconciliation","FindingKind"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/app/reconciliation_test.go","changeType":"added","purpose":"Report-only controlled finding application test.","symbols":["TestReconciliationReportsControlledFindingsWithoutRepair"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/postgres/administration_store.go","changeType":"modified","purpose":"Map missing invitation/reset targets to stable CodeNotFound without altering version or state validation.","symbols":["Store.IssueAdminToken"],"requirementIds":["REQ-001","REQ-004"]},
+      {"path":"backend/internal/identity/postgres/administration_store_test.go","changeType":"modified","purpose":"Real PostgreSQL proof of exact invitation/reset bearer replay, zero duplicate effects, continued consumption and all target-write not-found semantics.","symbols":["TestAdministrationIssuedInvitationActivatesThroughAuthentication","TestAdministrationMissingWriteTargetsReturnNotFound"],"requirementIds":["REQ-001","REQ-002","REQ-004"]},
+      {"path":"backend/internal/identity/postgres/bootstrap_store.go","changeType":"added","purpose":"Advisory-locked catalog-validating first-account bootstrap.","symbols":["Store.Bootstrap"],"requirementIds":["REQ-003","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/bootstrap_store_test.go","changeType":"added","purpose":"Concurrent exactly-one bootstrap PostgreSQL test.","symbols":["TestBootstrapConcurrentExactlyOne"],"requirementIds":["REQ-003","REQ-005"]},
+      {"path":"backend/internal/identity/postgres/management_helpers.go","changeType":"added","purpose":"Fixed advisory locks, durable replay and secret-safe audit helpers.","symbols":["SystemAdministratorAdvisoryLock","loadIdempotency"],"requirementIds":["REQ-002","REQ-003"]},
+      {"path":"backend/internal/identity/postgres/authentication_store.go","changeType":"modified","purpose":"Load and recheck token issuance context inside the locked consume transaction.","symbols":["Store.FindOneTimeToken","Store.ConsumePasswordToken"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/postgres/store_test.go","changeType":"modified","purpose":"Keep authentication transaction tests bound to explicit issuance contexts.","symbols":["TestAuthenticationPasswordTokenSingleConsumerAndRollback"],"requirementIds":["REQ-002"]},
+      {"path":"backend/internal/identity/domain/errors.go","changeType":"modified","purpose":"Stable field-scoped cursor and missing-resource errors.","symbols":["CodeCursorInvalid","CodeNotFound"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/identity/domain/permission.go","changeType":"modified","purpose":"Restore exact code/database permission-catalog description parity required by bootstrap.","symbols":["DefaultPermissionCatalog"],"requirementIds":["REQ-003"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store.go","changeType":"added","purpose":"Read-only no-FK/catalog/system-holder integrity counts.","symbols":["Store.FindingCounts"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/postgres/reconciliation_store_test.go","changeType":"added","purpose":"Real PostgreSQL report-only reconciliation test.","symbols":["TestReconciliationFindingsAreReportOnly"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/queries/administration.sql","changeType":"added","purpose":"SQLC management administrator/permission reads.","symbols":["ListManagementAdmins","ListManagementPermissions"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/queries/roles.sql","changeType":"added","purpose":"SQLC role and role-permission reads.","symbols":["ListManagementRoles","ListManagementRolePermissions"],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/queries/reconciliation.sql","changeType":"added","purpose":"SQLC reconciliation counts.","symbols":["CountActiveAdminsWithoutCredentials","CountOrphanAdminSessions"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/postgres/dbgen/administration.sql.go","changeType":"added","purpose":"Generated identity management query bindings.","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/postgres/dbgen/roles.sql.go","changeType":"added","purpose":"Generated identity role query bindings.","symbols":[],"requirementIds":["REQ-001"]},
+      {"path":"backend/internal/identity/postgres/dbgen/reconciliation.sql.go","changeType":"added","purpose":"Generated identity reconciliation query bindings.","symbols":[],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/identity/postgres/dbgen/querier.go","changeType":"modified","purpose":"Generated querier interface for new identity SQL.","symbols":["Querier"],"requirementIds":["REQ-001","REQ-006"]},
+      {"path":"db/migrations/00013_admin_identity_management.sql","changeType":"added","purpose":"Reversible durable management idempotency table without foreign keys.","symbols":["identity.management_idempotency"],"requirementIds":["REQ-002"]},
+      {"path":"contracts/openapi/admin-v1.yaml","changeType":"modified","purpose":"Declare 404 responses for every target-bearing administrator and role write.","symbols":["disableAdmin","enableAdmin","createAdminInvitation","createAdminPasswordReset","updateRole","replaceRolePermissions","disableRole","enableRole"],"requirementIds":["REQ-004"]},
+      {"path":"backend/gen/adminapi/admin.gen.go","changeType":"modified","purpose":"Regenerated Go response types and visitors for management write 404 responses.","symbols":[],"requirementIds":["REQ-004"]},
+      {"path":"backend/gen/adminapi/spec.gen.go","changeType":"modified","purpose":"Regenerated embedded Admin OpenAPI specification.","symbols":[],"requirementIds":["REQ-004"]},
+      {"path":"packages/api-client/src/generated/admin/index.ts","changeType":"modified","purpose":"Regenerated TypeScript management client with write 404 response unions.","symbols":[],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler.go","changeType":"added","purpose":"All generated management strict operations and permission mapping.","symbols":["NewIdentityManagementHandler"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_handler_test.go","changeType":"modified","purpose":"Execute real generated visitors for all ten write 404 responses while retaining read 404 coverage.","symbols":["TestIdentityManagementWriteProblemsVisitNotFoundAs404","TestIdentityManagementGetHandlersMapAbsentResourcesToNotFound"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/identity_management_problems.go","changeType":"modified","purpose":"Explicitly convert CodeNotFound to operation-specific generated 404 response objects for every target write.","symbols":[],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/management_cursor.go","changeType":"added","purpose":"Principal/collection-bound HMAC pagination cursor.","symbols":["ManagementCursorCodec"],"requirementIds":["REQ-004"]},
+      {"path":"backend/internal/transport/http/adminapi/handler.go","changeType":"modified","purpose":"Explicit identity management injection seam without production assembly.","symbols":["NewHandlerWithIdentity"],"requirementIds":["REQ-004"]},
+      {"path":"backend/cmd/adminctl/main.go","changeType":"added","purpose":"TTY-only first system administrator command.","symbols":["run","openBootstrap"],"requirementIds":["REQ-005"]},
+      {"path":"backend/cmd/adminctl/main_test.go","changeType":"added","purpose":"Dedicated variable, argv and non-TTY rejection tests.","symbols":["TestRunRequiresDedicatedDatabaseAndTTYWithoutReadingGenericURL"],"requirementIds":["REQ-005"]},
+      {"path":"backend/go.mod","changeType":"modified","purpose":"Declare direct terminal dependency used by adminctl.","symbols":[],"requirementIds":["REQ-005"]},
+      {"path":"backend/internal/platform/jobs/handler_identity_reconciliation.go","changeType":"added","purpose":"Validated identity.reconcile job handler.","symbols":["IdentityReconciliationHandler"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/platform/jobs/handler_identity_reconciliation_test.go","changeType":"added","purpose":"Payload validation and report-only job test.","symbols":["TestIdentityReconciliationHandlerValidatesPayloadAndReportsOnly"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/bootstrap/maintenance.go","changeType":"modified","purpose":"Hourly UTC-window identity reconciliation enqueue.","symbols":["maintenanceLoop.RunOnce"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/bootstrap/maintenance_test.go","changeType":"modified","purpose":"Two-kind hourly dedupe scheduling tests.","symbols":["TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/bootstrap/worker.go","changeType":"modified","purpose":"Worker-only reconciliation application/handler registration.","symbols":["NewWorker","registerWorkerHandlers"],"requirementIds":["REQ-006"]},
+      {"path":"backend/internal/bootstrap/worker_test.go","changeType":"modified","purpose":"Worker identity handler registry coverage.","symbols":["TestRegisterWorkerHandlersExecutesImportAndReferenceHandlers"],"requirementIds":["REQ-006"]},
+      {"path":"Makefile","changeType":"modified","purpose":"Include adminctl in backend build gate.","symbols":["backend-build"],"requirementIds":["REQ-005"]},
+      {"path":"backend/tests/integration/migrations_test.go","changeType":"modified","purpose":"Version-13 up/down/up and management table expectations.","symbols":["TestMigrations"],"requirementIds":["REQ-002","REQ-006"]}
+    ],
+    "commits": [
+      {"sha":"6a710b6b2c253e509c06256074e5cbc51b742fc7","subject":"fix(identity): preserve replay and missing-target contracts","role":"implementation"}
+    ]
+  },
+  "validation": {"status":"passed","checks":[
+    {"id":"CHECK-001","name":"Administration application race","command":"cd backend && go test -count=1 -race ./internal/identity/app","status":"passed","exitCode":0,"actual":"Fresh Administration application race suite passed in 2.494s.","acceptanceIds":["AC-001"],"evidenceRefs":["EVID-003"]},
+    {"id":"CHECK-002","name":"Identity PostgreSQL integration","command":"cd backend && go test -count=1 -race ./internal/identity/postgres","status":"passed","exitCode":0,"actual":"Full real PostgreSQL race suite passed in 284.633s after a fresh rerun; focused exact-bearer/not-found coverage passed in 26.439s. One prior attempt had a pre-readiness container exit 139 and the affected test then passed alone in 16.379s.","acceptanceIds":["AC-002"],"evidenceRefs":["EVID-003"]},
+    {"id":"CHECK-003","name":"Management strict-handler integration","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi","status":"passed","exitCode":0,"actual":"Full handler race suite, including real PostGIS vertical slices and generated write/read 404 visitors, passed in 29.141s.","acceptanceIds":["AC-003"],"evidenceRefs":["EVID-003"]},
+    {"id":"CHECK-004","name":"Bootstrap and adminctl race","command":"cd backend && go test -count=1 -race ./cmd/adminctl ./internal/identity/app ./internal/identity/postgres","status":"passed","exitCode":0,"actual":"CLI, application and real PostgreSQL bootstrap coverage passed under race.","acceptanceIds":["AC-004"],"evidenceRefs":["EVID-001"]},
+    {"id":"CHECK-005","name":"Reconciliation job and maintenance race","command":"cd backend && go test -count=1 -race ./internal/platform/jobs ./internal/bootstrap ./internal/identity/app ./internal/identity/postgres","status":"passed","exitCode":0,"actual":"Jobs/bootstrap/application/PostgreSQL reconciliation coverage passed under race.","acceptanceIds":["AC-005"],"evidenceRefs":["EVID-001"]},
+    {"id":"CHECK-006","name":"Generated/build/schema/hygiene gates","command":"make sqlc-generate && make sqlc-check && make backend-build && make api-check && make check-no-foreign-keys && git diff --check","status":"passed","exitCode":0,"actual":"With the bundled Node runtime exported in PATH, SQLC generation/check, all backend binaries, API drift, no-FK and whitespace gates passed; focused go vet also passed.","acceptanceIds":["AC-006"],"evidenceRefs":["EVID-003"]}
+  ]},
+  "risks": [
+    {"id":"RISK-001","description":"Management code is intentionally not reachable from production API composition yet.","severity":"medium","mitigation":"Ticket 08 validates secret/config loading and injects the complete IAM dependencies; current production remains fail-closed."},
+    {"id":"RISK-002","description":"Reconciliation findings are report-only and therefore do not remove corrupted relationships.","severity":"low","mitigation":"Operators receive controlled findings; any repair requires a separately reviewed explicit workflow."}
+  ],
+  "followUps": [{"id":"FOLLOW-001","description":"Assemble production Admin IAM/config/secrets and run end-to-end/security acceptance.","disposition":"required","sourceRef":".scratch/admin-iam/issues/08-wire-production-admin-iam-and-verify-end-to-end.md"}],
+  "evidence": [
+    {"id":"EVID-001","type":"git-commit","ref":"git:e5f58d423b2113c1e82cff2e2c8b608aa19ec741","summary":"Initial Ticket 07 implementation.","redacted":false},
+    {"id":"EVID-002","type":"git-commit","ref":"git:c9110b23725f8fd9a51ab0e44a004ff5841f7445","summary":"Review hardening for persisted token context, role locking, HTTP errors, reconciliation observation and real integration coverage.","redacted":false},
+    {"id":"EVID-003","type":"git-commit","ref":"git:6a710b6b2c253e509c06256074e5cbc51b742fc7","summary":"Real exact-bearer replay proof and complete missing-target write contracts.","redacted":false}
+  ],
+  "provenance": {"baseCommit":"4e67a4a2bf6b80868e7344cf3cb50398b5f8aa4d","implementationHead":"6a710b6b2c253e509c06256074e5cbc51b742fc7","generatedBy":"Codex","completedAt":"2026-08-12T17:20:00Z"}
+}

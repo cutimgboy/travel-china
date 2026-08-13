@@ -1,0 +1,76 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/08-review-fixes-round-1",
+  "effortId": "admin-iam",
+  "taskId": "08-review-fixes-round-1",
+  "title": "Admin IAM 生产验收 Review Fix Round 1",
+  "summary": "修复 Ticket 08 审查确认的代理 Host、readiness、key 截止、Session 指标、真实安全矩阵、OpenAPI 深层检查和 origin canonical 缺口。",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "urgent",
+  "labels": ["identity", "security", "review-fix", "deploy"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/08-review-fixes-round-1.md",
+    "references": [
+      ".trace/admin-iam/08-wire-production-admin-iam-and-verify-end-to-end/result.json",
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      "docs/superpowers/plans/2026-08-12-admin-iam-and-rbac.md"
+    ]
+  },
+  "intent": {
+    "problem": "Independent review found seven production correctness and acceptance gaps in the completed Ticket 08 assembly.",
+    "objective": "Close every accepted review finding with strict TDD and real production-boundary evidence.",
+    "userValue": "Admin IAM preserves browser origin semantics, predictable rotation, truthful operations metrics and fail-closed behavior under drift and hostile requests."
+  },
+  "scope": {
+    "inScope": [
+      "Original Host forwarding and executable Nginx proxy semantics.",
+      "Retired permission retention, exact active readiness and role permission invariants.",
+      "Absolute previous-key cutoff with deterministic clocked tests and real composition evidence.",
+      "Global PostgreSQL Session snapshots at controlled metric collection points.",
+      "Expanded real Router/PostgreSQL security and last-system-admin concurrency coverage.",
+      "Recursive all-media OpenAPI bearer checks with negative mutation fixtures.",
+      "Canonical Admin origin round-trip validation."
+    ],
+    "outOfScope": ["Admin UI, new identity features, a fourth deployment secret, foreign keys, Redis, JWT, OAuth or MFA."],
+    "assumptions": ["Ticket 08 is closed at ecff13a6de2538494aabc59db4c7cbca43eb7c33 and all listed review findings were explicitly accepted for this round."]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"Nginx forwards the original Host for all four proxy locations and executable tests prove semantics.","acceptanceIds":["AC-001"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-002","statement":"Identity readiness accepts valid retired history while remaining exact for active catalog and built-in roles.","acceptanceIds":["AC-002"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-003","statement":"Previous one-time keys have a restart-stable absolute cutoff and are rejected after it without affecting current keys.","acceptanceIds":["AC-003"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-004","statement":"Session metrics expose truthful global active/revoked PostgreSQL snapshots without affecting business on observation failure.","acceptanceIds":["AC-004"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-005","statement":"Real production Router/PostgreSQL tests cover the complete hostile security matrix and final-system-admin concurrent HTTP mapping.","acceptanceIds":["AC-005"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-006","statement":"OpenAPI bearer scanning recursively covers all schema shapes/media types and resists negative mutations.","acceptanceIds":["AC-006"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]},
+    {"id":"REQ-007","statement":"Admin origin validation rejects noncanonical empty-port and round-trip ambiguities.","acceptanceIds":["AC-007"],"sourceRefs":[".scratch/admin-iam/issues/08-review-fixes-round-1.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Nginx syntax, scope and controlled proxy Host semantics pass.","required":true,"verification":{"method":"automated","command":"make nginx-check","expected":"Syntax, endpoint scope and original Host forwarding tests pass."}},
+    {"id":"AC-002","statement":"Real PostgreSQL readiness accepts retired history and rejects active/role drift.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/bootstrap -run TestIdentityReadiness","expected":"All real readiness cases pass under race."}},
+    {"id":"AC-003","statement":"Clock-controlled and real composition tests prove current/previous behavior across cutoff.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/secret -run 'Test.*(Rotation|Previous|OneTime)'","expected":"Previous key expires at the absolute cutoff while current remains valid."}},
+    {"id":"AC-004","statement":"Real PostgreSQL multi-account Session snapshot metrics are globally correct and failure-safe.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/bootstrap ./internal/identity/postgres -run 'Test.*Session.*(Metric|Snapshot)'","expected":"Global active/revoked snapshots pass under race."}},
+    {"id":"AC-005","statement":"Expanded exact real IAM E2E/security race and concurrent last-system-admin HTTP mapping pass.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity'","expected":"All real production security matrix cases pass."}},
+    {"id":"AC-006","statement":"Recursive bearer mutation contract tests and fresh generation pass.","required":true,"verification":{"method":"automated","command":"make api-check","expected":"OpenAPI tests and generated artifacts pass without drift."}},
+    {"id":"AC-007","statement":"Canonical origin tests and all repository-wide gates pass.","required":true,"verification":{"method":"automated","command":"make sqlc-check && make check-no-foreign-keys && make db-test && make backend-check && git diff --check","expected":"All exact quality gates exit 0."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立并批准 review-fix trace","description":"Record accepted findings at exact base and validate the independent trace.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/08-review-fixes-round-1"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"completed"},
+    {"id":"STEP-002","title":"Nginx、readiness、origin RED/GREEN","description":"Add focused failing tests and minimal proxy/readiness/canonical fixes.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["deploy/nginx","backend/internal/bootstrap","backend/tests/contract"],"requirementIds":["REQ-001","REQ-002","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-007"],"status":"completed"},
+    {"id":"STEP-003","title":"Rotation 与 Session metrics RED/GREEN","description":"Add deterministic cutoff and real global PostgreSQL metric snapshots.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/bootstrap","backend/internal/identity"],"requirementIds":["REQ-003","REQ-004"],"acceptanceIds":["AC-003","AC-004"],"status":"completed"},
+    {"id":"STEP-004","title":"OpenAPI 与真实安全矩阵 RED/GREEN","description":"Harden recursive contract scanning and expand production Router/PostgreSQL acceptance.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/tests/contract","backend/tests/integration"],"requirementIds":["REQ-005","REQ-006"],"acceptanceIds":["AC-005","AC-006"],"status":"completed"},
+    {"id":"STEP-005","title":"完整验证、提交与封存","description":"Run exact gates, commit implementation, update report, validate Git and close trace separately.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/08-review-fixes-round-1",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005","AC-006","AC-007"],"status":"completed"}
+  ]},
+  "constraints": [
+    "No production behavior change without a witnessed failing test first.",
+    "No fourth deployment secret, fake authorization in primary flows, foreign keys or scope expansion.",
+    "Every implementation commit uses Task-ID admin-iam/08-review-fixes-round-1 and trace closure is separate."
+  ],
+  "dependencies": {"tasks": ["admin-iam/08-wire-production-admin-iam-and-verify-end-to-end"]},
+  "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly accepted all seven review findings and authorized this bounded review-fix round at the closed Ticket 08 HEAD.","approvedAt":"2026-08-13T03:15:00Z"},
+  "execution": {"baseCommit":"ecff13a6de2538494aabc59db4c7cbca43eb7c33","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-13T03:15:00Z","updatedAt":"2026-08-13T04:35:00Z","startedAt":"2026-08-13T03:15:00Z","closedAt":"2026-08-13T04:35:00Z"}
+}

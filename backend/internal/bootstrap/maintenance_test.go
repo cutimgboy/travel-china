@@ -31,12 +31,16 @@ func TestMaintenanceRunOnceDeduplicatesUTCWindowAndLogsSortedBacklog(t *testing.
 	if err := loop.RunOnce(context.Background(), now.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if len(store.specs) != 1 {
-		t.Fatalf("scheduled jobs = %#v, want one deduplicated UTC window", store.specs)
+	if len(store.specs) != 2 {
+		t.Fatalf("scheduled jobs = %#v, want two deduplicated UTC-window kinds", store.specs)
 	}
 	spec := store.specs[0]
 	if spec.Kind != "reference.reconcile" || spec.DedupeKey != "reference.reconcile:2026-08-11T06:00:00Z" || string(spec.Payload) != `{}` || spec.MaxAttempts != 3 {
 		t.Fatalf("reference schedule = %#v", spec)
+	}
+	identitySpec := store.specs[1]
+	if identitySpec.Kind != "identity.reconcile" || identitySpec.DedupeKey != "identity.reconcile:2026-08-11T06:00:00Z" || string(identitySpec.Payload) != `{}` {
+		t.Fatalf("identity schedule=%#v", identitySpec)
 	}
 	logged := output.String()
 	alpha := strings.Index(logged, `"event_kind":"alpha.event","undispatched_count":1`)
@@ -71,10 +75,18 @@ func TestMaintenanceRunsImmediatelyAndOnInjectedTicks(t *testing.T) {
 	if first.DedupeKey != "reference.reconcile:2026-08-11T14:00:00Z" {
 		t.Fatalf("startup schedule = %#v", first)
 	}
+	identityFirst := <-store.scheduled
+	if identityFirst.DedupeKey != "identity.reconcile:2026-08-11T14:00:00Z" {
+		t.Fatalf("identity startup=%#v", identityFirst)
+	}
 	ticks <- now.Add(time.Hour)
 	second := <-store.scheduled
 	if second.DedupeKey != "reference.reconcile:2026-08-11T15:00:00Z" {
 		t.Fatalf("tick schedule = %#v", second)
+	}
+	identitySecond := <-store.scheduled
+	if identitySecond.DedupeKey != "identity.reconcile:2026-08-11T15:00:00Z" {
+		t.Fatalf("identity tick=%#v", identitySecond)
 	}
 	cancel()
 	if err := <-done; err != context.Canceled {

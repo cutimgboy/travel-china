@@ -35,8 +35,11 @@ func TestMigrations(t *testing.T) {
 
 	assertSortOrderMigrationRejectsDirtyUpgrade(t, ctx, db)
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 11)
+	assertMigrationVersion(t, ctx, db, 13)
 	assertDatabaseArchitecture(t, ctx, db)
+	assertAdminIdentitySchema(t, ctx, db)
+	assertAdminIdentitySeeds(t, ctx, db)
+	assertExpandedAuditLog(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertRowLocalPOIConstraints(t, ctx, db)
 	assertPOIPhoneSchema(t, ctx, db)
@@ -47,6 +50,13 @@ func TestMigrations(t *testing.T) {
 	assertDictionaryBaseline(t, ctx, postgres.Pool)
 	assertDevelopmentSeed(t, ctx, postgres.Pool)
 	assertCityTranslationSchema(t, ctx, db, postgres.Pool)
+	assertIdentityMigrationDownRejectsLossyAudit(t, ctx, db)
+
+	if err := goose.DownToContext(ctx, db, migrationDir(t), 11); err != nil {
+		t.Fatalf("migrate down to pre-identity version: %v", err)
+	}
+	assertMigrationVersion(t, ctx, db, 11)
+	assertIdentityMigrationDown(t, ctx, db)
 
 	if err := goose.DownToContext(ctx, db, migrationDir(t), 0); err != nil {
 		t.Fatalf("migrate down to zero in disposable container: %v", err)
@@ -68,11 +78,33 @@ func TestMigrations(t *testing.T) {
 	}
 
 	applyMigrations(t, ctx, db)
-	assertMigrationVersion(t, ctx, db, 11)
+	assertMigrationVersion(t, ctx, db, 13)
 	assertDatabaseArchitecture(t, ctx, db)
+	assertAdminIdentitySchema(t, ctx, db)
+	assertAdminIdentitySeeds(t, ctx, db)
+	assertExpandedAuditLog(t, ctx, db)
 	assertPOIAuditSnapshotSchema(t, ctx, db)
 	assertPOIPublicationIdempotencySchema(t, ctx, db)
 	assertJobReplayFunction(t, ctx, db)
+}
+
+func assertIdentityMigrationDownRejectsLossyAudit(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	err := goose.DownToContext(ctx, db, migrationDir(t), 11)
+	if err == nil || !strings.Contains(err.Error(), "cannot roll back identity audit expansion without losing audit data") {
+		t.Fatalf("identity migration Down error = %v, want explicit lossless rollback refusal", err)
+	}
+	assertMigrationVersion(t, ctx, db, 12)
+	var retained int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM platform.audit_log WHERE request_id='identity-read' AND object_id IS NULL AND query_summary='{}'::jsonb`).Scan(&retained); err != nil {
+		t.Fatalf("inspect identity read audit after rejected Down: %v", err)
+	}
+	if retained != 1 {
+		t.Fatalf("identity read audits retained after rejected Down = %d, want 1", retained)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM platform.audit_log WHERE request_id='identity-read'`); err != nil {
+		t.Fatalf("remove disposable unrepresentable audit before lossless rollback: %v", err)
+	}
 }
 
 func assertJobReplayFunction(t testing.TB, ctx context.Context, db *sql.DB) {
@@ -343,6 +375,205 @@ func assertMigrationVersion(t testing.TB, ctx context.Context, db *sql.DB, want 
 	}
 }
 
+func assertAdminIdentitySchema(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+
+	columns := map[string]map[string]string{
+		"admin_accounts": {
+			"id": "uuid", "email": "text", "email_normalized": "text", "display_name": "text",
+			"locale": "text", "note": "text", "status": "text", "auth_version": "int8",
+			"failed_login_count": "int4", "failed_window_started_at": "timestamptz", "locked_until": "timestamptz",
+			"version": "int8", "created_at": "timestamptz", "created_by_id": "uuid", "activated_at": "timestamptz",
+			"activated_by_id": "uuid", "last_login_at": "timestamptz", "disabled_at": "timestamptz",
+			"disabled_by_id": "uuid", "anonymized_at": "timestamptz", "anonymized_by_id": "uuid",
+			"updated_at": "timestamptz", "updated_by_id": "uuid",
+		},
+		"admin_password_credentials": {"id": "uuid", "admin_id": "uuid", "password_hash": "text", "password_changed_at": "timestamptz", "created_at": "timestamptz", "updated_at": "timestamptz"},
+		"permissions":                {"code": "text", "module": "text", "description": "text", "delegation_policy": "text", "status": "text", "introduced_at": "timestamptz", "retired_at": "timestamptz"},
+		"roles":                      {"id": "uuid", "code": "text", "display_name": "text", "description": "text", "kind": "text", "status": "text", "protected": "bool", "version": "int8", "created_at": "timestamptz", "created_by_id": "uuid", "updated_at": "timestamptz", "updated_by_id": "uuid", "disabled_at": "timestamptz", "disabled_by_id": "uuid"},
+		"role_permissions":           {"role_id": "uuid", "permission_code": "text", "granted_by_id": "uuid", "granted_at": "timestamptz"},
+		"admin_role_assignments":     {"admin_id": "uuid", "role_id": "uuid", "assigned_by_id": "uuid", "assigned_at": "timestamptz"},
+		"admin_sessions":             {"id": "uuid", "admin_id": "uuid", "token_digest": "bytea", "issued_auth_version": "int8", "created_at": "timestamptz", "last_seen_at": "timestamptz", "idle_expires_at": "timestamptz", "absolute_expires_at": "timestamptz", "last_ip": "inet", "user_agent": "text", "revoked_at": "timestamptz", "revoked_reason": "text", "revoked_by_id": "uuid"},
+		"admin_one_time_tokens":      {"id": "uuid", "admin_id": "uuid", "purpose": "text", "key_version": "int4", "token_id": "bytea", "token_digest": "bytea", "idempotency_digest": "bytea", "issued_by_id": "uuid", "issued_at": "timestamptz", "expires_at": "timestamptz", "used_at": "timestamptz", "revoked_at": "timestamptz", "issuance_context": "text"},
+		"security_events":            {"id": "uuid", "event_kind": "text", "occurred_at": "timestamptz", "result": "text", "reason_code": "text", "target_admin_id": "uuid", "actor_admin_id": "uuid", "session_id": "uuid", "request_id": "text", "client_ip": "inet", "user_agent": "text", "subject_fingerprint": "bytea", "metadata": "jsonb"},
+	}
+	for table, expected := range columns {
+		rows, err := db.QueryContext(ctx, `SELECT column_name, udt_name FROM information_schema.columns WHERE table_schema='identity' AND table_name=$1`, table)
+		if err != nil {
+			t.Fatalf("list identity.%s columns: %v", table, err)
+		}
+		got := make(map[string]string)
+		for rows.Next() {
+			var name, typ string
+			if err := rows.Scan(&name, &typ); err != nil {
+				rows.Close()
+				t.Fatalf("scan identity.%s column: %v", table, err)
+			}
+			got[name] = typ
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatalf("close identity.%s columns: %v", table, err)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(expected) {
+			t.Errorf("identity.%s columns = %v, want %v", table, got, expected)
+		}
+	}
+
+	for _, index := range []string{
+		"identity.admin_accounts_email_normalized_uidx", "identity.admin_password_credentials_admin_id_uidx",
+		"identity.roles_system_administrator_kind_uidx", "identity.roles_default_administrator_kind_uidx",
+		"identity.role_permissions_permission_code_idx", "identity.admin_role_assignments_role_id_idx",
+		"identity.admin_sessions_token_digest_uidx", "identity.admin_sessions_active_admin_idx",
+		"identity.admin_one_time_tokens_token_digest_uidx", "identity.admin_one_time_tokens_active_admin_purpose_idx",
+		"identity.admin_one_time_tokens_token_id_uidx",
+		"identity.security_events_target_admin_id_idx", "identity.security_events_request_id_idx",
+	} {
+		var exists bool
+		if err := db.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, index).Scan(&exists); err != nil || !exists {
+			t.Errorf("required index %s exists = %v, err = %v", index, exists, err)
+		}
+	}
+
+	rejects := []string{
+		`INSERT INTO identity.admin_accounts (id,email,email_normalized,display_name,locale,note,status,auth_version,version) VALUES (gen_random_uuid(),'a@example.com','a@example.com','A','zh-CN','','unknown',1,1)`,
+		`INSERT INTO identity.permissions (code,module,description,delegation_policy,status) VALUES ('bad','x','bad','delegated','active')`,
+		`INSERT INTO identity.roles (id,code,display_name,description,kind,status,protected,version) VALUES (gen_random_uuid(),'bad','Bad','','system_administrator','disabled',true,1)`,
+		`INSERT INTO identity.admin_sessions (id,admin_id,token_digest,issued_auth_version,last_seen_at,idle_expires_at,absolute_expires_at,user_agent) VALUES (gen_random_uuid(),gen_random_uuid(),decode('00','hex'),1,now(),now()+interval '30 minutes',now()+interval '8 hours','agent')`,
+		`INSERT INTO identity.admin_one_time_tokens (id,admin_id,purpose,token_digest,idempotency_digest,issued_at,expires_at) VALUES (gen_random_uuid(),gen_random_uuid(),'other',decode(repeat('00',32),'hex'),decode(repeat('11',32),'hex'),now(),now()+interval '1 hour')`,
+		`INSERT INTO identity.security_events (id,event_kind,result,metadata) VALUES (gen_random_uuid(),'login','maybe','{}')`,
+	}
+	for _, query := range rejects {
+		if _, err := db.ExecContext(ctx, query); err == nil {
+			t.Errorf("identity constraint accepted invalid insert: %s", query)
+		}
+	}
+}
+
+func assertAdminIdentitySeeds(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	wantPermissions := []string{
+		"content.poi.import|assignable", "content.poi.publish|assignable", "content.poi.read|assignable", "content.poi.write|assignable",
+		"identity.admin.manage|system_only", "identity.admin.read|system_only", "identity.rbac.manage|system_only", "identity.rbac.read|system_only",
+	}
+	rows, err := db.QueryContext(ctx, `SELECT code || '|' || delegation_policy FROM identity.permissions WHERE status='active' ORDER BY code`)
+	if err != nil {
+		t.Fatalf("list seeded permissions: %v", err)
+	}
+	var gotPermissions []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			t.Fatalf("scan permission: %v", err)
+		}
+		gotPermissions = append(gotPermissions, value)
+	}
+	_ = rows.Close()
+	if strings.Join(gotPermissions, ",") != strings.Join(wantPermissions, ",") {
+		t.Fatalf("seeded permissions = %v, want %v", gotPermissions, wantPermissions)
+	}
+
+	rows, err = db.QueryContext(ctx, `SELECT code || '|' || kind || '|' || protected::text || '|' || status FROM identity.roles ORDER BY code`)
+	if err != nil {
+		t.Fatalf("list seeded roles: %v", err)
+	}
+	var roles []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			t.Fatalf("scan role: %v", err)
+		}
+		roles = append(roles, value)
+	}
+	_ = rows.Close()
+	wantRoles := []string{"default_administrator|default_administrator|true|active", "system_administrator|system_administrator|true|active"}
+	if strings.Join(roles, ",") != strings.Join(wantRoles, ",") {
+		t.Fatalf("seeded roles = %v, want %v", roles, wantRoles)
+	}
+
+	rows, err = db.QueryContext(ctx, `SELECT p.permission_code FROM identity.role_permissions p JOIN identity.roles r ON r.id=p.role_id WHERE r.code='default_administrator' AND p.granted_by_id IS NULL ORDER BY p.permission_code`)
+	if err != nil {
+		t.Fatalf("list default role permissions: %v", err)
+	}
+	var defaultPermissions []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			t.Fatalf("scan default permission: %v", err)
+		}
+		defaultPermissions = append(defaultPermissions, value)
+	}
+	_ = rows.Close()
+	if strings.Join(defaultPermissions, ",") != "content.poi.import,content.poi.publish,content.poi.read,content.poi.write" {
+		t.Fatalf("default permissions = %v", defaultPermissions)
+	}
+	var systemRelations int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM identity.role_permissions p JOIN identity.roles r ON r.id=p.role_id WHERE r.code='system_administrator'`).Scan(&systemRelations); err != nil || systemRelations != 0 {
+		t.Fatalf("system administrator relation rows = %d, err = %v", systemRelations, err)
+	}
+}
+
+func assertExpandedAuditLog(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	for column, wantType := range map[string]string{
+		"session_id": "uuid", "role_codes": "_text", "module": "text", "result": "text",
+		"failure_code": "text", "user_agent": "text", "query_summary": "jsonb",
+	} {
+		var gotType string
+		if err := db.QueryRowContext(ctx, `SELECT udt_name FROM information_schema.columns WHERE table_schema='platform' AND table_name='audit_log' AND column_name=$1`, column).Scan(&gotType); err != nil || gotType != wantType {
+			t.Errorf("audit_log.%s type = %q, want %q, err = %v", column, gotType, wantType, err)
+		}
+	}
+	var objectNullable string
+	if err := db.QueryRowContext(ctx, `SELECT is_nullable FROM information_schema.columns WHERE table_schema='platform' AND table_name='audit_log' AND column_name='object_id'`).Scan(&objectNullable); err != nil || objectNullable != "YES" {
+		t.Errorf("audit object_id nullable = %q, err = %v", objectNullable, err)
+	}
+
+	if _, err := db.ExecContext(ctx, `INSERT INTO platform.audit_log (id,action,object_kind,object_id,before_state,request_id,occurred_at) VALUES (gen_random_uuid(),'legacy.poi.updated','poi',gen_random_uuid(),'{}','legacy-poi',now())`); err != nil {
+		t.Fatalf("legacy POI audit insert: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO platform.audit_log (id,action,object_kind,object_id,after_state,request_id,occurred_at) VALUES (gen_random_uuid(),'platform.job.replayed','job',gen_random_uuid(),'{}','legacy-job',now())`); err != nil {
+		t.Fatalf("legacy job audit insert: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO platform.audit_log (id,session_id,role_codes,module,action,result,object_kind,object_id,request_id,user_agent,query_summary,occurred_at) VALUES (gen_random_uuid(),gen_random_uuid(),ARRAY['system_administrator'],'identity','identity.admin.read','succeeded','admin_account',NULL,'identity-read','agent','{}',now())`); err != nil {
+		t.Fatalf("identity read audit insert: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO platform.audit_log (id,module,action,result,failure_code,object_kind,request_id,occurred_at) VALUES (gen_random_uuid(),'identity','identity.admin.read','failed',NULL,'admin_account','bad-failure',now())`); err == nil {
+		t.Fatal("failed audit without failure_code succeeded")
+	}
+}
+
+func assertIdentityMigrationDown(t testing.TB, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	var identityExists bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regnamespace('identity') IS NOT NULL`).Scan(&identityExists); err != nil || identityExists {
+		t.Fatalf("identity schema after migration down exists = %v, err = %v", identityExists, err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema='platform' AND table_name='audit_log' ORDER BY ordinal_position`)
+	if err != nil {
+		t.Fatalf("list restored audit columns: %v", err)
+	}
+	var columns []string
+	for rows.Next() {
+		var column string
+		if err := rows.Scan(&column); err != nil {
+			t.Fatalf("scan restored audit column: %v", err)
+		}
+		columns = append(columns, column)
+	}
+	_ = rows.Close()
+	want := []string{"id", "actor_id", "actor_name", "action", "object_kind", "object_id", "before_state", "after_state", "request_id", "client_ip", "occurred_at"}
+	if strings.Join(columns, ",") != strings.Join(want, ",") {
+		t.Fatalf("restored audit columns = %v, want %v", columns, want)
+	}
+	var objectNullable string
+	if err := db.QueryRowContext(ctx, `SELECT is_nullable FROM information_schema.columns WHERE table_schema='platform' AND table_name='audit_log' AND column_name='object_id'`).Scan(&objectNullable); err != nil || objectNullable != "NO" {
+		t.Fatalf("restored object_id nullable = %q, err = %v", objectNullable, err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO platform.audit_log (id,action,object_kind,object_id,request_id,occurred_at) VALUES (gen_random_uuid(),'invalid','poi',gen_random_uuid(),'restored-check',now())`); err == nil {
+		t.Fatal("restored audit snapshot check accepted empty before/after")
+	}
+}
+
 func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	for _, extension := range []string{"postgis", "pg_trgm"} {
@@ -365,6 +596,11 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 			"poi_status_log", "poi_translations", "poi_types", "pois",
 		},
 		"platform": {"audit_log", "jobs", "media_assets", "outbox_events"},
+		"identity": {
+			"admin_accounts", "admin_one_time_tokens", "admin_password_credentials",
+			"admin_role_assignments", "admin_sessions", "management_idempotency", "permissions", "role_permissions",
+			"roles", "security_events",
+		},
 	}
 	for schema, want := range expectedTables {
 		rows, err := db.QueryContext(ctx, `
@@ -409,7 +645,7 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 		SELECT count(*)
 		FROM pg_constraint c
 		JOIN pg_namespace n ON n.oid = c.connamespace
-		WHERE n.nspname IN ('content', 'platform') AND c.contype = 'f'`).Scan(&foreignKeyCount); err != nil {
+		WHERE n.nspname IN ('content', 'identity', 'platform') AND c.contype = 'f'`).Scan(&foreignKeyCount); err != nil {
 		t.Fatalf("count foreign keys: %v", err)
 	}
 	if foreignKeyCount != 0 {
@@ -421,7 +657,7 @@ func assertDatabaseArchitecture(t testing.TB, ctx context.Context, db *sql.DB) {
 		FROM pg_attribute a
 		JOIN pg_class c ON c.oid = a.attrelid
 		JOIN pg_namespace n ON n.oid = c.relnamespace
-		WHERE n.nspname IN ('content', 'platform')
+		WHERE n.nspname IN ('content', 'identity', 'platform')
 		  AND c.relkind = 'r'
 		  AND a.attnum > 0
 		  AND NOT a.attisdropped

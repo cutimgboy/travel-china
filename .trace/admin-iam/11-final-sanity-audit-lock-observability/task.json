@@ -1,0 +1,80 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/11-final-sanity-audit-lock-observability",
+  "effortId": "admin-iam",
+  "taskId": "11-final-sanity-audit-lock-observability",
+  "title": "Admin IAM final sanity audit, lock and observability repair",
+  "summary": "Repair transactional immutable audit and actor context, internal account-lock observability, and unified management infrastructure-error reporting without contract drift.",
+  "taskType": "bugfix",
+  "status": "closed",
+  "priority": "urgent",
+  "labels": ["identity", "audit", "security", "observability", "review-fix"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md",
+    "references": [
+      "docs/product/product-requirements.md",
+      "docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",
+      ".trace/admin-iam/09-final-branch-review-fixes/result.json",
+      ".trace/admin-iam/10-final-branch-review-fixes-round-2/result.json",
+      ".superpowers/sdd/2026-08-12-admin-iam-and-rbac/task-8-brief.md"
+    ]
+  },
+  "intent": {
+    "problem": "Independent final sanity review found that several critical identity paths lack same-transaction immutable audit with correct actor context, lock state is not reachable through controlled internal observability, and management infrastructure failures can bypass the unified unexpected reporter.",
+    "objective": "Close all three findings with deep shared seams, strict RED/GREEN, real PostgreSQL rollback and HTTP evidence, full release gates and a new superseding Ticket 11 trace.",
+    "userValue": "Admin authentication and governance remain non-enumerating and secret-safe while every critical mutation is durably attributable and every unexpected management failure is operationally visible."
+  },
+  "scope": {
+    "inScope": [
+      "Same-transaction security event, state mutation and sanitized immutable audit for login, token consumption, password change and own-session revocation paths.",
+      "Controlled current actor/request metadata propagation and no-FK reconciliation for any admin_session audit object references.",
+      "Locked-row login outcome classification, stable lock events/reasons, bounded locked metric and indistinguishable external invalid-credential responses.",
+      "One cause-preserving unavailable error classifier shared by all 17 management operations and recognized by Router ErrorReporter and responseError.",
+      "Focused race, real PostgreSQL, HTTP E2E and full generation/trace/backend/build gates plus separate implementation and trace-close commits."
+    ],
+    "outOfScope": [
+      "OpenAPI or generated contract changes, new management operations, UI, OAuth, MFA, user identity, Redis, broker, foreign keys, secrets or broader authentication semantics.",
+      "Editing the closed Ticket 09 or Ticket 10 task.json/result.json files, merging or pushing the branch."
+    ],
+    "assumptions": [
+      "The existing audit_log shape and identity transactions can express the required controlled actor, session, object and request fields without a migration.",
+      "The parent explicitly approved all three findings and required completion at base 014f51b9031a8115949dd9c458dccd1e1ed4ed16."
+    ]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"Every approved critical authentication, credential and own-session mutation writes a sanitized immutable platform audit row in the same transaction as its state and security event, and audit failure rolls all of them back.","acceptanceIds":["AC-001","AC-002","AC-005"],"sourceRefs":["docs/product/product-requirements.md","docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md"]},
+    {"id":"REQ-002","statement":"Authenticated security/audit paths carry controlled current Principal and RequestMetadata; actor session is never replaced by the target session, and audit snapshots/query summaries are allowlisted and credential-secret-free.","acceptanceIds":["AC-001","AC-002","AC-005"],"sourceRefs":["docs/product/product-requirements.md",".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md"]},
+    {"id":"REQ-003","statement":"Login distinguishes ordinary invalid, newly locked and already locked internal outcomes under the account row lock, persists stable internal events/reasons, reaches bounded locked metrics, and preserves identical external 401 INVALID_CREDENTIALS responses.","acceptanceIds":["AC-003","AC-005"],"sourceRefs":["docs/superpowers/specs/2026-08-12-admin-iam-and-rbac-design.md",".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md"]},
+    {"id":"REQ-004","statement":"Unknown Store/infrastructure errors from each fixed management operation are wrapped by one safe cause-preserving unavailable classifier, reported exactly once by Router ErrorReporter and returned as secret-safe IDENTITY_UNAVAILABLE 503; known domain errors are not unexpected.","acceptanceIds":["AC-004","AC-005"],"sourceRefs":[".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md"]},
+    {"id":"REQ-005","statement":"Ticket 11 records precisely supersede relevant Tickets 09/10 final conclusions while historical closed traces remain unchanged and all required release gates pass.","acceptanceIds":["AC-005"],"sourceRefs":[".scratch/admin-iam/issues/11-final-sanity-audit-lock-observability.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Focused application/PostgreSQL race tests prove allowlisted audit rows and correct current actor/session/request context for login, token, password and own-session paths.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres -run 'Test.*(Audit|ActorContext|SessionContext|Password|Login)'","expected":"All focused identity audit and context tests pass under race with no secret-bearing fields."}},
+    {"id":"AC-002","statement":"Real PostgreSQL trigger failures prove audit-write failure rolls back associated security event, counter/account/credential/token/session mutation.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/postgres -run 'Test.*AuditFailure.*RollsBack'","expected":"Every representative authentication lifecycle transaction remains unchanged when audit insertion fails."}},
+    {"id":"AC-003","statement":"Fifth failure, sixth failure and correct password during lock produce controlled locked internal evidence and bounded metrics while HTTP status/code/body remain indistinguishable.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/... ./internal/bootstrap ./tests/integration -run 'Test.*(Locked|LockThreshold|AuthenticationMetric|InvalidCredentials)'","expected":"Internal locked reason is observable; all external credential failures remain identical 401 INVALID_CREDENTIALS."}},
+    {"id":"AC-004","statement":"Representative sentinel infrastructure errors and broad fixed-operation coverage prove all 17 management paths share the unavailable classifier, reporter is called once, safe 503 is returned, and known domain errors are not reported.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi ./internal/transport/http/openapi -run 'Test.*(Management.*(Unavailable|Reporter|Operation)|IdentityManagementUnavailable|TypedIdentityManagementResponse)'","expected":"All fixed operations use the shared classifier; unexpected errors report once with no raw body text."}},
+    {"id":"AC-005","statement":"Focused PostgreSQL/HTTP, full race, SQLC/API/trace/backend/build/diff/clean-worktree and historical-trace immutability gates pass.","required":true,"verification":{"method":"automated","command":"make sqlc-check && make api-check && python3 .agents/skills/tracing-code-changes/scripts/validate_trace.py .trace/admin-iam/11-final-sanity-audit-lock-observability --repo-root . && make backend-check && make backend-build && make nginx-check && git diff --check","expected":"Every required generation, race, PostgreSQL, HTTP, trace, backend, build and whitespace gate exits zero; final worktree is clean after separate trace closure."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立 Ticket 11 与 superseding trace","description":"Record the exact three accepted findings at the fixed base, claim the ticket, add SDD records and validate before runtime changes.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-005"],"acceptanceIds":["AC-005"],"status":"completed"},
+    {"id":"STEP-002","title":"关键 identity 事务审计 RED/GREEN","description":"Witness missing audit/context and rollback failures, then deepen the PostgreSQL transaction seam for controlled audit plus security state and reconciliation.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/app","backend/internal/identity/postgres","backend/internal/identity/queries","backend/tests/integration"],"requirementIds":["REQ-001","REQ-002"],"acceptanceIds":["AC-001","AC-002"],"status":"completed"},
+    {"id":"STEP-003","title":"锁定内部可观测性 RED/GREEN","description":"Witness the unreachable locked signal, introduce one controlled locked-row outcome/event classification and prove metric reachability plus external response equivalence.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/identity/app","backend/internal/identity/postgres","backend/internal/identity/observability","backend/internal/bootstrap","backend/tests/integration"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-004","title":"统一 management unavailable reporter RED/GREEN","description":"Witness one sentinel Store error bypassing the reporter, then centralize cause-preserving unavailable classification for all fixed operations and prove broad coverage.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi","backend/internal/bootstrap"],"requirementIds":["REQ-004"],"acceptanceIds":["AC-004"],"status":"completed"},
+    {"id":"STEP-005","title":"验证并提交实现","description":"Run focused race/PostgreSQL/HTTP and all required release gates, record exact evidence and commit implementation with the Task-ID trailer.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend",".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"},
+    {"id":"STEP-006","title":"独立封存 trace","description":"Create the compact result from committed evidence, resolve ticket/map, validate --check-git and make a separate trace-close commit.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/11-final-sanity-audit-lock-observability",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"}
+  ]},
+  "constraints": [
+    "Use strict RED before every runtime behavior change and preserve exact external authentication/management response semantics.",
+    "Audit/security metadata is allowlisted and must never contain password, hash, token, token hash, credential material or arbitrary header/user text.",
+    "Do not add foreign keys, Redis, brokers, secrets, auth feature scope or broad generated churn; preserve exactly 17 management operations.",
+    "Do not edit closed Ticket 09/10 task.json or result.json; implementation commits use Task-ID admin-iam/11-final-sanity-audit-lock-observability and trace closure is separate; do not merge or push."
+  ],
+  "dependencies": {"tasks": ["admin-iam/10-final-branch-review-fixes-round-2"]},
+  "approval": {"mode":"user","status":"approved","reason":"The parent explicitly supplied and authorized all three final-sanity findings, exact scope, required verification and fixed base 014f51b9031a8115949dd9c458dccd1e1ed4ed16.","approvedAt":"2026-08-13T02:18:02Z"},
+  "execution": {"baseCommit":"014f51b9031a8115949dd9c458dccd1e1ed4ed16","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-13T02:18:02Z","updatedAt":"2026-08-13T04:57:01Z","startedAt":"2026-08-13T02:18:02Z","closedAt":"2026-08-13T04:57:01Z"}
+}

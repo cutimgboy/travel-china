@@ -20,12 +20,57 @@ import (
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
 	"github.com/cutimgboy/travel-china/backend/internal/transport/http/middleware"
 	transportopenapi "github.com/cutimgboy/travel-china/backend/internal/transport/http/openapi"
-	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/trace"
 )
+
+func TestIdentityReadinessAcceptsSeededCatalogAndRejectsDrift(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedWorkerPool(t, ctx)
+	if err := validateIdentityReadiness(ctx, pool); err != nil {
+		t.Fatalf("seeded identity readiness: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity.permissions SET description='drift' WHERE code='content.poi.read'`); err != nil {
+		t.Fatal(err)
+	}
+	err := validateIdentityReadiness(ctx, pool)
+	if err == nil || strings.Contains(err.Error(), "drift") {
+		t.Fatalf("readiness error must fail closed and stay sanitized: %v", err)
+	}
+}
+
+func TestIdentityReadinessAcceptsRetiredPermissionHistoryButRejectsActiveCatalogDrift(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedWorkerPool(t, ctx)
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.permissions(code,module,description,delegation_policy,status,retired_at) VALUES('historic.poi.read','content','Retired history','assignable','retired',now())`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIdentityReadiness(ctx, pool); err != nil {
+		t.Fatalf("readiness rejected valid retired history: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity.permissions SET status='retired',retired_at=now() WHERE code='content.poi.read'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIdentityReadiness(ctx, pool); err == nil {
+		t.Fatal("readiness accepted a retired required active permission")
+	}
+}
+
+func TestIdentityReadinessRejectsBuiltInRoleShapeAndSystemRows(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	pool := migratedWorkerPool(t, ctx)
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.role_permissions(role_id,permission_code) VALUES('10000000-0000-4000-8000-000000000001','content.poi.read')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateIdentityReadiness(ctx, pool); err == nil {
+		t.Fatal("readiness accepted system-role permission rows")
+	}
+}
 
 func TestBuildImportApplicationUsesInjectedS3FactoryWithoutNetwork(t *testing.T) {
 	cfg := completeConfig()
@@ -120,33 +165,6 @@ func TestInternalRouterWritesProblemJSONForNotFoundAndMethodNotAllowed(t *testin
 	}
 }
 
-func TestProductionAdminRouterDeniesHeadersAndMalformedBodyBeforeDatabaseUse(t *testing.T) {
-	t.Chdir(t.TempDir())
-	router, err := buildAdminRouter(nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatalf("buildAdminRouter: %v", err)
-	}
-	server := middleware.RequestID(newBusinessRouter(router, http.NotFoundHandler()))
-	request := httptest.NewRequest(http.MethodPost, "/api/admin/v1/pois", strings.NewReader("{"))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Admin-ID", "header-must-not-authorize")
-	request.Header.Set("X-Request-ID", "req-production-deny")
-	response := httptest.NewRecorder()
-
-	server.ServeHTTP(response, request)
-
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
-	}
-	var problem middleware.ErrorResponse
-	if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
-		t.Fatal(err)
-	}
-	if response.Header().Get("X-Request-ID") != "req-production-deny" || problem.RequestID != "req-production-deny" || problem.Code != "UNAUTHORIZED" {
-		t.Fatalf("header=%q problem=%#v", response.Header().Get("X-Request-ID"), problem)
-	}
-}
-
 func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
 	t.Parallel()
 
@@ -176,34 +194,6 @@ func TestBusinessRouterScopesAdminWithoutStrippingContractPath(t *testing.T) {
 	router.ServeHTTP(unknownResponse, httptest.NewRequest(http.MethodGet, "/unknown", nil))
 	if unknownResponse.Code != http.StatusNotFound {
 		t.Fatalf("out-of-scope path status = %d, want 404", unknownResponse.Code)
-	}
-}
-
-func TestProductionBusinessRouterKeepsAdminDenyAllAndPublicUnauthenticatedValidation(t *testing.T) {
-	t.Chdir(t.TempDir())
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	admin, err := buildAdminRouter(nil, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public, err := buildPublicRouter(nil, logger, completeConfig().PublicMediaBaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := middleware.RequestID(newBusinessRouter(admin, public))
-
-	adminResponse := httptest.NewRecorder()
-	adminRequest := httptest.NewRequest(http.MethodGet, "/api/admin/v1/pois", nil)
-	adminRequest.Header.Set("X-Admin-ID", uuid.NewString())
-	server.ServeHTTP(adminResponse, adminRequest)
-	if adminResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("Admin status = %d, want 401", adminResponse.Code)
-	}
-
-	publicResponse := httptest.NewRecorder()
-	server.ServeHTTP(publicResponse, httptest.NewRequest(http.MethodGet, "/api/v1/pois?locale=invalid", nil))
-	if publicResponse.Code != http.StatusBadRequest {
-		t.Fatalf("Public validation status = %d, want unauthenticated 400: %s", publicResponse.Code, publicResponse.Body.String())
 	}
 }
 

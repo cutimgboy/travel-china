@@ -14,6 +14,7 @@ var forbiddenRelationshipSyntax = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)FOREIGN\s+KEY`),
 	regexp.MustCompile(`(?i)REFERENCES\s+`),
 	regexp.MustCompile(`(?i)ON\s+DELETE`),
+	regexp.MustCompile(`(?i)\bCASCADE\b`),
 }
 
 func TestNoForeignKeys(t *testing.T) {
