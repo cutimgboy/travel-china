@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +86,66 @@ func TestAdministrationIssuedInvitationActivatesThroughAuthentication(t *testing
 	}
 	if err := authentication.ResetPassword(ctx, identityapp.ResetPasswordCommand{Token: parsedReset, Password: passwordValue}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAdministrationUnicodeDisplayNamePersistsAndReplaysThroughApplication(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "unicode-issuer@example.com", "issuer-phc")
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, &incrementReader{value: 51})
+	administration, err := identityapp.NewAdministration(store, codec, []byte("idempotency-key-32-bytes-long!!!"), func() time.Time { return now }, uuid.New)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := identityapp.ManagementActor{
+		Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Issuer", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}},
+		Metadata:  identityapp.RequestMetadata{RequestID: "unicode-create"},
+	}
+	displayName := strings.Repeat("中", 200)
+	command := identityapp.CreateAdminCommand{
+		Email:          "unicode-admin@example.com",
+		DisplayName:    displayName,
+		RoleIDs:        []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")},
+		IdempotencyKey: "unicode-create-admin",
+		Metadata:       actor.Metadata,
+	}
+	grant, err := administration.CreateAdmin(ctx, actor, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var firstRequestDigest []byte
+	if err := pool.QueryRow(ctx, `SELECT request_digest FROM identity.management_idempotency WHERE actor_admin_id=$1 AND operation='admin.create'`, actorID).Scan(&firstRequestDigest); err != nil {
+		t.Fatal(err)
+	}
+	firstState := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID)
+	replayed, err := administration.CreateAdmin(ctx, actor, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(grant.Admin, replayed.Admin) || grant.Token.Expose() != replayed.Token.Expose() || !grant.ExpiresAt.Equal(replayed.ExpiresAt) {
+		t.Fatal("200-code-point Unicode create replay did not return the exact durable response")
+	}
+	if replayedState := readIssuedTokenReplayState(t, ctx, pool, actorID, grant.Admin.ID); replayedState != firstState {
+		t.Fatalf("Unicode create replay changed durable state: first=%+v replay=%+v", firstState, replayedState)
+	}
+	var storedDisplayName string
+	var codePoints int
+	if err := pool.QueryRow(ctx, `SELECT display_name,char_length(display_name) FROM identity.admin_accounts WHERE id=$1`, grant.Admin.ID).Scan(&storedDisplayName, &codePoints); err != nil {
+		t.Fatal(err)
+	}
+	if storedDisplayName != displayName || codePoints != 200 {
+		t.Fatalf("stored display name codePoints=%d exact=%v", codePoints, storedDisplayName == displayName)
+	}
+	var requestDigest []byte
+	if err := pool.QueryRow(ctx, `SELECT request_digest FROM identity.management_idempotency WHERE actor_admin_id=$1 AND operation='admin.create'`, actorID).Scan(&requestDigest); err != nil {
+		t.Fatal(err)
+	}
+	if len(requestDigest) != sha256.Size || !bytes.Equal(requestDigest, firstRequestDigest) {
+		t.Fatalf("request digest length=%d want=%d unchanged=%v", len(requestDigest), sha256.Size, bytes.Equal(requestDigest, firstRequestDigest))
 	}
 }
 

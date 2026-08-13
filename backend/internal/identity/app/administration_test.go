@@ -108,6 +108,119 @@ func TestAdministrationNormalizesAndValidatesCompleteAdminAndRoleWrites(t *testi
 	}
 }
 
+func TestAdministrationUnicodeDisplayNameLimitsMatchContractAcrossWrites(t *testing.T) {
+	now := time.Date(2026, 8, 13, 0, 30, 0, 0, time.UTC)
+	tokenID := make([]byte, secret.TokenBytes)
+	store := &administrationStoreStub{createResult: CreateAdminResult{Admin: AdminView{ID: uuid.New()}, Token: IssuedToken{TokenID: tokenID, KeyVersion: 1, Purpose: domain.TokenActivation, Context: "context", ExpiresAt: now.Add(time.Minute)}}}
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, nil)
+	service, _ := NewAdministration(store, codec, []byte("idempotency-key-material-32-byte"), func() time.Time { return now }, uuid.New)
+	actor := managementActor()
+
+	writes := []struct {
+		name string
+		call func(string) error
+	}{
+		{"create Admin", func(value string) error {
+			_, err := service.CreateAdmin(context.Background(), actor, CreateAdminCommand{Email: "unicode@example.com", DisplayName: value, IdempotencyKey: "unicode-create-admin"})
+			return err
+		}},
+		{"update Admin", func(value string) error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, value, "zh-CN", "", "unicode-update-admin")
+			return err
+		}},
+		{"create Role", func(value string) error {
+			_, err := service.CreateRole(context.Background(), actor, CreateRoleCommand{Code: "unicode_role", DisplayName: value, IdempotencyKey: "unicode-create-role"})
+			return err
+		}},
+		{"update Role", func(value string) error {
+			_, err := service.UpdateRole(context.Background(), actor, uuid.New(), 1, value, "", "unicode-update-role")
+			return err
+		}},
+	}
+	cases := []struct {
+		name  string
+		value string
+		valid bool
+	}{
+		{"200 Chinese code points", strings.Repeat("中", 200), true},
+		{"201 Chinese code points", strings.Repeat("中", 201), false},
+		{"200 ASCII code points", strings.Repeat("a", 200), true},
+		{"invalid UTF-8", string([]byte{'a', 0xff, 'b'}), false},
+	}
+	for _, write := range writes {
+		for _, testCase := range cases {
+			t.Run(write.name+"/"+testCase.name, func(t *testing.T) {
+				err := write.call(testCase.value)
+				if (err == nil) != testCase.valid {
+					t.Fatalf("valid=%v err=%v", testCase.valid, err)
+				}
+			})
+		}
+	}
+}
+
+func TestAdministrationUnicodeLimitsCoverLocaleNoteAndRoleDescription(t *testing.T) {
+	now := time.Date(2026, 8, 13, 0, 30, 0, 0, time.UTC)
+	tokenID := make([]byte, secret.TokenBytes)
+	store := &administrationStoreStub{createResult: CreateAdminResult{Admin: AdminView{ID: uuid.New()}, Token: IssuedToken{TokenID: tokenID, KeyVersion: 1, Purpose: domain.TokenActivation, Context: "context", ExpiresAt: now.Add(time.Minute)}}}
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, nil)
+	service, _ := NewAdministration(store, codec, []byte("idempotency-key-material-32-byte"), func() time.Time { return now }, uuid.New)
+	actor := managementActor()
+
+	cases := []struct {
+		name  string
+		call  func() error
+		valid bool
+	}{
+		{"35-code-point locale", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", strings.Repeat("界", 35), "", "locale-35")
+			return err
+		}, true},
+		{"36-code-point locale", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", strings.Repeat("界", 36), "", "locale-36")
+			return err
+		}, false},
+		{"invalid UTF-8 locale", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", string([]byte{'z', 0xff}), "", "locale-invalid")
+			return err
+		}, false},
+		{"2000-code-point note preserving spaces", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", "zh-CN", " "+strings.Repeat("注", 1998)+" ", "note-2000")
+			return err
+		}, true},
+		{"2001-code-point note", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", "zh-CN", strings.Repeat("注", 2001), "note-2001")
+			return err
+		}, false},
+		{"invalid UTF-8 note", func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", "zh-CN", string([]byte{0xff}), "note-invalid")
+			return err
+		}, false},
+		{"1000-code-point Role description", func() error {
+			_, err := service.CreateRole(context.Background(), actor, CreateRoleCommand{Code: "description_1000", DisplayName: "Role", Description: strings.Repeat("述", 1000), IdempotencyKey: "description-1000"})
+			return err
+		}, true},
+		{"1001-code-point Role description", func() error {
+			_, err := service.CreateRole(context.Background(), actor, CreateRoleCommand{Code: "description_1001", DisplayName: "Role", Description: strings.Repeat("述", 1001), IdempotencyKey: "description-1001"})
+			return err
+		}, false},
+		{"invalid UTF-8 Role description", func() error {
+			_, err := service.UpdateRole(context.Background(), actor, uuid.New(), 1, "Role", string([]byte{0xff}), "description-invalid")
+			return err
+		}, false},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			err := testCase.call()
+			if (err == nil) != testCase.valid {
+				t.Fatalf("valid=%v err=%v", testCase.valid, err)
+			}
+		})
+	}
+}
+
 func managementActor() ManagementActor {
 	return ManagementActor{Principal: domain.AdminPrincipal{AdminID: uuid.MustParse("30000000-0000-4000-8000-000000000001"), DisplayName: "System", SessionID: uuid.MustParse("30000000-0000-4000-8000-000000000002"), AuthVersion: 1, RoleCodes: []string{"system_administrator"}}}
 }

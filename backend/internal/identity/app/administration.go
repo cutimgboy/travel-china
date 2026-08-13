@@ -249,13 +249,14 @@ func normalizeList(in ListInput) ListInput {
 
 func (s *administrationService) CreateAdmin(ctx context.Context, actor ManagementActor, command CreateAdminCommand) (AdminGrant, error) {
 	normalized, ok := normalizeAdminEmail(command.Email)
+	displayName := strings.TrimSpace(command.DisplayName)
 	locale := command.Locale
 	if strings.TrimSpace(locale) == "" {
 		locale = "zh-CN"
 	}
 	locale = strings.TrimSpace(locale)
 	note := command.Note
-	if !ok || strings.TrimSpace(command.DisplayName) == "" || len(strings.TrimSpace(command.DisplayName)) > 200 || !validLocale(locale) || utf8.RuneCountInString(note) > 2000 || duplicateUUIDs(command.RoleIDs) || command.IdempotencyKey == "" {
+	if !ok || !validUnicodeLength(displayName, 1, 200) || !validLocale(locale) || !validUnicodeLength(note, 0, 2000) || duplicateUUIDs(command.RoleIDs) || command.IdempotencyKey == "" {
 		return AdminGrant{}, &domain.Error{Code: domain.CodeIdentityInvalid}
 	}
 	adminID := s.newID()
@@ -263,7 +264,7 @@ func (s *administrationService) CreateAdmin(ctx context.Context, actor Managemen
 	request := requestDigest("admin.create", struct {
 		Email, Name, Locale, Note string
 		Roles                     []uuid.UUID
-	}{normalized, strings.TrimSpace(command.DisplayName), locale, note, sortedUUIDs(command.RoleIDs)})
+	}{normalized, displayName, locale, note, sortedUUIDs(command.RoleIDs)})
 	idem := s.idempotencyDigest(actor.Principal.AdminID, "admin.create", command.IdempotencyKey)
 	contextValue := tokenContext(domain.TokenActivation, actor.Principal.AdminID, adminID, "admin.create", idem, request)
 	token, err := s.codec.Issue(string(domain.TokenActivation), contextValue)
@@ -271,7 +272,7 @@ func (s *administrationService) CreateAdmin(ctx context.Context, actor Managemen
 		return AdminGrant{}, err
 	}
 	issued := IssuedToken{TokenID: token.TokenID(), KeyVersion: token.KeyVersion(), Purpose: domain.TokenActivation, Context: contextValue, ExpiresAt: now.Add(OneTimeTokenLifetime)}
-	result, err := s.store.CreateAdmin(ctx, CreateAdminInput{Actor: actor.Principal.AdminID, AdminID: adminID, ActorName: actor.Principal.DisplayName, ActorSessionID: actor.Principal.SessionID, ActorRoleCodes: sortedStrings(actor.Principal.RoleCodes), Email: strings.TrimSpace(command.Email), EmailNormalized: normalized, DisplayName: strings.TrimSpace(command.DisplayName), Locale: locale, Note: note, RoleIDs: sortedUUIDs(command.RoleIDs), Token: issued, TokenDigest: token.Digest(), IdempotencyDigest: idem, RequestDigest: request, Now: now, Metadata: command.Metadata})
+	result, err := s.store.CreateAdmin(ctx, CreateAdminInput{Actor: actor.Principal.AdminID, AdminID: adminID, ActorName: actor.Principal.DisplayName, ActorSessionID: actor.Principal.SessionID, ActorRoleCodes: sortedStrings(actor.Principal.RoleCodes), Email: strings.TrimSpace(command.Email), EmailNormalized: normalized, DisplayName: displayName, Locale: locale, Note: note, RoleIDs: sortedUUIDs(command.RoleIDs), Token: issued, TokenDigest: token.Digest(), IdempotencyDigest: idem, RequestDigest: request, Now: now, Metadata: command.Metadata})
 	if err != nil {
 		return AdminGrant{}, err
 	}
@@ -284,7 +285,7 @@ func (s *administrationService) CreateAdmin(ctx context.Context, actor Managemen
 
 func (s *administrationService) mutateAdmin(ctx context.Context, actor ManagementActor, operation AdminMutation, id uuid.UUID, version int64, name, locale, note string, roles []uuid.UUID, key string) (AdminView, error) {
 	name, locale = strings.TrimSpace(name), strings.TrimSpace(locale)
-	if id == uuid.Nil || version <= 0 || key == "" || duplicateUUIDs(roles) || operation == AdminUpdateProfile && (name == "" || len(name) > 200 || !validLocale(locale) || utf8.RuneCountInString(note) > 2000) {
+	if id == uuid.Nil || version <= 0 || key == "" || duplicateUUIDs(roles) || operation == AdminUpdateProfile && (!validUnicodeLength(name, 1, 200) || !validLocale(locale) || !validUnicodeLength(note, 0, 2000)) {
 		return AdminView{}, &domain.Error{Code: domain.CodeIdentityInvalid}
 	}
 	request := requestDigest("admin."+string(operation), struct {
@@ -352,18 +353,20 @@ type CreateRoleCommand struct {
 
 func (s *administrationService) CreateRole(ctx context.Context, actor ManagementActor, c CreateRoleCommand) (RoleView, error) {
 	code := strings.ToLower(strings.TrimSpace(c.Code))
-	if !validRoleCode(code) || strings.TrimSpace(c.DisplayName) == "" || len(strings.TrimSpace(c.DisplayName)) > 200 || utf8.RuneCountInString(c.Description) > 1000 || c.IdempotencyKey == "" || !assignablePermissions(c.PermissionCodes) {
+	displayName := strings.TrimSpace(c.DisplayName)
+	if !validRoleCode(code) || !validUnicodeLength(displayName, 1, 200) || !validUnicodeLength(c.Description, 0, 1000) || c.IdempotencyKey == "" || !assignablePermissions(c.PermissionCodes) {
 		return RoleView{}, &domain.Error{Code: domain.CodeRolePermissionInvalid}
 	}
 	permissions := sortedPermissions(c.PermissionCodes)
 	request := requestDigest("role.create", struct {
 		Code, Name, Description string
 		Permissions             []domain.PermissionCode
-	}{code, strings.TrimSpace(c.DisplayName), c.Description, permissions})
-	return s.store.CreateRole(ctx, CreateRoleInput{Actor: actor, RoleID: s.newID(), Code: code, DisplayName: strings.TrimSpace(c.DisplayName), Description: c.Description, PermissionCodes: permissions, IdempotencyDigest: s.idempotencyDigest(actor.Principal.AdminID, "role.create", c.IdempotencyKey), RequestDigest: request, Now: s.now().UTC()})
+	}{code, displayName, c.Description, permissions})
+	return s.store.CreateRole(ctx, CreateRoleInput{Actor: actor, RoleID: s.newID(), Code: code, DisplayName: displayName, Description: c.Description, PermissionCodes: permissions, IdempotencyDigest: s.idempotencyDigest(actor.Principal.AdminID, "role.create", c.IdempotencyKey), RequestDigest: request, Now: s.now().UTC()})
 }
 func (s *administrationService) mutateRole(ctx context.Context, a ManagementActor, op RoleMutation, id uuid.UUID, v int64, name, desc string, codes []domain.PermissionCode, key string) (RoleView, error) {
-	if id == uuid.Nil || v <= 0 || key == "" || op == RoleUpdateProfile && (strings.TrimSpace(name) == "" || len(strings.TrimSpace(name)) > 200 || utf8.RuneCountInString(desc) > 1000) || op == RoleReplacePermissions && !assignablePermissions(codes) {
+	name = strings.TrimSpace(name)
+	if id == uuid.Nil || v <= 0 || key == "" || op == RoleUpdateProfile && (!validUnicodeLength(name, 1, 200) || !validUnicodeLength(desc, 0, 1000)) || op == RoleReplacePermissions && !assignablePermissions(codes) {
 		return RoleView{}, &domain.Error{Code: domain.CodeRolePermissionInvalid}
 	}
 	codes = sortedPermissions(codes)
@@ -372,8 +375,8 @@ func (s *administrationService) mutateRole(ctx context.Context, a ManagementActo
 		Version           int64
 		Name, Description string
 		Permissions       []domain.PermissionCode
-	}{id, v, strings.TrimSpace(name), desc, codes})
-	return s.store.MutateRole(ctx, RoleMutationInput{Actor: a, Operation: op, RoleID: id, ExpectedVersion: v, DisplayName: strings.TrimSpace(name), Description: desc, PermissionCodes: codes, IdempotencyDigest: s.idempotencyDigest(a.Principal.AdminID, "role."+string(op), key), RequestDigest: request, Now: s.now().UTC()})
+	}{id, v, name, desc, codes})
+	return s.store.MutateRole(ctx, RoleMutationInput{Actor: a, Operation: op, RoleID: id, ExpectedVersion: v, DisplayName: name, Description: desc, PermissionCodes: codes, IdempotencyDigest: s.idempotencyDigest(a.Principal.AdminID, "role."+string(op), key), RequestDigest: request, Now: s.now().UTC()})
 }
 func (s *administrationService) UpdateRole(ctx context.Context, a ManagementActor, id uuid.UUID, v int64, name, desc, key string) (RoleView, error) {
 	return s.mutateRole(ctx, a, RoleUpdateProfile, id, v, name, desc, nil, key)
@@ -471,8 +474,15 @@ func validRoleCode(v string) bool {
 }
 
 func validLocale(value string) bool {
+	return validUnicodeLength(value, 2, 35) && strings.TrimSpace(value) == value
+}
+
+func validUnicodeLength(value string, minimum, maximum int) bool {
+	if !utf8.ValidString(value) {
+		return false
+	}
 	length := utf8.RuneCountInString(value)
-	return utf8.ValidString(value) && length >= 2 && length <= 35 && strings.TrimSpace(value) == value
+	return length >= minimum && length <= maximum
 }
 
 var _ Administration = (*administrationService)(nil)

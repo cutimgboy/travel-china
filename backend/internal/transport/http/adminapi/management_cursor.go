@@ -3,7 +3,6 @@ package adminapi
 import (
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/google/uuid"
 )
@@ -36,7 +35,7 @@ func (c *ManagementCursorCodec) Encode(principal uuid.UUID, collection, value st
 	return c.envelope.Encode(raw), nil
 }
 func (c *ManagementCursorCodec) Decode(value string, principal uuid.UUID, collection string) (string, error) {
-	if c == nil || principal == uuid.Nil || strings.Count(value, ".") != 1 {
+	if c == nil || principal == uuid.Nil {
 		return "", errors.New("invalid management cursor")
 	}
 	raw, err := c.envelope.Decode(value)

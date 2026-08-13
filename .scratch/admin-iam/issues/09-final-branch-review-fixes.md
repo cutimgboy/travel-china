@@ -26,3 +26,9 @@ Blocked by: 08-review-4
 - OpenAPI 与生成 TypeScript/Go 合同、SQLC 生成物、数据库迁移和 no-FK 门禁均无漂移。
 - 精确 Admin IAM E2E/security race、全量 backend race/vet/build 和 Nginx 门禁通过。
 - 所有实现提交使用 `Task-ID: admin-iam/09-final-branch-review-fixes`，trace 封存单独提交；不合并、不推送。
+
+## Answer
+
+实现提交 `67237465635d00c6d5c1198b3623c4277e30b5d3` 交付了七项审查修复：完整 report-only identity 引用对账、Argon2 严格支配升级、环境与传输联合 Cookie 策略、Admin/Role 完整 DTO 写路径、active-only 权限目录一致性、生命周期修正和共享 signed-cursor 内核。API/SQLC/no-FK/db、真实 PostgreSQL、精确 IAM E2E/security race、fresh `backend-check` 与 `nginx-check` 当时均通过。
+
+后续复审发现本轮“完整字段校验”和“游标协议完全下沉”的结论仍有小尾巴：Admin/Role 显示名仍按 UTF-8 字节而非 Unicode code point 计算 200 上限，management cursor wrapper 仍重复检查分段。Ticket 10 专门修复并取代这些过度结论；本 Ticket 的已关闭 trace/result 保持不可变历史，不应再被理解为这两个细节已经最终完成。

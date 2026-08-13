@@ -1,0 +1,73 @@
+{
+  "$schema": "../../../.agents/skills/tracing-code-changes/references/task.schema.json",
+  "schemaVersion": "1.0.0",
+  "kind": "travel-china.trace-task",
+  "traceId": "admin-iam/10-final-branch-review-fixes-round-2",
+  "effortId": "admin-iam",
+  "taskId": "10-final-branch-review-fixes-round-2",
+  "title": "Admin IAM 最终分支审查修复 Round 2",
+  "summary": "修复管理字段 Unicode 长度、management cursor wrapper 重复协议判断和 Ticket 09 过度结论。",
+  "taskType": "bugfix",
+  "status": "in-progress",
+  "priority": "high",
+  "labels": ["identity", "review-fix", "validation", "cursor", "tracker"],
+  "source": {
+    "spec": ".scratch/admin-iam/spec.md",
+    "map": ".scratch/admin-iam/map.md",
+    "ticket": ".scratch/admin-iam/issues/10-final-branch-review-fixes-round-2.md",
+    "references": [
+      ".trace/admin-iam/09-final-branch-review-fixes/result.json",
+      "contracts/openapi/admin-v1.yaml",
+      "db/migrations/00012_admin_identity.sql"
+    ]
+  },
+  "intent": {
+    "problem": "Ticket 09 后续复审发现 Admin/Role 显示名仍按 UTF-8 字节限制，相关字符串边界需要与 OpenAPI/PostgreSQL Unicode 字符语义统一，且 management cursor wrapper 尚未完全委托共享协议内核。",
+    "objective": "用严格 TDD 统一所有相关管理字符串的有效 UTF-8 code-point 长度语义，删除 wrapper 重复协议判断，并用新 Ticket 明确取代 Ticket 09 的过度结论。",
+    "userValue": "中文等多字节管理资料可以按公开合同的字符上限可靠保存，游标协议只有一个校验责任边界，审查记录不再夸大完成度。"
+  },
+  "scope": {
+    "inScope": [
+      "Rune-counted valid UTF-8 validation for Admin and Role display names, locale, note and Role description.",
+      "Create/update table tests and one real PostgreSQL Unicode idempotent round trip.",
+      "Management cursor wrapper delegation to the existing signed envelope.",
+      "Ticket 09 Answer plus Ticket 10 map, trace and ignored SDD ledger supersession records."
+    ],
+    "outOfScope": [
+      "OpenAPI shape changes, database migration changes, new endpoints, foreign keys, UI, or edits to the closed Ticket 09 trace/result.",
+      "Changing trim semantics, note preservation, management operation count or any existing security control."
+    ],
+    "assumptions": [
+      "OpenAPI maxLength and PostgreSQL char_length both express Unicode character count for these V1 fields.",
+      "The parent explicitly approved this Round 2 scope at base ab5c5953f0efba862b3280ce51f7a733772c1ec1."
+    ]
+  },
+  "requirements": [
+    {"id":"REQ-001","statement":"All approved bounded management strings validate well-formed UTF-8 by Unicode code point consistently across create and update paths while preserving existing trim/note semantics.","acceptanceIds":["AC-001","AC-004"],"sourceRefs":[".scratch/admin-iam/issues/10-final-branch-review-fixes-round-2.md"]},
+    {"id":"REQ-002","statement":"A real PostgreSQL path persists and idempotently replays a 200-code-point Chinese management display name with the request digest unchanged.","acceptanceIds":["AC-001","AC-004"],"sourceRefs":[".scratch/admin-iam/issues/10-final-branch-review-fixes-round-2.md"]},
+    {"id":"REQ-003","statement":"Management cursor decoding delegates segment, canonical Base64URL and HMAC protocol validation solely to the private signed envelope while retaining domain payload and error behavior.","acceptanceIds":["AC-002","AC-004"],"sourceRefs":[".scratch/admin-iam/issues/10-final-branch-review-fixes-round-2.md"]},
+    {"id":"REQ-004","statement":"Human and machine records state that Ticket 10 supersedes Ticket 09 only for the Unicode and cursor-wrapper tail findings without mutating the closed Ticket 09 trace/result.","acceptanceIds":["AC-003","AC-004"],"sourceRefs":[".scratch/admin-iam/issues/10-final-branch-review-fixes-round-2.md"]}
+  ],
+  "acceptanceCriteria": [
+    {"id":"AC-001","statement":"Focused application table tests and a real PostgreSQL Unicode round trip pass with race detection after a witnessed byte-count RED.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/identity/app ./internal/identity/postgres -run 'TestAdministration.*Unicode'","expected":"200 Chinese and ASCII code points pass; 201 and invalid UTF-8 fail; real PostgreSQL replay round trip passes."}},
+    {"id":"AC-002","statement":"Shared cursor core and management handler hostile-token tests pass after the wrapper removes its independent segment check.","required":true,"verification":{"method":"automated","command":"cd backend && go test -count=1 -race ./internal/transport/http/adminapi -run 'Test(SignedCursor|ManagementCursor|IdentityManagementListHandlersRejectInvalidCursor)'","expected":"Canonical legal tokens pass; alias, padding, extra segment, cross-domain/cross-codec and handler cases remain rejected."}},
+    {"id":"AC-003","statement":"Ticket 09 and Ticket 10 contain Answer/supersession language, map and ignored Task 7 records are consistent, and the closed Ticket 09 trace/result is unchanged from base.","required":true,"verification":{"method":"inspection","command":"git diff --check && git diff --exit-code ab5c5953f0efba862b3280ce51f7a733772c1ec1 -- .trace/admin-iam/09-final-branch-review-fixes/task.json .trace/admin-iam/09-final-branch-review-fixes/result.json","expected":"Whitespace is clean, both Answers and lifecycle records are consistent, and closed Ticket 09 trace files have no diff."}},
+    {"id":"AC-004","statement":"API generation, exact IAM E2E/security race, fresh full backend, Nginx, trace Git and clean-worktree gates pass.","required":true,"verification":{"method":"automated","command":"make api-check && cd backend && go test -count=1 -race -timeout=20m ./tests/integration -run 'TestAdminIdentityEndToEnd|TestAdminIdentitySecurity' && cd .. && make backend-check && make nginx-check && git diff --check","expected":"All generation, HTTP security, backend race/vet/build, Nginx and whitespace gates exit zero."}}
+  ],
+  "plan": {"steps": [
+    {"id":"STEP-001","title":"建立 Round 2 ticket 与 trace","description":"Record the three findings at exact base, claim Ticket 10, add supersession references and validate before behavior changes.","dependsOn":[],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".trace/admin-iam/10-final-branch-review-fixes-round-2",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-004"],"acceptanceIds":["AC-003"],"status":"completed"},
+    {"id":"STEP-002","title":"Unicode 长度 RED/GREEN","description":"Witness byte-count failures, then centralize valid UTF-8 rune-count validation across all bounded management fields and prove one real PostgreSQL replay path.","dependsOn":["STEP-001"],"parallelizable":false,"targetPaths":["backend/internal/identity/app","backend/internal/identity/postgres"],"requirementIds":["REQ-001","REQ-002"],"acceptanceIds":["AC-001"],"status":"completed"},
+    {"id":"STEP-003","title":"下沉 management cursor 协议判断","description":"Remove the wrapper segment check/import and retain all shared-core and handler hostile-token evidence.","dependsOn":["STEP-002"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi"],"requirementIds":["REQ-003"],"acceptanceIds":["AC-002"],"status":"completed"},
+    {"id":"STEP-004","title":"修正 claims 并执行全量门禁","description":"Complete issue/SDD supersession records and run focused, API, exact E2E, fresh backend and Nginx gates.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac","backend"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"completed"},
+    {"id":"STEP-005","title":"提交实现并独立封存 trace","description":"Commit with the exact Task-ID, compact the superseding result, run check-git and create a separate trace-close commit without merge or push.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":[".trace/admin-iam/10-final-branch-review-fixes-round-2",".scratch/admin-iam"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"in-progress"}
+  ]},
+  "constraints": [
+    "Do not edit the closed Ticket 09 task.json or result.json; supersede conclusions only through Ticket 09 Answer and Ticket 10 records.",
+    "Do not change OpenAPI schemas, migrations, trim semantics, note preservation, endpoint scope or security invariants.",
+    "Implementation commits use Task-ID admin-iam/10-final-branch-review-fixes-round-2; trace closure is separate; do not merge or push."
+  ],
+  "dependencies": {"tasks": ["admin-iam/09-final-branch-review-fixes"]},
+  "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly supplied and authorized the exact three-finding Round 2 scope at clean base ab5c5953f0efba862b3280ce51f7a733772c1ec1.","approvedAt":"2026-08-13T00:25:00Z"},
+  "execution": {"baseCommit":"ab5c5953f0efba862b3280ce51f7a733772c1ec1","branch":"codex/admin-iam-implementation"},
+  "timestamps": {"createdAt":"2026-08-13T00:25:00Z","updatedAt":"2026-08-13T00:58:00Z","startedAt":"2026-08-13T00:25:00Z","closedAt":null}
+}
