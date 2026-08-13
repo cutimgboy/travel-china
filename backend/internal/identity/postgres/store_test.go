@@ -54,7 +54,7 @@ func TestAuthenticationLoginWritesSanitizedImmutableAuditWithRequestContext(t *t
 	}
 }
 
-func TestAuthenticationSuccessfulCommitObservesConcurrentAccountLock(t *testing.T) {
+func TestAuthenticationLockedLoginSuccessfulCommitObservesConcurrentAccountLock(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)
 	store := NewStore(pool)
