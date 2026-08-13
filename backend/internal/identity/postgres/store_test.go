@@ -54,6 +54,53 @@ func TestAuthenticationLoginWritesSanitizedImmutableAuditWithRequestContext(t *t
 	}
 }
 
+func TestAuthenticationSuccessfulCommitObservesConcurrentAccountLock(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "concurrent-lock@example.com", "phc")
+	if _, err := pool.Exec(ctx, `UPDATE identity.admin_accounts SET failed_login_count=5,failed_window_started_at=$2,locked_until=$3 WHERE id=$1`, adminID, now.Add(-time.Minute), now.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	sessionID := uuid.New()
+	metadata := authenticationTestMetadata("concurrent-lock-commit")
+	_, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "concurrent-lock@example.com", AdminID: adminID, ExpectedPasswordHash: "phc", SessionID: sessionID, TokenDigest: [32]byte{92}, Now: now, IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(8 * time.Hour), Metadata: metadata})
+	if !identityapp.IsAccountLocked(err) || !domain.IsCode(err, domain.CodeInvalidCredentials) {
+		t.Fatalf("commit-time lock err=%v locked=%v invalid=%v", err, identityapp.IsAccountLocked(err), domain.IsCode(err, domain.CodeInvalidCredentials))
+	}
+	var sessions, events, audits int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.admin_sessions WHERE id=$1`, sessionID).Scan(&sessions)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1 AND request_id=$2 AND event_kind='identity.login' AND reason_code='ACCOUNT_LOCKED'`, adminID, metadata.RequestID).Scan(&events)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log WHERE object_id=$1 AND request_id=$2 AND action='identity.login.failed' AND failure_code='ACCOUNT_LOCKED'`, adminID, metadata.RequestID).Scan(&audits)
+	if sessions != 0 || events != 1 || audits != 1 {
+		t.Fatalf("commit-time lock sessions=%d events=%d audits=%d", sessions, events, audits)
+	}
+}
+
+func TestAuthenticationAuditFailureRollsBackConcurrentLockObservation(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Add(time.Minute).Truncate(time.Microsecond)
+	adminID := seedAdmin(t, ctx, pool, domain.AccountActive, "concurrent-lock-rollback@example.com", "phc")
+	if _, err := pool.Exec(ctx, `UPDATE identity.admin_accounts SET failed_login_count=5,failed_window_started_at=$2,locked_until=$3 WHERE id=$1`, adminID, now.Add(-time.Minute), now.Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	installRejectIdentityAuditTrigger(t, ctx, pool)
+	metadata := authenticationTestMetadata("concurrent-lock-audit-rollback")
+	_, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "concurrent-lock-rollback@example.com", AdminID: adminID, ExpectedPasswordHash: "phc", SessionID: uuid.New(), TokenDigest: [32]byte{93}, Now: now, IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(8 * time.Hour), Metadata: metadata})
+	if err == nil || identityapp.IsAccountLocked(err) {
+		t.Fatalf("audit failure err=%v locked=%v", err, identityapp.IsAccountLocked(err))
+	}
+	var events, audits int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM identity.security_events WHERE target_admin_id=$1 AND request_id=$2`, adminID, metadata.RequestID).Scan(&events)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM platform.audit_log WHERE object_id=$1 AND request_id=$2`, adminID, metadata.RequestID).Scan(&audits)
+	if events != 0 || audits != 0 {
+		t.Fatalf("concurrent lock audit failure partially committed events=%d audits=%d", events, audits)
+	}
+}
+
 func TestAuthenticationAuditFailureRollsBackLoginFailureCounterAndSecurityEvent(t *testing.T) {
 	ctx := context.Background()
 	pool := identityTestPool(t, ctx)

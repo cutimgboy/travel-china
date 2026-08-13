@@ -89,6 +89,7 @@ func (s *Store) RecordLoginFailure(ctx context.Context, in identityapp.LoginFail
 }
 
 func (s *Store) CommitSuccessfulLogin(ctx context.Context, in identityapp.CommitLogin) (view identityapp.SessionView, err error) {
+	lockedOutcome := false
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		q := dbgen.New(tx)
 		var status, passwordHash, displayName string
@@ -101,8 +102,18 @@ func (s *Store) CommitSuccessfulLogin(ctx context.Context, in identityapp.Commit
 		if err != nil {
 			return err
 		}
-		if status != string(domain.AccountActive) || locked != nil && in.Now.Before(*locked) || passwordHash != in.ExpectedPasswordHash {
+		if status != string(domain.AccountActive) || passwordHash != in.ExpectedPasswordHash {
 			return credentialsInvalid()
+		}
+		if locked != nil && in.Now.Before(*locked) {
+			if err := insertSecurityEvent(ctx, q, securityEvent{Kind: "identity.login", Result: "failed", Reason: "ACCOUNT_LOCKED", At: in.Now, Target: in.AdminID, Metadata: in.Metadata}); err != nil {
+				return err
+			}
+			if err := insertAuthenticationAudit(ctx, tx, authenticationAudit{Action: "identity.login.failed", Result: "failed", FailureCode: "ACCOUNT_LOCKED", ObjectKind: "admin_account", ObjectID: in.AdminID, Metadata: in.Metadata, Summary: map[string]any{"outcome": "locked"}, At: in.Now}); err != nil {
+				return err
+			}
+			lockedOutcome = true
+			return nil
 		}
 		if in.UpgradedPasswordHash != "" {
 			tag, err := tx.Exec(ctx, `UPDATE identity.admin_password_credentials SET password_hash=$2,password_changed_at=$3,updated_at=$3 WHERE admin_id=$1 AND password_hash=$4`, in.AdminID, in.UpgradedPasswordHash, in.Now, in.ExpectedPasswordHash)
@@ -153,6 +164,9 @@ func (s *Store) CommitSuccessfulLogin(ctx context.Context, in identityapp.Commit
 		view = identityapp.SessionView{ID: in.SessionID, CreatedAt: in.Now, LastSeenAt: in.Now, IdleExpiresAt: in.IdleExpiresAt, AbsoluteExpiresAt: in.AbsoluteExpiresAt, Current: true}
 		return nil
 	})
+	if err == nil && lockedOutcome {
+		err = identityapp.NewAccountLockedError()
+	}
 	return view, err
 }
 

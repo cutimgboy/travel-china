@@ -49,6 +49,21 @@ func TestAuthenticationLockedOutcomeRemainsInvalidCredentialsButIsInternallyClas
 	}
 }
 
+func TestAuthenticationPropagatesLockedOutcomeDiscoveredDuringSuccessfulCommit(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	adminID := uuid.New()
+	store := &fakeStore{
+		login:          &LoginRecord{AdminID: adminID, DisplayName: "Operator", Status: domain.AccountActive, PasswordHash: "stored-phc", AuthVersion: 1},
+		commitLoginErr: NewAccountLockedError(),
+	}
+	service := newTestService(t, store, &fakeHasher{verifyMatch: true}, now)
+	correct, _ := secret.NewPassword("correct password value")
+	_, err := service.Login(context.Background(), LoginCommand{Email: "admin@example.com", Password: correct, Metadata: RequestMetadata{RequestID: "locked-during-commit"}})
+	if !domain.IsCode(err, domain.CodeInvalidCredentials) || !IsAccountLocked(err) {
+		t.Fatalf("commit-time locked login err=%v invalid=%v locked=%v", err, domain.IsCode(err, domain.CodeInvalidCredentials), IsAccountLocked(err))
+	}
+}
+
 func TestAuthenticationMissingOrMalformedCredentialUsesOneVirtualHashAndControlledObservation(t *testing.T) {
 	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
 	observer := &recordingObserver{}
@@ -288,6 +303,7 @@ type fakeStore struct {
 	oneTime             *OneTimeTokenRecord
 	credential          *CredentialRecord
 	commitLogin         CommitLogin
+	commitLoginErr      error
 	resolve             ResolveSessionInput
 	activate            ConsumePasswordToken
 	changePassword      CommitPasswordChange
@@ -304,7 +320,7 @@ func (s *fakeStore) RecordLoginFailure(context.Context, LoginFailure) (LoginFail
 }
 func (s *fakeStore) CommitSuccessfulLogin(_ context.Context, in CommitLogin) (SessionView, error) {
 	s.commitLogin = in
-	return SessionView{ID: in.SessionID, CreatedAt: in.Now, LastSeenAt: in.Now, IdleExpiresAt: in.IdleExpiresAt, AbsoluteExpiresAt: in.AbsoluteExpiresAt, Current: true}, nil
+	return SessionView{ID: in.SessionID, CreatedAt: in.Now, LastSeenAt: in.Now, IdleExpiresAt: in.IdleExpiresAt, AbsoluteExpiresAt: in.AbsoluteExpiresAt, Current: true}, s.commitLoginErr
 }
 func (s *fakeStore) Resolve(_ context.Context, in ResolveSessionInput) (*ResolvedSession, error) {
 	s.resolve = in
