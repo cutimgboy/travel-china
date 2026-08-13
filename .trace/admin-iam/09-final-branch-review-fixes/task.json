@@ -8,7 +8,7 @@
   "title": "Admin IAM 最终分支审查修复",
   "summary": "修复最终整分支审查接受的七项数据库一致性、安全策略、管理写路径、兼容性、任务状态和游标协议问题。",
   "taskType": "bugfix",
-  "status": "in-progress",
+  "status": "closed",
   "priority": "high",
   "labels": ["identity", "security", "review-fix", "database", "api"],
   "source": {
@@ -70,8 +70,8 @@
     {"id":"STEP-004","title":"补齐管理 DTO 与写路径","description":"Drive complete Role/AdminProfile fields from OpenAPI through generated artifacts, application, SQLC storage, audit, idempotency and HTTP handlers.","dependsOn":["STEP-003"],"parallelizable":false,"targetPaths":["contracts/openapi","packages/api-client","backend/internal/identity","backend/internal/transport/http/adminapi","backend/db"],"requirementIds":["REQ-004"],"acceptanceIds":["AC-003"],"status":"completed"},
     {"id":"STEP-005","title":"抽取私有 signed cursor 内核","description":"Write hostile/cross-domain RED tests and share only the private canonical envelope/HMAC protocol while codecs retain domain behavior.","dependsOn":["STEP-004"],"parallelizable":false,"targetPaths":["backend/internal/transport/http/adminapi"],"requirementIds":["REQ-007"],"acceptanceIds":["AC-003"],"status":"completed"},
     {"id":"STEP-006","title":"修正生命周期与回归证据","description":"Resolve Ticket 03/04 map drift, update ignored SDD records and run focused contract/database/security tests.","dependsOn":["STEP-005"],"parallelizable":false,"targetPaths":[".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-006"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004"],"status":"completed"},
-    {"id":"STEP-007","title":"执行全量生产门禁","description":"Run generation, no-FK, migration, exact IAM E2E/security race, backend, Nginx and whitespace gates with the documented Docker runtime.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":["backend","contracts","packages","deploy"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-007"],"acceptanceIds":["AC-005"],"status":"in-progress"},
-    {"id":"STEP-008","title":"提交实现并封存 trace","description":"Commit implementation with the exact Task-ID, compact result evidence, run check-git, close trace separately and leave the branch clean without merge/push.","dependsOn":["STEP-007"],"parallelizable":false,"targetPaths":[".trace/admin-iam/09-final-branch-review-fixes",".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"pending"}
+    {"id":"STEP-007","title":"执行全量生产门禁","description":"Run generation, no-FK, migration, exact IAM E2E/security race, backend, Nginx and whitespace gates with the documented Docker runtime.","dependsOn":["STEP-006"],"parallelizable":false,"targetPaths":["backend","contracts","packages","deploy"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-007"],"acceptanceIds":["AC-005"],"status":"completed"},
+    {"id":"STEP-008","title":"提交实现并封存 trace","description":"Commit implementation with the exact Task-ID, compact result evidence, run check-git, close trace separately and leave the branch clean without merge/push.","dependsOn":["STEP-007"],"parallelizable":false,"targetPaths":[".trace/admin-iam/09-final-branch-review-fixes",".scratch/admin-iam",".superpowers/sdd/2026-08-12-admin-iam-and-rbac"],"requirementIds":["REQ-001","REQ-002","REQ-003","REQ-004","REQ-005","REQ-006","REQ-007"],"acceptanceIds":["AC-001","AC-002","AC-003","AC-004","AC-005"],"status":"completed"}
   ]},
   "constraints": [
     "Do not add foreign keys or reduce any accepted finding's scope.",
@@ -82,5 +82,5 @@
   "dependencies": {"tasks": ["admin-iam/08-review-fixes-round-4"]},
   "approval": {"mode":"auto","status":"approved","reason":"The parent explicitly accepted all seven final-review findings and authorized implementation at exact base a16215c9e7cf997af97fa8c1a09cf4d3c09b658d.","approvedAt":"2026-08-12T23:11:01Z"},
   "execution": {"baseCommit":"a16215c9e7cf997af97fa8c1a09cf4d3c09b658d","branch":"codex/admin-iam-implementation"},
-  "timestamps": {"createdAt":"2026-08-12T23:11:01Z","updatedAt":"2026-08-13T00:13:00Z","startedAt":"2026-08-12T23:11:01Z","closedAt":null}
+  "timestamps": {"createdAt":"2026-08-12T23:11:01Z","updatedAt":"2026-08-13T00:20:00Z","startedAt":"2026-08-12T23:11:01Z","closedAt":"2026-08-13T00:20:00Z"}
 }

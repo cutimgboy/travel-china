@@ -1,6 +1,6 @@
 # Admin IAM 最终分支审查修复
 
-Status: claimed
+Status: resolved
 
 Type: bugfix
 
@@ -26,4 +26,3 @@ Blocked by: 08-review-4
 - OpenAPI 与生成 TypeScript/Go 合同、SQLC 生成物、数据库迁移和 no-FK 门禁均无漂移。
 - 精确 Admin IAM E2E/security race、全量 backend race/vet/build 和 Nginx 门禁通过。
 - 所有实现提交使用 `Task-ID: admin-iam/09-final-branch-review-fixes`，trace 封存单独提交；不合并、不推送。
-
