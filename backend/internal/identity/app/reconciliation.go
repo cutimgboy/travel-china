@@ -9,19 +9,40 @@ import (
 type FindingKind string
 
 const (
-	FindingActiveWithoutCredential   FindingKind = "active_without_credential"
-	FindingOrphanCredential          FindingKind = "orphan_credential"
-	FindingOrphanRolePermission      FindingKind = "orphan_role_permission"
-	FindingOrphanAdminRole           FindingKind = "orphan_admin_role"
-	FindingOrphanSession             FindingKind = "orphan_session"
-	FindingOrphanOneTimeToken        FindingKind = "orphan_one_time_token"
-	FindingIllegalSystemOnlyRelation FindingKind = "illegal_system_only_relation"
-	FindingMalformedProtectedRole    FindingKind = "malformed_protected_role"
-	FindingPermissionCatalogDrift    FindingKind = "permission_catalog_drift"
-	FindingZeroSystemAdministrators  FindingKind = "zero_effective_system_administrators"
+	FindingActiveWithoutCredential      FindingKind = "active_without_credential"
+	FindingOrphanCredential             FindingKind = "orphan_credential"
+	FindingOrphanAdminAccountActor      FindingKind = "orphan_admin_account_actor_reference"
+	FindingOrphanRoleActor              FindingKind = "orphan_role_actor_reference"
+	FindingOrphanRolePermission         FindingKind = "orphan_role_permission"
+	FindingOrphanAdminRole              FindingKind = "orphan_admin_role"
+	FindingOrphanSession                FindingKind = "orphan_session"
+	FindingOrphanOneTimeToken           FindingKind = "orphan_one_time_token"
+	FindingOrphanSecurityEventReference FindingKind = "orphan_security_event_reference"
+	FindingOrphanIdempotencyReference   FindingKind = "orphan_idempotency_reference"
+	FindingOrphanIdentityAuditReference FindingKind = "orphan_identity_audit_reference"
+	FindingIllegalSystemOnlyRelation    FindingKind = "illegal_system_only_relation"
+	FindingMalformedProtectedRole       FindingKind = "malformed_protected_role"
+	FindingPermissionCatalogDrift       FindingKind = "permission_catalog_drift"
+	FindingZeroSystemAdministrators     FindingKind = "zero_effective_system_administrators"
 )
 
-var ControlledFindingKinds = []FindingKind{FindingActiveWithoutCredential, FindingOrphanCredential, FindingOrphanRolePermission, FindingOrphanAdminRole, FindingOrphanSession, FindingOrphanOneTimeToken, FindingIllegalSystemOnlyRelation, FindingMalformedProtectedRole, FindingPermissionCatalogDrift, FindingZeroSystemAdministrators}
+var ControlledFindingKinds = []FindingKind{
+	FindingActiveWithoutCredential,
+	FindingOrphanCredential,
+	FindingOrphanAdminAccountActor,
+	FindingOrphanRoleActor,
+	FindingOrphanRolePermission,
+	FindingOrphanAdminRole,
+	FindingOrphanSession,
+	FindingOrphanOneTimeToken,
+	FindingOrphanSecurityEventReference,
+	FindingOrphanIdempotencyReference,
+	FindingOrphanIdentityAuditReference,
+	FindingIllegalSystemOnlyRelation,
+	FindingMalformedProtectedRole,
+	FindingPermissionCatalogDrift,
+	FindingZeroSystemAdministrators,
+}
 
 type Finding struct {
 	Kind  FindingKind

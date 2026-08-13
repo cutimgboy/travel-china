@@ -103,7 +103,7 @@ func loadAdminView(ctx context.Context, q interface {
 }, id uuid.UUID) (identityapp.AdminView, error) {
 	var out identityapp.AdminView
 	var status string
-	err := q.QueryRow(ctx, `SELECT id,email,display_name,status,version FROM identity.admin_accounts WHERE id=$1 AND status<>'anonymized'`, id).Scan(&out.ID, &out.Email, &out.DisplayName, &status, &out.Version)
+	err := q.QueryRow(ctx, `SELECT id,email,display_name,status,locale,note,last_login_at,version FROM identity.admin_accounts WHERE id=$1 AND status<>'anonymized'`, id).Scan(&out.ID, &out.Email, &out.DisplayName, &status, &out.Locale, &out.Note, &out.LastLoginAt, &out.Version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, &domain.Error{Code: domain.CodeNotFound}
 	}
@@ -136,7 +136,68 @@ func loadAdminView(ctx context.Context, q interface {
 			out.Roles[pos].PermissionCodes = append(out.Roles[pos].PermissionCodes, domain.PermissionCode(*permission))
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	rows.Close()
+	out.EffectivePermissions, err = effectiveAdminPermissions(ctx, q, out.Roles)
+	return out, err
+}
+
+func effectiveAdminPermissions(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, roles []identityapp.RoleView) ([]domain.PermissionCode, error) {
+	system := false
+	activeRoles := make(map[uuid.UUID]struct{}, len(roles))
+	for _, role := range roles {
+		if role.Status != domain.RoleActive {
+			continue
+		}
+		activeRoles[role.ID] = struct{}{}
+		if role.Kind == domain.RoleSystemAdministrator && role.Code == domain.SystemAdministratorRoleCode {
+			system = true
+		}
+	}
+	rows, err := q.Query(ctx, `SELECT code,delegation_policy FROM identity.permissions WHERE status='active' ORDER BY code`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	active := map[domain.PermissionCode]domain.DelegationPolicy{}
+	for rows.Next() {
+		var code domain.PermissionCode
+		var policy domain.DelegationPolicy
+		if err := rows.Scan(&code, &policy); err != nil {
+			return nil, err
+		}
+		active[code] = policy
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	set := map[domain.PermissionCode]struct{}{}
+	if system {
+		for code := range active {
+			set[code] = struct{}{}
+		}
+	} else {
+		for _, role := range roles {
+			if _, ok := activeRoles[role.ID]; !ok {
+				continue
+			}
+			for _, code := range role.PermissionCodes {
+				if active[code] == domain.DelegationAssignable {
+					set[code] = struct{}{}
+				}
+			}
+		}
+	}
+	out := make([]domain.PermissionCode, 0, len(set))
+	for code := range set {
+		out = append(out, code)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out, nil
 }
 
 func loadRoleView(ctx context.Context, q interface {

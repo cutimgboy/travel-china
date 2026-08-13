@@ -1,8 +1,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -178,7 +181,7 @@ func TestAdministrationMissingWriteTargetsReturnNotFound(t *testing.T) {
 		call func() error
 	}{
 		{"update admin", func() error {
-			_, e := administration.UpdateAdmin(ctx, actor, missing, 1, "Missing", "missing-update-admin")
+			_, e := administration.UpdateAdmin(ctx, actor, missing, 1, "Missing", "zh-CN", "", "missing-update-admin")
 			return e
 		}},
 		{"replace admin roles", func() error {
@@ -249,7 +252,7 @@ func TestAdministrationCreateAdminDurableReplayAndMismatch(t *testing.T) {
 	store := NewStore(pool)
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "actor@example.com", "phc")
-	input := identityapp.CreateAdminInput{Actor: actorID, ActorName: "Actor", ActorSessionID: uuid.New(), ActorRoleCodes: []string{"system_administrator"}, AdminID: uuid.New(), Email: "new@example.com", EmailNormalized: "new@example.com", DisplayName: "New", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, Token: identityapp.IssuedToken{TokenID: bytesOf(11), KeyVersion: 1, Purpose: domain.TokenActivation, Context: "safe-context", ExpiresAt: now.Add(30 * time.Minute)}, TokenDigest: sha256.Sum256([]byte("bearer")), IdempotencyDigest: sha256.Sum256([]byte("idem")), RequestDigest: sha256.Sum256([]byte("request")), Now: now, Metadata: identityapp.RequestMetadata{RequestID: "request-1"}}
+	input := identityapp.CreateAdminInput{Actor: actorID, ActorName: "Actor", ActorSessionID: uuid.New(), ActorRoleCodes: []string{"system_administrator"}, AdminID: uuid.New(), Email: "new@example.com", EmailNormalized: "new@example.com", DisplayName: "New", Locale: "zh-CN", Note: "", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, Token: identityapp.IssuedToken{TokenID: bytesOf(11), KeyVersion: 1, Purpose: domain.TokenActivation, Context: "safe-context", ExpiresAt: now.Add(30 * time.Minute)}, TokenDigest: sha256.Sum256([]byte("bearer")), IdempotencyDigest: sha256.Sum256([]byte("idem")), RequestDigest: sha256.Sum256([]byte("request")), Now: now, Metadata: identityapp.RequestMetadata{RequestID: "request-1"}}
 	first, err := store.CreateAdmin(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -272,6 +275,170 @@ func TestAdministrationCreateAdminDurableReplayAndMismatch(t *testing.T) {
 	input.RequestDigest = sha256.Sum256([]byte("different"))
 	if _, err := store.CreateAdmin(ctx, input); !domain.IsCode(err, domain.CodeVersionConflict) {
 		t.Fatalf("mismatch err=%v", err)
+	}
+}
+
+func TestAdministrationCompleteAdminAndRoleViewsRoundTripThroughReplayAuditAndEffectivePermissions(t *testing.T) {
+	ctx := context.Background()
+	pool := identityTestPool(t, ctx)
+	store := NewStore(pool)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "complete-actor@example.com", "phc")
+	actor := identityapp.ManagementActor{Principal: domain.AdminPrincipal{AdminID: actorID, DisplayName: "Actor", SessionID: uuid.New(), RoleCodes: []string{"system_administrator"}}, Metadata: identityapp.RequestMetadata{RequestID: "complete-fields"}}
+	assignableRole := uuid.New()
+	disabledRole := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.roles(id,code,display_name,description,kind,status,protected) VALUES($1,'complete_role','Complete Role','Complete description','custom','active',false)`, assignableRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.roles(id,code,display_name,description,kind,status,protected,disabled_at) VALUES($1,'disabled_role','Disabled Role','Disabled description','custom','disabled',false,now())`, disabledRole); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.role_permissions(role_id,permission_code) VALUES($1,'content.poi.read'),($1,'content.poi.write'),($1,'identity.admin.manage'),($2,'content.poi.publish')`, assignableRole, disabledRole); err != nil {
+		t.Fatal(err)
+	}
+	adminID := uuid.New()
+	input := identityapp.CreateAdminInput{Actor: actorID, ActorName: "Actor", ActorSessionID: actor.Principal.SessionID, ActorRoleCodes: actor.Principal.RoleCodes, AdminID: adminID, Email: "complete@example.com", EmailNormalized: "complete@example.com", DisplayName: "Complete", Locale: "en-US", Note: "Initial note", RoleIDs: []uuid.UUID{assignableRole}, Token: identityapp.IssuedToken{TokenID: bytesOf(131), KeyVersion: 1, Purpose: domain.TokenActivation, Context: "complete-context", ExpiresAt: now.Add(time.Hour)}, TokenDigest: sha256.Sum256([]byte("complete-token")), IdempotencyDigest: sha256.Sum256([]byte("complete-create-idem")), RequestDigest: sha256.Sum256([]byte("complete-create-request")), Now: now, Metadata: actor.Metadata}
+	first, err := store.CreateAdmin(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, err := store.CreateAdmin(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPermissions := []domain.PermissionCode{domain.PermissionPOIRead, domain.PermissionPOIWrite}
+	if first.Admin.Locale != "en-US" || first.Admin.Note != "Initial note" || !slices.Equal(first.Admin.EffectivePermissions, wantPermissions) || !reflect.DeepEqual(first.Admin, replay.Admin) {
+		t.Fatalf("create/replay first=%#v replay=%#v", first.Admin, replay.Admin)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id) VALUES($1,$2,$3)`, adminID, disabledRole, actorID); err != nil {
+		t.Fatal(err)
+	}
+	withDisabledRole, err := store.GetAdmin(ctx, adminID, actor)
+	if err != nil || !slices.Equal(withDisabledRole.EffectivePermissions, wantPermissions) {
+		t.Fatalf("disabled role affected permissions=%v err=%v", withDisabledRole.EffectivePermissions, err)
+	}
+	deduplicatingRole := uuid.New()
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`INSERT INTO identity.roles(id,code,display_name,kind,status,protected) VALUES($1,'deduplicating_role','Deduplicating Role','custom','active',false)`, []any{deduplicatingRole}},
+		{`INSERT INTO identity.role_permissions(role_id,permission_code) VALUES($1,'content.poi.read')`, []any{deduplicatingRole}},
+		{`INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id) VALUES($1,$2,$3)`, []any{adminID, deduplicatingRole, actorID}},
+	} {
+		if _, err := pool.Exec(ctx, statement.query, statement.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deduplicated, err := store.GetAdmin(ctx, adminID, actor)
+	if err != nil || !slices.Equal(deduplicated.EffectivePermissions, wantPermissions) {
+		t.Fatalf("multi-role permissions not deduplicated=%v err=%v", deduplicated.EffectivePermissions, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity.permissions SET status='retired',retired_at=now() WHERE code='content.poi.write'`); err != nil {
+		t.Fatal(err)
+	}
+	retiredFiltered, err := store.GetAdmin(ctx, adminID, actor)
+	if err != nil || !slices.Equal(retiredFiltered.EffectivePermissions, []domain.PermissionCode{domain.PermissionPOIRead}) {
+		t.Fatalf("retired permission remained effective=%v err=%v", retiredFiltered.EffectivePermissions, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identity.permissions SET status='active',retired_at=NULL WHERE code='content.poi.write'`); err != nil {
+		t.Fatal(err)
+	}
+	conflict := input
+	conflict.Locale, conflict.Note, conflict.RequestDigest = "zh-CN", "Changed", sha256.Sum256([]byte("complete-create-changed"))
+	if _, err := store.CreateAdmin(ctx, conflict); !domain.IsCode(err, domain.CodeVersionConflict) {
+		t.Fatalf("create idempotency mismatch=%v", err)
+	}
+	afterCreateConflict, err := store.GetAdmin(ctx, adminID, actor)
+	if err != nil || afterCreateConflict.Locale != "en-US" || afterCreateConflict.Note != "Initial note" || afterCreateConflict.Version != 1 {
+		t.Fatalf("create conflict changed state=%#v err=%v", afterCreateConflict, err)
+	}
+
+	mutation := identityapp.AdminMutationInput{Actor: actor, Operation: identityapp.AdminUpdateProfile, AdminID: adminID, ExpectedVersion: 1, DisplayName: "Updated", Locale: "zh-TW", Note: "Updated note", IdempotencyDigest: sha256.Sum256([]byte("complete-update-idem")), RequestDigest: sha256.Sum256([]byte("complete-update-request")), Now: now.Add(time.Minute)}
+	updated, err := store.MutateAdmin(ctx, mutation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updatedReplay, err := store.MutateAdmin(ctx, mutation)
+	if err != nil || updated.Locale != "zh-TW" || updated.Note != "Updated note" || !reflect.DeepEqual(updated, updatedReplay) {
+		t.Fatalf("update/replay updated=%#v replay=%#v err=%v", updated, updatedReplay, err)
+	}
+	changedMutation := mutation
+	changedMutation.Note, changedMutation.RequestDigest = "Different note", sha256.Sum256([]byte("complete-update-changed"))
+	if _, err := store.MutateAdmin(ctx, changedMutation); !domain.IsCode(err, domain.CodeVersionConflict) {
+		t.Fatalf("update idempotency mismatch=%v", err)
+	}
+	afterUpdateConflict, err := store.GetAdmin(ctx, adminID, actor)
+	if err != nil || afterUpdateConflict.Locale != "zh-TW" || afterUpdateConflict.Note != "Updated note" || afterUpdateConflict.Version != 2 {
+		t.Fatalf("update conflict changed state=%#v err=%v", afterUpdateConflict, err)
+	}
+	var before, after []byte
+	if err := pool.QueryRow(ctx, `SELECT before_state,after_state FROM platform.audit_log WHERE action='identity.admin.update_profile' AND object_id=$1`, adminID).Scan(&before, &after); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range [][]byte{before, after} {
+		if !bytes.Contains(raw, []byte(`"Locale"`)) || !bytes.Contains(raw, []byte(`"Note"`)) || bytes.Contains(bytes.ToLower(raw), []byte("authversion")) || bytes.Contains(bytes.ToLower(raw), []byte("password")) {
+			t.Fatalf("audit snapshot missing safe fields or exposes private fields: %s", raw)
+		}
+	}
+
+	loginAt := now.Add(2 * time.Minute)
+	login, err := store.CommitSuccessfulLogin(ctx, identityapp.CommitLogin{EmailNormalized: "complete-actor@example.com", AdminID: actorID, ExpectedPasswordHash: "phc", SessionID: uuid.New(), TokenDigest: sha256.Sum256([]byte("complete-login-session")), Now: loginAt, IdleExpiresAt: loginAt.Add(identityapp.IdleLifetime), AbsoluteExpiresAt: loginAt.Add(identityapp.AbsoluteLifetime), Metadata: identityapp.RequestMetadata{RequestID: "complete-login"}})
+	if err != nil || login.ID == uuid.Nil {
+		t.Fatalf("successful login=%#v err=%v", login, err)
+	}
+	got, err := store.GetAdmin(ctx, actorID, actor)
+	if err != nil || got.LastLoginAt == nil || !got.LastLoginAt.Equal(loginAt) {
+		t.Fatalf("last login=%v err=%v", got.LastLoginAt, err)
+	}
+
+	systemID := seedAdmin(t, ctx, pool, domain.AccountActive, "complete-system@example.com", "phc")
+	_, _ = pool.Exec(ctx, `INSERT INTO identity.admin_role_assignments(admin_id,role_id,assigned_by_id) VALUES($1,'10000000-0000-4000-8000-000000000001',$2)`, systemID, actorID)
+	systemView, err := store.GetAdmin(ctx, systemID, actor)
+	catalog, _ := domain.DefaultPermissionCatalog()
+	if err != nil || !slices.Equal(systemView.EffectivePermissions, catalog.ActiveCodes()) {
+		t.Fatalf("system effective permissions=%v err=%v", systemView.EffectivePermissions, err)
+	}
+
+	roleInput := identityapp.CreateRoleInput{Actor: actor, RoleID: uuid.New(), Code: "roundtrip_role", DisplayName: "Roundtrip", Description: "Created description", PermissionCodes: []domain.PermissionCode{domain.PermissionPOIRead}, IdempotencyDigest: sha256.Sum256([]byte("role-roundtrip-idem")), RequestDigest: sha256.Sum256([]byte("role-roundtrip-request")), Now: now}
+	createdRole, err := store.CreateRole(ctx, roleInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleReplay, err := store.CreateRole(ctx, roleInput)
+	if err != nil || createdRole.Description != "Created description" || createdRole.Kind != domain.RoleCustom || createdRole.Status != domain.RoleActive || createdRole.Protected || !reflect.DeepEqual(createdRole, roleReplay) {
+		t.Fatalf("role create/replay created=%#v replay=%#v err=%v", createdRole, roleReplay, err)
+	}
+	changedRoleCreate := roleInput
+	changedRoleCreate.Description, changedRoleCreate.RequestDigest = "Different description", sha256.Sum256([]byte("role-roundtrip-changed"))
+	if _, err := store.CreateRole(ctx, changedRoleCreate); !domain.IsCode(err, domain.CodeVersionConflict) {
+		t.Fatalf("role create idempotency mismatch=%v", err)
+	}
+	afterRoleCreateConflict, err := store.GetRole(ctx, roleInput.RoleID, actor)
+	if err != nil || afterRoleCreateConflict.Description != "Created description" || afterRoleCreateConflict.Version != 1 {
+		t.Fatalf("role create conflict changed state=%#v err=%v", afterRoleCreateConflict, err)
+	}
+	roleMutation := identityapp.RoleMutationInput{Actor: actor, Operation: identityapp.RoleUpdateProfile, RoleID: roleInput.RoleID, ExpectedVersion: 1, DisplayName: "Roundtrip Updated", Description: "Updated description", IdempotencyDigest: sha256.Sum256([]byte("role-update-idem")), RequestDigest: sha256.Sum256([]byte("role-update-request")), Now: now.Add(time.Minute)}
+	updatedRole, err := store.MutateRole(ctx, roleMutation)
+	if err != nil || updatedRole.Description != "Updated description" {
+		t.Fatalf("role update=%#v err=%v", updatedRole, err)
+	}
+	roleMutationReplay, err := store.MutateRole(ctx, roleMutation)
+	if err != nil || !reflect.DeepEqual(updatedRole, roleMutationReplay) {
+		t.Fatalf("role update replay=%#v err=%v", roleMutationReplay, err)
+	}
+	changedRoleUpdate := roleMutation
+	changedRoleUpdate.Description, changedRoleUpdate.RequestDigest = "Different update", sha256.Sum256([]byte("role-update-changed"))
+	if _, err := store.MutateRole(ctx, changedRoleUpdate); !domain.IsCode(err, domain.CodeVersionConflict) {
+		t.Fatalf("role update idempotency mismatch=%v", err)
+	}
+	afterRoleUpdateConflict, err := store.GetRole(ctx, roleInput.RoleID, actor)
+	if err != nil || afterRoleUpdateConflict.Description != "Updated description" || afterRoleUpdateConflict.Version != 2 {
+		t.Fatalf("role update conflict changed state=%#v err=%v", afterRoleUpdateConflict, err)
+	}
+	builtIn, err := store.GetRole(ctx, uuid.MustParse("10000000-0000-4000-8000-000000000001"), actor)
+	if err != nil || builtIn.Kind != domain.RoleSystemAdministrator || builtIn.Status != domain.RoleActive || !builtIn.Protected {
+		t.Fatalf("built-in role=%#v err=%v", builtIn, err)
 	}
 }
 
@@ -345,7 +512,7 @@ func TestAdministrationCreateRollsBackAllEffectsWhenAuditFails(t *testing.T) {
 	actorID := seedAdmin(t, ctx, pool, domain.AccountActive, "rollback-actor@example.com", "phc")
 	now := time.Now().UTC().Add(time.Second).Truncate(time.Microsecond)
 	adminID := uuid.New()
-	input := identityapp.CreateAdminInput{Actor: actorID, ActorName: "Actor", ActorSessionID: uuid.New(), ActorRoleCodes: []string{"system_administrator"}, AdminID: adminID, Email: "rollback-target@example.com", EmailNormalized: "rollback-target@example.com", DisplayName: "Target", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, Token: identityapp.IssuedToken{TokenID: bytesOf(31), KeyVersion: 1, Purpose: domain.TokenActivation, Context: "rollback-context", ExpiresAt: now.Add(30 * time.Minute)}, TokenDigest: sha256.Sum256([]byte("rollback-bearer")), IdempotencyDigest: sha256.Sum256([]byte("rollback-idem")), RequestDigest: sha256.Sum256([]byte("rollback-request")), Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}}
+	input := identityapp.CreateAdminInput{Actor: actorID, ActorName: "Actor", ActorSessionID: uuid.New(), ActorRoleCodes: []string{"system_administrator"}, AdminID: adminID, Email: "rollback-target@example.com", EmailNormalized: "rollback-target@example.com", DisplayName: "Target", Locale: "zh-CN", Note: "", RoleIDs: []uuid.UUID{uuid.MustParse("10000000-0000-4000-8000-000000000002")}, Token: identityapp.IssuedToken{TokenID: bytesOf(31), KeyVersion: 1, Purpose: domain.TokenActivation, Context: "rollback-context", ExpiresAt: now.Add(30 * time.Minute)}, TokenDigest: sha256.Sum256([]byte("rollback-bearer")), IdempotencyDigest: sha256.Sum256([]byte("rollback-idem")), RequestDigest: sha256.Sum256([]byte("rollback-request")), Now: now, Metadata: identityapp.RequestMetadata{RequestID: string(make([]byte, 201))}}
 	if _, err := store.CreateAdmin(ctx, input); err == nil {
 		t.Fatal("invalid audit metadata accepted")
 	}

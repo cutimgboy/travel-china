@@ -4,12 +4,28 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
+import type { AdminProfileStatus } from "./adminProfileStatus.ts";
 import type { Role } from "./role.ts";
 
 export interface AdminProfile {
   id: string;
   email: string;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   displayName: string;
+  status: AdminProfileStatus;
+  /**
+   * @minLength 2
+   * @maxLength 35
+   */
+  locale: string;
+  /** @maxLength 2000 */
+  note: string;
+  /** @minimum 1 */
   version: number;
   roles: Role[];
+  effectivePermissions: string[];
+  lastLoginAt?: string;
 }

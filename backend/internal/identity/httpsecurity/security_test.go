@@ -106,7 +106,7 @@ func TestSecurityRequiresJSONAndCapsContentLengthAndStreamBeforeDecode(t *testin
 
 func TestSecurityRejectsSecureCookieWithNonHTTPSOrigin(t *testing.T) {
 	t.Parallel()
-	policy, _ := NewCookiePolicy(EnvironmentProduction)
+	policy, _ := NewCookiePolicy(EnvironmentProduction, TransportHTTPS)
 	csrf, _ := NewCSRF([]byte(strings.Repeat("c", 32)))
 	if _, err := New(Config{PublicOrigin: "http://admin.example.com", Cookie: policy, CSRF: csrf, Authorization: &fakeAuthorization{}}); err == nil {
 		t.Fatal("secure production Cookie accepted an HTTP public origin")
@@ -137,7 +137,7 @@ type securityFixture struct {
 
 func newSecurityFixture(t *testing.T) securityFixture {
 	t.Helper()
-	policy, _ := NewCookiePolicy(EnvironmentTest)
+	policy, _ := NewCookiePolicy(EnvironmentTest, TransportHTTP)
 	csrf, _ := NewCSRF([]byte(strings.Repeat("c", 32)))
 	token, _ := secret.GenerateSessionToken(strings.NewReader(strings.Repeat("t", secret.TokenBytes)))
 	catalog, _ := domain.DefaultPermissionCatalog()

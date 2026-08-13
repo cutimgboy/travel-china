@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/sha256"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,14 +67,56 @@ func TestAdministrationRejectsDuplicateAndSystemOnlyRolePermissionsBeforeStore(t
 	}
 }
 
+func TestAdministrationNormalizesAndValidatesCompleteAdminAndRoleWrites(t *testing.T) {
+	now := time.Date(2026, 8, 12, 15, 0, 0, 0, time.UTC)
+	tokenID := make([]byte, secret.TokenBytes)
+	store := &administrationStoreStub{createResult: CreateAdminResult{Admin: AdminView{ID: uuid.New()}, Token: IssuedToken{TokenID: tokenID, KeyVersion: 1, Purpose: domain.TokenActivation, Context: "context", ExpiresAt: now.Add(time.Minute)}}}
+	key, _ := secret.NewKey(1, []byte("01234567890123456789012345678901"))
+	codec, _ := secret.NewOneTimeTokenCodec(key, nil, nil)
+	service, _ := NewAdministration(store, codec, []byte("idempotency-key-material-32-byte"), func() time.Time { return now }, uuid.New)
+	actor := managementActor()
+
+	if _, err := service.CreateAdmin(context.Background(), actor, CreateAdminCommand{Email: "admin@example.com", DisplayName: " Admin ", Note: " note ", IdempotencyKey: "create"}); err != nil {
+		t.Fatal(err)
+	}
+	if store.lastCreate.DisplayName != "Admin" || store.lastCreate.Locale != "zh-CN" || store.lastCreate.Note != " note " {
+		t.Fatalf("create normalization=%#v", store.lastCreate)
+	}
+	if _, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, " Updated ", " zh_Hans ", " note ", "update"); err != nil {
+		t.Fatal(err)
+	}
+	if store.lastAdminMutation.DisplayName != "Updated" || store.lastAdminMutation.Locale != "zh_Hans" || store.lastAdminMutation.Note != " note " {
+		t.Fatalf("update normalization=%#v", store.lastAdminMutation)
+	}
+	for name, call := range map[string]func() error{
+		"invalid locale": func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", "?", "", "bad-locale")
+			return err
+		},
+		"long admin note": func() error {
+			_, err := service.UpdateAdmin(context.Background(), actor, uuid.New(), 1, "Admin", "zh-CN", strings.Repeat("n", 2001), "bad-note")
+			return err
+		},
+		"long role description": func() error {
+			_, err := service.CreateRole(context.Background(), actor, CreateRoleCommand{Code: "long_description", DisplayName: "Role", Description: strings.Repeat("d", 1001), IdempotencyKey: "bad-role"})
+			return err
+		},
+	} {
+		if err := call(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
 func managementActor() ManagementActor {
 	return ManagementActor{Principal: domain.AdminPrincipal{AdminID: uuid.MustParse("30000000-0000-4000-8000-000000000001"), DisplayName: "System", SessionID: uuid.MustParse("30000000-0000-4000-8000-000000000002"), AuthVersion: 1, RoleCodes: []string{"system_administrator"}}}
 }
 
 type administrationStoreStub struct {
-	createResult    CreateAdminResult
-	lastCreate      CreateAdminInput
-	createRoleCalls int
+	createResult      CreateAdminResult
+	lastCreate        CreateAdminInput
+	lastAdminMutation AdminMutationInput
+	createRoleCalls   int
 }
 
 func (s *administrationStoreStub) ListAdmins(context.Context, ListInput, ManagementActor) (AdminPage, error) {
@@ -95,7 +138,8 @@ func (s *administrationStoreStub) CreateAdmin(_ context.Context, in CreateAdminI
 	s.lastCreate = in
 	return s.createResult, nil
 }
-func (s *administrationStoreStub) MutateAdmin(context.Context, AdminMutationInput) (AdminView, error) {
+func (s *administrationStoreStub) MutateAdmin(_ context.Context, in AdminMutationInput) (AdminView, error) {
+	s.lastAdminMutation = in
 	return AdminView{}, nil
 }
 func (s *administrationStoreStub) IssueAdminToken(context.Context, IssueAdminTokenInput) (IssuedToken, error) {

@@ -386,7 +386,7 @@ type identityAuthFixture struct {
 
 func newIdentityAuthFixture(t *testing.T) identityAuthFixture {
 	t.Helper()
-	cookie, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	cookie, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
 	token, _ := secret.GenerateSessionToken(strings.NewReader(strings.Repeat("s", secret.TokenBytes)))
 	key, _ := secret.NewKey(1, []byte(strings.Repeat("o", 32)))

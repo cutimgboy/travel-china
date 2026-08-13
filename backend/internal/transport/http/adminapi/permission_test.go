@@ -96,7 +96,7 @@ func permissionFixture(t *testing.T, permission domain.PermissionCode) permissio
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte("cccccccccccccccccccccccccccccccc"))
 	token, _ := secret.GenerateSessionToken(&repeatReader{value: 's'})
 	boundary, _ := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: staticAuthorization{principal: principal}, Metadata: func(*http.Request) identityapp.RequestMetadata { return identityapp.RequestMetadata{RequestID: "req"} }})

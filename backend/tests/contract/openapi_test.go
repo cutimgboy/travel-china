@@ -316,6 +316,52 @@ func TestAdminIAMSecretSafeDTOs(t *testing.T) {
 	}
 }
 
+func TestAdminIAMManagementDTOsExposeCompleteV1Fields(t *testing.T) {
+	t.Parallel()
+	admin := loadContract(t, "admin-v1.yaml")
+	assertRequiredFields(t, schemaValue(t, admin, "Role"), []string{"id", "code", "name", "description", "kind", "status", "protected", "version", "permissions"})
+	assertRequiredFields(t, schemaValue(t, admin, "AdminProfile"), []string{"id", "email", "displayName", "status", "locale", "note", "version", "roles", "effectivePermissions"})
+	assertRequiredFields(t, schemaValue(t, admin, "CreateAdminRequest"), []string{"email", "displayName", "roleIds"})
+	assertRequiredFields(t, schemaValue(t, admin, "UpdateAdminRequest"), []string{"displayName", "locale", "note", "version"})
+	assertRequiredFields(t, schemaValue(t, admin, "CreateRoleRequest"), []string{"code", "name", "description", "permissionCodes"})
+	assertRequiredFields(t, schemaValue(t, admin, "UpdateRoleRequest"), []string{"name", "description", "version"})
+
+	adminProfile := schemaValue(t, admin, "AdminProfile")
+	if field := adminProfile.Properties["lastLoginAt"]; field == nil || field.Value == nil || field.Value.Format != "date-time" || slices.Contains(adminProfile.Required, "lastLoginAt") {
+		t.Fatal("AdminProfile.lastLoginAt must be optional date-time")
+	}
+	for schemaName, bound := range map[string]struct {
+		field string
+		max   uint64
+	}{
+		"CreateAdminRequest.note":       {"note", 2000},
+		"UpdateAdminRequest.note":       {"note", 2000},
+		"CreateRoleRequest.description": {"description", 1000},
+		"UpdateRoleRequest.description": {"description", 1000},
+	} {
+		parts := strings.SplitN(schemaName, ".", 2)
+		property := schemaValue(t, admin, parts[0]).Properties[bound.field]
+		if property == nil || property.Value == nil || property.Value.MaxLength == nil || *property.Value.MaxLength != bound.max {
+			t.Fatalf("%s maxLength=%v, want %d", schemaName, property, bound.max)
+		}
+	}
+	if got := schemaValue(t, admin, "CreateAdminRequest").Properties["locale"].Value.Default; got != "zh-CN" {
+		t.Fatalf("CreateAdminRequest.locale default=%v, want zh-CN", got)
+	}
+	if got := schemaValue(t, admin, "CreateAdminRequest").Properties["note"].Value.Default; got != "" {
+		t.Fatalf("CreateAdminRequest.note default=%v, want empty", got)
+	}
+}
+
+func assertRequiredFields(t *testing.T, schema *openapi3.Schema, want []string) {
+	t.Helper()
+	for _, field := range want {
+		if schema.Properties[field] == nil || !slices.Contains(schema.Required, field) {
+			t.Errorf("schema missing required field %q (required=%v)", field, schema.Required)
+		}
+	}
+}
+
 func assertOneTimeTokensAreSuccessBodyOnly(t *testing.T, contract *openapi3.T) {
 	t.Helper()
 	tokenResponse := schemaValue(t, contract, "OneTimeTokenResponse")

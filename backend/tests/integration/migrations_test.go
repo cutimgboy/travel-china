@@ -435,7 +435,7 @@ func assertAdminIdentitySchema(t testing.TB, ctx context.Context, db *sql.DB) {
 	}
 
 	rejects := []string{
-		`INSERT INTO identity.admin_accounts (id,email,email_normalized,display_name,status,auth_version,version) VALUES (gen_random_uuid(),'a@example.com','a@example.com','A','unknown',1,1)`,
+		`INSERT INTO identity.admin_accounts (id,email,email_normalized,display_name,locale,note,status,auth_version,version) VALUES (gen_random_uuid(),'a@example.com','a@example.com','A','zh-CN','','unknown',1,1)`,
 		`INSERT INTO identity.permissions (code,module,description,delegation_policy,status) VALUES ('bad','x','bad','delegated','active')`,
 		`INSERT INTO identity.roles (id,code,display_name,description,kind,status,protected,version) VALUES (gen_random_uuid(),'bad','Bad','','system_administrator','disabled',true,1)`,
 		`INSERT INTO identity.admin_sessions (id,admin_id,token_digest,issued_auth_version,last_seen_at,idle_expires_at,absolute_expires_at,user_agent) VALUES (gen_random_uuid(),gen_random_uuid(),decode('00','hex'),1,now(),now()+interval '30 minutes',now()+interval '8 hours','agent')`,

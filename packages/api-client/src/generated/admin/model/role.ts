@@ -4,12 +4,23 @@
  * Travel China Admin POI API
  * OpenAPI spec version: 1.0.0
  */
+import type { RoleKind } from "./roleKind.ts";
+import type { RoleStatus } from "./roleStatus.ts";
 
 export interface Role {
   id: string;
   code: string;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   name: string;
+  /** @maxLength 1000 */
+  description: string;
+  kind: RoleKind;
+  status: RoleStatus;
+  protected: boolean;
+  /** @minimum 1 */
   version: number;
-  active: boolean;
   permissions: string[];
 }

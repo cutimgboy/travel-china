@@ -16,16 +16,19 @@ func TestCookiePolicyUsesExactEnvironmentAttributes(t *testing.T) {
 	}
 	cases := map[string]struct {
 		environment Environment
+		transport   Transport
 		want        string
 	}{
-		"production":  {EnvironmentProduction, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
-		"staging":     {EnvironmentStaging, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
-		"development": {EnvironmentDevelopment, "travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; SameSite=Strict"},
-		"test":        {EnvironmentTest, "travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; SameSite=Strict"},
+		"production HTTPS":  {EnvironmentProduction, TransportHTTPS, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
+		"staging HTTPS":     {EnvironmentStaging, TransportHTTPS, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
+		"development HTTPS": {EnvironmentDevelopment, TransportHTTPS, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
+		"test HTTPS":        {EnvironmentTest, TransportHTTPS, "__Host-travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; Secure; SameSite=Strict"},
+		"development HTTP":  {EnvironmentDevelopment, TransportHTTP, "travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; SameSite=Strict"},
+		"test HTTP":         {EnvironmentTest, TransportHTTP, "travel_china_admin_session=" + token.Expose() + "; Path=/; HttpOnly; SameSite=Strict"},
 	}
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			policy, err := NewCookiePolicy(testCase.environment)
+			policy, err := NewCookiePolicy(testCase.environment, testCase.transport)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -36,7 +39,7 @@ func TestCookiePolicyUsesExactEnvironmentAttributes(t *testing.T) {
 			if !strings.Contains(clear, policy.Name()+"=;") || !strings.Contains(clear, "Path=/") || !strings.Contains(clear, "HttpOnly") || !strings.Contains(clear, "SameSite=Strict") || !strings.Contains(clear, "Max-Age=0") {
 				t.Fatalf("clear header = %q", clear)
 			}
-			if policy.Secure() != (testCase.environment == EnvironmentProduction || testCase.environment == EnvironmentStaging) {
+			if policy.Secure() != (testCase.transport == TransportHTTPS) {
 				t.Fatalf("Secure = %v", policy.Secure())
 			}
 		})
@@ -45,7 +48,7 @@ func TestCookiePolicyUsesExactEnvironmentAttributes(t *testing.T) {
 
 func TestCookiePolicyRejectsMissingDuplicateMalformedAndNonCanonicalBearer(t *testing.T) {
 	t.Parallel()
-	policy, err := NewCookiePolicy(EnvironmentTest)
+	policy, err := NewCookiePolicy(EnvironmentTest, TransportHTTP)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,5 +85,24 @@ func TestCookiePolicyRejectsMissingDuplicateMalformedAndNonCanonicalBearer(t *te
 	parsed, err := policy.Read(request)
 	if err != nil || parsed.Expose() != valid.Expose() {
 		t.Fatalf("valid cookie: token=%v err=%v", parsed, err)
+	}
+}
+
+func TestCookiePolicyRejectsEnvironmentTransportCombinationsOutsideDeploymentPolicy(t *testing.T) {
+	t.Parallel()
+	for name, input := range map[string]struct {
+		environment Environment
+		transport   Transport
+	}{
+		"production HTTP":     {EnvironmentProduction, TransportHTTP},
+		"staging HTTP":        {EnvironmentStaging, TransportHTTP},
+		"unknown transport":   {EnvironmentTest, Transport("ftp")},
+		"unknown environment": {Environment("preview"), TransportHTTPS},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := NewCookiePolicy(input.environment, input.transport); err == nil {
+				t.Fatal("NewCookiePolicy accepted invalid environment/transport pair")
+			}
+		})
 	}
 }

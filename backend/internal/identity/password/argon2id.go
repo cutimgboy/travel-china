@@ -167,7 +167,13 @@ func (h *Hasher) Verify(password, encoded string) (match, needsRehash bool, err 
 	}
 	actual := h.deriveBounded(OperationVerify, []byte(password), salt, params)
 	match = subtle.ConstantTimeCompare(actual, expected) == 1
-	return match, match && params != h.params, nil
+	return match, match && strictlyDominated(params, h.params), nil
+}
+
+func strictlyDominated(stored, current Params) bool {
+	noStronger := stored.MemoryKiB <= current.MemoryKiB && stored.Iterations <= current.Iterations && stored.Parallelism <= current.Parallelism
+	strictlyWeaker := stored.MemoryKiB < current.MemoryKiB || stored.Iterations < current.Iterations || stored.Parallelism < current.Parallelism
+	return noStronger && strictlyWeaker && stored.SaltBytes == current.SaltBytes && stored.KeyBytes == current.KeyBytes
 }
 
 func (h *Hasher) deriveBounded(operation Operation, password, salt []byte, params Params) []byte {

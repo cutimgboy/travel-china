@@ -109,6 +109,53 @@ func TestVerifySignalsRehashForOlderParameters(t *testing.T) {
 	}
 }
 
+func TestVerifySignalsRehashOnlyWhenStoredParametersAreStrictlyDominated(t *testing.T) {
+	t.Parallel()
+	current := Params{MemoryKiB: 32 * 1024, Iterations: 3, Parallelism: 2, SaltBytes: SaltBytes, KeyBytes: KeyBytes}
+	derive := func(password, salt []byte, iterations, memory uint32, parallelism uint8, keyLength uint32) []byte {
+		key := make([]byte, keyLength)
+		for index := range key {
+			key[index] = password[index%len(password)] ^ salt[index%len(salt)] ^ byte(iterations) ^ byte(memory>>10) ^ parallelism
+		}
+		return key
+	}
+	hasher, err := NewHasher(WithParams(current), withDeriver(derive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	salt := bytes.Repeat([]byte{0x51}, SaltBytes)
+	tests := []struct {
+		name       string
+		stored     Params
+		wantRehash bool
+	}{
+		{"equal", current, false},
+		{"weaker memory", Params{16 * 1024, 3, 2, SaltBytes, KeyBytes}, true},
+		{"weaker iterations", Params{32 * 1024, 2, 2, SaltBytes, KeyBytes}, true},
+		{"weaker parallelism", Params{32 * 1024, 3, 1, SaltBytes, KeyBytes}, true},
+		{"weaker all dimensions", Params{16 * 1024, 2, 1, SaltBytes, KeyBytes}, true},
+		{"stronger memory", Params{64 * 1024, 3, 2, SaltBytes, KeyBytes}, false},
+		{"stronger iterations", Params{32 * 1024, 4, 2, SaltBytes, KeyBytes}, false},
+		{"stronger parallelism", Params{32 * 1024, 3, 3, SaltBytes, KeyBytes}, false},
+		{"incomparable memory and iterations", Params{64 * 1024, 2, 2, SaltBytes, KeyBytes}, false},
+		{"incomparable memory and parallelism", Params{16 * 1024, 3, 3, SaltBytes, KeyBytes}, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			key := derive([]byte("dominance password"), salt, test.stored.Iterations, test.stored.MemoryKiB, test.stored.Parallelism, test.stored.KeyBytes)
+			encoded := encodePHC(test.stored, salt, key)
+			match, rehash, err := hasher.Verify("dominance password", encoded)
+			if err != nil || !match || rehash != test.wantRehash {
+				t.Fatalf("Verify() = match:%v rehash:%v err:%v, want rehash:%v", match, rehash, err, test.wantRehash)
+			}
+			match, rehash, err = hasher.Verify("wrong dominance password", encoded)
+			if err != nil || match || rehash {
+				t.Fatalf("wrong password Verify() = match:%v rehash:%v err:%v", match, rehash, err)
+			}
+		})
+	}
+}
+
 func TestHasherLimitsConcurrentArgon2WorkToTwo(t *testing.T) {
 	entered := make(chan struct{}, 3)
 	release := make(chan struct{})

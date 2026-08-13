@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	generated "github.com/cutimgboy/travel-china/backend/gen/adminapi"
 	"github.com/cutimgboy/travel-china/backend/internal/content/poi"
@@ -136,6 +138,20 @@ func TestIdentityManagementProblemMapsCursorAndMissingResources(t *testing.T) {
 	status, body = managementProblem(context.Background(), &domain.Error{Code: domain.CodeNotFound})
 	if status != 404 || body.Code != string(domain.CodeNotFound) {
 		t.Fatalf("not found status=%d body=%#v", status, body)
+	}
+}
+
+func TestIdentityManagementMapsCompleteAdminAndRoleDTOs(t *testing.T) {
+	lastLogin := time.Date(2026, 8, 13, 8, 0, 0, 0, time.UTC)
+	role := identityapp.RoleView{ID: uuid.New(), Code: "complete_role", DisplayName: "Complete", Description: "Complete description", Kind: domain.RoleCustom, Status: domain.RoleDisabled, Protected: false, PermissionCodes: []domain.PermissionCode{domain.PermissionPOIRead}, Version: 4}
+	admin := identityapp.AdminView{ID: uuid.New(), Email: "admin@example.com", DisplayName: "Admin", Status: domain.AccountActive, Locale: "zh-TW", Note: "Admin note", Roles: []identityapp.RoleView{role}, EffectivePermissions: []domain.PermissionCode{domain.PermissionPOIRead, domain.PermissionPOIWrite}, LastLoginAt: &lastLogin, Version: 3}
+	gotAdmin := adminProfile(admin)
+	if gotAdmin.Status != generated.AdminProfileStatusActive || gotAdmin.Locale != "zh-TW" || gotAdmin.Note != "Admin note" || gotAdmin.LastLoginAt == nil || !gotAdmin.LastLoginAt.Equal(lastLogin) || !slices.Equal(gotAdmin.EffectivePermissions, []string{"content.poi.read", "content.poi.write"}) {
+		t.Fatalf("admin DTO=%#v", gotAdmin)
+	}
+	gotRole := roleProfile(role)
+	if gotRole.Description != "Complete description" || gotRole.Kind != generated.Custom || gotRole.Status != generated.RoleStatusDisabled || gotRole.Protected || !slices.Equal(gotRole.Permissions, []string{"content.poi.read"}) {
+		t.Fatalf("role DTO=%#v", gotRole)
 	}
 }
 
@@ -299,7 +315,7 @@ func managementPermissionFixture(t *testing.T) permissionAuthorizerFixture {
 	}
 	authorization := &permissionAuthorization{}
 	authorizer, _ := NewPrincipalAuthorizer(authorization, nil)
-	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte("management-context-key-32-bytes!!"))
 	token, _ := secret.GenerateSessionToken(&repeatReader{value: 'm'})
 	boundary, _ := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: staticAuthorization{principal: principal}})
@@ -345,7 +361,7 @@ func (s *managementAppStub) CreateAdmin(context.Context, identityapp.ManagementA
 	s.calls++
 	return identityapp.AdminGrant{}, nil
 }
-func (s *managementAppStub) UpdateAdmin(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string, string) (identityapp.AdminView, error) {
+func (s *managementAppStub) UpdateAdmin(context.Context, identityapp.ManagementActor, uuid.UUID, int64, string, string, string, string) (identityapp.AdminView, error) {
 	s.calls++
 	return identityapp.AdminView{}, nil
 }

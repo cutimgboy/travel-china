@@ -41,7 +41,7 @@ func (s *Store) CreateAdmin(ctx context.Context, in identityapp.CreateAdminInput
 		if err := validateActiveRoles(ctx, tx, in.RoleIDs); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,created_at,created_by_id,updated_at,updated_by_id)VALUES($1,$2,$3,$4,'invited',$5,$6,$5,$6)`, in.AdminID, in.Email, in.EmailNormalized, in.DisplayName, in.Now, in.Actor)
+		_, err = tx.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,locale,note,status,created_at,created_by_id,updated_at,updated_by_id)VALUES($1,$2,$3,$4,$5,$6,'invited',$7,$8,$7,$8)`, in.AdminID, in.Email, in.EmailNormalized, in.DisplayName, in.Locale, in.Note, in.Now, in.Actor)
 		if err != nil {
 			if uniqueViolation(err) {
 				return &domain.Error{Code: domain.CodeAdminEmailExists}
@@ -111,7 +111,7 @@ func (s *Store) MutateAdmin(ctx context.Context, in identityapp.AdminMutationInp
 		}
 		switch in.Operation {
 		case identityapp.AdminUpdateProfile:
-			_, err = tx.Exec(ctx, `UPDATE identity.admin_accounts SET display_name=$2,version=version+1,updated_at=$3,updated_by_id=$4 WHERE id=$1`, in.AdminID, in.DisplayName, in.Now, in.Actor.Principal.AdminID)
+			_, err = tx.Exec(ctx, `UPDATE identity.admin_accounts SET display_name=$2,locale=$3,note=$4,version=version+1,updated_at=$5,updated_by_id=$6 WHERE id=$1`, in.AdminID, in.DisplayName, in.Locale, in.Note, in.Now, in.Actor.Principal.AdminID)
 		case identityapp.AdminReplaceRoles:
 			if err = validateActiveRoles(ctx, tx, in.RoleIDs); err != nil {
 				return err

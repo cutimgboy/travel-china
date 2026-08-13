@@ -6,7 +6,18 @@
  */
 
 export interface UpdateAdminRequest {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   displayName: string;
+  /**
+   * @minLength 2
+   * @maxLength 35
+   */
+  locale: string;
+  /** @maxLength 2000 */
+  note: string;
   /** @minimum 1 */
   version: number;
 }

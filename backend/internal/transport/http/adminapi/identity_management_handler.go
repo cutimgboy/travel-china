@@ -101,7 +101,14 @@ func (h *identityManagementHandler) CreateAdmin(ctx context.Context, r generated
 	for i, id := range r.Body.RoleIds {
 		roles[i] = uuid.UUID(id)
 	}
-	v, e := h.app.CreateAdmin(ctx, a, identityapp.CreateAdminCommand{Email: string(r.Body.Email), DisplayName: r.Body.DisplayName, RoleIDs: roles, IdempotencyKey: string(r.Params.IdempotencyKey), Metadata: a.Metadata})
+	locale, note := "zh-CN", ""
+	if r.Body.Locale != nil {
+		locale = *r.Body.Locale
+	}
+	if r.Body.Note != nil {
+		note = *r.Body.Note
+	}
+	v, e := h.app.CreateAdmin(ctx, a, identityapp.CreateAdminCommand{Email: string(r.Body.Email), DisplayName: r.Body.DisplayName, Locale: locale, Note: note, RoleIDs: roles, IdempotencyKey: string(r.Params.IdempotencyKey), Metadata: a.Metadata})
 	if e != nil {
 		return managementCreateAdminProblem(ctx, e), nil
 	}
@@ -116,7 +123,7 @@ func (h *identityManagementHandler) UpdateAdmin(ctx context.Context, r generated
 	if r.Body == nil {
 		return managementUpdateAdminProblem(ctx, &domain.Error{Code: domain.CodeIdentityInvalid}), nil
 	}
-	v, e := h.app.UpdateAdmin(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, r.Body.DisplayName, string(r.Params.IdempotencyKey))
+	v, e := h.app.UpdateAdmin(ctx, a, uuid.UUID(r.AdminId), r.Body.Version, r.Body.DisplayName, r.Body.Locale, r.Body.Note, string(r.Params.IdempotencyKey))
 	if e != nil {
 		return managementUpdateAdminProblem(ctx, e), nil
 	}
@@ -272,7 +279,7 @@ func (h *identityManagementHandler) CreateRole(ctx context.Context, r generated.
 		return managementCreateRoleProblem(ctx, &domain.Error{Code: domain.CodeIdentityInvalid}), nil
 	}
 	codes := permissionCodes(r.Body.PermissionCodes)
-	v, e := h.app.CreateRole(ctx, a, identityapp.CreateRoleCommand{Code: r.Body.Code, DisplayName: r.Body.Name, PermissionCodes: codes, IdempotencyKey: string(r.Params.IdempotencyKey)})
+	v, e := h.app.CreateRole(ctx, a, identityapp.CreateRoleCommand{Code: r.Body.Code, DisplayName: r.Body.Name, Description: r.Body.Description, PermissionCodes: codes, IdempotencyKey: string(r.Params.IdempotencyKey)})
 	if e != nil {
 		return managementCreateRoleProblem(ctx, e), nil
 	}
@@ -286,7 +293,7 @@ func (h *identityManagementHandler) UpdateRole(ctx context.Context, r generated.
 	if r.Body == nil {
 		return managementUpdateRoleProblem(ctx, &domain.Error{Code: domain.CodeIdentityInvalid}), nil
 	}
-	v, e := h.app.UpdateRole(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, r.Body.Name, "", string(r.Params.IdempotencyKey))
+	v, e := h.app.UpdateRole(ctx, a, uuid.UUID(r.RoleId), r.Body.Version, r.Body.Name, r.Body.Description, string(r.Params.IdempotencyKey))
 	if e != nil {
 		return managementUpdateRoleProblem(ctx, e), nil
 	}
@@ -347,14 +354,18 @@ func adminProfile(v identityapp.AdminView) generated.AdminProfile {
 	for i, r := range v.Roles {
 		roles[i] = roleProfile(r)
 	}
-	return generated.AdminProfile{Id: v.ID, Email: openapi_types.Email(v.Email), DisplayName: v.DisplayName, Roles: roles, Version: v.Version}
+	permissions := make([]string, len(v.EffectivePermissions))
+	for i, code := range v.EffectivePermissions {
+		permissions[i] = string(code)
+	}
+	return generated.AdminProfile{Id: v.ID, Email: openapi_types.Email(v.Email), DisplayName: v.DisplayName, Status: generated.AdminProfileStatus(v.Status), Locale: v.Locale, Note: v.Note, Roles: roles, EffectivePermissions: permissions, LastLoginAt: v.LastLoginAt, Version: v.Version}
 }
 func roleProfile(v identityapp.RoleView) generated.Role {
 	codes := make([]string, len(v.PermissionCodes))
 	for i, c := range v.PermissionCodes {
 		codes[i] = string(c)
 	}
-	return generated.Role{Id: v.ID, Code: v.Code, Name: v.DisplayName, Active: v.Status == domain.RoleActive, Permissions: codes, Version: v.Version}
+	return generated.Role{Id: v.ID, Code: v.Code, Name: v.DisplayName, Description: v.Description, Kind: generated.RoleKind(v.Kind), Status: generated.RoleStatus(v.Status), Protected: v.Protected, Permissions: codes, Version: v.Version}
 }
 func managementProblem(ctx context.Context, err error) (int, generated.ErrorResponse) {
 	response := problemBody(ctx, err)

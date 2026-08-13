@@ -452,7 +452,7 @@ func seedAdmin(t testing.TB, ctx context.Context, pool *pgxpool.Pool, status dom
 	t.Helper()
 	id := uuid.New()
 	activated := any(nil)
-	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,activated_at)VALUES($1,$2,$2,'Operator',$3,$4)`, id, email, string(status), activated)
+	_, err := pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,locale,note,status,activated_at)VALUES($1,$2,$2,'Operator','zh-CN','',$3,$4)`, id, email, string(status), activated)
 	if err != nil {
 		t.Fatal(err)
 	}

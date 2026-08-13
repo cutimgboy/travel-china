@@ -139,7 +139,7 @@ func TestAdminRouterDistinguishesInvalidSessionFromUnexpectedResolveFailure(t *t
 		"storage failure": {resolveErr: storageErr, wantStatus: http.StatusInternalServerError, wantCode: "INTERNAL_ERROR", wantReported: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+			policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 			csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
 			token, _ := secret.GenerateSessionToken(strings.NewReader(strings.Repeat("s", secret.TokenBytes)))
 			boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: failingResolveAuthorization{err: testCase.resolveErr}})
@@ -182,7 +182,7 @@ func TestAdminRouterDistinguishesInvalidSessionFromUnexpectedResolveFailure(t *t
 
 func TestAdminRouterAppliesAuthenticationStreamCapBeforeGeneratedDecode(t *testing.T) {
 	t.Parallel()
-	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
 	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
 	if err != nil {
@@ -207,7 +207,7 @@ func TestAdminRouterAppliesAuthenticationStreamCapBeforeGeneratedDecode(t *testi
 func TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary(t *testing.T) {
 	t.Parallel()
 
-	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
 	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
 	if err != nil {
@@ -262,7 +262,7 @@ func TestAdminRouterCapsAuthenticationJSONAcrossNetworkBoundary(t *testing.T) {
 func TestAdminRouterAllowsAuthenticationJSONUnderLimitAcrossNetworkBoundary(t *testing.T) {
 	t.Parallel()
 
-	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest)
+	policy, _ := httpsecurity.NewCookiePolicy(httpsecurity.EnvironmentTest, httpsecurity.TransportHTTP)
 	csrf, _ := httpsecurity.NewCSRF([]byte(strings.Repeat("c", 32)))
 	boundary, err := httpsecurity.New(httpsecurity.Config{PublicOrigin: "http://admin.test", Cookie: policy, CSRF: csrf, Authorization: inertAuthorization{}})
 	if err != nil {

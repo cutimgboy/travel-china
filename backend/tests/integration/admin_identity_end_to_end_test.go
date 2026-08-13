@@ -27,7 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const adminOrigin = "http://127.0.0.1:3000"
+const adminOrigin = "https://127.0.0.1:3000"
 
 func TestAdminIdentityEndToEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
@@ -84,7 +84,7 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	var session generated.AdminSessionView
 	adminE2EDecode(t, login, &session)
 	cookie := adminE2ECookiePair(login.Header().Get("Set-Cookie"))
-	if cookie == "" || session.CsrfToken == "" {
+	if cookie == "" || session.CsrfToken == "" || !strings.HasPrefix(login.Header().Get("Set-Cookie"), "__Host-travel_china_admin_session=") || !strings.Contains(login.Header().Get("Set-Cookie"), "; Secure;") {
 		t.Fatal("login did not return Cookie and CSRF")
 	}
 	permissionPageResponse := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/permissions?limit=1", "", map[string]string{"Cookie": cookie})
@@ -140,12 +140,15 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 		t.Fatalf("publish POI=%d %s", publish.Code, publish.Body.String())
 	}
 
-	role := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"poi_reader","name":"POI Reader","permissionCodes":["content.poi.read"]}`, adminE2EHeaders(cookie, session.CsrfToken, "role-create"))
+	role := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"poi_reader","name":"POI Reader","description":"Reads POIs","permissionCodes":["content.poi.read"]}`, adminE2EHeaders(cookie, session.CsrfToken, "role-create"))
 	if role.Code != http.StatusCreated {
 		t.Fatalf("role=%d %s", role.Code, role.Body.String())
 	}
 	var roleBody generated.Role
 	adminE2EDecode(t, role, &roleBody)
+	if roleBody.Description != "Reads POIs" || roleBody.Kind != generated.Custom || roleBody.Status != generated.RoleStatusActive || roleBody.Protected || len(roleBody.Permissions) != 1 || roleBody.Permissions[0] != "content.poi.read" {
+		t.Fatalf("incomplete role DTO: %#v", roleBody)
+	}
 
 	createAdmin := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/admins", `{"email":"reader@example.test","displayName":"Reader","roleIds":["`+roleBody.Id.String()+`"]}`, adminE2EHeaders(cookie, session.CsrfToken, "admin-create"))
 	if createAdmin.Code != http.StatusCreated {
@@ -155,6 +158,18 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	adminE2EDecode(t, createAdmin, &grant)
 	if grant.Activation.Token == nil || *grant.Activation.Token == "" {
 		t.Fatal("activation bearer absent from intended success body")
+	}
+	if grant.Admin.Locale != "zh-CN" || grant.Admin.Note != "" || grant.Admin.Status != generated.AdminProfileStatusInvited || len(grant.Admin.Roles) != 1 || len(grant.Admin.EffectivePermissions) != 1 || grant.Admin.EffectivePermissions[0] != "content.poi.read" {
+		t.Fatalf("incomplete created Admin DTO: %#v", grant.Admin)
+	}
+	updateAdmin := adminE2ERequest(server, http.MethodPut, "/api/admin/v1/admins/"+grant.Admin.Id.String(), `{"displayName":"Reader Updated","locale":"en-US","note":"E2E note","version":1}`, adminE2EHeaders(cookie, session.CsrfToken, "admin-update-complete-fields"))
+	if updateAdmin.Code != http.StatusOK {
+		t.Fatalf("update admin=%d %s", updateAdmin.Code, updateAdmin.Body.String())
+	}
+	var updatedAdmin generated.AdminProfile
+	adminE2EDecode(t, updateAdmin, &updatedAdmin)
+	if updatedAdmin.DisplayName != "Reader Updated" || updatedAdmin.Locale != "en-US" || updatedAdmin.Note != "E2E note" || updatedAdmin.Version != 2 {
+		t.Fatalf("updated Admin DTO: %#v", updatedAdmin)
 	}
 
 	activate := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/auth/activate", `{"token":`+adminE2EJSON(*grant.Activation.Token)+`,"password":"Reader password 2026!"}`, nil)
@@ -171,7 +186,7 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	if allowed := adminE2ERequest(server, http.MethodGet, "/api/admin/v1/pois/"+poiDetail.ID.String(), "", map[string]string{"Cookie": readerCookie}); allowed.Code != http.StatusOK {
 		t.Fatalf("reader POI read=%d %s", allowed.Code, allowed.Body.String())
 	}
-	if denied := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"forbidden","name":"Forbidden","permissionCodes":[]}`, adminE2EHeaders(readerCookie, readerSession.CsrfToken, "denied-role")); denied.Code != http.StatusForbidden {
+	if denied := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"forbidden","name":"Forbidden","description":"Denied","permissionCodes":[]}`, adminE2EHeaders(readerCookie, readerSession.CsrfToken, "denied-role")); denied.Code != http.StatusForbidden {
 		t.Fatalf("reader management=%d %s", denied.Code, denied.Body.String())
 	}
 
@@ -196,6 +211,9 @@ func TestAdminIdentityEndToEnd(t *testing.T) {
 	}
 	var profile generated.AdminProfile
 	adminE2EDecode(t, adminView, &profile)
+	if profile.DisplayName != "Reader Updated" || profile.Locale != "en-US" || profile.Note != "E2E note" || profile.LastLoginAt == nil || len(profile.EffectivePermissions) != 2 || profile.EffectivePermissions[0] != "content.poi.read" || profile.EffectivePermissions[1] != "content.poi.write" {
+		t.Fatalf("complete Admin DTO after login and grant: %#v", profile)
+	}
 	resetIssue := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/admins/"+grant.Admin.Id.String()+"/password-reset", `{"version":`+adminE2EJSON(profile.Version)+`}`, adminE2EHeaders(cookie, session.CsrfToken, "password-reset-issue"))
 	if resetIssue.Code != http.StatusOK {
 		t.Fatalf("issue reset=%d %s", resetIssue.Code, resetIssue.Body.String())
@@ -324,7 +342,7 @@ func TestAdminIdentitySecurity(t *testing.T) {
 	var session generated.AdminSessionView
 	adminE2EDecode(t, login, &session)
 	cookie := adminE2ECookiePair(login.Header().Get("Set-Cookie"))
-	roleBody := `{"code":"no_effect","name":"No Effect","permissionCodes":[]}`
+	roleBody := `{"code":"no_effect","name":"No Effect","description":"No Effect","permissionCodes":[]}`
 	tests := []struct {
 		name        string
 		method      string
@@ -367,7 +385,7 @@ func TestAdminIdentitySecurity(t *testing.T) {
 		})
 	}
 
-	permissionRole := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"security_reader","name":"Security Reader","permissionCodes":["content.poi.read"]}`, adminE2EHeaders(cookie, session.CsrfToken, "security-role-reader"))
+	permissionRole := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"security_reader","name":"Security Reader","description":"Security reader","permissionCodes":["content.poi.read"]}`, adminE2EHeaders(cookie, session.CsrfToken, "security-role-reader"))
 	if permissionRole.Code != http.StatusCreated {
 		t.Fatalf("permission fixture role=%d %s", permissionRole.Code, permissionRole.Body.String())
 	}
@@ -393,7 +411,7 @@ func TestAdminIdentitySecurity(t *testing.T) {
 	var readerSession generated.AdminSessionView
 	adminE2EDecode(t, readerLogin, &readerSession)
 	readerCookie := adminE2ECookiePair(readerLogin.Header().Get("Set-Cookie"))
-	denied := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"permission_no_effect","name":"Permission No Effect","permissionCodes":[]}`, adminE2EHeaders(readerCookie, readerSession.CsrfToken, "security-permission-denied"))
+	denied := adminE2ERequest(server, http.MethodPost, "/api/admin/v1/roles", `{"code":"permission_no_effect","name":"Permission No Effect","description":"No effect","permissionCodes":[]}`, adminE2EHeaders(readerCookie, readerSession.CsrfToken, "security-permission-denied"))
 	if denied.Code != http.StatusForbidden || adminE2EProblemCode(t, denied) != "PERMISSION_DENIED" {
 		t.Fatalf("missing permission=%d %s", denied.Code, denied.Body.String())
 	}
@@ -420,7 +438,7 @@ func TestAdminIdentitySecurityConcurrentLastSystemAdministrator(t *testing.T) {
 	secondPassword := "Second system password 2026!"
 	secondHash, _ := hasher.Hash(secondPassword)
 	now := time.Now().UTC()
-	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,activated_at,created_at,updated_at) VALUES($1,'second-system@example.test','second-system@example.test','Second System','active',$2,$2,$2)`, secondID, now); err != nil {
+	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,locale,note,status,activated_at,created_at,updated_at) VALUES($1,'second-system@example.test','second-system@example.test','Second System','zh-CN','','active',$2,$2,$2)`, secondID, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := info.Pool.Exec(ctx, `INSERT INTO identity.admin_password_credentials(id,admin_id,password_hash,password_changed_at,created_at,updated_at) VALUES($1,$2,$3,$4,$4,$4)`, uuid.New(), secondID, secondHash, now); err != nil {
@@ -500,7 +518,7 @@ func adminE2ESeedActivation(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 		t.Fatal(err)
 	}
 	idempotency := [32]byte{random}
-	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,status,created_at,updated_at) VALUES($1,$2,$2,'Previous Key Operator','invited',$3,$3)`, adminID, email, now); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.admin_accounts(id,email,email_normalized,display_name,locale,note,status,created_at,updated_at) VALUES($1,$2,$2,'Previous Key Operator','zh-CN','','invited',$3,$3)`, adminID, email, now); err != nil {
 		t.Fatal(err)
 	}
 	digest := token.Digest()

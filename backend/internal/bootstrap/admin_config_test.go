@@ -113,6 +113,26 @@ func TestLoadAdminConfigDevelopmentRequiresLocalHTTPOrigin(t *testing.T) {
 	}
 }
 
+func TestLoadAdminConfigUsesSecureHostCookieForLocalHTTPS(t *testing.T) {
+	t.Parallel()
+	for _, environment := range []string{"development", "test"} {
+		env := map[string]string{
+			"ADMIN_PUBLIC_ORIGIN":              "https://127.0.0.1:3443",
+			"ADMIN_CSRF_HMAC_KEY":              encodedAdminKey(1),
+			"ADMIN_ONE_TIME_TOKEN_HMAC_KEY":    encodedAdminKey(2),
+			"ADMIN_ONE_TIME_TOKEN_KEY_VERSION": "1",
+			"ADMIN_SECURITY_FINGERPRINT_KEY":   encodedAdminKey(3),
+		}
+		config, err := LoadAdminConfig(environment, mapLookup(env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !config.Cookie.Secure() || config.Cookie.Name() != "__Host-travel_china_admin_session" {
+			t.Fatalf("%s HTTPS Cookie = %q secure=%v", environment, config.Cookie.Name(), config.Cookie.Secure())
+		}
+	}
+}
+
 func TestParseAdminOriginRejectsNonCanonicalHostAndPort(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{

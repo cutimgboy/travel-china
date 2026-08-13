@@ -7,6 +7,17 @@
 
 export interface CreateAdminRequest {
   email: string;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
   displayName: string;
+  /**
+   * @minLength 2
+   * @maxLength 35
+   */
+  locale?: string;
+  /** @maxLength 2000 */
+  note?: string;
   roleIds: string[];
 }

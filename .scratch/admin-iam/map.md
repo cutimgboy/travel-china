@@ -4,8 +4,8 @@
 |---|---|---|---|
 | 01 | [设计 Admin IAM 与可管理 RBAC](issues/01-design-admin-iam-and-rbac.md) | resolved | 无 |
 | 02 | [规划 Admin IAM 与可管理 RBAC 实施](issues/02-plan-admin-iam-and-rbac.md) | resolved | 01 |
-| 03 | [建立 Admin IAM 契约与默认拒绝传输 seam](issues/03-establish-admin-iam-contract-and-transport-seams.md) | ready-for-agent | 02 |
-| 04 | [建立 identity schema 与安全原语](issues/04-create-identity-schema-and-security-primitives.md) | ready-for-agent | 03 |
+| 03 | [建立 Admin IAM 契约与默认拒绝传输 seam](issues/03-establish-admin-iam-contract-and-transport-seams.md) | resolved | 02 |
+| 04 | [建立 identity schema 与安全原语](issues/04-create-identity-schema-and-security-primitives.md) | resolved | 03 |
 | 05 | [实现 PostgreSQL 管理员认证与 Session](issues/05-implement-postgres-admin-authentication-and-sessions.md) | resolved | 04 |
 | 06 | [执行 Admin HTTP 安全与 POI 细权限](issues/06-enforce-admin-http-security-and-poi-permissions.md) | resolved | 05 |
 | 07 | [实现管理员 RBAC 操作与安全控制](issues/07-implement-admin-rbac-operations-and-controls.md) | resolved | 06 |
@@ -14,5 +14,6 @@
 | 08-review-2 | [Admin IAM 生产验收 Review Fix Round 2](issues/08-review-fixes-round-2.md) | resolved | 08-review-1 |
 | 08-review-3 | [Admin IAM WHATWG IPv4-like Origin Review Fix Round 3](issues/08-review-fixes-round-3.md) | resolved | 08-review-2 |
 | 08-review-4 | [Admin IAM WHATWG Origin 证据可复现 Review Fix Round 4](issues/08-review-fixes-round-4.md) | resolved | 08-review-3 |
+| 09 | [Admin IAM 最终分支审查修复](issues/09-final-branch-review-fixes.md) | claimed | 08-review-4 |
 
 设计已经书面复核通过。Ticket 03–08 必须按依赖顺序执行；每个 ticket 在行为修改前创建并验证独立 trace，完成实现提交和验证后再用单独 close commit 封存。

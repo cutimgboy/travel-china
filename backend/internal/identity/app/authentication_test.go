@@ -81,6 +81,21 @@ func TestAuthenticationHashesBeforeShortCommitAndCreatesFreshSession(t *testing.
 	}
 }
 
+func TestAuthenticationDoesNotRewriteCredentialWhenHasherDoesNotRequestUpgrade(t *testing.T) {
+	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
+	adminID := uuid.New()
+	store := &fakeStore{login: &LoginRecord{AdminID: adminID, DisplayName: "Operator", Status: domain.AccountActive, PasswordHash: "strong-or-incomparable-phc", AuthVersion: 1}}
+	hasher := &fakeHasher{verifyMatch: true, needsRehash: false, hashResult: "must-not-be-used"}
+	service := newTestService(t, store, hasher, now)
+	passwordValue, _ := secret.NewPassword("correct password value")
+	if _, err := service.Login(context.Background(), LoginCommand{Email: "admin@example.com", Password: passwordValue}); err != nil {
+		t.Fatal(err)
+	}
+	if hasher.hashCalls != 0 || store.commitLogin.UpgradedPasswordHash != "" {
+		t.Fatalf("non-weak credential was rewritten: hash calls=%d commit=%#v", hasher.hashCalls, store.commitLogin)
+	}
+}
+
 func TestAuthenticationResolveRereadsCurrentAuthorityAndTouchesConservatively(t *testing.T) {
 	now := time.Date(2026, 8, 12, 10, 30, 0, 0, time.UTC)
 	token, _ := secret.GenerateSessionToken(&repeatReader{value: 7})
@@ -229,6 +244,7 @@ type fakeHasher struct {
 	verifyMatch, needsRehash bool
 	hashResult, verifiedHash string
 	hashDuringStoreCall      bool
+	hashCalls                int
 	verifiedHashes           []string
 	verifyErrByHash          map[string]error
 }
@@ -241,7 +257,7 @@ func (h *fakeHasher) Verify(_ string, encoded string) (bool, bool, error) {
 	}
 	return h.verifyMatch, h.needsRehash, nil
 }
-func (h *fakeHasher) Hash(string) (string, error) { return h.hashResult, nil }
+func (h *fakeHasher) Hash(string) (string, error) { h.hashCalls++; return h.hashResult, nil }
 func (h *fakeHasher) ValidHash(encoded string) bool {
 	return encoded != "" && encoded != "malformed-phc"
 }

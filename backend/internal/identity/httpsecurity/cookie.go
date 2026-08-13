@@ -10,12 +10,18 @@ import (
 )
 
 type Environment string
+type Transport string
 
 const (
 	EnvironmentProduction  Environment = "production"
 	EnvironmentStaging     Environment = "staging"
 	EnvironmentDevelopment Environment = "development"
 	EnvironmentTest        Environment = "test"
+)
+
+const (
+	TransportHTTP  Transport = "http"
+	TransportHTTPS Transport = "https"
 )
 
 const (
@@ -30,11 +36,20 @@ type CookiePolicy struct {
 	secure bool
 }
 
-func NewCookiePolicy(environment Environment) (CookiePolicy, error) {
+func NewCookiePolicy(environment Environment, transport Transport) (CookiePolicy, error) {
+	if transport != TransportHTTP && transport != TransportHTTPS {
+		return CookiePolicy{}, errors.New("unsupported admin Cookie transport")
+	}
 	switch environment {
 	case EnvironmentProduction, EnvironmentStaging:
+		if transport != TransportHTTPS {
+			return CookiePolicy{}, errors.New("secure admin Cookie requires HTTPS")
+		}
 		return CookiePolicy{name: secureCookieName, secure: true}, nil
 	case EnvironmentDevelopment, EnvironmentTest:
+		if transport == TransportHTTPS {
+			return CookiePolicy{name: secureCookieName, secure: true}, nil
+		}
 		return CookiePolicy{name: localCookieName}, nil
 	default:
 		return CookiePolicy{}, errors.New("unsupported admin Cookie environment")

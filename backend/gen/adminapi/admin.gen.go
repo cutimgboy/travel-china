@@ -19,6 +19,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdminProfileStatus.
+const (
+	AdminProfileStatusActive   AdminProfileStatus = "active"
+	AdminProfileStatusDisabled AdminProfileStatus = "disabled"
+	AdminProfileStatusInvited  AdminProfileStatus = "invited"
+)
+
+// Valid indicates whether the value is a known member of the AdminProfileStatus enum.
+func (e AdminProfileStatus) Valid() bool {
+	switch e {
+	case AdminProfileStatusActive:
+		return true
+	case AdminProfileStatusDisabled:
+		return true
+	case AdminProfileStatusInvited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PoiDictionaryEntryKind.
 const (
 	Cuisine            PoiDictionaryEntryKind = "cuisine"
@@ -67,6 +88,45 @@ func (e ResolvePoiImportRecordRequestDecision) Valid() bool {
 	}
 }
 
+// Defines values for RoleKind.
+const (
+	Custom               RoleKind = "custom"
+	DefaultAdministrator RoleKind = "default_administrator"
+	SystemAdministrator  RoleKind = "system_administrator"
+)
+
+// Valid indicates whether the value is a known member of the RoleKind enum.
+func (e RoleKind) Valid() bool {
+	switch e {
+	case Custom:
+		return true
+	case DefaultAdministrator:
+		return true
+	case SystemAdministrator:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoleStatus.
+const (
+	RoleStatusActive   RoleStatus = "active"
+	RoleStatusDisabled RoleStatus = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the RoleStatus enum.
+func (e RoleStatus) Valid() bool {
+	switch e {
+	case RoleStatusActive:
+		return true
+	case RoleStatusDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // ActivateRequest defines model for ActivateRequest.
 type ActivateRequest struct {
 	Password *Password `json:"password,omitempty"`
@@ -87,12 +147,20 @@ type AdminPage struct {
 
 // AdminProfile defines model for AdminProfile.
 type AdminProfile struct {
-	DisplayName string              `json:"displayName"`
-	Email       openapi_types.Email `json:"email"`
-	Id          openapi_types.UUID  `json:"id"`
-	Roles       []Role              `json:"roles"`
-	Version     int64               `json:"version"`
+	DisplayName          string              `json:"displayName"`
+	EffectivePermissions []string            `json:"effectivePermissions"`
+	Email                openapi_types.Email `json:"email"`
+	Id                   openapi_types.UUID  `json:"id"`
+	LastLoginAt          *time.Time          `json:"lastLoginAt,omitempty"`
+	Locale               string              `json:"locale"`
+	Note                 string              `json:"note"`
+	Roles                []Role              `json:"roles"`
+	Status               AdminProfileStatus  `json:"status"`
+	Version              int64               `json:"version"`
 }
+
+// AdminProfileStatus defines model for AdminProfile.Status.
+type AdminProfileStatus string
 
 // AdminSession defines model for AdminSession.
 type AdminSession struct {
@@ -144,6 +212,8 @@ type ChangePasswordRequest struct {
 type CreateAdminRequest struct {
 	DisplayName string               `json:"displayName"`
 	Email       openapi_types.Email  `json:"email"`
+	Locale      *string              `json:"locale,omitempty"`
+	Note        *string              `json:"note,omitempty"`
 	RoleIds     []openapi_types.UUID `json:"roleIds"`
 }
 
@@ -170,6 +240,7 @@ type CreatePoiRequest struct {
 // CreateRoleRequest defines model for CreateRoleRequest.
 type CreateRoleRequest struct {
 	Code            string   `json:"code"`
+	Description     string   `json:"description"`
 	Name            string   `json:"name"`
 	PermissionCodes []string `json:"permissionCodes"`
 }
@@ -279,13 +350,22 @@ type ResolvePoiImportRecordRequestDecision string
 
 // Role defines model for Role.
 type Role struct {
-	Active      bool               `json:"active"`
 	Code        string             `json:"code"`
+	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
+	Kind        RoleKind           `json:"kind"`
 	Name        string             `json:"name"`
 	Permissions []string           `json:"permissions"`
+	Protected   bool               `json:"protected"`
+	Status      RoleStatus         `json:"status"`
 	Version     int64              `json:"version"`
 }
+
+// RoleKind defines model for Role.Kind.
+type RoleKind string
+
+// RoleStatus defines model for Role.Status.
+type RoleStatus string
 
 // RolePage defines model for RolePage.
 type RolePage struct {
@@ -297,6 +377,8 @@ type RolePage struct {
 // UpdateAdminRequest defines model for UpdateAdminRequest.
 type UpdateAdminRequest struct {
 	DisplayName string `json:"displayName"`
+	Locale      string `json:"locale"`
+	Note        string `json:"note"`
 	Version     int64  `json:"version"`
 }
 
@@ -314,8 +396,9 @@ type UpdatePoiRequest struct {
 
 // UpdateRoleRequest defines model for UpdateRoleRequest.
 type UpdateRoleRequest struct {
-	Name    string `json:"name"`
-	Version int64  `json:"version"`
+	Description string `json:"description"`
+	Name        string `json:"name"`
+	Version     int64  `json:"version"`
 }
 
 // VersionedActionRequest defines model for VersionedActionRequest.

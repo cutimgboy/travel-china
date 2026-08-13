@@ -647,8 +647,18 @@ components:
     AdminProfile:
       type: object
       additionalProperties: false
-      required: [id, email, displayName, version, roles]
-      properties: { id: { type: string, format: uuid }, email: { type: string, format: email }, displayName: { type: string }, version: { type: integer, format: int64 }, roles: { type: array, items: { $ref: "#/components/schemas/Role" } } }
+      required: [id, email, displayName, status, locale, note, version, roles, effectivePermissions]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        status: { type: string, enum: [invited, active, disabled] }
+        locale: { type: string, minLength: 2, maxLength: 35 }
+        note: { type: string, maxLength: 2000 }
+        version: { type: integer, format: int64, minimum: 1 }
+        roles: { type: array, items: { $ref: "#/components/schemas/Role" } }
+        effectivePermissions: { type: array, items: { type: string } }
+        lastLoginAt: { type: string, format: date-time }
     AdminSessionView:
       type: object
       additionalProperties: false
@@ -693,12 +703,21 @@ components:
       type: object
       additionalProperties: false
       required: [email, displayName, roleIds]
-      properties: { email: { type: string, format: email }, displayName: { type: string }, roleIds: { type: array, items: { type: string, format: uuid } } }
+      properties:
+        email: { type: string, format: email }
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        locale: { type: string, minLength: 2, maxLength: 35, default: zh-CN }
+        note: { type: string, maxLength: 2000, default: "" }
+        roleIds: { type: array, items: { type: string, format: uuid } }
     UpdateAdminRequest:
       type: object
       additionalProperties: false
-      required: [displayName, version]
-      properties: { displayName: { type: string }, version: { type: integer, format: int64, minimum: 1 } }
+      required: [displayName, locale, note, version]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 200 }
+        locale: { type: string, minLength: 2, maxLength: 35 }
+        note: { type: string, maxLength: 2000 }
+        version: { type: integer, format: int64, minimum: 1 }
     ReplaceAdminRolesRequest:
       type: object
       additionalProperties: false
@@ -717,8 +736,17 @@ components:
     Role:
       type: object
       additionalProperties: false
-      required: [id, code, name, version, active, permissions]
-      properties: { id: { type: string, format: uuid }, code: { type: string }, name: { type: string }, version: { type: integer, format: int64 }, active: { type: boolean }, permissions: { type: array, items: { type: string } } }
+      required: [id, code, name, description, kind, status, protected, version, permissions]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 1000 }
+        kind: { type: string, enum: [system_administrator, default_administrator, custom] }
+        status: { type: string, enum: [active, disabled] }
+        protected: { type: boolean }
+        version: { type: integer, format: int64, minimum: 1 }
+        permissions: { type: array, items: { type: string } }
     RolePage:
       type: object
       additionalProperties: false
@@ -727,13 +755,13 @@ components:
     CreateRoleRequest:
       type: object
       additionalProperties: false
-      required: [code, name, permissionCodes]
-      properties: { code: { type: string }, name: { type: string }, permissionCodes: { type: array, items: { type: string } } }
+      required: [code, name, description, permissionCodes]
+      properties: { code: { type: string }, name: { type: string, minLength: 1, maxLength: 200 }, description: { type: string, maxLength: 1000 }, permissionCodes: { type: array, items: { type: string } } }
     UpdateRoleRequest:
       type: object
       additionalProperties: false
-      required: [name, version]
-      properties: { name: { type: string }, version: { type: integer, format: int64, minimum: 1 } }
+      required: [name, description, version]
+      properties: { name: { type: string, minLength: 1, maxLength: 200 }, description: { type: string, maxLength: 1000 }, version: { type: integer, format: int64, minimum: 1 } }
     ReplaceRolePermissionsRequest:
       type: object
       additionalProperties: false

@@ -1,16 +1,16 @@
 package adminapi
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/google/uuid"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
-type ManagementCursorCodec struct{ key []byte }
+const managementCursorDomain = "travel-china/admin-management-cursor/v1\x00"
+
+type ManagementCursorCodec struct{ envelope *signedCursorEnvelope }
 type managementCursorPayload struct {
 	Version    int    `json:"v"`
 	Principal  string `json:"p"`
@@ -22,27 +22,25 @@ func NewManagementCursorCodec(key []byte) (*ManagementCursorCodec, error) {
 	if len(key) < 32 {
 		return nil, errors.New("management cursor key requires 32 bytes")
 	}
-	return &ManagementCursorCodec{append([]byte(nil), key...)}, nil
+	envelope, err := newSignedCursorEnvelope(key, managementCursorDomain)
+	if err != nil {
+		return nil, errors.New("management cursor key requires 32 bytes")
+	}
+	return &ManagementCursorCodec{envelope: envelope}, nil
 }
 func (c *ManagementCursorCodec) Encode(principal uuid.UUID, collection, value string) (string, error) {
 	if c == nil || principal == uuid.Nil || collection == "" || value == "" {
 		return "", errors.New("invalid management cursor")
 	}
 	raw, _ := json.Marshal(managementCursorPayload{1, principal.String(), collection, value})
-	encoded := base64.RawURLEncoding.EncodeToString(raw)
-	return encoded + "." + base64.RawURLEncoding.EncodeToString(c.sign(encoded)), nil
+	return c.envelope.Encode(raw), nil
 }
 func (c *ManagementCursorCodec) Decode(value string, principal uuid.UUID, collection string) (string, error) {
 	if c == nil || principal == uuid.Nil || strings.Count(value, ".") != 1 {
 		return "", errors.New("invalid management cursor")
 	}
-	parts := strings.SplitN(value, ".", 2)
-	signature, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || len(signature) != sha256.Size || base64.RawURLEncoding.EncodeToString(signature) != parts[1] || !hmac.Equal(signature, c.sign(parts[0])) {
-		return "", errors.New("invalid management cursor")
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil || base64.RawURLEncoding.EncodeToString(raw) != parts[0] {
+	raw, err := c.envelope.Decode(value)
+	if err != nil {
 		return "", errors.New("invalid management cursor")
 	}
 	var p managementCursorPayload
@@ -50,10 +48,4 @@ func (c *ManagementCursorCodec) Decode(value string, principal uuid.UUID, collec
 		return "", errors.New("invalid management cursor")
 	}
 	return p.Value, nil
-}
-func (c *ManagementCursorCodec) sign(value string) []byte {
-	m := hmac.New(sha256.New, c.key)
-	m.Write([]byte("travel-china/admin-management-cursor/v1\x00"))
-	m.Write([]byte(value))
-	return m.Sum(nil)
 }

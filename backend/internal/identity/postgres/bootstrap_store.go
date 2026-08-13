@@ -71,7 +71,7 @@ func validateBootstrapCatalog(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT code,module,description,delegation_policy,status FROM identity.permissions ORDER BY code`)
+	rows, err := tx.Query(ctx, `SELECT code,module,description,delegation_policy,status FROM identity.permissions WHERE status='active' ORDER BY code`)
 	if err != nil {
 		return err
 	}

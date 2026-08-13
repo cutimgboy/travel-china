@@ -48,7 +48,8 @@ func loadAdminConfigAt(environment string, lookup func(string) (string, bool), n
 	if err != nil {
 		return config, err
 	}
-	cookie, err := httpsecurity.NewCookiePolicy(httpsecurity.Environment(environment))
+	parsedOrigin, _ := url.Parse(origin)
+	cookie, err := httpsecurity.NewCookiePolicy(httpsecurity.Environment(environment), httpsecurity.Transport(parsedOrigin.Scheme))
 	if err != nil {
 		return config, errors.New("ENVIRONMENT is invalid for Admin Cookie policy")
 	}
